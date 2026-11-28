@@ -1535,25 +1535,35 @@ class LocalPilotPrefs(context: Context) {
   }
 
   // Adaptive Squadron Tier Kills (1 = SOLO, 2 = 2-Pilot, 3 = 3-Pilot, 4 = 4-Pilot, 5 = 5-Pilot Squadron)
-  fun getArmadaTierKills(tierSize: Int): Long {
+  fun getArmadaTierKills(tierSize: Int, uid: String? = null): Long {
     val clamped = tierSize.coerceIn(1, 5)
-    return prefs.getLong("armada_tier_${clamped}_kills", 0L)
+    val baseKey = "armada_tier_${clamped}_kills"
+    val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getLong(baseKey, 0L) else 0L
+    return prefs.getLong(uidKey(baseKey, uid), fallback)
   }
 
-  fun getArmadaTierBountyPeak(tierSize: Int): Long {
+  fun getArmadaTierBountyPeak(tierSize: Int, uid: String? = null): Long {
     val clamped = tierSize.coerceIn(1, 5)
-    return prefs.getLong("armada_tier_${clamped}_bounty", 100L)
+    val baseKey = "armada_tier_${clamped}_bounty"
+    val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getLong(baseKey, 100L) else 100L
+    return prefs.getLong(uidKey(baseKey, uid), fallback)
   }
 
-  fun recordArmadaTierStat(tierSize: Int, addKills: Long, currentBounty: Long) {
+  fun recordArmadaTierStat(tierSize: Int, addKills: Long, currentBounty: Long, uid: String? = null) {
     val clamped = tierSize.coerceIn(1, 5)
-    val newKills = getArmadaTierKills(clamped) + addKills
-    val newPeak = kotlin.math.max(getArmadaTierBountyPeak(clamped), currentBounty)
-    prefs
-      .edit()
-      .putLong("armada_tier_${clamped}_kills", newKills)
-      .putLong("armada_tier_${clamped}_bounty", newPeak)
-      .apply()
+    val killsBaseKey = "armada_tier_${clamped}_kills"
+    val bountyBaseKey = "armada_tier_${clamped}_bounty"
+    val newKills = getArmadaTierKills(clamped, uid) + addKills
+    val newPeak = kotlin.math.max(getArmadaTierBountyPeak(clamped, uid), currentBounty)
+    val ed =
+      prefs
+        .edit()
+        .putLong(uidKey(killsBaseKey, uid), newKills)
+        .putLong(uidKey(bountyBaseKey, uid), newPeak)
+    if (canUseLegacyUnscopedFallback(uid)) {
+      ed.putLong(killsBaseKey, newKills).putLong(bountyBaseKey, newPeak)
+    }
+    ed.apply()
   }
 
   fun saveCombatStats(
@@ -2501,11 +2511,33 @@ class LocalPilotPrefs(context: Context) {
       keys.add(shipResonanceBaseKey(shipId))
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_lives")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_total")
+      keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_last")
+      keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_max")
+      keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_min")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_best")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_bot_lives")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_bot_total")
+      keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_bot_last")
+      keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_bot_max")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_bot_best")
+      keys.add("ship_survival_${shipId}_pilot_lives")
+      keys.add("ship_survival_${shipId}_pilot_sec")
+      keys.add("ship_survival_${shipId}_pilot_last")
+      keys.add("ship_survival_${shipId}_pilot_max")
+      keys.add("ship_survival_${shipId}_pilot_min")
+      keys.add("ship_survival_${shipId}_bot_lives")
+      keys.add("ship_survival_${shipId}_bot_sec")
+      keys.add("ship_survival_${shipId}_bot_last")
+      keys.add("ship_survival_${shipId}_bot_max")
     }
+    keys.add("${KEY_SHIP_SURVIVAL_PREFIX}overall_lives")
+    keys.add("${KEY_SHIP_SURVIVAL_PREFIX}overall_total")
+    keys.add("${KEY_SHIP_SURVIVAL_PREFIX}overall_last")
+    keys.add("${KEY_SHIP_SURVIVAL_PREFIX}overall_max")
+    keys.add("ship_survival_overall_pilot_lives")
+    keys.add("ship_survival_overall_pilot_sec")
+    keys.add("ship_survival_overall_bot_lives")
+    keys.add("ship_survival_overall_bot_sec")
     for (slotId in com.example.engine.CustomShipLoadoutSlot.ALL_SLOT_IDS) {
       keys.add("${KEY_CUSTOM_SLOT_PREFIX}_$slotId")
       keys.add("${KEY_CUSTOM_SLOT_PREFIX}_${legacySlotKeySuffix(slotId)}")
@@ -2513,14 +2545,15 @@ class LocalPilotPrefs(context: Context) {
     return keys
   }
 
-  private fun clearChargedShipForPilot(uid: String?, resetLegacyUnscoped: Boolean) {
-    val cleanUid = uid?.trim().orEmpty()
+  private fun clearChargedShipForPilot(resolvedUid: String, clearUnscoped: Boolean) {
+    val cleanUid = resolvedUid.trim()
     val ed = chargedShipPrefs.edit()
     if (cleanUid.isNotEmpty()) {
       ed.remove("hub_charged_ship_$cleanUid")
       ed.remove("charged_ship_$cleanUid")
     }
-    if (resetLegacyUnscoped) {
+    if (clearUnscoped) {
+      ed.remove("hub_charged_ship")
       ed.remove("hub_charged_ship_local")
       ed.remove("charged_ship_local")
     }
@@ -2528,44 +2561,51 @@ class LocalPilotPrefs(context: Context) {
   }
 
   fun wipeAllStatsArmadasAndSyndicates(uid: String? = null) {
-    val cleanUid = uid?.trim().orEmpty()
-    val hasUid = cleanUid.isNotEmpty()
-    val resetLegacyUnscoped = !hasUid || canUseLegacyUnscopedFallback(uid)
-    val preservedCallsign = if (!isGuestBypassEnabled()) getCallsign(uid) else null
-    val preservedChangeCount = getCallsignChangeCount(uid)
-    val preservedChosenFlag = hasChosenInitialCallsign(uid)
+    val resolvedUid =
+      uid?.trim()?.takeIf { it.isNotEmpty() }
+        ?: if (isGuestBypassEnabled()) getOrCreatePermanentDeviceUid().trim() else ""
+    val hasUid = resolvedUid.isNotEmpty()
+    val scopedUidArg: String? = if (hasUid) resolvedUid else null
+    val clearUnscoped = resolvedUid.isEmpty() || canUseLegacyUnscopedFallback(resolvedUid)
+    val isDrifter = hasUid && isDrifterOrEphemeralUid(resolvedUid)
+    val preservedCallsign =
+      if (isDrifter || !isGuestBypassEnabled()) getCallsign(scopedUidArg) else null
+    val preservedChangeCount = getCallsignChangeCount(scopedUidArg)
+    val preservedChosenFlag = hasChosenInitialCallsign(scopedUidArg)
     val protectedGlobalKeys = setOf(KEY_PRIMARY_SWORN_UID, KEY_CUSTOM_SYNDICATES_JSON, KEY_DEVICE_UID, KEY_GUEST_BYPASS)
-    val unscopedKeys = if (resetLegacyUnscoped) unscopedLegacyPilotKeys() else emptySet()
+    val unscopedKeys = if (clearUnscoped) unscopedLegacyPilotKeys() else emptySet()
 
     val editor = prefs.edit()
-    val uidSuffix = if (hasUid) "_$cleanUid" else ""
+    val uidSuffix = if (hasUid) "_$resolvedUid" else ""
+    val overallSurvivalPrefix = if (hasUid) "${KEY_SHIP_SURVIVAL_PREFIX}overall_${resolvedUid}_" else ""
     for (key in prefs.all.keys) {
       if (key in protectedGlobalKeys) continue
-      val matchesTargetUid = hasUid && key.endsWith(uidSuffix)
-      val matchesLegacyUnscoped = resetLegacyUnscoped && key in unscopedKeys
+      val matchesTargetUid =
+        hasUid && (key.endsWith(uidSuffix) || key.startsWith(overallSurvivalPrefix))
+      val matchesLegacyUnscoped = clearUnscoped && key in unscopedKeys
       if (matchesTargetUid || matchesLegacyUnscoped) {
         editor.remove(key)
       }
     }
 
     fun putScopedLong(baseKey: String, value: Long) {
-      if (hasUid) editor.putLong(uidKey(baseKey, uid), value)
-      if (resetLegacyUnscoped) editor.putLong(baseKey, value)
+      if (hasUid) editor.putLong(uidKey(baseKey, scopedUidArg), value)
+      if (clearUnscoped) editor.putLong(baseKey, value)
     }
 
     fun putScopedInt(baseKey: String, value: Int) {
-      if (hasUid) editor.putInt(uidKey(baseKey, uid), value)
-      if (resetLegacyUnscoped) editor.putInt(baseKey, value)
+      if (hasUid) editor.putInt(uidKey(baseKey, scopedUidArg), value)
+      if (clearUnscoped) editor.putInt(baseKey, value)
     }
 
     fun putScopedBoolean(baseKey: String, value: Boolean) {
-      if (hasUid) editor.putBoolean(uidKey(baseKey, uid), value)
-      if (resetLegacyUnscoped) editor.putBoolean(baseKey, value)
+      if (hasUid) editor.putBoolean(uidKey(baseKey, scopedUidArg), value)
+      if (clearUnscoped) editor.putBoolean(baseKey, value)
     }
 
     fun putScopedString(baseKey: String, value: String) {
-      if (hasUid) editor.putString(uidKey(baseKey, uid), value)
-      if (resetLegacyUnscoped) editor.putString(baseKey, value)
+      if (hasUid) editor.putString(uidKey(baseKey, scopedUidArg), value)
+      if (clearUnscoped) editor.putString(baseKey, value)
     }
 
     // Combat stats
@@ -2610,11 +2650,11 @@ class LocalPilotPrefs(context: Context) {
       putScopedInt("${KEY_DAILY_DIRECTIVE_REROLL_SALT_PREFIX}$slot", 0)
     }
 
-    if (resetLegacyUnscoped) {
-      for (tier in 1..5) {
-        editor.putLong("armada_tier_${tier}_kills", 0L)
-        editor.putLong("armada_tier_${tier}_bounty", 100L)
-      }
+    for (tier in 1..5) {
+      putScopedLong("armada_tier_${tier}_kills", 0L)
+      putScopedLong("armada_tier_${tier}_bounty", 100L)
+    }
+    if (clearUnscoped) {
       editor.putString(KEY_SYNDICATE_WAR_RECORDS_JSON, "{}")
     }
 
@@ -2623,8 +2663,13 @@ class LocalPilotPrefs(context: Context) {
     putScopedString(KEY_CUSTOM_FRIENDS_JSON, "[]")
     putScopedString(KEY_SYNDICATE_HISTORY_JSON, "[]")
     putScopedLong(KEY_SYNDICATE_LOCK_UNTIL_MS, 0L)
-    putScopedString(KEY_SYNDICATE_TAG, "")
-    putScopedString(KEY_SYNDICATE_NAME, "Unaffiliated")
+    if (isDrifter) {
+      editor.putString("${KEY_SYNDICATE_TAG}_$resolvedUid", "RFT")
+      editor.putString("${KEY_SYNDICATE_NAME}_$resolvedUid", "Rift Drifters")
+    } else {
+      putScopedString(KEY_SYNDICATE_TAG, "")
+      putScopedString(KEY_SYNDICATE_NAME, "Unaffiliated")
+    }
     putScopedBoolean(KEY_SLOT_B_UNLOCKED, false)
     putScopedBoolean(KEY_SLOT_C_UNLOCKED, false)
     putScopedBoolean(KEY_SLOT_D_UNLOCKED, false)
@@ -2633,27 +2678,29 @@ class LocalPilotPrefs(context: Context) {
     putScopedBoolean(KEY_SWORN_PRACTICE_TUTORIAL_DONE, false)
 
     if (!preservedCallsign.isNullOrBlank() && preservedCallsign != "COMMANDER") {
-      if (hasUid) editor.putString(uidKey(KEY_CALLSIGN, uid), preservedCallsign)
-      if (resetLegacyUnscoped) editor.putString(KEY_CALLSIGN, preservedCallsign)
+      if (hasUid) editor.putString(uidKey(KEY_CALLSIGN, scopedUidArg), preservedCallsign)
+      if (clearUnscoped && !isDrifter) editor.putString(KEY_CALLSIGN, preservedCallsign)
     }
-    if (hasUid) {
-      editor.putInt(uidKey(KEY_CALLSIGN_CHANGE_COUNT, uid), preservedChangeCount)
-      editor.putBoolean(uidKey(KEY_INITIAL_CALLSIGN_CHOSEN, uid), preservedChosenFlag)
-    }
-    if (resetLegacyUnscoped) {
-      editor.putInt(KEY_CALLSIGN_CHANGE_COUNT, preservedChangeCount)
-      editor.putBoolean(KEY_INITIAL_CALLSIGN_CHOSEN, preservedChosenFlag)
+    if (!isDrifter) {
+      if (hasUid) {
+        editor.putInt(uidKey(KEY_CALLSIGN_CHANGE_COUNT, scopedUidArg), preservedChangeCount)
+        editor.putBoolean(uidKey(KEY_INITIAL_CALLSIGN_CHOSEN, scopedUidArg), preservedChosenFlag)
+      }
+      if (clearUnscoped) {
+        editor.putInt(KEY_CALLSIGN_CHANGE_COUNT, preservedChangeCount)
+        editor.putBoolean(KEY_INITIAL_CALLSIGN_CHOSEN, preservedChosenFlag)
+      }
     }
     editor.apply()
 
     // Reset Custom Modular Ship Slots (Frame A through Frame E) to default state for target pilot
     for (slotId in com.example.engine.CustomShipLoadoutSlot.ALL_SLOT_IDS) {
-      saveCustomShipSlot(com.example.engine.CustomShipLoadoutSlot.defaultSlot(slotId), uid)
+      saveCustomShipSlot(com.example.engine.CustomShipLoadoutSlot.defaultSlot(slotId), scopedUidArg)
     }
 
     clearHubTapTelemetryHistory()
     userSettingsPrefs.edit().putString(KEY_HUB_TAP_BUFFER, "").apply()
-    clearChargedShipForPilot(uid, resetLegacyUnscoped)
+    clearChargedShipForPilot(resolvedUid, clearUnscoped)
   }
 
   /**
@@ -2663,65 +2710,92 @@ class LocalPilotPrefs(context: Context) {
    * rename counter, initial callsign flag, custom Syndicate directory, and user audio/visual settings.
    */
   fun resetAllLocalPilotData(uid: String? = null) {
-    val cleanUid = uid?.trim().orEmpty()
-    val hasUid = cleanUid.isNotEmpty()
-    val resetLegacyUnscoped = !hasUid || canUseLegacyUnscopedFallback(uid)
+    val resolvedUid =
+      uid?.trim()?.takeIf { it.isNotEmpty() }
+        ?: if (isGuestBypassEnabled()) getOrCreatePermanentDeviceUid().trim() else ""
+    val hasUid = resolvedUid.isNotEmpty()
+    val scopedUidArg: String? = if (hasUid) resolvedUid else null
+    val clearUnscoped = resolvedUid.isEmpty() || canUseLegacyUnscopedFallback(resolvedUid)
     val guestBypass = isGuestBypassEnabled()
-    val preservedCallsign = if (!guestBypass) getCallsign(uid) else null
-    val preservedChangeCount = getCallsignChangeCount(uid)
-    val preservedChosenFlag = if (!guestBypass) hasChosenInitialCallsign(uid) else false
+    val isDrifter = hasUid && isDrifterOrEphemeralUid(resolvedUid)
+    val preservedCallsign =
+      if (isDrifter || !guestBypass) getCallsign(scopedUidArg) else null
+    val preservedChangeCount = getCallsignChangeCount(scopedUidArg)
+    val preservedChosenFlag = if (!guestBypass && !isDrifter) hasChosenInitialCallsign(scopedUidArg) else false
     val preservedFrameBOwned =
-      isCosmeticUnlocked("FRAME_SLOT_PURCHASE", 2, 1, uid) || isCustomSlotUnlocked("Frame B", uid)
+      !isDrifter &&
+        (isCosmeticUnlocked("FRAME_SLOT_PURCHASE", 2, 1, scopedUidArg) ||
+          isCustomSlotUnlocked("Frame B", scopedUidArg))
     val preservedOwnedHullSkins =
-      (1..5).filter { skinId -> isCosmeticUnlocked("HULL_TRIM", skinId, 1, uid) }
+      if (!isDrifter) {
+        (1..5).filter { skinId -> isCosmeticUnlocked("HULL_TRIM", skinId, 1, scopedUidArg) }
+      } else {
+        emptyList()
+      }
 
     val protectedGlobalKeys = setOf(KEY_PRIMARY_SWORN_UID, KEY_CUSTOM_SYNDICATES_JSON, KEY_DEVICE_UID, KEY_GUEST_BYPASS)
-    val unscopedKeys = if (resetLegacyUnscoped) unscopedLegacyPilotKeys() else emptySet()
-    val uidSuffix = if (hasUid) "_$cleanUid" else ""
+    val unscopedKeys = if (clearUnscoped) unscopedLegacyPilotKeys() else emptySet()
+    val uidSuffix = if (hasUid) "_$resolvedUid" else ""
+    val overallSurvivalPrefix = if (hasUid) "${KEY_SHIP_SURVIVAL_PREFIX}overall_${resolvedUid}_" else ""
 
     val editor = prefs.edit()
     for (key in prefs.all.keys) {
       if (key in protectedGlobalKeys) continue
-      val matchesTargetUid = hasUid && key.endsWith(uidSuffix)
-      val matchesLegacyUnscoped = resetLegacyUnscoped && key in unscopedKeys
+      val matchesTargetUid =
+        hasUid && (key.endsWith(uidSuffix) || key.startsWith(overallSurvivalPrefix))
+      val matchesLegacyUnscoped = clearUnscoped && key in unscopedKeys
       if (matchesTargetUid || matchesLegacyUnscoped) {
         editor.remove(key)
       }
     }
     editor.apply()
 
-    clearChargedShipForPilot(uid, resetLegacyUnscoped)
+    clearChargedShipForPilot(resolvedUid, clearUnscoped)
     clearHubTapTelemetryHistory()
     userSettingsPrefs.edit().putString(KEY_HUB_TAP_BUFFER, "").apply()
     getOrCreatePermanentDeviceUid()
-    setRiftShards(RiftBillingManager.effectiveShardBalance(150L), uid)
+    setRiftShards(RiftBillingManager.effectiveShardBalance(150L), scopedUidArg)
 
-    // Restore permanent Shard purchases (Frame B and owned Ship Skins 1..5) for this pilot
-    if (preservedFrameBOwned) {
-      setCosmeticUnlocked("FRAME_SLOT_PURCHASE", 2, true, uid)
-      setCustomSlotUnlocked("Frame B", true, uid)
-    }
-    for (skinId in preservedOwnedHullSkins) {
-      setCosmeticUnlocked("HULL_TRIM", skinId, true, uid)
-      setCosmeticUnlocked("SHIP_SKIN_PURCHASE", skinId, true, uid)
+    if (isDrifter) {
+      val drifterEditor =
+        prefs
+          .edit()
+          .putString("${KEY_SYNDICATE_TAG}_$resolvedUid", "RFT")
+          .putString("${KEY_SYNDICATE_NAME}_$resolvedUid", "Rift Drifters")
+      if (!preservedCallsign.isNullOrBlank()) {
+        drifterEditor.putString("${KEY_CALLSIGN}_$resolvedUid", preservedCallsign)
+      }
+      drifterEditor.apply()
+    } else {
+      // Restore permanent Shard purchases (Frame B and owned Ship Skins 1..5) for this Sworn Pilot
+      if (preservedFrameBOwned) {
+        setCosmeticUnlocked("FRAME_SLOT_PURCHASE", 2, true, scopedUidArg)
+        setCustomSlotUnlocked("Frame B", true, scopedUidArg)
+      }
+      for (skinId in preservedOwnedHullSkins) {
+        setCosmeticUnlocked("HULL_TRIM", skinId, true, scopedUidArg)
+        setCosmeticUnlocked("SHIP_SKIN_PURCHASE", skinId, true, scopedUidArg)
+      }
+
+      if (!guestBypass) {
+        val restoreEditor = prefs.edit()
+        if (!preservedCallsign.isNullOrBlank() && preservedCallsign != "COMMANDER") {
+          if (hasUid) restoreEditor.putString(uidKey(KEY_CALLSIGN, scopedUidArg), preservedCallsign)
+          if (clearUnscoped) restoreEditor.putString(KEY_CALLSIGN, preservedCallsign)
+        }
+        if (hasUid) {
+          restoreEditor.putInt(uidKey(KEY_CALLSIGN_CHANGE_COUNT, scopedUidArg), preservedChangeCount)
+          restoreEditor.putBoolean(uidKey(KEY_INITIAL_CALLSIGN_CHOSEN, scopedUidArg), preservedChosenFlag)
+        }
+        if (clearUnscoped) {
+          restoreEditor.putInt(KEY_CALLSIGN_CHANGE_COUNT, preservedChangeCount)
+          restoreEditor.putBoolean(KEY_INITIAL_CALLSIGN_CHOSEN, preservedChosenFlag)
+        }
+        restoreEditor.apply()
+      }
     }
 
-    if (!guestBypass) {
-      val restoreEditor = prefs.edit()
-      if (!preservedCallsign.isNullOrBlank() && preservedCallsign != "COMMANDER") {
-        if (hasUid) restoreEditor.putString(uidKey(KEY_CALLSIGN, uid), preservedCallsign)
-        if (resetLegacyUnscoped) restoreEditor.putString(KEY_CALLSIGN, preservedCallsign)
-      }
-      if (hasUid) {
-        restoreEditor.putInt(uidKey(KEY_CALLSIGN_CHANGE_COUNT, uid), preservedChangeCount)
-        restoreEditor.putBoolean(uidKey(KEY_INITIAL_CALLSIGN_CHOSEN, uid), preservedChosenFlag)
-      }
-      if (resetLegacyUnscoped) {
-        restoreEditor.putInt(KEY_CALLSIGN_CHANGE_COUNT, preservedChangeCount)
-        restoreEditor.putBoolean(KEY_INITIAL_CALLSIGN_CHOSEN, preservedChosenFlag)
-      }
-      restoreEditor.apply()
-    }
+    touchProgUpdatedAtMs(scopedUidArg)
   }
 
   private fun cleanShipNameForId(shipId: Int): String =
@@ -2747,15 +2821,27 @@ class LocalPilotPrefs(context: Context) {
 
   fun hasCompletedSwornPracticeTutorial(uid: String? = null): Boolean {
     if (isGuestBypassEnabled()) return false
-    val key = uidKey(KEY_SWORN_PRACTICE_TUTORIAL_DONE, uid)
-    return prefs.getBoolean(key, false)
+    return if (!uid.isNullOrBlank()) {
+      val fallback =
+        if (canUseLegacyUnscopedFallback(uid)) {
+          prefs.getBoolean(KEY_SWORN_PRACTICE_TUTORIAL_DONE, false)
+        } else {
+          false
+        }
+      prefs.getBoolean(uidKey(KEY_SWORN_PRACTICE_TUTORIAL_DONE, uid), fallback)
+    } else {
+      prefs.getBoolean(KEY_SWORN_PRACTICE_TUTORIAL_DONE, false)
+    }
   }
 
   fun setCompletedSwornPracticeTutorial(completed: Boolean, uid: String? = null) {
     if (isGuestBypassEnabled()) return
-    val editor = prefs.edit().putBoolean(KEY_SWORN_PRACTICE_TUTORIAL_DONE, completed)
+    val editor = prefs.edit()
     if (!uid.isNullOrBlank()) {
       editor.putBoolean(uidKey(KEY_SWORN_PRACTICE_TUTORIAL_DONE, uid), completed)
+    }
+    if (uid.isNullOrBlank() || canUseLegacyUnscopedFallback(uid)) {
+      editor.putBoolean(KEY_SWORN_PRACTICE_TUTORIAL_DONE, completed)
     }
     editor.apply()
   }

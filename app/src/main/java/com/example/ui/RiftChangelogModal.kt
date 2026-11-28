@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 143
+const val CURRENT_RIFT_BUILD_VERSION = 144
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 144,
+      versionTag = "v1.0.144 // BUILD #144",
+      releaseDate = "Nov 28, 2026",
+      headline = "Drifter & Multi-Account Reset Isolation, Secondary Account Tutorial Fix, Scoped Squadron Stats & Settings/Shard Modal Retirement",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Drifter & Multi-Account Reset Isolation: Resolved active Drifter device UIDs inside local pilot resets and telemetry wipes, re-seeded Rift Drifters affiliation while preserving active callsigns, removed the shared charged-ship clear from MainActivity, preserved permanent Frame B ownership across resets, stamped progression timestamps, and pushed cloud progression so stale cloud snapshots cannot overwrite a reset.",
+          "Secondary Account Tutorial Fix & UID-Scoped Squadron Stats: Scoped first-time flight tutorial career checks, startup sprite prewarming, tutorial completion flags, and Squadron tier elimination/peak counters strictly by pilot UID, and routed Squadron and Private Rift recruitment posts directly to #squadron-lfg.",
+          "Legacy Settings & Shard Store Modal Retirement: Retired the unmounted standalone SettingsModal and RiftShardsStoreModal implementations now that Helm Systems and the Rift Shard Store run live inside the spatial Rift Hub and circular Overwatch stage, eliminating dead legacy code while keeping full compilation safety.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 143,
       versionTag = "v1.0.143 // BUILD #143",
       releaseDate = "Nov 28, 2026",
       headline = "Multi-Account Reset Isolation, UID-Scoped Squadron & Friends, Daily Directive Hull Resonance Hydration & Cloud Syndicate Leave Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "RESET ISOLATION & CLOUD LEAVE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

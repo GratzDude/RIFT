@@ -987,7 +987,7 @@ fun AppNavigation(
       val prewarmUid = runCatching { auth.currentUser?.uid }.getOrNull() ?: permanentDeviceUid
       withContext(Dispatchers.Default) {
         try {
-          val preferredShip = localPrefs.getPreferredShipId().coerceIn(1, 10)
+          val preferredShip = localPrefs.getPreferredShipId(prewarmUid).coerceIn(1, 10)
           val equippedTrim = localPrefs.getEquippedCosmeticId("HULL_TRIM", prewarmUid).coerceIn(0, 5)
           val activeSlotId = localPrefs.getActiveCustomSlotId(prewarmUid)
           val loadedSlot = localPrefs.getCustomShipSlot(activeSlotId, prewarmUid)
@@ -1216,9 +1216,9 @@ fun RiftArenaScreen(
       true
     } else {
       val hasLocalCareerHistory =
-        localPrefs.getAllTimeKills() > 0L ||
-          localPrefs.getPvpKills() > 0L ||
-          localPrefs.getConvergencesWon() > 0L ||
+        localPrefs.getAllTimeKills(currentUserId) > 0L ||
+          localPrefs.getPvpKills(currentUserId) > 0L ||
+          localPrefs.getConvergencesWon(currentUserId) > 0L ||
           localPrefs.getPeakResonance(currentUserId) > 0
       if (hasLocalCareerHistory) {
         localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
@@ -1425,7 +1425,7 @@ fun RiftArenaScreen(
         toastVersion++
       },
       onArmadaTierKill = { tierSize, bounty ->
-        localPrefs.recordArmadaTierStat(tierSize, 1L, bounty)
+        localPrefs.recordArmadaTierStat(tierSize, 1L, bounty, uid = currentUserId)
       },
     ).apply {
       try {
@@ -4135,7 +4135,7 @@ fun RiftArenaScreen(
                   viewModel.postStructuredChannelMessage(
                     senderCallsign = callsign,
                     senderSyndicateTag = cleanSyn,
-                    channelKey = "#strike-lfg",
+                    channelKey = "#squadron-lfg",
                     messageText = text,
                     isArmadaRecruitBanner = true,
                     armadaName = wingTag.take(12),
@@ -4158,7 +4158,7 @@ fun RiftArenaScreen(
                   viewModel.postStructuredChannelMessage(
                     senderCallsign = callsign,
                     senderSyndicateTag = cleanSyn,
-                    channelKey = "#strike-lfg",
+                    channelKey = "#squadron-lfg",
                     messageText = text,
                     armadaName = cleanCode,
                     armadaObjective = obj,
@@ -4762,24 +4762,16 @@ fun RiftArenaScreen(
               cloudLeaderboardEntries = realSwornCloudLeaderboard,
               onRenamePilotCallsign = applyUnifiedCallsignRename,
               onResetLocalPilotTelemetry = {
-                val activeUid = if (isGoogleAuthenticated) currentUserId else null
-                localPrefs.resetAllLocalPilotData(activeUid)
-                context
-                  .getSharedPreferences("rift_hub_charged_ship_prefs", Context.MODE_PRIVATE)
-                  .edit()
-                  .clear()
-                  .apply()
-                callsign =
-                  if (isGoogleAuthenticated) localPrefs.getCallsign(currentUserId)
-                  else localPrefs.getCallsign()
-                syndicateTag = localPrefs.getSyndicateTag(activeUid)
-                syndicateName = localPrefs.getSyndicateName(activeUid)
+                localPrefs.resetAllLocalPilotData(currentUserId)
+                callsign = localPrefs.getCallsign(currentUserId)
+                syndicateTag = localPrefs.getSyndicateTag(currentUserId)
+                syndicateName = localPrefs.getSyndicateName(currentUserId)
                 hasExplicitHangarLock = false
                 selectedShipId = 1
                 activeCustomSlotId = "Frame A"
                 activeCustomSlot = localPrefs.getCustomShipSlot("Frame A", currentUserId)
                 RiftCodex.updateActiveCustomShipSlot(activeCustomSlot)
-                slot9BUnlocked = false
+                slot9BUnlocked = localPrefs.isCustomSlotUnlocked("Frame B", currentUserId)
                 slot9CUnlocked = false
                 slot9DUnlocked = false
                 slot9EUnlocked = false
@@ -4800,10 +4792,7 @@ fun RiftArenaScreen(
                 engine.pilotLevel = 1
                 val effectiveShards = RiftBillingManager.effectiveShardBalance(150L)
                 engine.riftShards = effectiveShards
-                localPrefs.setRiftShards(effectiveShards, activeUid)
-                if (currentUserId.isNotBlank()) {
-                  localPrefs.setRiftShards(effectiveShards, currentUserId)
-                }
+                localPrefs.setRiftShards(effectiveShards, currentUserId)
                 engine.liveResonance = 0
                 engine.peakResonance = 0
                 shipResonancesState = localPrefs.getAllShipResonances(currentUserId)
@@ -4837,6 +4826,7 @@ fun RiftArenaScreen(
                 friendsRefreshKey++
                 frameTick++
                 engine.onStatsUpdated()
+                pushCloudProgressionNow()
                 toastMessage = "PILOT TELEMETRY RESET TO 0 RESONANCE (CALLSIGN PRESERVED)"
                 toastVersion++
               },
