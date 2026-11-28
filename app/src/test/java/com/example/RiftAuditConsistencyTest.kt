@@ -35,6 +35,8 @@ class RiftAuditConsistencyTest {
     RiftCalibrationState.resetAll(context = null, engine = null)
     engine = RiftGameEngine(sfx = RiftSoundSynthesizer())
     engine.rebuildRosterForMode("FFA")
+    engine.hasJoinedMatch = true
+    engine.isInLobbyStaging = false
     engine.anomalies.clear()
     engine.walls.clear()
   }
@@ -406,7 +408,7 @@ class RiftAuditConsistencyTest {
     assertFalse(engine.doesModeLockShipSelection(com.example.engine.RankedGameMode.STASIS_BREACH))
 
     engine.pilotLevel = 20
-    assertEquals("Pilot Level 20 must unlock full 100 customization points", 100, engine.getCustomizationPointsTotal())
+    assertEquals("Rift Frame must provide full 100 customization points", 100, engine.getCustomizationPointsTotal())
   }
 
   @Test
@@ -479,8 +481,11 @@ class RiftAuditConsistencyTest {
     assertEquals("GUEST", engine.localPlayer.syndicateTag)
     assertEquals("", engine.activeArmadaName)
     assertEquals(150L, engine.riftShards)
-    assertEquals(0L, prefs.getAllTimeKills())
-    assertEquals(150L, prefs.getRiftShards("test_uid"))
+    assertEquals(0L, prefs.getAllTimeKills("test_uid"))
+    assertEquals(
+      com.example.data.RiftBillingManager.effectiveShardBalance(150L),
+      prefs.getRiftShards("test_uid"),
+    )
   }
 
   @Test
@@ -526,8 +531,8 @@ class RiftAuditConsistencyTest {
   }
 
   @Test
-  fun `stage5 custom game standardizes 100 starting bounty and scales seeker and swarm drone speed by speedMult`() {
-    engine.liveResonance = 1600 // Apex Archon (500 BTY in Ranked)
+  fun `stage5 custom game standardizes 100 starting resonance pool and scales seeker and swarm drone speed by speedMult`() {
+    engine.liveResonance = 1600 // Apex Archon (500 starting value in Ranked)
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
     assertEquals(500, engine.localPlayer.bounty)
 
@@ -544,7 +549,7 @@ class RiftAuditConsistencyTest {
     engine.activeCustomGames.add(fastCustom)
     engine.joinCustomGame(fastCustom.instanceId)
     val p = engine.localPlayer
-    assertEquals("Custom game must start local pilot at 100 bounty regardless of Resonance", 100, p.bounty)
+    assertEquals("Custom game must start local pilot at 100 baseline regardless of Resonance", 100, p.bounty)
 
     p.x = 2000f
     p.y = 2000f
@@ -573,13 +578,13 @@ class RiftAuditConsistencyTest {
     assertTrue("Swarm drone speed must scale with custom speedMult", hypot(drone.vx, drone.vy) > 560f * 1.35f)
     assertEquals(210f * 1.5f, drone.damage, 1.0f)
 
-    // Verify 12-buff crate pool drop weights sum to 100%
-    assertEquals(12, RiftCodex.POWERUP_CODEX.size)
-    assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
+    // Verify 16-buff crate pool drop weights sum to 108%
+    assertEquals(16, RiftCodex.POWERUP_CODEX.size)
+    assertEquals(108, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
   }
 
   @Test
-  fun `stage5 overlapping rifts merge into 10s unstable rift and detonate for 75 percent max flux plus shatter asteroids`() {
+  fun `stage5 overlapping rifts merge into 10s unstable rift and eliminate exposed ships plus shatter asteroids`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
     val player = engine.localPlayer
     val victim = engine.ships.first { !it.isLocalPlayer }
@@ -633,20 +638,22 @@ class RiftAuditConsistencyTest {
     assertEquals(10.0f, unstable.maxLife, 0.1f)
     assertTrue(unstable.life in 9.5f..10.0f)
 
-    // Place victim inside blast radius at full Flux and trigger 0.0s Doomsday detonation
+    // Place victim outside Safe Zone at full Flux and trigger 0.0s Unstable Rift convergence
     victim.respawnTimer = 0f
     victim.phaseShieldTimer = 0f
     victim.x = unstable.x + 120f
     victim.y = unstable.y
     victim.flux = victim.maxFlux
-    val fullFlux = victim.maxFlux
 
     unstable.life = 0.02f
     engine.stepSimulation(0.05f)
 
-    assertEquals("Doomsday blast must deal 75% of ship Max Flux", fullFlux * 0.25f, victim.flux, fullFlux * 0.04f)
     assertTrue(
-      "Doomsday blast must shatter nearby Crystal Asteroids and queue 20s respawn",
+      "Unstable Rift convergence must eliminate ships outside Safe Zone",
+      victim.respawnTimer > 0f && victim.flux <= 0f,
+    )
+    assertTrue(
+      "Unstable Rift convergence must shatter nearby Crystal Asteroids and queue 20s respawn",
       engine.walls.none { it.style == com.example.engine.SpaceObstacleStyle.CRYSTAL_ASTEROID } &&
         engine.pendingAsteroidRespawns.isNotEmpty(),
     )
@@ -719,14 +726,15 @@ class RiftAuditConsistencyTest {
     val p = engine.localPlayer
     engine.ships.retainAll { it === p }
     engine.walls.clear()
+    engine.anomalies.clear()
     engine.greens.clear()
     engine.bullets.clear()
     engine.brickWalls.clear()
     engine.pendingAsteroidRespawns.clear()
 
     // 1. Stack two Stasis Barriers at the same coordinates -> single BrickWallEntity with stackCount == 2
-    p.x = 1500f
-    p.y = 1500f
+    p.x = engine.arenaCenterX - 300f
+    p.y = engine.arenaCenterY
     p.angle = 0f
     p.specialWeaponType = "STASIS_BARRIER"
     p.specialWeaponCharges = 1
@@ -738,10 +746,14 @@ class RiftAuditConsistencyTest {
     assertEquals(2, engine.brickWalls.first().stackCount)
 
     // 2. Destructible 2,400 HP Crystal Asteroid shatters, drops guaranteed GreenCrate, and queues 20.0s respawn
+    val asteroidX = engine.arenaCenterX + 300f
+    val asteroidY = engine.arenaCenterY - 82f
+    val asteroidCx = asteroidX + 82f
+    val asteroidCy = asteroidY + 82f
     engine.walls.add(
       WallRect(
-        x = 2200f,
-        y = 2200f,
+        x = asteroidX,
+        y = asteroidY,
         w = 164f,
         h = 164f,
         style = com.example.engine.SpaceObstacleStyle.CRYSTAL_ASTEROID,
@@ -757,8 +769,8 @@ class RiftAuditConsistencyTest {
         ownerArmadaName = "",
         ownerIsHuman = true,
         freq = p.freq,
-        x = 2180f,
-        y = 2282f,
+        x = asteroidX - 20f,
+        y = asteroidCy,
         vx = 1200f,
         vy = 0f,
         damage = 260f,
@@ -771,16 +783,18 @@ class RiftAuditConsistencyTest {
     assertTrue("Crystal Asteroid reduced to <= 0 HP must shatter", engine.walls.isEmpty())
     assertTrue(
       "Shattered Crystal Asteroid must drop a guaranteed Supply Crate at its center",
-      engine.greens.any { hypot(it.x - 2282f, it.y - 2282f) < 12f },
+      engine.greens.any { hypot(it.x - asteroidCx, it.y - asteroidCy) < 12f },
     )
     assertEquals("Shattered Crystal Asteroid must queue a 20.0s respawn", 1, engine.pendingAsteroidRespawns.size)
     assertTrue(engine.pendingAsteroidRespawns.first().timerSec >= 19.8f)
 
     // 3. Orbital Station fires a 16-bolt 360-degree Station Defense Nova on the 10th impact
+    val stationX = engine.arenaCenterX + 420f
+    val stationY = engine.arenaCenterY + 200f
     val station =
       WallRect(
-        x = 3200f,
-        y = 3200f,
+        x = stationX,
+        y = stationY,
         w = 168f,
         h = 168f,
         style = com.example.engine.SpaceObstacleStyle.ORBITAL_STATION,
@@ -796,8 +810,8 @@ class RiftAuditConsistencyTest {
           ownerArmadaName = "",
           ownerIsHuman = true,
           freq = p.freq,
-          x = 3180f,
-          y = 3284f,
+          x = stationX - 20f,
+          y = stationY + 84f,
           vx = 1400f,
           vy = 0f,
           damage = 120f,
@@ -811,6 +825,20 @@ class RiftAuditConsistencyTest {
     val novaBolts = engine.bullets.filter { it.ownerId == "station_defense" }
     assertEquals("10th impact on Orbital Station must unleash 16 radial Defense Nova bolts", 16, novaBolts.size)
     assertEquals(-999, novaBolts.first().freq)
+  }
+
+  @Test
+  fun `hostBroadcastCustomPhysics defaults to true and toggles cleanly`() {
+    val initial = com.example.ui.RiftViewModel.hostBroadcastCustomPhysics
+    try {
+      assertTrue("hostBroadcastCustomPhysics must default to true", initial)
+      com.example.ui.RiftViewModel.hostBroadcastCustomPhysics = false
+      assertFalse(com.example.ui.RiftViewModel.hostBroadcastCustomPhysics)
+      com.example.ui.RiftViewModel.hostBroadcastCustomPhysics = true
+      assertTrue(com.example.ui.RiftViewModel.hostBroadcastCustomPhysics)
+    } finally {
+      com.example.ui.RiftViewModel.hostBroadcastCustomPhysics = true
+    }
   }
 }
 

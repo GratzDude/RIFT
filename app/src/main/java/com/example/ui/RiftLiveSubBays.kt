@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -3194,8 +3195,17 @@ internal fun GameModesRightCustomBay(
   onQuickCreateCustomGame: () -> Unit,
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
 ) {
+  val context = LocalContext.current
+  val layoutPrefs = remember(context) { context.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE) }
   var rightTab by remember { mutableIntStateOf(0) } // 0 = PUBLIC BROWSER, 1 = CREATE RIFT
-  var hostBroadcastPhysics by remember { mutableStateOf(true) }
+  var hostBroadcastPhysics by remember {
+    mutableStateOf(
+      layoutPrefs.getBoolean("host_broadcast_custom_physics", RiftViewModel.hostBroadcastCustomPhysics)
+    )
+  }
+  LaunchedEffect(hostBroadcastPhysics) {
+    RiftViewModel.hostBroadcastCustomPhysics = hostBroadcastPhysics
+  }
   val publicVisibleRooms =
     remember(publicCustomGames, engineCustomGames, unlockedPrivateCodes) {
       val merged = LinkedHashMap<String, CustomGameConfig>()
@@ -3878,7 +3888,12 @@ internal fun GameModesRightCustomBay(
                 primaryBorder = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF38BDF8),
                 secondaryBorder = Color(0xFF091528),
               )
-              .clickable { hostBroadcastPhysics = !hostBroadcastPhysics }
+              .clickable {
+                val next = !hostBroadcastPhysics
+                hostBroadcastPhysics = next
+                RiftViewModel.hostBroadcastCustomPhysics = next
+                layoutPrefs.edit().putBoolean("host_broadcast_custom_physics", next).apply()
+              }
               .padding(horizontal = 8.dp)
               .testTag("custom_toggle_host_broadcast_physics"),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -3908,7 +3923,10 @@ internal fun GameModesRightCustomBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .heightIn(min = 48.dp)
-              .clickable { onQuickCreateCustomGame() }
+              .clickable {
+                RiftViewModel.hostBroadcastCustomPhysics = hostBroadcastPhysics
+                onQuickCreateCustomGame()
+              }
               .padding(vertical = 4.dp)
               .testTag("hub_btn_quick_create_custom"),
           contentAlignment = Alignment.Center,

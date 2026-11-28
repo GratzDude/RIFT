@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 146
+const val CURRENT_RIFT_BUILD_VERSION = 147
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 147,
+      versionTag = "v1.0.147 // BUILD #147",
+      releaseDate = "Nov 28, 2026",
+      headline = "Live Host Broadcast Physics Wiring, Numberless Accessible Tutorial & Spectator HUD Controls, Squadron/Syndicate Sync & Unit Test Alignment",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "End-to-End Host Broadcast Physics Wiring: Persisted the Custom Rift Host Broadcast Physics toggle across sessions and wired it directly into RiftViewModel room publication so LIVE custom rooms automatically broadcast Star Forge physics calibration and 5%-step damage/flux scales to joining pilots while LOCAL rooms keep overrides strictly local.",
+          "Numberless Tutorial Hull Switcher, Accessible HUD Controls & Accurate Convergence Warnings: Replaced numeric hull indices in the Practice Tutorial bar with numberless 3-letter hull callouts (VIP through FRM), expanded tutorial and Ally Spectator selector hit targets to 48dp minimum without enlarging visual bar silhouettes, and updated Unstable Rift warnings to reflect lethal convergence outside Safe Harbor.",
+          "Squadron/Syndicate Sync & Green Consistency Suite: Replaced remaining legacy roster copy with Squadron wording, preserved Syndicate tags and names during engine JSON stats sync, and aligned the full Robolectric engine consistency test suite with active match physics, tester Shard balances, the 16-crate drop table, lethal Unstable Rift convergence, and host broadcast toggle behavior.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 146,
       versionTag = "v1.0.146 // BUILD #146",
       releaseDate = "Nov 28, 2026",
       headline = "Automatic Google Drive Live Codebase, Commit Diff & Zero-Truncation Slice Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DRIVE LIVE SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

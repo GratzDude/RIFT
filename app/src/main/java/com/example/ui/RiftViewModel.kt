@@ -718,7 +718,7 @@ class RiftViewModel(
       return
     }
     if (cleanTarget.equals(initialCallsign, ignoreCase = true)) {
-      onResult(null, "CANNOT ADD YOUR OWN CALLSIGN TO STRIKE WING ROSTER.")
+      onResult(null, "CANNOT ADD YOUR OWN CALLSIGN TO SQUADRON ROSTER.")
       return
     }
     val existingLocal = localPrefs.addFriendByCallsign(cleanTarget)
@@ -791,6 +791,24 @@ class RiftViewModel(
           Log.w(TAG, "Failed to publish custom game room", e)
           false
         }
+      if (ok && hostBroadcastCustomPhysics) {
+        runCatching {
+          val payloadObj =
+            JSONObject(com.example.engine.RiftCalibrationState.exportGameplaySyncPayloadJson(null)).apply {
+              put("botsEnabled", room.botsEnabled)
+              put("damageTakenScalePct", com.example.data.snapCustomFivePercentScale(room.damageTakenScalePct))
+              put("weaponFluxCostScalePct", com.example.data.snapCustomFivePercentScale(room.weaponFluxCostScalePct))
+            }
+          repository.broadcastCustomGameCalibration(
+            room.instanceId,
+            room.hostCallsign.ifBlank { initialCallsign },
+            payloadObj.toString(),
+          )
+        }.onFailure { err ->
+          if (err is CancellationException) throw err
+          Log.w(TAG, "Failed to broadcast custom room physics calibration", err)
+        }
+      }
       onResult(ok)
     }
   }
@@ -834,6 +852,9 @@ class RiftViewModel(
       try {
         val obj = JSONObject(payloadJson)
         val callsign = obj.optString("callsign", initialCallsign)
+        val syndicateTag = obj.optString("syndicateTag", "").trim()
+        val syndicateName =
+          obj.optString("syndicateName", if (syndicateTag.isEmpty()) "Unaffiliated" else "$syndicateTag Syndicate")
         val shipId = obj.optLong("shipId", 1L)
         val foundry = obj.optString("foundry", "Independent")
         val mode = repository.sanitizeSectorMode(obj.optString("mode", "SECTOR_CONVERGENCE"))
@@ -853,8 +874,8 @@ class RiftViewModel(
           PilotDossier(
             userId = currentUserId,
             callsign = callsign,
-            syndicateTag = "",
-            syndicateName = "Unaffiliated",
+            syndicateTag = syndicateTag,
+            syndicateName = syndicateName,
             preferredShipId = shipId,
             preferredFoundry = foundry,
             preferredMode = mode,
@@ -872,7 +893,7 @@ class RiftViewModel(
             userId = currentUserId,
             callsign = callsign,
             shipId = shipId,
-            syndicateTag = "",
+            syndicateTag = syndicateTag,
             foundry = foundry,
             pvpKills = pvpKills,
             pvpDeaths = pvpDeaths,
@@ -1131,8 +1152,11 @@ class RiftViewModel(
     return root.toString()
   }
 
-  private companion object {
-    const val TAG = "RiftViewModel"
-    const val STOP_TIMEOUT_MILLIS = 5000L
+  companion object {
+    private const val TAG = "RiftViewModel"
+    private const val STOP_TIMEOUT_MILLIS = 5000L
+
+    @Volatile
+    var hostBroadcastCustomPhysics: Boolean = true
   }
 }

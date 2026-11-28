@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -443,20 +444,35 @@ fun RiftHudOverlay(
     Row(
      modifier =
       Modifier.align(Alignment.TopCenter)
-       .padding(top = 6.dp)
+       .padding(top = 0.dp)
        .zIndex(15f)
-       .clip(RoundedCornerShape(10.dp))
-       .background(Color(0xDD050C1A))
-       .border(1.dp, Color(0xFF00F5D4).copy(alpha = 0.72f), RoundedCornerShape(10.dp))
-       .padding(horizontal = 8.dp, vertical = 4.dp)
+       .drawBehind {
+        val barH = 28.dp.toPx().coerceAtMost(size.height)
+        val topY = (size.height - barH) * 0.5f
+        val cr = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+        drawRoundRect(
+         color = Color(0xDD050C1A),
+         topLeft = Offset(0f, topY),
+         size = Size(size.width, barH),
+         cornerRadius = cr,
+        )
+        drawRoundRect(
+         color = Color(0xFF00F5D4).copy(alpha = 0.72f),
+         topLeft = Offset(0f, topY),
+         size = Size(size.width, barH),
+         cornerRadius = cr,
+         style = Stroke(width = 1.dp.toPx()),
+        )
+       }
+       .padding(horizontal = 8.dp)
        .testTag("practice_rift_top_bar"),
      verticalAlignment = Alignment.CenterVertically,
-     horizontalArrangement = Arrangement.spacedBy(4.dp),
+     horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
      Text(
       text = "TUTORIAL",
       color = Color(0xFF00F5D4),
-      fontSize = (9.2f * textScale).sp,
+      fontSize = (9.0f * textScale).sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       style = WingTelemetryTextStyle,
@@ -464,59 +480,90 @@ fun RiftHudOverlay(
      )
      for (hullId in 1..10) {
       val isActiveHull = player.shipId == hullId
+      val hullCode =
+       when (hullId) {
+        1 -> "VIP"
+        2 -> "RIC"
+        3 -> "SUP"
+        4 -> "GOL"
+        5 -> "TWN"
+        6 -> "DIS"
+        7 -> "VAL"
+        8 -> "MNT"
+        9 -> "ECL"
+        else -> "FRM"
+       }
       Box(
        modifier =
-        Modifier.clip(RoundedCornerShape(6.dp))
-         .background(if (isActiveHull) Color(0xFF00F5D4).copy(alpha = 0.26f) else Color(0xFF0C182B))
-         .border(
-          width = 1.dp,
-          color = if (isActiveHull) Color(0xFF00F5D4) else Color(0xFF334155),
-          shape = RoundedCornerShape(6.dp),
-         )
+        Modifier.minimumInteractiveComponentSize()
+         .heightIn(min = 48.dp)
          .clickable {
           engine.switchLocalPlayerShip(hullId, forceFromHangar = true)
           engine.localPlayer.flux = engine.localPlayer.maxFlux
          }
-         .padding(horizontal = 6.dp, vertical = 3.dp)
          .testTag("practice_rift_hull_$hullId"),
        contentAlignment = Alignment.Center,
       ) {
-       Text(
-        text = "$hullId",
-        color = if (isActiveHull) Color.White else Color(0xFF94A3B8),
-        fontSize = (8.6f * textScale).sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-       )
+       Box(
+        modifier =
+         Modifier.clip(RoundedCornerShape(6.dp))
+          .background(if (isActiveHull) Color(0xFF00F5D4).copy(alpha = 0.26f) else Color(0xFF0C182B))
+          .border(
+           width = 1.dp,
+           color = if (isActiveHull) Color(0xFF00F5D4) else Color(0xFF334155),
+           shape = RoundedCornerShape(6.dp),
+          )
+          .padding(horizontal = 5.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+       ) {
+        Text(
+         text = hullCode,
+         color = if (isActiveHull) Color.White else Color(0xFF94A3B8),
+         fontSize = (8.0f * textScale).sp,
+         fontWeight = FontWeight.Black,
+         fontFamily = FontFamily.Monospace,
+         maxLines = 1,
+         softWrap = false,
+        )
+       }
       }
      }
      Box(
       modifier =
-       Modifier.padding(start = 3.dp)
-        .goldenRiftTutorialHighlight(
+       Modifier.padding(start = 2.dp)
+        .minimumInteractiveComponentSize()
+        .heightIn(min = 48.dp)
+        .clickable { onRequestExitTutorial() }
+        .testTag("practice_rift_exit_btn"),
+      contentAlignment = Alignment.Center,
+     ) {
+      Box(
+       modifier =
+        Modifier.goldenRiftTutorialHighlight(
          active = highlightExitBtn,
          phaseRad = tutorialPhaseRad,
          cornerRadius = 6.dp,
         )
-        .clip(RoundedCornerShape(6.dp))
-        .background(Color(0xFF0D253B))
-        .border(
-         1.dp,
-         if (highlightExitBtn) Color(0xFFFFD700) else Color(0xFF38BDF8),
-         RoundedCornerShape(6.dp),
-        )
-        .clickable { onRequestExitTutorial() }
-        .padding(horizontal = 8.dp, vertical = 3.dp)
-        .testTag("practice_rift_exit_btn"),
-      contentAlignment = Alignment.Center,
-     ) {
-      Text(
-       text = "EXIT TUTORIAL",
-       color = if (highlightExitBtn) Color(0xFFFEF08A) else Color(0xFF38BDF8),
-       fontSize = (8.6f * textScale).sp,
-       fontWeight = FontWeight.Black,
-       fontFamily = FontFamily.Monospace,
-      )
+         .clip(RoundedCornerShape(6.dp))
+         .background(Color(0xFF0D253B))
+         .border(
+          1.dp,
+          if (highlightExitBtn) Color(0xFFFFD700) else Color(0xFF38BDF8),
+          RoundedCornerShape(6.dp),
+         )
+         .padding(horizontal = 8.dp, vertical = 3.dp),
+       contentAlignment = Alignment.Center,
+      ) {
+       Text(
+        text = "EXIT TUTORIAL",
+        color = if (highlightExitBtn) Color(0xFFFEF08A) else Color(0xFF38BDF8),
+        fontSize = (8.4f * textScale).sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+       )
+      }
      }
     }
 
@@ -1027,7 +1074,7 @@ fun RiftHudOverlay(
    when {
     hasUnstableRift -> {
      promptTitle = String.format(Locale.US, "UNSTABLE RIFT CONVERGENCE • DETONATION IN %.1fs", activeUnstableRift!!.life.coerceAtLeast(0f))
-     promptSubtitle = if (safeZoneActive) "SEEK CENTER SAFE HARBOR IMMEDIATELY (75% MAX FLUX BLAST)" else "EVACUATE BLAST ZONE IMMEDIATELY (75% MAX FLUX BLAST)"
+     promptSubtitle = if (safeZoneActive) "RETURN TO SAFE HARBOR IMMEDIATELY (LETHAL OUTSIDE SAFE HARBOR)" else "CLEAR BLAST ZONE IMMEDIATELY (LETHAL CONVERGENCE)"
      promptBg = Color(0xF0280714); promptBorder = Color(0xFFFACC15).copy(alpha = pulseWave); promptTextColor = Color(0xFFFEF08A)
     }
     hasShutdown -> {
@@ -1673,7 +1720,7 @@ private fun AllySpectatorSelectorCard(
  activeTarget: ShipEntity?,
  respawnTimerSec: Float,
  isRoundEliminated: Boolean,
- isStasisCaptured: Boolean,
+ @Suppress("UNUSED_PARAMETER") isStasisCaptured: Boolean,
  textScale: Float,
  bgColor: Color = Color(0xEE06101F),
  borderColor: Color = Color(0xAA38BDF8),
@@ -1690,31 +1737,46 @@ private fun AllySpectatorSelectorCard(
  }
 
  Column(
-  modifier = Modifier.widthIn(min = 216.dp, max = 310.dp).clip(RoundedCornerShape(12.dp)).background(bgColor)
-   .border((1.2f * borderWeight).dp, borderColor, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp)
+  modifier = Modifier.widthIn(min = 240.dp, max = 336.dp).clip(RoundedCornerShape(12.dp)).background(bgColor)
+   .border((1.2f * borderWeight).dp, borderColor, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 5.dp)
    .testTag("hud_ally_spectator_box"),
-  verticalArrangement = Arrangement.spacedBy(6.dp),
+  verticalArrangement = Arrangement.spacedBy(4.dp),
  ) {
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-   Column {
-    Text("TEAMMATE SPECTATOR (${livingAllies.size})", color = accentColor, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle)
-    Text(statusLabel, color = Color(0xFFFACC15), fontSize = (7.2f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle)
+   Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
+    Text("TEAMMATE SPECTATOR (${livingAllies.size})", color = accentColor, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(statusLabel, color = Color(0xFFFACC15), fontSize = (7.2f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
    }
-   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
     if (livingAllies.size > 1) {
      Box(
-      modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)).clickable { onCyclePrev() }.testTag("btn_spectate_prev"),
+      modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCyclePrev() }.testTag("btn_spectate_prev"),
       contentAlignment = Alignment.Center,
-     ) { Text("<", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+     ) {
+      Box(
+       modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)),
+       contentAlignment = Alignment.Center,
+      ) { Text("<", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+     }
      Box(
-      modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)).clickable { onCycleNext() }.testTag("btn_spectate_next"),
+      modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCycleNext() }.testTag("btn_spectate_next"),
       contentAlignment = Alignment.Center,
-     ) { Text(">", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+     ) {
+      Box(
+       modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)),
+       contentAlignment = Alignment.Center,
+      ) { Text(">", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+     }
     }
     Box(
-     modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1026)).border(0.9.dp, Color(0xFF94A3B8), RoundedCornerShape(6.dp)).clickable { onCollapse() }.testTag("btn_collapse_spectator_box"),
+     modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCollapse() }.testTag("btn_collapse_spectator_box"),
      contentAlignment = Alignment.Center,
-    ) { Text("X", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+    ) {
+     Box(
+      modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1026)).border(0.9.dp, Color(0xFF94A3B8), RoundedCornerShape(6.dp)),
+      contentAlignment = Alignment.Center,
+     ) { Text("X", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+    }
    }
   }
 
