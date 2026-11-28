@@ -123,6 +123,9 @@ internal fun RiftVerticalCard(
   badgeText: String? = null,
   badgeColor: Color = secondaryAccent,
   showBadgeResonanceIcon: Boolean = false,
+  secondaryBadgeText: String? = null,
+  secondaryBadgeColor: Color = Color(0xFFFFD700),
+  showSecondaryBadgeResonanceIcon: Boolean = false,
   shardCost: Long? = null,
   statusLabel: String? = null,
   statusColor: Color = accent,
@@ -219,8 +222,9 @@ internal fun RiftVerticalCard(
             )
           }
 
-          // 3. Open 4-corner targeting reticle ticks + tapered laser underline when highlighted
-          if (isHighlighted) {
+          // 3. Open 4-corner targeting reticle ticks + tapered laser underline ONLY on non-hero highlighted cards
+          // (heroHubMode cards float purely on edge-free radial feathers & auras with zero dividers or corner ticks)
+          if (isHighlighted && !heroHubMode) {
             val tick = minOf(6.dp.toPx(), w * 0.12f, h * 0.24f)
             val sw = 1.2.dp.toPx()
             val c = accent.copy(alpha = 0.92f)
@@ -249,33 +253,6 @@ internal fun RiftVerticalCard(
               start = Offset(w * 0.06f, yLine),
               end = Offset(w * 0.94f, yLine),
               strokeWidth = 1.5.dp.toPx(),
-              cap = StrokeCap.Round,
-            )
-          } else {
-            val yLine = (h - 0.8.dp.toPx()).coerceAtLeast(1f)
-            drawLine(
-              brush =
-                Brush.horizontalGradient(
-                  colorStops =
-                    if (isRightColumn) {
-                      arrayOf(
-                        0.00f to Color.Transparent,
-                        0.30f to accent.copy(alpha = if (isCompactPeer) 0.22f else 0.34f),
-                        0.82f to secondaryAccent.copy(alpha = if (isCompactPeer) 0.14f else 0.24f),
-                        1.00f to Color.Transparent,
-                      )
-                    } else {
-                      arrayOf(
-                        0.00f to Color.Transparent,
-                        0.18f to secondaryAccent.copy(alpha = if (isCompactPeer) 0.14f else 0.24f),
-                        0.70f to accent.copy(alpha = if (isCompactPeer) 0.22f else 0.34f),
-                        1.00f to Color.Transparent,
-                      )
-                    },
-                ),
-              start = Offset(w * 0.08f, yLine),
-              end = Offset(w * 0.92f, yLine),
-              strokeWidth = 0.85.dp.toPx(),
               cap = StrokeCap.Round,
             )
           }
@@ -380,9 +357,9 @@ internal fun RiftVerticalCard(
     } else {
       val visualDp =
         when {
-          heroHubMode && maxHeight >= 156.dp -> 84.dp
-          heroHubMode && maxHeight >= 126.dp -> 78.dp
-          heroHubMode -> 74.dp
+          heroHubMode && maxHeight >= 150.dp -> 88.dp
+          heroHubMode && maxHeight >= 122.dp -> 82.dp
+          heroHubMode -> 76.dp
           isHighlighted -> 76.dp
           maxHeight >= 120.dp -> 54.dp
           else -> 46.dp
@@ -421,20 +398,22 @@ internal fun RiftVerticalCard(
             ),
         )
 
-        Text(
-          text = subtitle,
-          color = Color(0xFFCBD5E1),
-          fontSize = subtitleFontSp,
-          fontWeight = FontWeight.SemiBold,
-          fontFamily = FontFamily.SansSerif,
-          textAlign = TextAlign.Center,
-          lineHeight = 11.6.sp,
-          maxLines = if (heroHubMode) 1 else 2,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = bodyShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+        if (subtitle.isNotBlank()) {
+          Text(
+            text = subtitle,
+            color = Color(0xFFCBD5E1),
+            fontSize = subtitleFontSp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.SansSerif,
+            textAlign = TextAlign.Center,
+            lineHeight = 11.6.sp,
+            maxLines = if (heroHubMode) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = bodyShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
 
-        // Borderless inline HUD telemetry (badge / shard cost / status — zero boxed corner tags)
+        // Borderless inline HUD telemetry (badge / secondary badge / shard cost / status — zero boxed corner tags)
         if (!badgeText.isNullOrBlank()) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -447,6 +426,27 @@ internal fun RiftVerticalCard(
               text = badgeText,
               color = badgeColor,
               fontSize = 9.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = bodyShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          }
+        }
+
+        if (!secondaryBadgeText.isNullOrBlank()) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            if (showSecondaryBadgeResonanceIcon) {
+              ResonanceCrestIcon(sizeDp = 10.5.dp)
+            }
+            Text(
+              text = secondaryBadgeText,
+              color = secondaryBadgeColor,
+              fontSize = 9.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -491,145 +491,45 @@ internal fun RiftVerticalCard(
 }
 
 @Composable
+internal fun Brawl3dMenuEmblem(
+  iconKey: String,
+  sizeDp: Dp,
+) {
+  val bmp =
+    remember(iconKey, RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getBrawl3dMenuIconBitmap(iconKey, 192).asImageBitmap()
+    }
+  Image(
+    bitmap = bmp,
+    contentDescription = iconKey,
+    contentScale = ContentScale.Fit,
+    filterQuality = FilterQuality.High,
+    modifier = Modifier.size(sizeDp),
+  )
+}
+
+@Composable
 internal fun SubspaceWaveformEmblem(
   sizeDp: Dp,
-  hasUnread: Boolean,
+  @Suppress("UNUSED_PARAMETER") hasUnread: Boolean,
 ) {
-  Box(modifier = Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val cx = center.x
-      val cy = center.y
-      val r = size.minDimension * 0.45f
-      drawCircle(
-        brush = Brush.radialGradient(listOf(Color(0xFF0E2C47), Color(0xFF060D1A), Color(0xFF02050B))),
-        radius = r,
-        center = center,
-      )
-      drawCircle(
-        color = if (hasUnread) Color(0xFFFB7185) else Color(0xFF00F5D4),
-        radius = r,
-        center = center,
-        style = Stroke(width = 1.4.dp.toPx()),
-      )
-      val barCount = 7
-      val barSpan = r * 1.18f
-      val startX = cx - barSpan * 0.5f
-      val step = barSpan / (barCount - 1).coerceAtLeast(1)
-      val heights = floatArrayOf(0.32f, 0.58f, 0.88f, 1.0f, 0.82f, 0.50f, 0.30f)
-      for (i in 0 until barCount) {
-        val x = startX + i * step
-        val halfH = r * 0.46f * heights[i]
-        drawLine(
-          brush = Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF00F5D4))),
-          start = Offset(x, cy - halfH),
-          end = Offset(x, cy + halfH),
-          strokeWidth = 2.1.dp.toPx(),
-          cap = StrokeCap.Round,
-        )
-      }
-    }
-  }
+  Brawl3dMenuEmblem(iconKey = "SUBSPACE_COMMS", sizeDp = sizeDp)
 }
 
 @Composable
 internal fun ActiveRiftsEmblem(
   sizeDp: Dp,
 ) {
-  Box(modifier = Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val cx = center.x
-      val cy = center.y
-      val r = size.minDimension * 0.45f
-      drawCircle(
-        brush = Brush.radialGradient(listOf(Color(0xFF281A06), Color(0xFF091528), Color(0xFF02050B))),
-        radius = r,
-        center = center,
-      )
-      drawCircle(
-        brush = Brush.sweepGradient(listOf(Color(0xFFFFD700), Color(0xFF00F5D4), Color(0xFFA855F7), Color(0xFFFFD700))),
-        radius = r,
-        center = center,
-        style = Stroke(width = 1.6.dp.toPx()),
-      )
-      drawArc(
-        color = Color(0xFF00F5D4),
-        startAngle = -35f,
-        sweepAngle = 115f,
-        useCenter = false,
-        topLeft = Offset(cx - r * 0.68f, cy - r * 0.68f),
-        size = Size(r * 1.36f, r * 1.36f),
-        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-      )
-      drawArc(
-        color = Color(0xFFFFD700),
-        startAngle = 145f,
-        sweepAngle = 115f,
-        useCenter = false,
-        topLeft = Offset(cx - r * 0.68f, cy - r * 0.68f),
-        size = Size(r * 1.36f, r * 1.36f),
-        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-      )
-      drawCircle(
-        brush = Brush.radialGradient(listOf(Color(0xFF00F5D4).copy(alpha = 0.55f), Color.Transparent)),
-        radius = r * 0.42f,
-        center = center,
-      )
-    }
-  }
+  Brawl3dMenuEmblem(iconKey = "ACTIVE_RIFTS", sizeDp = sizeDp)
 }
 
 @Composable
 internal fun PrismaticShardClusterEmblem(
   sizeDp: Dp,
-  accentColor: Color,
-  crystalCount: Int = 3,
+  @Suppress("UNUSED_PARAMETER") accentColor: Color,
+  @Suppress("UNUSED_PARAMETER") crystalCount: Int = 3,
 ) {
-  Box(modifier = Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val cx = center.x
-      val cy = center.y
-      val r = size.minDimension * 0.45f
-      drawCircle(
-        brush = Brush.radialGradient(listOf(accentColor.copy(alpha = 0.25f), Color(0xFF060D1A), Color(0xFF02050B))),
-        radius = r,
-        center = center,
-      )
-      drawCircle(
-        color = accentColor.copy(alpha = 0.78f),
-        radius = r,
-        center = center,
-        style = Stroke(width = 1.25.dp.toPx()),
-      )
-
-      fun drawFacetedGem(gx: Float, gy: Float, gw: Float, gh: Float, fillA: Color, fillB: Color) {
-        val p =
-          Path().apply {
-            moveTo(gx, gy - gh * 0.5f)
-            lineTo(gx + gw * 0.5f, gy - gh * 0.08f)
-            lineTo(gx + gw * 0.28f, gy + gh * 0.5f)
-            lineTo(gx - gw * 0.28f, gy + gh * 0.5f)
-            lineTo(gx - gw * 0.5f, gy - gh * 0.08f)
-            close()
-          }
-        drawPath(p, brush = Brush.verticalGradient(listOf(fillA, fillB)))
-        drawPath(p, color = Color.White.copy(alpha = 0.65f), style = Stroke(width = 0.9.dp.toPx()))
-        drawLine(
-          color = Color.White.copy(alpha = 0.55f),
-          start = Offset(gx, gy - gh * 0.48f),
-          end = Offset(gx, gy + gh * 0.44f),
-          strokeWidth = 0.8.dp.toPx(),
-        )
-      }
-
-      if (crystalCount >= 3) {
-        drawFacetedGem(cx - r * 0.34f, cy + r * 0.08f, r * 0.44f, r * 0.68f, Color(0xFF38BDF8), accentColor)
-        drawFacetedGem(cx + r * 0.34f, cy + r * 0.08f, r * 0.44f, r * 0.68f, Color(0xFF00F5D4), accentColor)
-      } else if (crystalCount == 2) {
-        drawFacetedGem(cx - r * 0.28f, cy + r * 0.06f, r * 0.48f, r * 0.72f, Color(0xFF38BDF8), accentColor)
-      }
-      drawFacetedGem(cx, cy - r * 0.02f, r * 0.60f, r * 0.96f, Color(0xFFE0F2FE), accentColor)
-    }
-  }
+  Brawl3dMenuEmblem(iconKey = "SHARD_STORE", sizeDp = sizeDp)
 }
 
 @Composable

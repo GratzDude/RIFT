@@ -92,6 +92,11 @@ class ExampleRobolectricTest {
 
     assertNotNull(RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.ORBITAL_STATION, 0))
     assertNotNull(RiftSpriteBaker.getNexusHubModuleEmblemBitmap("HANGAR_DECK", activeShipId = 1))
+    for (iconKey in listOf("RESONANCE", "SUBSPACE_COMMS", "ACTIVE_RIFTS", "SHARD_STORE")) {
+      val iconBmp = RiftSpriteBaker.getBrawl3dMenuIconBitmap(iconKey)
+      assertNotNull(iconBmp)
+      assertTrue("Expected positive dimensions for $iconKey", iconBmp.width > 0 && iconBmp.height > 0)
+    }
 
     // Exercise the exact Safe-Harbor Holo-Ring & Playfield Rift Canvas calls used by AuthScreen & Arena
     val testBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)

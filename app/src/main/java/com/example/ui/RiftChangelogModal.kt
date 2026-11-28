@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 147
+const val CURRENT_RIFT_BUILD_VERSION = 148
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 148,
+      versionTag = "v1.0.148 // BUILD #148",
+      releaseDate = "Nov 28, 2026",
+      headline = "Screen 1 Main Rift Hub Redesign, Tactile 3D Menu Icons & Full Divider Purge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Tactile 3D Sculpted Hub Icons: Replaced the flat 2D circular menu drawings for Resonance, Subspace Comms, Active Rifts, and Shard Store with cached 192x192 procedural 3D raymarched emblems featuring 3/4 tilted depth, glossy clearcoat highlights, vibrant shadow ramps, emissive cores, crisp outer ink contours, and soft drop shadows prewarmed at startup.",
+          "Centered Overwatch Crown & Full Divider Purge: Removed the cockpit visor horizon hairlines, corner-pod laser filaments, unselected card underlines, Hub-stage sector chevrons, top-right launch badge, and top-left Switch Account shortcut, centering a clean 3-line OVERWATCH crown directly above the full-height circular Overwatch ring.",
+          "Decluttered 4-Station Hub Wings & Balanced Corner Pods: Enlarged the 4 primary Hub station icons, removed redundant filler subtitles, added live ship Resonance beneath Hangar Deck, displayed live online pilot counts on Subspace Comms and Active Rifts, paired Tutorial with Shard Store on the bottom-left pod, aligned Helm Systems cleanly top-right, and simplified Syndicates and Squadron readouts on the bottom-right pod.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 147,
       versionTag = "v1.0.147 // BUILD #147",
       releaseDate = "Nov 28, 2026",
       headline = "Live Host Broadcast Physics Wiring, Numberless Accessible Tutorial & Spectator HUD Controls, Squadron/Syndicate Sync & Unit Test Alignment",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HOST PHYSICS & HUD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
