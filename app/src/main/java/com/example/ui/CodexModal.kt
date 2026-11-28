@@ -1,17 +1,7 @@
 package com.example.ui
 
-import androidx.compose.runtime.Composable
-
 /**
- * Retired in BUILD #141.
- * Live Tactical Codex now runs inside OrbitalHubSpatialStage via LiveCodexSideBay (RiftLiveSubBays.kt).
- * BuffIconPreview has been hoisted to RiftHubCardsAndStoreBays.kt with a borderless radial halo.
- * Minimal no-op stub retained only because untouched legacy SettingsModal.kt references CodexModal.
+ * Retired in BUILD #145.
+ * Live Rift Codex & Tactical Handbook now runs inside OrbitalHubSpatialStage
+ * via CodexSideBay (RiftLiveSubBays.kt) and the circular Overwatch lens (NexusAiConsoleModal.kt).
  */
-@Suppress("UNUSED_PARAMETER")
-@Composable
-fun CodexModal(
-  isNexusStreaming: Boolean = false,
-  onOpenNexus: () -> Unit = {},
-  onCloseModal: () -> Unit = {},
-) {}

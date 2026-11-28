@@ -222,32 +222,154 @@ jobs:
       - name: Bundle Live Codebase & Build Log for Gemini Review
         if: always()
         run: |
+          set -euo pipefail
+          rm -f RIFT-codebase*.md
+          FENCE=$(printf '\x60\x60\x60')
+          SNAP_VER="${RIFT_VERSION_CODE:-${{ github.run_number }}}"
+          SNAP_NAME="${RIFT_VERSION_NAME:-1.0.${SNAP_VER}}"
+          MAX_BYTES=1400000
+
+          SEARCH_PATHS=()
+          for candidate in .github docs app public index.html build.gradle.kts settings.gradle.kts gradle.properties gradle/libs.versions.toml; do
+            if [ -e "$candidate" ]; then
+              SEARCH_PATHS+=("$candidate")
+            fi
+          done
+
+          FILE_LIST=$(mktemp)
+          trap 'rm -f "$FILE_LIST"' EXIT
+
+          if [ "${#SEARCH_PATHS[@]}" -gt 0 ]; then
+            find "${SEARCH_PATHS[@]}" -type f \
+              \( -name "*.kt" -o -name "*.kts" -o -name "*.xml" -o -name "*.json" -o -name "*.md" -o -name "*.yml" -o -name "*.yaml" -o -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.pro" -o -name "*.properties" -o -name "*.toml" \) \
+              -not -path "*/build/*" \
+              -not -path "*/.gradle/*" \
+              -not -name "*google-services*.json" \
+              -not -path "*/auth_fallback.xml" \
+              -not -name "*local.properties" \
+              -not -name "*.jks" \
+              -not -name "*.keystore" \
+              -not -name "*.pem" \
+              -not -name "RIFT-codebase*.md" \
+              2>/dev/null | sed 's|^\./||' | LC_ALL=C sort -u > "$FILE_LIST"
+          else
+            : > "$FILE_LIST"
+          fi
+
+          volume_for_file() {
+            case "$1" in
+              app/src/main/java/com/example/engine/*)
+                echo "RIFT-codebase-2-engine"
+                ;;
+              app/src/main/java/com/example/ui/NexusAiConsoleModal.kt|app/src/main/java/com/example/ui/RiftHubCardsAndStoreBays.kt|app/src/main/java/com/example/ui/RiftLiveSubBays.kt|app/src/main/java/com/example/ui/RiftChangelogModal.kt)
+                echo "RIFT-codebase-3-ui-hub"
+                ;;
+              app/src/main/java/com/example/ui/*|app/src/main/assets/*|public/*|index.html)
+                echo "RIFT-codebase-4-ui-forge-hud"
+                ;;
+              .github/*|docs/*|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|app/build.gradle.kts|app/proguard-rules.pro|app/src/main/AndroidManifest.xml|app/src/main/java/com/example/data/*|app/src/main/java/com/example/*.kt|app/src/main/res/*|app/src/test/*|app/src/androidTest/*)
+                echo "RIFT-codebase-1-core-data"
+                ;;
+              *)
+                echo "RIFT-codebase-4-ui-forge-hud"
+                ;;
+            esac
+          }
+
           {
-            echo "# RIFT — Full Codebase Snapshot (Build #${{ env.RIFT_VERSION_CODE }} • v${{ env.RIFT_VERSION_NAME }} • CI Run #${{ github.run_number }})"
+            echo "# RIFT — Codebase Snapshot (Volume 1: Core, Config, Data & Resources • Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})"
+            echo ""
             echo "## 0. Latest Gradle Build Output (Tail)"
-            echo '```text'
-            tail -n 120 gradle-build.log 2>/dev/null || echo "No gradle log found"
-            echo '```'
-            echo "## 1. Directory Tree"
-            echo '```text'
-            find app public index.html build.gradle.kts settings.gradle.kts -maxdepth 6 -not -path "*/build/*" -not -name "google-services.json" 2>/dev/null | sort
-            echo '```'
+            echo "${FENCE}text"
+            tail -n 140 gradle-build.log 2>/dev/null || echo "No gradle log found"
+            echo "${FENCE}"
+            echo ""
+            echo "## 1. Full Repository Manifest"
+            echo "${FENCE}text"
+            while IFS= read -r mf; do
+              [ -n "$mf" ] || continue
+              lines=$(wc -l < "$mf" | tr -d ' ')
+              vol=$(volume_for_file "$mf")
+              printf "%-72s | %6s lines | %s\n" "$mf" "$lines" "$vol"
+            done < "$FILE_LIST"
+            echo "${FENCE}"
+            echo ""
             echo "## 2. Source Code Files"
-            find app public index.html build.gradle.kts settings.gradle.kts -type f \
-              \( -name "*.kt" -o -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.kts" -o -name "*.xml" -o -name "*.json" \) \
-              -not -path "*/build/*" -not -name "google-services.json" 2>/dev/null | sort | while read -r f; do
+          } > RIFT-codebase-1-core-data.md
+
+          {
+            echo "# RIFT — Codebase Snapshot (Volume 2: Engine & Rendering • Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})"
+            echo ""
+            echo "## Source Code Files"
+          } > RIFT-codebase-2-engine.md
+
+          {
+            echo "# RIFT — Codebase Snapshot (Volume 3: Hub UI, Overwatch & Changelog • Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})"
+            echo ""
+            echo "## Source Code Files"
+          } > RIFT-codebase-3-ui-hub.md
+
+          {
+            echo "# RIFT — Codebase Snapshot (Volume 4: Star Forge, HUD, Assets & Auxiliary UI • Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})"
+            echo ""
+            echo "## Source Code Files"
+          } > RIFT-codebase-4-ui-forge-hud.md
+
+          declare -A VOL_PART=(
+            ["RIFT-codebase-1-core-data"]=1
+            ["RIFT-codebase-2-engine"]=1
+            ["RIFT-codebase-3-ui-hub"]=1
+            ["RIFT-codebase-4-ui-forge-hud"]=1
+          )
+          declare -A VOL_COUNT=(
+            ["RIFT-codebase-1-core-data"]=0
+            ["RIFT-codebase-2-engine"]=0
+            ["RIFT-codebase-3-ui-hub"]=0
+            ["RIFT-codebase-4-ui-forge-hud"]=0
+          )
+
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            base=$(volume_for_file "$f")
+            part="${VOL_PART[$base]}"
+            count="${VOL_COUNT[$base]}"
+            if [ "$part" -eq 1 ]; then
+              out_file="${base}.md"
+            else
+              out_file="${base}-part${part}.md"
+            fi
+            cur_bytes=$(wc -c < "$out_file" | tr -d ' ')
+            file_bytes=$(wc -c < "$f" | tr -d ' ')
+            if [ "$count" -gt 0 ] && [ $((cur_bytes + file_bytes)) -gt "$MAX_BYTES" ]; then
+              part=$((part + 1))
+              VOL_PART[$base]="$part"
+              VOL_COUNT[$base]=0
+              count=0
+              out_file="${base}-part${part}.md"
+              {
+                echo "# RIFT — Codebase Snapshot (${base} • Part ${part} • Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})"
                 echo ""
-                echo "### FILE: $f"
-                echo '```'
-                cat "$f"
-                echo ""
-                echo '```'
-            done
-          } > RIFT-codebase.md
+                echo "## Source Code Files (Continued)"
+              } > "$out_file"
+            fi
+            {
+              echo ""
+              echo "### FILE: $f"
+              echo "$FENCE"
+              cat "$f"
+              echo ""
+              echo "$FENCE"
+            } >> "$out_file"
+            VOL_COUNT[$base]=$((count + 1))
+          done < "$FILE_LIST"
+
+          ls -lh RIFT-codebase-*.md
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f RIFT-codebase.md
-          git commit -m "chore: update RIFT-codebase.md snapshot (Build #${{ env.RIFT_VERSION_CODE }} • v${{ env.RIFT_VERSION_NAME }} • CI Run #${{ github.run_number }})" || true
+          git rm -f --ignore-unmatch RIFT-codebase.md >/dev/null 2>&1 || true
+          git add -f RIFT-codebase-*.md
+          git commit -m "chore: update 4-volume RIFT codebase snapshot (Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})" || true
           git push -f origin HEAD:refs/heads/snapshot
 
       - name: Collect APK, Play Store AAB & Public Upload Certificate
@@ -264,8 +386,14 @@ jobs:
           path: |
             RIFT.apk
             RIFT-release.aab
-            RIFT-codebase.md
+            RIFT-codebase-*.md
             upload_certificate.pem
+
+      - name: Remove Stale Single-File Snapshot Asset from Latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete-asset latest RIFT-codebase.md --yes || true
 
       - name: Publish APK, Play Store AAB & Codebase Snapshot to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -276,11 +404,11 @@ jobs:
             - **Direct Phone Install:** Tap **RIFT.apk** below.
             - **Sideload APK Signing SHA-1 (`com.game.rift` — Firebase Console):** `${{ env.RIFT_APK_SHA1 }}`
             - **Google Play Console Upload:** Download **RIFT-release.aab** (`com.game.rift`, Version Code `${{ env.RIFT_VERSION_CODE }}`, Version Name `${{ env.RIFT_VERSION_NAME }}`).
-            - **Full Codebase Bundle for Gemini:** `RIFT-codebase.md`
+            - **4-Volume Codebase Snapshot for Gemini:** `RIFT-codebase-1-core-data.md`, `RIFT-codebase-2-engine.md`, `RIFT-codebase-3-ui-hub.md`, `RIFT-codebase-4-ui-forge-hud.md` (plus any auto-split `-partN.md` continuation volumes).
           files: |
             RIFT.apk
             RIFT-release.aab
-            RIFT-codebase.md
+            RIFT-codebase-*.md
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

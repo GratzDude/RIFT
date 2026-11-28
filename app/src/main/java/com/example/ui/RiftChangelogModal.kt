@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 144
+const val CURRENT_RIFT_BUILD_VERSION = 145
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 145,
+      versionTag = "v1.0.145 // BUILD #145",
+      releaseDate = "Nov 28, 2026",
+      headline = "4-Volume Auto-Rollover GitHub Codebase Snapshot Bundler & Final Legacy Modal Retirement",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "4-Volume Auto-Rollover GitHub Codebase Snapshot Bundler: Upgraded the GitHub Actions snapshot workflow to split repository codebases into 4 domain volumes (Core & Data with build log and full repository manifest, Engine, Hub UI, and Forge & HUD UI) with automatic 1.4 MB part rollover, strict exclusion of keystores, signing certificates, and Firebase/local secret configs, and automatic cleanup of the legacy single-file snapshot asset across the snapshot branch, workflow artifacts, and latest GitHub Release.",
+          "Final Legacy Modal Retirement: Retired the remaining unmounted SyndicatesModal and CodexModal standalone files cleanly in place now that Syndicates, 5-Slot Squadron management, and the Rift Codex run live inside the spatial Rift Hub side bays and circular Overwatch lens, leaving zero dead modal code or unused imports.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 144,
       versionTag = "v1.0.144 // BUILD #144",
       releaseDate = "Nov 28, 2026",
       headline = "Drifter & Multi-Account Reset Isolation, Secondary Account Tutorial Fix, Scoped Squadron Stats & Settings/Shard Modal Retirement",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "MULTI-ACCOUNT & MODAL CLEANUP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
