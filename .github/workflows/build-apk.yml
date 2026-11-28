@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -371,6 +373,407 @@ jobs:
           git add -f RIFT-codebase-*.md
           git commit -m "chore: update 4-volume RIFT codebase snapshot (Build #${SNAP_VER} • v${SNAP_NAME} • CI Run #${{ github.run_number }})" || true
           git push -f origin HEAD:refs/heads/snapshot
+
+      - name: Sync Live Codebase, Build Diff & Slices to Google Drive
+        if: always()
+        continue-on-error: true
+        env:
+          RIFT_DRIVE_WEBHOOK_URL: ${{ secrets.RIFT_DRIVE_WEBHOOK_URL }}
+          RIFT_DRIVE_SYNC_SECRET: ${{ secrets.RIFT_DRIVE_SYNC_SECRET }}
+          RIFT_RUN_NUMBER: ${{ github.run_number }}
+          RIFT_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.request
+
+          SLICE_MAX_BYTES = 155000
+          LARGE_FILE_THRESHOLD = 145000
+          CHUNK_TARGET_BYTES = 140000
+          DIFF_MAX_BYTES = 110000
+          MAX_FILES_PER_BATCH = 4
+          MAX_BATCH_PAYLOAD_BYTES = 1800000
+          FENCE = "`" * 3
+
+          ALLOWED_EXTS = {
+              ".kt", ".kts", ".xml", ".json", ".md", ".yml", ".yaml",
+              ".html", ".js", ".css", ".pro", ".properties", ".toml",
+          }
+          SEARCH_ROOTS = [
+              ".github",
+              "docs",
+              "app",
+              "public",
+              "index.html",
+              "build.gradle.kts",
+              "settings.gradle.kts",
+              "gradle.properties",
+              "gradle/libs.versions.toml",
+          ]
+
+          def utf8_len(text: str) -> int:
+              return len(text.encode("utf-8"))
+
+          def truncate_utf8(text: str, max_bytes: int, suffix: str) -> str:
+              if utf8_len(text) <= max_bytes:
+                  return text
+              suffix_bytes = utf8_len(suffix)
+              budget = max(0, max_bytes - suffix_bytes)
+              raw = text.encode("utf-8")[:budget]
+              cut = raw.decode("utf-8", errors="ignore")
+              last_nl = cut.rfind("\n")
+              if last_nl > 0 and last_nl >= int(len(cut) * 0.75):
+                  cut = cut[:last_nl]
+              return cut + suffix
+
+          def run_git(args):
+              try:
+                  res = subprocess.run(
+                      ["git"] + args,
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                      errors="replace",
+                      check=False,
+                  )
+                  return res.returncode, res.stdout
+              except Exception:
+                  return 1, ""
+
+          raw_url = os.environ.get("RIFT_DRIVE_WEBHOOK_URL", "").strip()
+          secret = os.environ.get("RIFT_DRIVE_SYNC_SECRET", "").strip()
+          url_match = re.search(
+              r"https?://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec",
+              raw_url,
+              re.IGNORECASE,
+          )
+          if not url_match or not secret:
+              print("Skipping Google Drive sync (RIFT_DRIVE_WEBHOOK_URL or RIFT_DRIVE_SYNC_SECRET not set).")
+              sys.exit(0)
+          webhook_url = re.sub(r"^https?://", "https://", url_match.group(0), flags=re.IGNORECASE)
+
+          run_number = os.environ.get("RIFT_RUN_NUMBER", "").strip() or "0"
+          commit_sha = os.environ.get("RIFT_COMMIT_SHA", "").strip() or "unknown"
+          snap_ver = os.environ.get("RIFT_VERSION_CODE", "").strip() or run_number
+          snap_name = os.environ.get("RIFT_VERSION_NAME", "").strip() or f"1.0.{snap_ver}"
+
+          def is_excluded(rel: str, path_obj: pathlib.Path) -> bool:
+              norm = "/" + rel.lstrip("/")
+              lower = norm.lower()
+              name = path_obj.name
+              if "/build/" in lower or "/.gradle/" in lower:
+                  return True
+              if "google-services" in lower:
+                  return True
+              if lower.endswith("/auth_fallback.xml") or name.lower() == "auth_fallback.xml":
+                  return True
+              if "local.properties" in lower:
+                  return True
+              if path_obj.suffix.lower() in {".jks", ".keystore", ".pem"}:
+                  return True
+              if (
+                  name.startswith("RIFT-codebase")
+                  or name.startswith("RIFT-slice")
+                  or name.startswith("00-")
+                  or rel.startswith("RIFT-codebase")
+                  or rel.startswith("RIFT-slice")
+                  or rel.startswith("00-")
+              ):
+                  return True
+              return False
+
+          discovered = set()
+          for root_str in SEARCH_ROOTS:
+              root_path = pathlib.Path(root_str)
+              if not root_path.exists():
+                  continue
+              if root_path.is_file():
+                  rel = root_path.as_posix().removeprefix("./")
+                  if root_path.suffix.lower() in ALLOWED_EXTS and not is_excluded(rel, root_path):
+                      discovered.add(rel)
+              else:
+                  for p in root_path.rglob("*"):
+                      if not p.is_file():
+                          continue
+                      rel = p.as_posix().removeprefix("./")
+                      if p.suffix.lower() in ALLOWED_EXTS and not is_excluded(rel, p):
+                          discovered.add(rel)
+
+          source_files = sorted(discovered)
+
+          def slice_header(idx: int) -> str:
+              return (
+                  f"# RIFT — Live Codebase Slice {idx:02d} "
+                  f"(Build #{snap_ver} • v{snap_name} • CI Run #{run_number})\n\n"
+              )
+
+          slices = []
+          slice_state = {"idx": 1, "buf": slice_header(1), "items": 0}
+
+          def flush_slice():
+              if slice_state["items"] > 0:
+                  slices.append((f"RIFT-slice-{slice_state['idx']:02d}.md", slice_state["buf"]))
+                  slice_state["idx"] += 1
+                  slice_state["buf"] = slice_header(slice_state["idx"])
+                  slice_state["items"] = 0
+
+          def append_block(block: str) -> str:
+              if slice_state["items"] > 0 and utf8_len(slice_state["buf"]) + utf8_len(block) > SLICE_MAX_BYTES:
+                  flush_slice()
+              slice_state["buf"] += block
+              slice_state["items"] += 1
+              return f"RIFT-slice-{slice_state['idx']:02d}.md"
+
+          file_records = []
+          for rel in source_files:
+              text = pathlib.Path(rel).read_text(encoding="utf-8", errors="replace")
+              byte_count = utf8_len(text)
+              lines = text.splitlines(keepends=True)
+              total_lines = len(lines)
+              body_text = text if (not text or text.endswith("\n")) else (text + "\n")
+              whole_block = (
+                  f"### FILE: {rel} (Lines 1..{total_lines})\n"
+                  f"{FENCE}\n"
+                  f"{body_text}"
+                  f"{FENCE}\n\n"
+              )
+              locations = []
+              if byte_count <= LARGE_FILE_THRESHOLD and utf8_len(whole_block) <= LARGE_FILE_THRESHOLD:
+                  target_slice = append_block(whole_block)
+                  locations.append(f"{target_slice} (Lines 1..{total_lines})")
+              else:
+                  chunks = []
+                  cur_chunk_lines = []
+                  cur_chunk_bytes = 0
+                  chunk_start = 1
+                  for line_no, line in enumerate(lines, start=1):
+                      line_bytes = utf8_len(line)
+                      if cur_chunk_lines and (cur_chunk_bytes + line_bytes > CHUNK_TARGET_BYTES):
+                          chunks.append((chunk_start, line_no - 1, "".join(cur_chunk_lines)))
+                          cur_chunk_lines = [line]
+                          cur_chunk_bytes = line_bytes
+                          chunk_start = line_no
+                      else:
+                          cur_chunk_lines.append(line)
+                          cur_chunk_bytes += line_bytes
+                  if cur_chunk_lines:
+                      chunks.append((chunk_start, total_lines, "".join(cur_chunk_lines)))
+                  total_parts = len(chunks)
+                  for part_idx, (start_ln, end_ln, chunk_text) in enumerate(chunks, start=1):
+                      chunk_body = chunk_text if (not chunk_text or chunk_text.endswith("\n")) else (chunk_text + "\n")
+                      chunk_block = (
+                          f"### FILE: {rel} (Part {part_idx}/{total_parts} • Lines {start_ln}..{end_ln} of {total_lines})\n"
+                          f"{FENCE}\n"
+                          f"{chunk_body}"
+                          f"{FENCE}\n\n"
+                      )
+                      target_slice = append_block(chunk_block)
+                      locations.append(f"{target_slice} (Lines {start_ln}..{end_ln})")
+              file_records.append((rel, total_lines, byte_count, locations))
+
+          flush_slice()
+          for s_name, s_content in slices:
+              s_bytes = utf8_len(s_content)
+              if s_bytes > SLICE_MAX_BYTES:
+                  raise RuntimeError(f"Slice {s_name} exceeded {SLICE_MAX_BYTES} bytes ({s_bytes})")
+
+          # Build summary & commit diff
+          gradle_log_path = pathlib.Path("gradle-build.log")
+          if gradle_log_path.exists():
+              full_log = gradle_log_path.read_text(encoding="utf-8", errors="replace")
+              if "BUILD SUCCESSFUL" in full_log:
+                  build_status = "BUILD SUCCESSFUL"
+              elif "FAILURE:" in full_log or "BUILD FAILED" in full_log:
+                  build_status = "BUILD FAILED"
+              else:
+                  build_status = "UNKNOWN (log present)"
+              log_tail = "\n".join(full_log.splitlines()[-140:])
+          else:
+              build_status = "NO GRADLE LOG"
+              log_tail = "No gradle-build.log found."
+          log_tail = truncate_utf8(log_tail, 24000, "\n... [gradle log tail truncated] ...")
+
+          rc_sha, _ = run_git(["rev-parse", "--verify", commit_sha])
+          target_ref = commit_sha if (commit_sha != "unknown" and rc_sha == 0) else "HEAD"
+          _, git_log_recent = run_git(["log", "-n", "5", "--oneline", target_ref])
+          git_log_recent = git_log_recent.strip() or "(git log unavailable)"
+
+          parent_ref = f"{target_ref}~1"
+          rc_parent, _ = run_git(["rev-parse", "--verify", parent_ref])
+          if rc_parent == 0:
+              _, diff_stat = run_git(["diff", "--stat", parent_ref, target_ref])
+              _, diff_patch = run_git(["diff", parent_ref, target_ref])
+          else:
+              _, diff_stat = run_git(["show", "--stat", "--format=short", target_ref])
+              diff_patch = "(HEAD~1 unavailable; commit diff skipped)"
+          diff_stat = truncate_utf8(diff_stat.strip() or "(no diff stat)", 8000, "\n... [diff stat truncated] ...")
+          diff_patch = truncate_utf8(
+              diff_patch.strip() or "(empty diff)",
+              DIFF_MAX_BYTES,
+              "\n... [diff truncated at 110,000 UTF-8 bytes] ...",
+          )
+
+          summary_md = (
+              f"# RIFT — Build Summary & Commit Diff (Build #{snap_ver} • v{snap_name} • CI Run #{run_number})\n\n"
+              f"- **Version:** `v{snap_name}` (`versionCode = {snap_ver}`)\n"
+              f"- **Commit SHA:** `{commit_sha}`\n"
+              f"- **Gradle Status:** `{build_status}`\n"
+              f"- **Indexed Source Files:** `{len(file_records)}`\n"
+              f"- **Zero-Truncation Slices:** `{len(slices)}` (all `<= {SLICE_MAX_BYTES}` UTF-8 bytes)\n\n"
+              f"## 1. Recent Commits\n"
+              f"{FENCE}text\n{git_log_recent}\n{FENCE}\n\n"
+              f"## 2. Commit Diff Stat (`{parent_ref}..{target_ref}`)\n"
+              f"{FENCE}text\n{diff_stat}\n{FENCE}\n\n"
+              f"## 3. Gradle Build Output (Tail)\n"
+              f"{FENCE}text\n{log_tail}\n{FENCE}\n\n"
+              f"## 4. Commit Diff (`{parent_ref}..{target_ref}`)\n"
+              f"{FENCE}diff\n{diff_patch}\n{FENCE}\n"
+          )
+          summary_md = truncate_utf8(
+              summary_md,
+              SLICE_MAX_BYTES,
+              f"\n{FENCE}\n\n... [summary capped at 155,000 UTF-8 bytes] ...\n",
+          )
+
+          volume_paths = sorted(pathlib.Path(".").glob("RIFT-codebase-*.md"))
+          vol_lines = []
+          for vp in volume_paths:
+              vol_lines.append(f"- `{vp.name}` ({vp.stat().st_size:,} bytes)")
+          if not vol_lines:
+              vol_lines.append("- (No RIFT-codebase-*.md volumes found on disk)")
+
+          table_rows = [
+              "| File Path | Lines | UTF-8 Bytes | Slice Locations |",
+              "| --- | ---: | ---: | --- |",
+          ]
+          for rel, total_lines, byte_count, locations in file_records:
+              loc_str = ", ".join(f"`{loc}`" for loc in locations)
+              table_rows.append(f"| `{rel}` | {total_lines} | {byte_count:,} | {loc_str} |")
+
+          index_md = (
+              f"# RIFT — Live Codebase Slice Index (Build #{snap_ver} • v{snap_name} • CI Run #{run_number})\n\n"
+              f"- **Version:** `v{snap_name}` (`versionCode = {snap_ver}`)\n"
+              f"- **Commit SHA:** `{commit_sha}`\n"
+              f"- **Gradle Status:** `{build_status}`\n"
+              f"- **Total Indexed Files:** `{len(file_records)}`\n"
+              f"- **Total Slices:** `{len(slices)}` (`RIFT-slice-01.md` .. `RIFT-slice-{len(slices):02d}.md`, each `<= {SLICE_MAX_BYTES:,}` bytes)\n\n"
+              f"## 4-Volume Codebase Snapshots\n"
+              + "\n".join(vol_lines)
+              + "\n\n## Complete File-to-Slice Map\n"
+              + "\n".join(table_rows)
+              + "\n"
+          )
+          index_md = truncate_utf8(
+              index_md,
+              SLICE_MAX_BYTES,
+              "\n... [slice index capped at 155,000 UTF-8 bytes] ...\n",
+          )
+
+          upload_items = [
+              ("00-BUILD-SUMMARY-AND-DIFF.md", summary_md),
+              ("00-SLICE-INDEX.md", index_md),
+          ]
+          upload_items.extend(slices)
+          for vp in volume_paths:
+              upload_items.append((vp.name, vp.read_text(encoding="utf-8", errors="replace")))
+
+          all_uploaded_names = [name for name, _ in upload_items]
+
+          batches = []
+          cur_batch = []
+          cur_batch_bytes = 0
+          for name, content in upload_items:
+              item_bytes = utf8_len(name) + utf8_len(content) + 128
+              if name.startswith("RIFT-codebase-"):
+                  if cur_batch:
+                      batches.append(cur_batch)
+                      cur_batch = []
+                      cur_batch_bytes = 0
+                  batches.append([(name, content)])
+                  continue
+              if cur_batch and (
+                  len(cur_batch) >= MAX_FILES_PER_BATCH
+                  or cur_batch_bytes + item_bytes > MAX_BATCH_PAYLOAD_BYTES
+              ):
+                  batches.append(cur_batch)
+                  cur_batch = []
+                  cur_batch_bytes = 0
+              cur_batch.append((name, content))
+              cur_batch_bytes += item_bytes
+          if cur_batch:
+              batches.append(cur_batch)
+
+          total_batches = len(batches)
+          all_prior_ok = True
+          succeeded_batches = 0
+
+          print(
+              f"Starting Google Drive sync: {len(all_uploaded_names)} files "
+              f"({len(slices)} slices, {len(volume_paths)} volumes) across {total_batches} batches."
+          )
+
+          for batch_idx, batch in enumerate(batches, start=1):
+              is_final = batch_idx == total_batches
+              payload = {
+                  "secret": secret,
+                  "files": [{"name": n, "content": c} for n, c in batch],
+              }
+              if is_final and all_prior_ok:
+                  payload["keepOnly"] = all_uploaded_names
+
+              body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+              req = urllib.request.Request(
+                  webhook_url,
+                  data=body_bytes,
+                  headers={"Content-Type": "application/json; charset=utf-8"},
+                  method="POST",
+              )
+              batch_names = [n for n, _ in batch]
+              try:
+                  with urllib.request.urlopen(req, timeout=90) as resp:
+                      resp_text = resp.read().decode("utf-8", errors="replace")
+                  try:
+                      parsed = json.loads(resp_text)
+                  except Exception:
+                      parsed = {"ok": False, "error": "non-json response"}
+                  ok = bool(parsed.get("ok"))
+                  written = parsed.get("written", len(batch) if ok else 0)
+                  pruned = parsed.get("pruned")
+                  prune_note = f" pruned={pruned}" if pruned is not None else ""
+                  print(
+                      f"Drive sync batch {batch_idx}/{total_batches}: "
+                      f"ok={ok} written={written}{prune_note} files={batch_names}"
+                  )
+                  if ok:
+                      succeeded_batches += 1
+                  else:
+                      all_prior_ok = False
+              except urllib.error.HTTPError as exc:
+                  all_prior_ok = False
+                  print(
+                      f"Drive sync batch {batch_idx}/{total_batches}: "
+                      f"ok=False written=0 http_status={exc.code} files={batch_names}"
+                  )
+              except Exception as exc:
+                  all_prior_ok = False
+                  print(
+                      f"Drive sync batch {batch_idx}/{total_batches}: "
+                      f"ok=False written=0 error={type(exc).__name__} files={batch_names}"
+                  )
+
+          print(
+              f"Google Drive sync complete: {succeeded_batches}/{total_batches} batches succeeded "
+              f"({len(all_uploaded_names)} total files)."
+          )
+          if not all_prior_ok:
+              sys.exit(1)
+          PY
 
       - name: Collect APK, Play Store AAB & Public Upload Certificate
         run: |

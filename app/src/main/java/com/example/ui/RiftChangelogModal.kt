@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 145
+const val CURRENT_RIFT_BUILD_VERSION = 146
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 146,
+      versionTag = "v1.0.146 // BUILD #146",
+      releaseDate = "Nov 28, 2026",
+      headline = "Automatic Google Drive Live Codebase, Commit Diff & Zero-Truncation Slice Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero-Truncation Live Codebase Slicing: Added an automated Google Drive sync step in GitHub Actions that packages all clean repository text sources into line-accurate slices capped at 155 KB each, splitting large Kotlin files cleanly on newline boundaries with exact part and line-range headers while strictly excluding keystores, signing certificates, and Firebase or local secret configs.",
+          "Automated Build Summary, Commit Diff & Slice Index: Configured two-commit checkout history so every workflow run publishes a concise build summary with Gradle log status and commit diff alongside a full slice index mapping every source file to its exact slice filenames and line ranges.",
+          "Resilient Batched Webhook Sync & Stale Pruning: Implemented URL normalization, secret-safe logging, batched HTTPS webhook uploads with Apps Script redirect handling, automatic pruning of stale slice files on final batch success, and non-blocking execution so APK and Play Store AAB releases always complete uninterrupted.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 145,
       versionTag = "v1.0.145 // BUILD #145",
       releaseDate = "Nov 28, 2026",
       headline = "4-Volume Auto-Rollover GitHub Codebase Snapshot Bundler & Final Legacy Modal Retirement",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "4-VOLUME SNAPSHOT & CLEANUP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
