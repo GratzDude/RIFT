@@ -170,7 +170,7 @@ object RiftProgressionCatalog {
       ),
       DirectiveTemplate(
         id = "elim_pilots_10",
-        title = "STRIKE WING VANGUARD",
+        title = "SQUADRON VANGUARD",
         subtitle = "Eliminate 10 hostile hulls across any mode.",
         metric = DailyDirectiveMetric.KILLS_EARNED,
         target = 10,
@@ -2723,7 +2723,7 @@ object RiftCodex {
         dropRatePercent = 6,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Ignites hyper-thrusters for supersonic intercept velocity at 0 Flux cost!",
-        tacticalNote = "Escape gravity wells or chase down fleeing High-Value Targets!",
+        tacticalNote = "Escape gravity wells or chase down fleeing High-Resonance Targets!",
       ),
       PowerUpCodexEntry(
         id = "special_swarm_drones",

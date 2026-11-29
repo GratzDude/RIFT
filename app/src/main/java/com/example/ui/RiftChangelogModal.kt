@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 157
+const val CURRENT_RIFT_BUILD_VERSION = 158
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 158,
+      versionTag = "v1.0.158 // BUILD #158",
+      releaseDate = "Nov 29, 2026",
+      headline = "Final Terminology Cleanup, Zero-Exception Copy Guard & Overwatch Scoop Bounds Verification",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Squadron Directive & Hyper Surge Terminology Cleanup: Updated the 10-elimination daily directive title to Squadron Vanguard and aligned Hyper Surge tactical notes to High-Resonance Targets for consistent phrasing across every Hub and Codex bay.",
+          "Zero-Exception UI Copy & Tester Treasury Verification: Removed the temporary copy-scanner exemption in the automated smoke harness, added regression checks against legacy target wording, and verified the 999,999 tester Rift Shards readout directly on the live Rift Hub.",
+          "Overwatch Top & Bottom Scoop Viewport Bounds Guard: Expanded automated phone (960x540) and 8.8-inch tablet (16:10) smoke checks to verify both upper and lower circular Overwatch scoop readouts remain completely unclipped inside screen bounds.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 157,
       versionTag = "v1.0.157 // BUILD #157",
       releaseDate = "Nov 29, 2026",
       headline = "Newest-First Index-Free Cloud Streams, Combat Listener Gating & Off-Main-Thread Asset Boot",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLOUD STREAMS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

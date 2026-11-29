@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -18,6 +19,7 @@ import com.example.data.CloudSyncHealth
 import com.example.data.LeaderboardEntry
 import com.example.data.LivePilotState
 import com.example.data.LocalPilotPrefs
+import com.example.data.RiftBillingManager
 import com.example.data.SyndicateInfo
 import com.example.engine.CustomShipLoadoutSlot
 import com.example.engine.RankedGameMode
@@ -151,7 +153,6 @@ class RiftViewportSmokeTest {
         assertFalse("Found disallowed emoji/symbol U+${code.toString(16)} in UI string: '$raw'", isEmoji)
       }
       for (pattern in BANNED_COPY_PATTERNS) {
-        if (raw.equals("STRIKE WING VANGUARD", ignoreCase = true)) continue
         assertFalse(
           "Found banned jargon matching '${pattern.pattern}' in UI string: '$raw'",
           pattern.containsMatchIn(raw),
@@ -323,6 +324,15 @@ class RiftViewportSmokeTest {
   private fun verifyHubMainAndFullBaySweep(state: HubHarnessCounters) {
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
     assertNoBannedCopyOrEmojis()
+    if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
+      assertTrue(
+        "Tester Shard treasury invariant must render 999,999 on Rift Hub",
+        composeTestRule
+          .onAllNodesWithText("999,999", substring = true, useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .isNotEmpty(),
+      )
+    }
 
     // 1. Hangar Deck -> Rift Frame Drydock -> Return to Hub
     clickFirstTag("nexus_node_hangar_deck")
@@ -594,6 +604,8 @@ class RiftViewportSmokeTest {
         "nexus_node_resonance",
         "nexus_node_subspace_comms",
         "nexus_node_convergence_gate",
+        "nexus_overwatch_terminal_readout",
+        "nexus_overwatch_bottom_scoop_readout",
       )
 
     private val BANNED_COPY_PATTERNS =
@@ -602,6 +614,7 @@ class RiftViewportSmokeTest {
         Regex("\\bNEXUS\\s+AI\\b", RegexOption.IGNORE_CASE),
         Regex("\\bNEXUS\\s+STATION\\b", RegexOption.IGNORE_CASE),
         Regex("\\bHVT\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bHIGH-VALUE\\s+TARGET", RegexOption.IGNORE_CASE),
         Regex("\\bDYSON\\b", RegexOption.IGNORE_CASE),
         Regex("\\bBOUNTY\\b", RegexOption.IGNORE_CASE),
         Regex("\\bBTY\\b", RegexOption.IGNORE_CASE),
