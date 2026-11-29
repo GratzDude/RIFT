@@ -229,6 +229,7 @@ object RiftSpriteBaker {
   @Volatile private var hubAssetContext: Context? = null
   private val hub3dAssetCache = HashMap<String, Bitmap>()
   private val hubAuthoredDrawablePresent = HashMap<String, Boolean>()
+  private val drawableResIdCache = HashMap<String, Int>()
   private val customBuffIconCache = mutableMapOf<Int, Bitmap>()
   private val primaryWeaponIconCache = mutableMapOf<String, Bitmap>()
   private val secondaryAbilityIconCache = mutableMapOf<String, Bitmap>()
@@ -514,7 +515,11 @@ object RiftSpriteBaker {
         "PARALLEL_AUTOCANNON",
       )
     for (priId in primaries) {
-      primaryWeaponIconCache[priId] = bakePrimaryWeaponIconBitmap(priId, 68)
+      primaryWeaponIconCache[priId] =
+        tryDecodeAuthoredDrawable(
+          listOf("wpn_${priId.lowercase()}_3d", "wpn_${priId.lowercase()}"),
+          68,
+        ) ?: bakePrimaryWeaponIconBitmap(priId, 68)
     }
     val customSecondaries =
       listOf(
@@ -529,7 +534,11 @@ object RiftSpriteBaker {
         "INTERDICTOR_DOME",
       )
     for (secId in customSecondaries) {
-      secondaryAbilityIconCache[secId] = bakeSecondaryAbilityIconBitmap(secId, 68)
+      secondaryAbilityIconCache[secId] =
+        tryDecodeAuthoredDrawable(
+          listOf("wpn_${secId.lowercase()}_3d", "wpn_${secId.lowercase()}"),
+          68,
+        ) ?: bakeSecondaryAbilityIconBitmap(secId, 68)
     }
   }
 
@@ -599,6 +608,8 @@ object RiftSpriteBaker {
       brawl3dMenuIconCache.clear()
       hub3dAssetCache.clear()
       hubAuthoredDrawablePresent.clear()
+      drawableResIdCache.clear()
+      customBuffIconCache.clear()
       wallTileBitmap = bakeWallTile()
       wallShader = BitmapShader(wallTileBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
       safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
@@ -844,12 +855,172 @@ object RiftSpriteBaker {
     return normalSpecBmp
   }
 
+  private fun shipSlugForId(shipId: Int): String =
+    when (shipId) {
+      1 -> "viper"
+      2 -> "ricochet"
+      3 -> "suppressor"
+      4 -> "goliath"
+      5 -> "twinfang"
+      6 -> "disruptor"
+      7 -> "valkyrie"
+      8 -> "manta"
+      9 -> "eclipse"
+      else -> "rift_frame"
+    }
+
+  private fun obstacleStyleSlug(type: SpaceObstacleType): String =
+    when (type) {
+      SpaceObstacleType.ORBITAL_STATION -> "orbital_station"
+      SpaceObstacleType.ASTEROID_STATION -> "asteroid_station"
+      SpaceObstacleType.CRYSTAL_ASTEROID -> "crystal_asteroid"
+      SpaceObstacleType.FLOATING_DEBRIS -> "floating_debris"
+      SpaceObstacleType.PERMANENT_BARRIER -> "permanent_barrier"
+    }
+
+  private fun buildNormalSpecFromAuthoredOrProcedural(
+    albedo: Bitmap,
+    normalCandidates: List<String>,
+    specCandidates: List<String>,
+    bevelStrength: Float,
+    baseSpec: Float,
+  ): Bitmap {
+    if (normalCandidates.isEmpty()) {
+      return bakeNormalSpecMapFromAlbedo(albedo, bevelStrength, baseSpec)
+    }
+    val w = albedo.width.coerceAtLeast(2)
+    val h = albedo.height.coerceAtLeast(2)
+    val targetEdge = max(w, h)
+    var authoredNormal = tryDecodeAuthoredDrawable(normalCandidates, targetEdge)
+      ?: return bakeNormalSpecMapFromAlbedo(albedo, bevelStrength, baseSpec)
+
+    if (authoredNormal.width != w || authoredNormal.height != h) {
+      val resized = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      val c = Canvas(resized)
+      c.drawBitmap(
+        authoredNormal,
+        null,
+        RectF(0f, 0f, w.toFloat(), h.toFloat()),
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+      )
+      authoredNormal.recycle()
+      authoredNormal = resized
+    }
+
+    var authoredSpec =
+      if (specCandidates.isNotEmpty()) {
+        tryDecodeAuthoredDrawable(specCandidates, targetEdge)
+      } else {
+        null
+      }
+    if (authoredSpec != null && (authoredSpec.width != w || authoredSpec.height != h)) {
+      val resizedSpec = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      val c = Canvas(resizedSpec)
+      c.drawBitmap(
+        authoredSpec,
+        null,
+        RectF(0f, 0f, w.toFloat(), h.toFloat()),
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+      )
+      authoredSpec.recycle()
+      authoredSpec = resizedSpec
+    }
+
+    val total = w * h
+    val albedoPixels = IntArray(total)
+    val normalPixels = IntArray(total)
+    albedo.getPixels(albedoPixels, 0, w, 0, 0, w, h)
+    authoredNormal.getPixels(normalPixels, 0, w, 0, 0, w, h)
+    authoredNormal.recycle()
+
+    val specPixels =
+      if (authoredSpec != null) {
+        IntArray(total).also { arr ->
+          authoredSpec.getPixels(arr, 0, w, 0, 0, w, h)
+          authoredSpec.recycle()
+        }
+      } else {
+        null
+      }
+
+    val outPixels = IntArray(total)
+    val clampedSpec = baseSpec.coerceIn(0.12f, 1.0f)
+
+    for (i in 0 until total) {
+      val aPx = albedoPixels[i]
+      val aRaw = (aPx ushr 24) and 0xFF
+      if (aRaw < 8) {
+        outPixels[i] = -0x1000000 or (128 shl 16) or (128 shl 8)
+        continue
+      }
+      val nPx = normalPixels[i]
+      val nAlpha = (nPx ushr 24) and 0xFF
+      var rawR = (nPx ushr 16) and 0xFF
+      var rawG = (nPx ushr 8) and 0xFF
+      var rawB = nPx and 0xFF
+      if (nAlpha in 1..249) {
+        rawR = (rawR * 255 / nAlpha).coerceIn(0, 255)
+        rawG = (rawG * 255 / nAlpha).coerceIn(0, 255)
+        rawB = (rawB * 255 / nAlpha).coerceIn(0, 255)
+      }
+      var nx = rawR / 127.5f - 1f
+      var ny = rawG / 127.5f - 1f
+      val nz = (rawB / 127.5f - 1f).coerceAtLeast(0.15f)
+      val invLen = 1f / sqrt(nx * nx + ny * ny + nz * nz)
+      nx *= invLen
+      ny *= invLen
+
+      val rByte = ((nx * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
+      val gByte = ((ny * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
+
+      val specVal =
+        if (specPixels != null) {
+          val sPx = specPixels[i]
+          val sAlpha = (sPx ushr 24) and 0xFF
+          var sR = (sPx ushr 16) and 0xFF
+          var sG = (sPx ushr 8) and 0xFF
+          var sB = sPx and 0xFF
+          if (sAlpha in 1..249) {
+            sR = (sR * 255 / sAlpha).coerceIn(0, 255)
+            sG = (sG * 255 / sAlpha).coerceIn(0, 255)
+            sB = (sB * 255 / sAlpha).coerceIn(0, 255)
+          }
+          ((0.299f * sR + 0.587f * sG + 0.114f * sB) / 255f).coerceIn(0f, 1f)
+        } else {
+          val ar = ((aPx ushr 16) and 0xFF) / 255f
+          val ag = ((aPx ushr 8) and 0xFF) / 255f
+          val ab = (aPx and 0xFF) / 255f
+          val luma = 0.299f * ar + 0.587f * ag + 0.114f * ab
+          val maxC = max(ar, max(ag, ab))
+          val minC = min(ar, min(ag, ab))
+          val sat = if (maxC > 0.01f) (maxC - minC) / maxC else 0f
+          val slopeMag = min(1f, hypot(nx, ny) * 0.62f)
+          (clampedSpec * (0.42f + 0.74f * luma - 0.16f * sat) + slopeMag * 0.34f).coerceIn(0.08f, 1.0f)
+        }
+      val specByte = (specVal * (aRaw / 255f) * 255f).roundToInt().coerceIn(0, 255)
+      outPixels[i] = -0x1000000 or (rByte shl 16) or (gByte shl 8) or specByte
+    }
+
+    val normalSpecBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    normalSpecBmp.setPixels(outPixels, 0, w, 0, 0, w, h)
+    return normalSpecBmp
+  }
+
   private fun createRelightableBundle(
     albedo: Bitmap,
     bevelStrength: Float,
     baseSpec: Float,
+    normalCandidates: List<String> = emptyList(),
+    specCandidates: List<String> = emptyList(),
   ): RelightableSpriteBundle {
-    val normalSpec = bakeNormalSpecMapFromAlbedo(albedo, bevelStrength, baseSpec)
+    val normalSpec =
+      buildNormalSpecFromAuthoredOrProcedural(
+        albedo = albedo,
+        normalCandidates = normalCandidates,
+        specCandidates = specCandidates,
+        bevelStrength = bevelStrength,
+        baseSpec = baseSpec,
+      )
     val albedoShader = BitmapShader(albedo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     val normalSpecShader = BitmapShader(normalSpec, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     if (Build.VERSION.SDK_INT >= 33) {
@@ -877,13 +1048,43 @@ object RiftSpriteBaker {
       shipRelightBundleCache[cacheKey]?.let { return it }
     }
     val albedo = getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
+    val slug = shipSlugForId(normalizedShip)
+    val normalCandidates =
+      if (!isAllied) {
+        listOf(
+          "ship_${slug}_skin${effectiveTrim}_hostile_nrm",
+          "ship_${slug}_hostile_nrm",
+          "ship_${slug}_skin${effectiveTrim}_nrm",
+          "ship_${slug}_nrm",
+          "ship_${normalizedShip}_nrm",
+        )
+      } else {
+        listOf(
+          "ship_${slug}_skin${effectiveTrim}_nrm",
+          "ship_${slug}_nrm",
+          "ship_${normalizedShip}_nrm",
+        )
+      }
+    val specCandidates =
+      listOf(
+        "ship_${slug}_skin${effectiveTrim}_spec",
+        "ship_${slug}_spec",
+        "ship_${normalizedShip}_spec",
+      )
     val specBoost =
       when (effectiveTrim) {
         2, 5 -> 0.74f // Sovereign Solar Gold & Cryo-Titanium high-luster chrome/gold finish
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
-    val bundle = createRelightableBundle(albedo, bevelStrength = 2.45f, baseSpec = specBoost)
+    val bundle =
+      createRelightableBundle(
+        albedo = albedo,
+        bevelStrength = 2.45f,
+        baseSpec = specBoost,
+        normalCandidates = normalCandidates,
+        specCandidates = specCandidates,
+      )
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
       shipRelightBundleCache[cacheKey] = bundle
@@ -896,7 +1097,14 @@ object RiftSpriteBaker {
       stationRelightBundle?.let { return it }
     }
     val albedo = synchronized(cacheLock) { safeZoneStationBitmap }
-    val bundle = createRelightableBundle(albedo, bevelStrength = 2.60f, baseSpec = 0.68f)
+    val bundle =
+      createRelightableBundle(
+        albedo = albedo,
+        bevelStrength = 2.60f,
+        baseSpec = 0.68f,
+        normalCandidates = listOf("station_rift_nrm", "station_safe_harbor_nrm"),
+        specCandidates = listOf("station_rift_spec", "station_safe_harbor_spec"),
+      )
     synchronized(cacheLock) {
       stationRelightBundle?.let { return it }
       stationRelightBundle = bundle
@@ -909,7 +1117,14 @@ object RiftSpriteBaker {
       supplyPodRelightBundle?.let { return it }
     }
     val albedo = synchronized(cacheLock) { supplyPodFrameBitmap }
-    val bundle = createRelightableBundle(albedo, bevelStrength = 2.50f, baseSpec = 0.70f)
+    val bundle =
+      createRelightableBundle(
+        albedo = albedo,
+        bevelStrength = 2.50f,
+        baseSpec = 0.70f,
+        normalCandidates = listOf("pod_supply_nrm", "pod_crate_nrm"),
+        specCandidates = listOf("pod_supply_spec", "pod_crate_spec"),
+      )
     synchronized(cacheLock) {
       supplyPodRelightBundle?.let { return it }
       supplyPodRelightBundle = bundle
@@ -924,6 +1139,7 @@ object RiftSpriteBaker {
       obstacleRelightBundleCache[key]?.let { return it }
     }
     val albedo = getSpaceObstacleBitmap(type, v)
+    val slug = obstacleStyleSlug(type)
     val (bevel, spec) =
       when (type) {
         SpaceObstacleType.ORBITAL_STATION -> 2.55f to 0.72f
@@ -932,7 +1148,14 @@ object RiftSpriteBaker {
         SpaceObstacleType.FLOATING_DEBRIS,
         SpaceObstacleType.PERMANENT_BARRIER -> 2.50f to 0.66f
       }
-    val bundle = createRelightableBundle(albedo, bevelStrength = bevel, baseSpec = spec)
+    val bundle =
+      createRelightableBundle(
+        albedo = albedo,
+        bevelStrength = bevel,
+        baseSpec = spec,
+        normalCandidates = listOf("obs_${slug}_${v}_nrm", "obs_${slug}_nrm"),
+        specCandidates = listOf("obs_${slug}_${v}_spec", "obs_${slug}_spec"),
+      )
     synchronized(cacheLock) {
       obstacleRelightBundleCache[key]?.let { return it }
       obstacleRelightBundleCache[key] = bundle
@@ -1873,13 +2096,19 @@ object RiftSpriteBaker {
    * driven live by `ForgeElementTarget.SUPPLY_CRATE` in `STAR FORGE`.
    */
   fun bakeSupplyPodFrameBitmap(sizePx: Int = 160): Bitmap {
+    val rec = runCatching { RiftVisualForgeState.getRecipe(ForgeElementTarget.SUPPLY_CRATE) }.getOrNull()
+    val useCustom = rec != null && !rec.isFactoryDefault
+    if (!useCustom) {
+      tryDecodeAuthoredDrawable(
+        listOf("pod_supply_3d", "pod_crate_3d", "pod_supply"),
+        sizePx,
+      )?.let { return it }
+    }
     val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val cx = sizePx * 0.5f
     val cy = sizePx * 0.5f
     val u = sizePx / 128f
-    val rec = runCatching { RiftVisualForgeState.getRecipe(ForgeElementTarget.SUPPLY_CRATE) }.getOrNull()
-    val useCustom = rec != null && !rec.isFactoryDefault
     val primaryCol = if (useCustom) rec!!.primaryColorInt else Color.parseColor("#050C18")
     val trimCol = if (useCustom) rec!!.trimColorInt else Color.parseColor("#10B981")
     val glowCol = if (useCustom) rec!!.glowColorInt else Color.parseColor("#00F5D4")
@@ -2182,10 +2411,6 @@ object RiftSpriteBaker {
   }
 
   fun bakeSpaceObstacleBitmap(type: SpaceObstacleType, variant: Int, sizePx: Int = 224): Bitmap {
-    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    val cx = sizePx * 0.5f
-    val cy = sizePx * 0.5f
     val v = variant and 3
     val target =
       when (type) {
@@ -2197,6 +2422,17 @@ object RiftSpriteBaker {
       }
     val rec = runCatching { RiftVisualForgeState.getRecipe(target) }.getOrNull()
     val useCustom = rec != null && !rec.isFactoryDefault
+    if (!useCustom) {
+      val styleSlug = obstacleStyleSlug(type)
+      tryDecodeAuthoredDrawable(
+        listOf("obs_${styleSlug}_${v}_3d", "obs_${styleSlug}_${v}", "obs_${styleSlug}_3d"),
+        sizePx,
+      )?.let { return it }
+    }
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sizePx * 0.5f
+    val cy = sizePx * 0.5f
     val r = sizePx * 0.43f * (rec?.pixelScale ?: 1f).coerceIn(0.68f, 1.08f)
     val primaryCol = rec?.primaryColorInt ?: Color.parseColor("#0B1324")
     val trimCol = rec?.trimColorInt ?: Color.parseColor("#38BDF8")
@@ -3236,6 +3472,60 @@ object RiftSpriteBaker {
     return bmp
   }
 
+  private fun applyHostileCrimsonAccentTint(source: Bitmap): Bitmap {
+    val tinted = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(tinted)
+    val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    canvas.drawBitmap(source, 0f, 0f, basePaint)
+    val tintPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#28F43F5E")
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+      }
+    canvas.drawRect(0f, 0f, source.width.toFloat(), source.height.toFloat(), tintPaint)
+    return tinted
+  }
+
+  private fun tryDecodeAuthoredShipBitmap(
+    normalizedShip: Int,
+    isAllied: Boolean,
+    effectiveTrim: Int,
+  ): Bitmap? {
+    if (hubAssetContext == null) return null
+    val slug = shipSlugForId(normalizedShip)
+    if (!isAllied) {
+      tryDecodeAuthoredDrawable(
+        listOf(
+          "ship_${slug}_skin${effectiveTrim}_hostile_3d",
+          "ship_${slug}_hostile_3d",
+        ),
+        256,
+      )?.let { return it }
+      val neutralBase =
+        tryDecodeAuthoredDrawable(
+          listOf(
+            "ship_${slug}_skin${effectiveTrim}_3d",
+            "ship_${slug}_skin${effectiveTrim}",
+            "ship_${slug}_3d",
+            "ship_${normalizedShip}_3d",
+          ),
+          256,
+        ) ?: return null
+      val tinted = applyHostileCrimsonAccentTint(neutralBase)
+      neutralBase.recycle()
+      return tinted
+    }
+    return tryDecodeAuthoredDrawable(
+      listOf(
+        "ship_${slug}_skin${effectiveTrim}_3d",
+        "ship_${slug}_skin${effectiveTrim}",
+        "ship_${slug}_3d",
+        "ship_${normalizedShip}_3d",
+      ),
+      256,
+    )
+  }
+
   fun getShipSprite(
     shipId: Int,
     isAllied: Boolean = true,
@@ -3243,41 +3533,58 @@ object RiftSpriteBaker {
     trimStyleOverride: Int = if (isAllied) activeHullTrimStyle else 0,
   ): Bitmap {
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
-    if (shipId == 10 || shipId > 9) {
-      if (effectiveTrim == 0) {
-        return if (isAllied) customShip9AlliedBitmap else customShip9HostileBitmap
-      }
-      val recipeSnapshot: CustomHullVisualRecipe
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    val hasAssetCtx = hubAssetContext != null
+    if (normalizedShip == 10) {
       val versionSalt: Int
+      val recipeSnapshot: CustomHullVisualRecipe
       synchronized(cacheLock) {
         versionSalt = customShip9Version and 0xFFF
         val cacheKey = (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
         trimmedShipSpriteCache[cacheKey]?.let { return it }
         recipeSnapshot = lastCustomShip9Recipe ?: RiftCodex.activeCustomShipSlot.visualRecipe
       }
-      val baked = bakeCustomShip9Bitmap(recipeSnapshot, 256, isAllied, effectiveTrim)
       val cacheKey = (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
-      synchronized(cacheLock) {
-        trimmedShipSpriteCache[cacheKey]?.let { return it }
-        trimmedShipSpriteCache[cacheKey] = baked
-        return baked
+      val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(10, isAllied, effectiveTrim) else null
+      val resolved =
+        authored
+          ?: if (effectiveTrim == 0) {
+            if (isAllied) customShip9AlliedBitmap else customShip9HostileBitmap
+          } else {
+            bakeCustomShip9Bitmap(recipeSnapshot, 256, isAllied, effectiveTrim)
+          }
+      if (hasAssetCtx || effectiveTrim != 0) {
+        synchronized(cacheLock) {
+          trimmedShipSpriteCache[cacheKey]?.let { return it }
+          trimmedShipSpriteCache[cacheKey] = resolved
+          return resolved
+        }
       }
+      return resolved
     }
-    val clampedShip = shipId.coerceIn(1, 9)
-    if (effectiveTrim != 0) {
-      val cacheKey = (clampedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+
+    val cacheKey = (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+    if (hasAssetCtx || effectiveTrim != 0) {
       synchronized(cacheLock) {
         trimmedShipSpriteCache[cacheKey]?.let { return it }
       }
-      val baked = bakeShipBitmap(RiftCodex.getShipById(clampedShip), 256, isAllied, effectiveTrim)
+      val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(normalizedShip, isAllied, effectiveTrim) else null
+      val resolved =
+        authored
+          ?: if (effectiveTrim != 0) {
+            bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied, effectiveTrim)
+          } else {
+            val map = if (isAllied) alliedShipBitmaps else hostileShipBitmaps
+            map[normalizedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
+          }
       synchronized(cacheLock) {
         trimmedShipSpriteCache[cacheKey]?.let { return it }
-        trimmedShipSpriteCache[cacheKey] = baked
-        return baked
+        trimmedShipSpriteCache[cacheKey] = resolved
+        return resolved
       }
     }
     val map = if (isAllied) alliedShipBitmaps else hostileShipBitmaps
-    return map[clampedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(clampedShip), 256, isAllied)
+    return map[normalizedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
   }
 
   fun invalidateCustomBuffIcon(buffType: Int) {
@@ -3287,11 +3594,27 @@ object RiftSpriteBaker {
   }
 
   fun getBuffIconBitmap(buffType: Int): Bitmap {
-    if (buffType in 0..15 || buffType in -14..-10) {
-      return buffIconBitmaps[buffType] ?: buffIconBitmaps[10]!!
-    }
     synchronized(cacheLock) {
       customBuffIconCache[buffType]?.let { return it }
+    }
+    if (buffType >= 0 && hubAssetContext != null) {
+      val authored = tryDecodeAuthoredDrawable(listOf("buff_${buffType}_3d", "buff_${buffType}"), 68)
+      if (authored != null) {
+        synchronized(cacheLock) {
+          customBuffIconCache[buffType]?.let { return it }
+          customBuffIconCache[buffType] = authored
+          return authored
+        }
+      }
+    }
+    if (buffType in 0..15 || buffType in -14..-10) {
+      val fallback = buffIconBitmaps[buffType] ?: buffIconBitmaps[10]!!
+      if (hubAssetContext != null) {
+        synchronized(cacheLock) {
+          customBuffIconCache[buffType] = fallback
+        }
+      }
+      return fallback
     }
     val entry = RiftCodex.getBuffRegistryByIndex(buffType)
     if (entry != null) {
@@ -3312,7 +3635,11 @@ object RiftSpriteBaker {
       primaryWeaponIconCache[canonical]?.let { return it }
       primaryWeaponIconCache[norm]?.let { return it }
     }
-    val baked = bakePrimaryWeaponIconBitmap(canonical, 68)
+    val baked =
+      tryDecodeAuthoredDrawable(
+        listOf("wpn_${canonical.lowercase()}_3d", "wpn_${canonical.lowercase()}"),
+        68,
+      ) ?: bakePrimaryWeaponIconBitmap(canonical, 68)
     synchronized(cacheLock) {
       primaryWeaponIconCache[canonical]?.let { return it }
       primaryWeaponIconCache[canonical] = baked
@@ -3333,6 +3660,19 @@ object RiftSpriteBaker {
 
   fun getSecondaryAbilityIconBitmap(secondaryId: String): Bitmap {
     val norm = normalizeSecondaryIconCode(secondaryId)
+    synchronized(cacheLock) {
+      secondaryAbilityIconCache[norm]?.let { return it }
+    }
+    if (hubAssetContext != null) {
+      val authored = tryDecodeAuthoredDrawable(listOf("wpn_${norm.lowercase()}_3d", "wpn_${norm.lowercase()}"), 68)
+      if (authored != null) {
+        synchronized(cacheLock) {
+          secondaryAbilityIconCache[norm]?.let { return it }
+          secondaryAbilityIconCache[norm] = authored
+          return authored
+        }
+      }
+    }
     val crateBuffIndex =
       when (norm) {
         "NOVA_RING" -> 0
@@ -3352,14 +3692,17 @@ object RiftSpriteBaker {
         else -> Int.MIN_VALUE
       }
     if (crateBuffIndex != Int.MIN_VALUE) {
-      return getBuffIconBitmap(crateBuffIndex)
+      val buffBmp = getBuffIconBitmap(crateBuffIndex)
+      if (hubAssetContext != null) {
+        synchronized(cacheLock) {
+          secondaryAbilityIconCache[norm] = buffBmp
+        }
+      }
+      return buffBmp
     }
     val customEntry = RiftCodex.getBuffRegistryEntry(norm)
     if (customEntry != null && customEntry.isCustomForged) {
       return getBuffIconBitmap(customEntry.buffTypeIndex)
-    }
-    synchronized(cacheLock) {
-      secondaryAbilityIconCache[norm]?.let { return it }
     }
     val baked = bakeSecondaryAbilityIconBitmap(norm, 68)
     synchronized(cacheLock) {
@@ -7658,13 +8001,19 @@ object RiftSpriteBaker {
    */
   fun bakeSafeZoneNexusStationBitmap(sizePx: Int = 384): Bitmap {
     val sz = sizePx.coerceIn(96, 512)
+    val rec = RiftVisualForgeState.getRecipe(ForgeElementTarget.SAFE_ZONE_PAD)
+    if (rec.isFactoryDefault) {
+      tryDecodeAuthoredDrawable(
+        listOf("station_rift_3d", "station_safe_harbor_3d", "station_rift"),
+        sz,
+      )?.let { return it }
+    }
     val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val cx = sz * 0.5f
     val cy = sz * 0.5f
     val r = sz * 0.48f
 
-    val rec = RiftVisualForgeState.getRecipe(ForgeElementTarget.SAFE_ZONE_PAD)
     val prim = rec.primaryColorInt
     val trim = rec.trimColorInt
     val glow = rec.glowColorInt
@@ -9184,10 +9533,79 @@ object RiftSpriteBaker {
         hubAssetContext = appCtx
         hub3dAssetCache.clear()
         hubAuthoredDrawablePresent.clear()
+        drawableResIdCache.clear()
         brawl3dMenuIconCache.clear()
+        trimmedShipSpriteCache.clear()
+        shipRelightBundleCache.clear()
+        spaceObstacleBitmapCache.clear()
+        obstacleRelightBundleCache.clear()
+        primaryWeaponIconCache.clear()
+        secondaryAbilityIconCache.clear()
+        customBuffIconCache.clear()
+        stationRelightBundle = null
+        supplyPodRelightBundle = null
         resonanceIconBitmap = bake3dResonanceCrestIcon(64)
+        safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
+        supplyPodFrameBitmap = bakeSupplyPodFrameBitmap(160)
         spriteVisualRevision++
       }
+    }
+  }
+
+  private fun tryDecodeAuthoredDrawable(
+    candidateNames: List<String>,
+    targetSizePx: Int,
+  ): Bitmap? {
+    val ctx = hubAssetContext ?: return null
+    val cleanSize = targetSizePx.coerceIn(16, 1024)
+    var resolvedResId = 0
+    for (name in candidateNames) {
+      if (name.isEmpty()) continue
+      val cachedId = synchronized(cacheLock) { drawableResIdCache[name] }
+      val resId =
+        if (cachedId != null) {
+          cachedId
+        } else {
+          val lookedUp =
+            try {
+              ctx.resources.getIdentifier(name, "drawable", ctx.packageName)
+            } catch (_: Throwable) {
+              0
+            }
+          synchronized(cacheLock) {
+            drawableResIdCache[name] = lookedUp
+          }
+          lookedUp
+        }
+      if (resId != 0) {
+        resolvedResId = resId
+        break
+      }
+    }
+    if (resolvedResId == 0) return null
+    return try {
+      val opts =
+        BitmapFactory.Options().apply {
+          inScaled = false
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+      val raw = BitmapFactory.decodeResource(ctx.resources, resolvedResId, opts) ?: return null
+      if (raw.width <= 0 || raw.height <= 0) {
+        raw.recycle()
+        return null
+      }
+      if (raw.width == cleanSize && raw.height == cleanSize && raw.config == Bitmap.Config.ARGB_8888) {
+        raw
+      } else {
+        val scaled = Bitmap.createBitmap(cleanSize, cleanSize, Bitmap.Config.ARGB_8888)
+        val c = Canvas(scaled)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawBitmap(raw, null, RectF(0f, 0f, cleanSize.toFloat(), cleanSize.toFloat()), paint)
+        raw.recycle()
+        scaled
+      }
+    } catch (_: Throwable) {
+      null
     }
   }
 

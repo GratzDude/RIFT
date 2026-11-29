@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -74,6 +75,14 @@ class RiftViewModel(
 
   private val _activeSectorId = MutableStateFlow("NEXUS_LOBBY")
   val activeSectorId: StateFlow<String> = _activeSectorId.asStateFlow()
+
+  private val _globalDirectoryActive = MutableStateFlow(true)
+
+  fun setGlobalDirectoryActive(active: Boolean) {
+    if (_globalDirectoryActive.value != active) {
+      _globalDirectoryActive.value = active
+    }
+  }
 
   fun setActiveSector(sectorId: String) {
     val cleanSector = repository.sanitizeSectorMode(sectorId.ifBlank { "NEXUS_LOBBY" })
@@ -202,9 +211,10 @@ class RiftViewModel(
       )
 
   val allOnlineHumansState: StateFlow<List<LivePilotState>> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
+    combine(cloudReadyFlow, _globalDirectoryActive) { ready, active -> ready && active }
+      .distinctUntilChanged()
+      .flatMapLatest { shouldObserve ->
+        if (!shouldObserve) {
           flowOf(emptyList())
         } else {
           repository
@@ -218,7 +228,7 @@ class RiftViewModel(
       }
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = emptyList(),
       )
 
@@ -316,7 +326,7 @@ class RiftViewModel(
       }
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = if (isCloudSessionReady()) UiState.Loading else UiState.Success(emptyList()),
       )
 
@@ -358,7 +368,7 @@ class RiftViewModel(
       }
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = emptyList(),
       )
 

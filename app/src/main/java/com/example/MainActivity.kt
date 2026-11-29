@@ -985,6 +985,7 @@ fun AppNavigation(
       startupProgress = 0.34f
       startupStatusText = "Preparing 2.5D Starfighters & Rift Station..."
       val prewarmUid = runCatching { auth.currentUser?.uid }.getOrNull() ?: permanentDeviceUid
+      RiftSpriteBaker.initHubAssetContext(context)
       withContext(Dispatchers.Default) {
         try {
           val preferredShip = localPrefs.getPreferredShipId(prewarmUid).coerceIn(1, 10)
@@ -2289,6 +2290,12 @@ fun RiftArenaScreen(
     }
   }
 
+  LaunchedEffect(isNexusShellOpen, matchmakingQueueState.isQueueActive, engine.hasJoinedMatch) {
+    viewModel.setGlobalDirectoryActive(
+      isNexusShellOpen || matchmakingQueueState.isQueueActive || !engine.hasJoinedMatch
+    )
+  }
+
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
     pushLivePilotHeartbeatNow()
@@ -2297,7 +2304,7 @@ fun RiftArenaScreen(
         matchmakingQueueState.isQueueActive ||
           suspendedActiveMatch != null ||
           (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift)
-      val intervalMs = if (inActiveCombatOrQueue) 95L else 1200L
+      val intervalMs = if (inActiveCombatOrQueue) 95L else 2500L
       delay(intervalMs)
       pushLivePilotHeartbeatNow()
     }

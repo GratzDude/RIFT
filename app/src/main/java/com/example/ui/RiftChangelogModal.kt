@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 154
+const val CURRENT_RIFT_BUILD_VERSION = 155
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 155,
+      versionTag = "v1.0.155 // BUILD #155",
+      releaseDate = "Nov 29, 2026",
+      headline = "Asset-First 2.5D Ship, Obstacle & Station Relighting Loader & High-CCU Cloud Fanout Guardrails",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Asset-First 2.5D Starfighter, Obstacle, Station & Emblem Loader: Upgraded the sprite pipeline to load authored drawable-nodpi artwork first for all 10 starfighter hulls and skins, Space Obstacles, Rift Station Safe Harbor, Supply Pods, and weapon or buff emblems, with automatic hostile tinting and seamless fallback to existing procedural artwork.",
+          "Authored Tangent-Space Normal & Specular Map Relighting: Paired authored color sprites with matched normal and specular maps using opaque premultiply-safe packing for the 160-slot 2.5D relighting shader, preserving live weapon-flash and Rift lighting reflections without clipping.",
+          "High-CCU Cloud Fanout & Read Guardrails: Eliminated redundant pre-write Firestore reads and no-op profile or leaderboard writes, added single-index-safe query limits across live sector and comms feeds, paused the global online pilot directory while actively fighting inside a Rift, and slowed idle Rift Hub presence heartbeats to cut cloud read and write load at scale.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 154,
       versionTag = "v1.0.154 // BUILD #154",
       releaseDate = "Nov 29, 2026",
       headline = "Expanded Tablet-to-GitHub 3D & Normal-Map Asset Auto-Filer With AAPT2 Resource Sanitization",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ASSET AUTO-FILER",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

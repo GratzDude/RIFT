@@ -100,6 +100,10 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
   private val remoteSeenElapsedMsByUid = ConcurrentHashMap<String, Long>()
   private val remoteLastServerMsByUid = ConcurrentHashMap<String, Long>()
   private val knownExistingPilotDocUids = ConcurrentHashMap.newKeySet<String>()
+  private val knownExistingDossierUids = ConcurrentHashMap.newKeySet<String>()
+  private val lastSavedDossierByUid = ConcurrentHashMap<String, PilotDossier>()
+  private val knownExistingLeaderboardUids = ConcurrentHashMap.newKeySet<String>()
+  private val lastSavedLeaderboardByUid = ConcurrentHashMap<String, LeaderboardEntry>()
   private val pilotSnapshotSeqGen = AtomicLong(1L)
   private val _cloudSyncHealth = MutableStateFlow(CloudSyncHealth())
   val cloudSyncHealth: StateFlow<CloudSyncHealth> = _cloudSyncHealth.asStateFlow()
@@ -284,7 +288,15 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       val snapshot = db.collection("users").document(resolvedUid).get().await()
       markSnapshotSuccess()
       if (snapshot.exists()) {
-        snapshot.toObject(PilotDossier::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        val parsed =
+          snapshot.toObject(PilotDossier::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        if (snapshot.getTimestamp("createdAt") != null) {
+          knownExistingDossierUids.add(resolvedUid)
+          if (parsed != null) {
+            lastSavedDossierByUid[resolvedUid] = parsed
+          }
+        }
+        parsed
       } else {
         null
       }
@@ -307,7 +319,15 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       .map { snapshot ->
         markSnapshotSuccess()
         if (snapshot.exists()) {
-          snapshot.toObject(PilotDossier::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          val parsed =
+            snapshot.toObject(PilotDossier::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+          if (snapshot.getTimestamp("createdAt") != null) {
+            knownExistingDossierUids.add(userId)
+            if (parsed != null) {
+              lastSavedDossierByUid[userId] = parsed
+            }
+          }
+          parsed
         } else {
           null
         }
@@ -327,6 +347,36 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       }
   }
 
+  private fun isSameDossierContent(a: PilotDossier, b: PilotDossier): Boolean =
+    a.callsign == b.callsign &&
+      a.syndicateTag == b.syndicateTag &&
+      a.syndicateName == b.syndicateName &&
+      a.preferredShipId == b.preferredShipId &&
+      a.preferredFoundry == b.preferredFoundry &&
+      a.preferredMode == b.preferredMode &&
+      a.pvpKills == b.pvpKills &&
+      a.pvpDeaths == b.pvpDeaths &&
+      a.pvpBountyPeak == b.pvpBountyPeak &&
+      a.allTimeKills == b.allTimeKills &&
+      a.allTimeDeaths == b.allTimeDeaths &&
+      a.allTimeBountyPeak == b.allTimeBountyPeak &&
+      a.convergencesWon == b.convergencesWon
+
+  private fun isSameLeaderboardContent(a: LeaderboardEntry, b: LeaderboardEntry): Boolean =
+    a.callsign == b.callsign &&
+      a.shipId == b.shipId &&
+      a.syndicateTag == b.syndicateTag &&
+      a.armadaTag == b.armadaTag &&
+      a.armadaTierSize == b.armadaTierSize &&
+      a.foundry == b.foundry &&
+      a.pvpKills == b.pvpKills &&
+      a.pvpDeaths == b.pvpDeaths &&
+      a.pvpBounty == b.pvpBounty &&
+      a.allTimeKills == b.allTimeKills &&
+      a.allTimeDeaths == b.allTimeDeaths &&
+      a.allTimeBounty == b.allTimeBounty &&
+      a.convergencesWon == b.convergencesWon
+
   suspend fun savePilotDossier(dossier: PilotDossier): Result<Unit> = runCatching {
     val uid = requireUserId()
     val docRef = db.collection("users").document(uid)
@@ -340,79 +390,147 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val safeShipId = dossier.preferredShipId.coerceIn(1L, 10L)
     val safeFoundry = sanitizeFoundry(dossier.preferredFoundry)
     val safeMode = sanitizeMode(dossier.preferredMode)
+    val explicitUnaffiliated =
+      safeSynTag.isEmpty() && dossier.syndicateName.trim().equals("Unaffiliated", ignoreCase = true)
 
-    try {
+    fun buildMergedDossier(existingObj: PilotDossier?): PilotDossier {
+      val mergedCallsign =
+        if (safeCallsign == "COMMANDER" || safeCallsign == "PILOT_01") {
+          existingObj?.callsign?.takeIf { it.isNotBlank() && it != "COMMANDER" } ?: safeCallsign
+        } else {
+          safeCallsign
+        }
+      val existingCleanTag = existingObj?.syndicateTag?.let { sanitizeSyndicateTag(it) }.orEmpty()
+      val mergedSynTag =
+        when {
+          safeSynTag.isNotEmpty() -> safeSynTag
+          explicitUnaffiliated -> ""
+          else -> existingCleanTag
+        }
+      val existingCleanName =
+        existingObj
+          ?.syndicateName
+          ?.take(48)
+          ?.takeIf { !isReservedOrGhostSyndicateName(it) }
+          .orEmpty()
+      val mergedSynName =
+        when {
+          mergedSynTag.isEmpty() -> "Unaffiliated"
+          safeSynTag.isNotEmpty() && !isReservedOrGhostSyndicateName(safeSynName) -> safeSynName
+          existingCleanName.isNotEmpty() -> existingCleanName
+          else -> "$mergedSynTag Syndicate"
+        }
+      return PilotDossier(
+        userId = uid,
+        callsign = mergedCallsign,
+        syndicateTag = mergedSynTag,
+        syndicateName = mergedSynName,
+        preferredShipId = safeShipId,
+        preferredFoundry = safeFoundry,
+        preferredMode = safeMode,
+        pvpKills = kotlin.math.max(existingObj?.pvpKills ?: 0L, dossier.pvpKills.coerceAtLeast(0L)),
+        pvpDeaths = kotlin.math.max(existingObj?.pvpDeaths ?: 0L, dossier.pvpDeaths.coerceAtLeast(0L)),
+        pvpBountyPeak = kotlin.math.max(existingObj?.pvpBountyPeak ?: 100L, dossier.pvpBountyPeak.coerceAtLeast(0L)),
+        allTimeKills = kotlin.math.max(existingObj?.allTimeKills ?: 0L, dossier.allTimeKills.coerceAtLeast(0L)),
+        allTimeDeaths = kotlin.math.max(existingObj?.allTimeDeaths ?: 0L, dossier.allTimeDeaths.coerceAtLeast(0L)),
+        allTimeBountyPeak = kotlin.math.max(existingObj?.allTimeBountyPeak ?: 100L, dossier.allTimeBountyPeak.coerceAtLeast(0L)),
+        convergencesWon = kotlin.math.max(existingObj?.convergencesWon ?: 0L, dossier.convergencesWon.coerceAtLeast(0L)),
+      )
+    }
+
+    fun buildUpdatePayload(merged: PilotDossier): Map<String, Any> =
+      mapOf(
+        "callsign" to merged.callsign,
+        "syndicateTag" to merged.syndicateTag,
+        "syndicateName" to merged.syndicateName,
+        "preferredShipId" to merged.preferredShipId,
+        "preferredFoundry" to merged.preferredFoundry,
+        "preferredMode" to merged.preferredMode,
+        "pvpKills" to merged.pvpKills,
+        "pvpDeaths" to merged.pvpDeaths,
+        "pvpBountyPeak" to merged.pvpBountyPeak,
+        "allTimeKills" to merged.allTimeKills,
+        "allTimeDeaths" to merged.allTimeDeaths,
+        "allTimeBountyPeak" to merged.allTimeBountyPeak,
+        "convergencesWon" to merged.convergencesWon,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+
+    suspend fun saveWithFullReadAndRepair() {
       val existingSnap = docRef.get().await()
       if (!existingSnap.exists() || existingSnap.getTimestamp("createdAt") == null) {
+        val createdSnapshot =
+          PilotDossier(
+            userId = uid,
+            callsign = safeCallsign,
+            syndicateTag = safeSynTag,
+            syndicateName = safeSynName,
+            preferredShipId = safeShipId,
+            preferredFoundry = safeFoundry,
+            preferredMode = safeMode,
+            pvpKills = dossier.pvpKills.coerceAtLeast(0L),
+            pvpDeaths = dossier.pvpDeaths.coerceAtLeast(0L),
+            pvpBountyPeak = dossier.pvpBountyPeak.coerceAtLeast(0L),
+            allTimeKills = dossier.allTimeKills.coerceAtLeast(0L),
+            allTimeDeaths = dossier.allTimeDeaths.coerceAtLeast(0L),
+            allTimeBountyPeak = dossier.allTimeBountyPeak.coerceAtLeast(0L),
+            convergencesWon = dossier.convergencesWon.coerceAtLeast(0L),
+          )
         val createPayload =
           mapOf(
             "userId" to uid,
-            "callsign" to safeCallsign,
-            "syndicateTag" to safeSynTag,
-            "syndicateName" to safeSynName,
-            "preferredShipId" to safeShipId,
-            "preferredFoundry" to safeFoundry,
-            "preferredMode" to safeMode,
-            "pvpKills" to dossier.pvpKills.coerceAtLeast(0L),
-            "pvpDeaths" to dossier.pvpDeaths.coerceAtLeast(0L),
-            "pvpBountyPeak" to dossier.pvpBountyPeak.coerceAtLeast(0L),
-            "allTimeKills" to dossier.allTimeKills.coerceAtLeast(0L),
-            "allTimeDeaths" to dossier.allTimeDeaths.coerceAtLeast(0L),
-            "allTimeBountyPeak" to dossier.allTimeBountyPeak.coerceAtLeast(0L),
-            "convergencesWon" to dossier.convergencesWon.coerceAtLeast(0L),
+            "callsign" to createdSnapshot.callsign,
+            "syndicateTag" to createdSnapshot.syndicateTag,
+            "syndicateName" to createdSnapshot.syndicateName,
+            "preferredShipId" to createdSnapshot.preferredShipId,
+            "preferredFoundry" to createdSnapshot.preferredFoundry,
+            "preferredMode" to createdSnapshot.preferredMode,
+            "pvpKills" to createdSnapshot.pvpKills,
+            "pvpDeaths" to createdSnapshot.pvpDeaths,
+            "pvpBountyPeak" to createdSnapshot.pvpBountyPeak,
+            "allTimeKills" to createdSnapshot.allTimeKills,
+            "allTimeDeaths" to createdSnapshot.allTimeDeaths,
+            "allTimeBountyPeak" to createdSnapshot.allTimeBountyPeak,
+            "convergencesWon" to createdSnapshot.convergencesWon,
             "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
             "updatedAt" to FieldValue.serverTimestamp(),
           )
         docRef.set(createPayload).await()
+        knownExistingDossierUids.add(uid)
+        lastSavedDossierByUid[uid] = createdSnapshot
       } else {
         val existingObj =
           existingSnap.toObject(PilotDossier::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        val mergedCallsign =
-          if (safeCallsign == "COMMANDER" || safeCallsign == "PILOT_01") {
-            existingObj?.callsign?.takeIf { it.isNotBlank() && it != "COMMANDER" } ?: safeCallsign
-          } else {
-            safeCallsign
+        val merged = buildMergedDossier(existingObj)
+        docRef.update(buildUpdatePayload(merged)).await()
+        knownExistingDossierUids.add(uid)
+        lastSavedDossierByUid[uid] = merged
+      }
+    }
+
+    try {
+      if (uid in knownExistingDossierUids) {
+        val cached = lastSavedDossierByUid[uid]
+        val merged = buildMergedDossier(cached)
+        if (cached != null && isSameDossierContent(cached, merged)) {
+          markHeartbeatSuccess()
+          return@runCatching
+        }
+        try {
+          // Single-round-trip fast path with zero pre-write Firestore reads
+          docRef.update(buildUpdatePayload(merged)).await()
+          lastSavedDossierByUid[uid] = merged
+        } catch (updateErr: Exception) {
+          if (updateErr is CancellationException) throw updateErr
+          if (updateErr is FirebaseFirestoreException && updateErr.code != FirebaseFirestoreException.Code.NOT_FOUND) {
+            throw updateErr
           }
-        val existingCleanTag = existingObj?.syndicateTag?.let { sanitizeSyndicateTag(it) }.orEmpty()
-        val explicitUnaffiliated =
-          safeSynTag.isEmpty() && dossier.syndicateName.trim().equals("Unaffiliated", ignoreCase = true)
-        val mergedSynTag =
-          when {
-            safeSynTag.isNotEmpty() -> safeSynTag
-            explicitUnaffiliated -> ""
-            else -> existingCleanTag
-          }
-        val existingCleanName =
-          existingObj
-            ?.syndicateName
-            ?.take(48)
-            ?.takeIf { !isReservedOrGhostSyndicateName(it) }
-            .orEmpty()
-        val mergedSynName =
-          when {
-            mergedSynTag.isEmpty() -> "Unaffiliated"
-            safeSynTag.isNotEmpty() && !isReservedOrGhostSyndicateName(safeSynName) -> safeSynName
-            existingCleanName.isNotEmpty() -> existingCleanName
-            else -> "$mergedSynTag Syndicate"
-          }
-        val updatePayload =
-          mapOf(
-            "callsign" to mergedCallsign,
-            "syndicateTag" to mergedSynTag,
-            "syndicateName" to mergedSynName,
-            "preferredShipId" to safeShipId,
-            "preferredFoundry" to safeFoundry,
-            "preferredMode" to safeMode,
-            "pvpKills" to kotlin.math.max(existingObj?.pvpKills ?: 0L, dossier.pvpKills.coerceAtLeast(0L)),
-            "pvpDeaths" to kotlin.math.max(existingObj?.pvpDeaths ?: 0L, dossier.pvpDeaths.coerceAtLeast(0L)),
-            "pvpBountyPeak" to kotlin.math.max(existingObj?.pvpBountyPeak ?: 100L, dossier.pvpBountyPeak.coerceAtLeast(0L)),
-            "allTimeKills" to kotlin.math.max(existingObj?.allTimeKills ?: 0L, dossier.allTimeKills.coerceAtLeast(0L)),
-            "allTimeDeaths" to kotlin.math.max(existingObj?.allTimeDeaths ?: 0L, dossier.allTimeDeaths.coerceAtLeast(0L)),
-            "allTimeBountyPeak" to kotlin.math.max(existingObj?.allTimeBountyPeak ?: 100L, dossier.allTimeBountyPeak.coerceAtLeast(0L)),
-            "convergencesWon" to kotlin.math.max(existingObj?.convergencesWon ?: 0L, dossier.convergencesWon.coerceAtLeast(0L)),
-            "updatedAt" to FieldValue.serverTimestamp(),
-          )
-        docRef.update(updatePayload).await()
+          knownExistingDossierUids.remove(uid)
+          lastSavedDossierByUid.remove(uid)
+          saveWithFullReadAndRepair()
+        }
+      } else {
+        saveWithFullReadAndRepair()
       }
       markHeartbeatSuccess()
     } catch (e: CancellationException) {
@@ -439,57 +557,125 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val safeArmadaTag = sanitizeArmadaTag(entry.armadaTag).take(14).ifEmpty { "SOLO" }
     val safeArmadaTierSize = entry.armadaTierSize.coerceIn(1, 5)
 
-    try {
+    fun buildMergedLeaderboard(existingObj: LeaderboardEntry?): LeaderboardEntry {
+      val mergedCallsign =
+        if (safeCallsign == "COMMANDER" || safeCallsign == "PILOT_01") {
+          existingObj?.callsign?.takeIf { it.isNotBlank() && it != "COMMANDER" } ?: safeCallsign
+        } else {
+          safeCallsign
+        }
+      return LeaderboardEntry(
+        userId = uid,
+        callsign = mergedCallsign,
+        shipId = safeShipId,
+        syndicateTag = safeSyndicateTag,
+        armadaTag = safeArmadaTag,
+        armadaTierSize = safeArmadaTierSize,
+        foundry = safeFoundry,
+        pvpKills = kotlin.math.max(existingObj?.pvpKills ?: 0L, entry.pvpKills.coerceAtLeast(0L)),
+        pvpDeaths = kotlin.math.max(existingObj?.pvpDeaths ?: 0L, entry.pvpDeaths.coerceAtLeast(0L)),
+        pvpBounty = kotlin.math.max(existingObj?.pvpBounty ?: 100L, entry.pvpBounty.coerceAtLeast(0L)),
+        allTimeKills = kotlin.math.max(existingObj?.allTimeKills ?: 0L, entry.allTimeKills.coerceAtLeast(0L)),
+        allTimeDeaths = kotlin.math.max(existingObj?.allTimeDeaths ?: 0L, entry.allTimeDeaths.coerceAtLeast(0L)),
+        allTimeBounty = kotlin.math.max(existingObj?.allTimeBounty ?: 100L, entry.allTimeBounty.coerceAtLeast(0L)),
+        convergencesWon = kotlin.math.max(existingObj?.convergencesWon ?: 0L, entry.convergencesWon.coerceAtLeast(0L)),
+      )
+    }
+
+    fun buildUpdatePayload(merged: LeaderboardEntry): Map<String, Any> =
+      mapOf(
+        "callsign" to merged.callsign,
+        "shipId" to merged.shipId,
+        "syndicateTag" to merged.syndicateTag,
+        "armadaTag" to merged.armadaTag,
+        "armadaTierSize" to merged.armadaTierSize,
+        "foundry" to merged.foundry,
+        "pvpKills" to merged.pvpKills,
+        "pvpDeaths" to merged.pvpDeaths,
+        "pvpBounty" to merged.pvpBounty,
+        "allTimeKills" to merged.allTimeKills,
+        "allTimeDeaths" to merged.allTimeDeaths,
+        "allTimeBounty" to merged.allTimeBounty,
+        "convergencesWon" to merged.convergencesWon,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+
+    suspend fun saveWithFullReadAndRepair() {
       val existingSnap = docRef.get().await()
       if (!existingSnap.exists() || existingSnap.getTimestamp("createdAt") == null) {
+        val createdSnapshot =
+          LeaderboardEntry(
+            userId = uid,
+            callsign = safeCallsign,
+            shipId = safeShipId,
+            syndicateTag = safeSyndicateTag,
+            armadaTag = safeArmadaTag,
+            armadaTierSize = safeArmadaTierSize,
+            foundry = safeFoundry,
+            pvpKills = entry.pvpKills.coerceAtLeast(0L),
+            pvpDeaths = entry.pvpDeaths.coerceAtLeast(0L),
+            pvpBounty = entry.pvpBounty.coerceAtLeast(0L),
+            allTimeKills = entry.allTimeKills.coerceAtLeast(0L),
+            allTimeDeaths = entry.allTimeDeaths.coerceAtLeast(0L),
+            allTimeBounty = entry.allTimeBounty.coerceAtLeast(0L),
+            convergencesWon = entry.convergencesWon.coerceAtLeast(0L),
+          )
         val createPayload =
           mapOf(
             "userId" to uid,
             "visibility" to "public",
-            "callsign" to safeCallsign,
-            "shipId" to safeShipId,
-            "syndicateTag" to safeSyndicateTag,
-            "armadaTag" to safeArmadaTag,
-            "armadaTierSize" to safeArmadaTierSize,
-            "foundry" to safeFoundry,
-            "pvpKills" to entry.pvpKills.coerceAtLeast(0L),
-            "pvpDeaths" to entry.pvpDeaths.coerceAtLeast(0L),
-            "pvpBounty" to entry.pvpBounty.coerceAtLeast(0L),
-            "allTimeKills" to entry.allTimeKills.coerceAtLeast(0L),
-            "allTimeDeaths" to entry.allTimeDeaths.coerceAtLeast(0L),
-            "allTimeBounty" to entry.allTimeBounty.coerceAtLeast(0L),
-            "convergencesWon" to entry.convergencesWon.coerceAtLeast(0L),
+            "callsign" to createdSnapshot.callsign,
+            "shipId" to createdSnapshot.shipId,
+            "syndicateTag" to createdSnapshot.syndicateTag,
+            "armadaTag" to createdSnapshot.armadaTag,
+            "armadaTierSize" to createdSnapshot.armadaTierSize,
+            "foundry" to createdSnapshot.foundry,
+            "pvpKills" to createdSnapshot.pvpKills,
+            "pvpDeaths" to createdSnapshot.pvpDeaths,
+            "pvpBounty" to createdSnapshot.pvpBounty,
+            "allTimeKills" to createdSnapshot.allTimeKills,
+            "allTimeDeaths" to createdSnapshot.allTimeDeaths,
+            "allTimeBounty" to createdSnapshot.allTimeBounty,
+            "convergencesWon" to createdSnapshot.convergencesWon,
             "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
             "updatedAt" to FieldValue.serverTimestamp(),
           )
         docRef.set(createPayload).await()
+        knownExistingLeaderboardUids.add(uid)
+        lastSavedLeaderboardByUid[uid] = createdSnapshot
       } else {
         val existingObj =
           existingSnap.toObject(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        val mergedCallsign =
-          if (safeCallsign == "COMMANDER" || safeCallsign == "PILOT_01") {
-            existingObj?.callsign?.takeIf { it.isNotBlank() && it != "COMMANDER" } ?: safeCallsign
-          } else {
-            safeCallsign
+        val merged = buildMergedLeaderboard(existingObj)
+        docRef.update(buildUpdatePayload(merged)).await()
+        knownExistingLeaderboardUids.add(uid)
+        lastSavedLeaderboardByUid[uid] = merged
+      }
+    }
+
+    try {
+      if (uid in knownExistingLeaderboardUids) {
+        val cached = lastSavedLeaderboardByUid[uid]
+        val merged = buildMergedLeaderboard(cached)
+        if (cached != null && isSameLeaderboardContent(cached, merged)) {
+          markHeartbeatSuccess()
+          return@runCatching
+        }
+        try {
+          // Single-round-trip fast path with zero pre-write Firestore reads
+          docRef.update(buildUpdatePayload(merged)).await()
+          lastSavedLeaderboardByUid[uid] = merged
+        } catch (updateErr: Exception) {
+          if (updateErr is CancellationException) throw updateErr
+          if (updateErr is FirebaseFirestoreException && updateErr.code != FirebaseFirestoreException.Code.NOT_FOUND) {
+            throw updateErr
           }
-        val updatePayload =
-          mapOf(
-            "callsign" to mergedCallsign,
-            "shipId" to safeShipId,
-            "syndicateTag" to safeSyndicateTag,
-            "armadaTag" to safeArmadaTag,
-            "armadaTierSize" to safeArmadaTierSize,
-            "foundry" to safeFoundry,
-            "pvpKills" to kotlin.math.max(existingObj?.pvpKills ?: 0L, entry.pvpKills.coerceAtLeast(0L)),
-            "pvpDeaths" to kotlin.math.max(existingObj?.pvpDeaths ?: 0L, entry.pvpDeaths.coerceAtLeast(0L)),
-            "pvpBounty" to kotlin.math.max(existingObj?.pvpBounty ?: 100L, entry.pvpBounty.coerceAtLeast(0L)),
-            "allTimeKills" to kotlin.math.max(existingObj?.allTimeKills ?: 0L, entry.allTimeKills.coerceAtLeast(0L)),
-            "allTimeDeaths" to kotlin.math.max(existingObj?.allTimeDeaths ?: 0L, entry.allTimeDeaths.coerceAtLeast(0L)),
-            "allTimeBounty" to kotlin.math.max(existingObj?.allTimeBounty ?: 100L, entry.allTimeBounty.coerceAtLeast(0L)),
-            "convergencesWon" to kotlin.math.max(existingObj?.convergencesWon ?: 0L, entry.convergencesWon.coerceAtLeast(0L)),
-            "updatedAt" to FieldValue.serverTimestamp(),
-          )
-        docRef.update(updatePayload).await()
+          knownExistingLeaderboardUids.remove(uid)
+          lastSavedLeaderboardByUid.remove(uid)
+          saveWithFullReadAndRepair()
+        }
+      } else {
+        saveWithFullReadAndRepair()
       }
       markHeartbeatSuccess()
     } catch (e: CancellationException) {
@@ -507,9 +693,19 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val path = "leaderboard"
     return db.collection(path)
       .whereEqualTo("visibility", "public")
+      .limit(150)
       .snapshots()
       .map { snapshot ->
         markSnapshotSuccess()
+        val callerUid = auth.currentUser?.uid?.trim()
+        if (!callerUid.isNullOrEmpty()) {
+          snapshot.documents.firstOrNull { it.id == callerUid && it.getTimestamp("createdAt") != null }?.let { ownDoc ->
+            knownExistingLeaderboardUids.add(callerUid)
+            ownDoc.toObject(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.let { ownEntry ->
+              lastSavedLeaderboardByUid.putIfAbsent(callerUid, ownEntry)
+            }
+          }
+        }
         snapshot
           .toObjects(
             LeaderboardEntry::class.java,
@@ -786,6 +982,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     return db.collection(path)
       .whereEqualTo("visibility", "public")
       .whereEqualTo("sectorId", safeSector)
+      .limit(40)
       .snapshots()
       .map { snapshot ->
         markSnapshotSuccess()
@@ -829,6 +1026,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val path = "sector_pilots"
     return db.collection(path)
       .whereEqualTo("visibility", "public")
+      .limit(120)
       .snapshots()
       .map { snapshot ->
         markSnapshotSuccess()
@@ -914,6 +1112,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     var initialBatchProcessed = false
     return db.collection(path)
       .whereEqualTo("sectorId", safeSector)
+      .limit(64)
       .snapshots()
       .map { snapshot ->
         markSnapshotSuccess()
@@ -1418,6 +1617,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val path = "sector_comms"
     return db.collection(path)
       .whereEqualTo("visibility", "public")
+      .limit(160)
       .snapshots()
       .map { snapshot ->
         markSnapshotSuccess()
