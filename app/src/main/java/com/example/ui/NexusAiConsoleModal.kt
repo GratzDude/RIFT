@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -3967,7 +3968,7 @@ private fun OrbitalHubSpatialStage(
     // reclaiming open upper/lower space around the circle for wider wings and untruncated top-left readouts.
     val minWingReserveTotal = 280.dp
     val overwatchStageDiameterDp =
-      minOf(safeH * 0.93f, safeW * 0.50f, (safeW - minWingReserveTotal).coerceAtLeast(180.dp))
+      minOf(safeH * 0.90f, safeW * 0.49f, (safeW - minWingReserveTotal).coerceAtLeast(180.dp))
         .coerceAtLeast(220.dp)
     val sideSpanEachDp = ((safeW - overwatchStageDiameterDp) * 0.5f - outerPadH).coerceAtLeast(138.dp)
     val wingWidthDp = (sideSpanEachDp + 18.dp).coerceAtLeast(156.dp)
@@ -4165,7 +4166,7 @@ private fun OrbitalHubSpatialStage(
           (if (isHubMainBay) {
             Modifier.align(Alignment.Center)
               .zIndex(1f)
-              .offset(x = -(overwatchRadiusDp * 0.96f + hubMainWingWidthDp * 0.5f))
+              .offset(x = -(overwatchRadiusDp * 0.97f + hubMainWingWidthDp * 0.5f))
               .padding(vertical = 2.dp)
               .width(hubMainWingWidthDp)
               .fillMaxHeight()
@@ -4846,7 +4847,7 @@ private fun OrbitalHubSpatialStage(
           (if (isHubMainBay) {
             Modifier.align(Alignment.Center)
               .zIndex(1f)
-              .offset(x = (overwatchRadiusDp * 0.96f + hubMainWingWidthDp * 0.5f))
+              .offset(x = (overwatchRadiusDp * 0.97f + hubMainWingWidthDp * 0.5f))
               .padding(vertical = 2.dp)
               .width(hubMainWingWidthDp)
               .fillMaxHeight()
@@ -6073,7 +6074,7 @@ private fun RiftStartupWelcomeOverlay(
                 .cockpitReticleSurface(
                   accent = Color(0xFF00F5D4),
                   isSelected = true,
-                  drawCornerTicks = true,
+                  drawCornerTicks = false,
                   featherAlpha = 0.56f,
                 )
                 .clickable { onStartTutorial() }
@@ -7065,8 +7066,8 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 7f) }
   val isOverwatchCrownMode =
     sideBayMode == RiftHubSideBayMode.HUB_MAIN || sideBayMode == RiftHubSideBayMode.OVERWATCH_INSPECT_BAY
-  val topScoopOffsetY = (-(overwatchRadiusDp * 0.948f)).coerceAtLeast(-(stageHeightDp * 0.5f - 24.dp))
-  val bottomScoopOffsetY = (overwatchRadiusDp * 0.837f).coerceAtMost(stageHeightDp * 0.5f - 24.dp)
+  val topScoopOffsetY = -(overwatchRadiusDp * 0.917f + 19.dp).coerceAtMost(stageHeightDp * 0.5f - 15.dp)
+  val bottomScoopOffsetY = (overwatchRadiusDp * 0.910f + 15.dp).coerceAtMost(stageHeightDp * 0.5f - 13.dp)
 
   if (!isOverwatchCrownMode) {
     val windowTitle =
@@ -7083,18 +7084,19 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         RiftHubSideBayMode.HUB_MAIN,
         RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> "OVERWATCH"
       }
-    Column(
+    Box(
       modifier =
         Modifier.align(Alignment.Center)
           .offset(y = topScoopOffsetY)
           .zIndex(3f)
+          .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
           .drawBehind {
             val w = size.width
             val h = size.height
             if (w <= 8f || h <= 8f) return@drawBehind
             val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
             val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
-            val baseR = maxOf(w, h) * 0.68f
+            val baseR = maxOf(w, h) * 0.66f
             scale(scaleX = sx, scaleY = sy, pivot = center) {
               drawCircle(
                 brush =
@@ -7115,31 +7117,35 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           }
           .padding(horizontal = 14.dp, vertical = 2.dp)
           .testTag("nexus_scoop_window_identifier"),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(1.dp),
+      contentAlignment = Alignment.Center,
     ) {
-      Text(
-        text = "RIFT HUB",
-        color = Color(0xFF38BDF8),
-        fontSize = 8.0.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 1.1.sp,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
-      Text(
-        text = windowTitle,
-        color = Color.White,
-        fontSize = 11.2.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.8.sp,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
+        Text(
+          text = "RIFT HUB",
+          color = Color(0xFF38BDF8),
+          fontSize = 8.0.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 1.1.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+        Text(
+          text = windowTitle,
+          color = Color.White,
+          fontSize = 10.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.8.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
     }
     return
   }
@@ -7151,20 +7157,20 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   val modeHeaderLine = activeInstance.modeTitle.uppercase(Locale.US)
   val isInspectBayOpen = sideBayMode == RiftHubSideBayMode.OVERWATCH_INSPECT_BAY
 
-  // Top 12 o'clock Concave Scoop: 2-line OVERWATCH header + active mode title
-  Column(
+  // Top 12 o'clock Open U-Scoop Pocket: 2-line OVERWATCH header + active mode title
+  Box(
     modifier =
       Modifier.align(Alignment.Center)
         .offset(y = topScoopOffsetY)
         .zIndex(3f)
-        .minimumInteractiveComponentSize()
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .drawBehind {
           val w = size.width
           val h = size.height
           if (w <= 8f || h <= 8f) return@drawBehind
           val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
           val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
-          val baseR = maxOf(w, h) * 0.66f
+          val baseR = maxOf(w, h) * 0.64f
           scale(scaleX = sx, scaleY = sy, pivot = center) {
             drawCircle(
               brush =
@@ -7195,43 +7201,72 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         .clickable { onToggleOverwatchInspectBay() }
         .padding(horizontal = 12.dp, vertical = 2.dp)
         .testTag("nexus_overwatch_terminal_readout"),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
+    contentAlignment = Alignment.Center,
   ) {
-    Text(
-      text = "OVERWATCH",
-      color = Color(0xFF38BDF8),
-      fontSize = 8.4.sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      letterSpacing = 1.0.sp,
-      maxLines = 1,
-      softWrap = false,
-      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-    )
-    Spacer(modifier = Modifier.height(1.dp))
-    Text(
-      text = modeHeaderLine,
-      color = if (isInspectBayOpen) Color(0xFF00F5D4) else Color.White,
-      fontSize = 10.4.sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis,
-      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-    )
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Text(
+        text = "OVERWATCH",
+        color = Color(0xFF38BDF8),
+        fontSize = 8.2.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 1.0.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+      Spacer(modifier = Modifier.height(1.dp))
+      Text(
+        text = modeHeaderLine,
+        color = if (isInspectBayOpen) Color(0xFF00F5D4) else Color.White,
+        fontSize = 10.2.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
   }
 
-  // Bottom 6 o'clock Recessed Dark Trapezoidal Plate: Line 3 live countdown, Resonance, pilots & optional 1x zoom reset
+  // Bottom 6 o'clock Open U-Scoop Pocket: Line 3 live countdown, Resonance, pilots & optional 1x zoom reset
   Box(
     modifier =
       Modifier.align(Alignment.Center)
         .offset(y = bottomScoopOffsetY)
         .zIndex(3f)
-        .minimumInteractiveComponentSize()
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .drawBehind {
+          val w = size.width
+          val h = size.height
+          if (w <= 8f || h <= 8f) return@drawBehind
+          val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
+          val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
+          val baseR = maxOf(w, h) * 0.64f
+          scale(scaleX = sx, scaleY = sy, pivot = center) {
+            drawCircle(
+              brush =
+                Brush.radialGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color(0xB8020714),
+                      0.58f to Color(0x58040D1E),
+                      1.00f to Color.Transparent,
+                    ),
+                  center = center,
+                  radius = baseR,
+                ),
+              radius = baseR,
+              center = center,
+            )
+          }
+        }
         .clickable { onToggleOverwatchInspectBay() }
-        .padding(horizontal = 8.dp)
+        .padding(horizontal = 10.dp, vertical = 2.dp)
         .testTag("nexus_overwatch_bottom_scoop_readout"),
     contentAlignment = Alignment.Center,
   ) {
@@ -7379,11 +7414,11 @@ private fun RoundRipplingOverwatchAperture(
 
   var lensBoxSize by remember { mutableStateOf(IntSize.Zero) }
   var gestureSurfaceRootOrigin by remember { mutableStateOf(Offset.Zero) }
-  val lensRadiusFraction = 0.382f
+  val lensRadiusFraction = 0.438f
   val gestureCircleDiameterDp =
     with(density) {
       val minDim = min(lensBoxSize.width, lensBoxSize.height).toFloat()
-      val rPx = if (minDim > 8f) (minDim * lensRadiusFraction).coerceAtLeast(48f) else 112.dp.toPx()
+      val rPx = if (minDim > 8f) (minDim * lensRadiusFraction).coerceAtLeast(48f) else 124.dp.toPx()
       (rPx * 2f).toDp()
     }
 
@@ -7461,16 +7496,16 @@ private fun RoundRipplingOverwatchAperture(
           filterQuality = FilterQuality.High,
         )
 
-        // Exact 6 Resonance-matched crystal coordinates (deg, rFrac) relative to bezelHalf
+        // Exact 6 slim-channel Resonance crystal coordinates (deg, rFrac = 0.928f) relative to bezelHalf
         val surgeNorm = (chargeSurgeRemainingSec / 1.15f).coerceIn(0f, 1f)
         val crystalNodes =
           arrayOf(
-            floatArrayOf(0f, 0.905f),
-            floatArrayOf(45f, 0.885f),
-            floatArrayOf(135f, 0.903f),
-            floatArrayOf(180f, 0.897f),
-            floatArrayOf(225f, 0.930f),
-            floatArrayOf(315f, 0.930f),
+            floatArrayOf(0f, 0.928f),
+            floatArrayOf(45f, 0.928f),
+            floatArrayOf(135f, 0.928f),
+            floatArrayOf(180f, 0.928f),
+            floatArrayOf(225f, 0.928f),
+            floatArrayOf(315f, 0.928f),
           )
         for (idx in crystalNodes.indices) {
           val deg = crystalNodes[idx][0]
@@ -7481,7 +7516,7 @@ private fun RoundRipplingOverwatchAperture(
           val nx = cx + cosA * bezelHalf * rFrac
           val ny = cy + sinA * bezelHalf * rFrac
           val breathe = 0.5f + 0.5f * sin(bezelTimeSec * 2.4f + idx * 1.15f)
-          val glintR = (bezelHalf * (0.060f + 0.018f * breathe + 0.042f * surgeNorm)).coerceAtLeast(6.dp.toPx())
+          val glintR = (bezelHalf * (0.040f + 0.012f * breathe + 0.028f * surgeNorm)).coerceAtLeast(5.dp.toPx())
           val glintAlpha = (0.34f + 0.26f * breathe + 0.38f * surgeNorm).coerceIn(0.22f, 0.96f)
           drawCircle(
             brush =
@@ -7501,11 +7536,11 @@ private fun RoundRipplingOverwatchAperture(
             center = Offset(nx, ny),
           )
 
-          // Crisp internal diamond-facet cross-glint lines matching Resonance tuning crystals
+          // Crisp internal diamond-facet cross-glint lines scaled to compact hexagonal crystals
           val tanX = -sinA
           val tanY = cosA
-          val majorLen = bezelHalf * (0.026f + 0.007f * breathe + 0.012f * surgeNorm)
-          val minorLen = bezelHalf * (0.015f + 0.004f * breathe + 0.008f * surgeNorm)
+          val majorLen = bezelHalf * (0.019f + 0.005f * breathe + 0.009f * surgeNorm)
+          val minorLen = bezelHalf * (0.011f + 0.003f * breathe + 0.006f * surgeNorm)
           val facetColor =
             (if (surgeNorm > 0.35f) Color(0xFFFEF08A) else Color(0xFFE0F2FE)).copy(
               alpha = (0.52f + 0.34f * breathe + 0.14f * surgeNorm).coerceIn(0.35f, 0.98f)
@@ -7518,14 +7553,14 @@ private fun RoundRipplingOverwatchAperture(
           val pTanB = Offset(nx + tanX * majorLen, ny + tanY * majorLen)
           val pRadA = Offset(nx - cosA * minorLen, ny - sinA * minorLen)
           val pRadB = Offset(nx + cosA * minorLen, ny + sinA * minorLen)
-          drawLine(facetGlow, pTanA, pTanB, 2.2.dp.toPx(), StrokeCap.Round)
-          drawLine(facetGlow, pRadA, pRadB, 2.0.dp.toPx(), StrokeCap.Round)
-          drawLine(facetColor, pTanA, pTanB, 0.95.dp.toPx(), StrokeCap.Round)
-          drawLine(facetColor, pRadA, pRadB, 0.90.dp.toPx(), StrokeCap.Round)
+          drawLine(facetGlow, pTanA, pTanB, 1.9.dp.toPx(), StrokeCap.Round)
+          drawLine(facetGlow, pRadA, pRadB, 1.7.dp.toPx(), StrokeCap.Round)
+          drawLine(facetColor, pTanA, pTanB, 0.85.dp.toPx(), StrokeCap.Round)
+          drawLine(facetColor, pRadA, pRadB, 0.80.dp.toPx(), StrokeCap.Round)
         }
 
-        // Helper for multi-layer sapphire-cyan / solar-gold branching lightning along the recessed 0.868r conduit trench
-        val conduitTrenchR = bezelHalf * 0.868f
+        // Helper for multi-layer sapphire-cyan / solar-gold branching lightning tightly confined inside the slim 0.928r conduit groove
+        val conduitTrenchR = bezelHalf * 0.928f
         fun drawConduitLightningArc(
           startDeg: Float,
           startRFrac: Float,
@@ -7554,11 +7589,11 @@ private fun RoundRipplingOverwatchAperture(
             (if (isGoldSurge) Color(0xFFFEF9C3) else Color(0xFFE0F2FE)).copy(
               alpha = (0.94f * intensity).coerceIn(0.18f, 1.0f)
             )
-          val outerStroke = (if (isGoldSurge) 4.8.dp else 3.8.dp).toPx()
-          val midStroke = (if (isGoldSurge) 3.0.dp else 2.2.dp).toPx()
-          val innerStroke = (if (isGoldSurge) 1.8.dp else 1.35.dp).toPx()
-          val coreStroke = (if (isGoldSurge) 1.05.dp else 0.78.dp).toPx()
-          val maxRadialJitter = bezelHalf * (if (isGoldSurge) 0.026f else 0.017f)
+          val outerStroke = (if (isGoldSurge) 4.4.dp else 3.4.dp).toPx()
+          val midStroke = (if (isGoldSurge) 2.7.dp else 2.0.dp).toPx()
+          val innerStroke = (if (isGoldSurge) 1.65.dp else 1.25.dp).toPx()
+          val coreStroke = (if (isGoldSurge) 0.98.dp else 0.72.dp).toPx()
+          val maxRadialJitter = bezelHalf * (if (isGoldSurge) 0.018f else 0.011f)
 
           fun arcPt(stepIdx: Int): Offset {
             val t = stepIdx.toFloat() / steps.toFloat()
@@ -7583,7 +7618,7 @@ private fun RoundRipplingOverwatchAperture(
               val branchSign = if ((s + seed + jitterTick) % 2 == 0) 1f else -1f
               val midDeg = startDeg + (endDeg - startDeg) * (s.toFloat() / steps.toFloat())
               val midRad = (midDeg * PI / 180.0).toFloat()
-              val forkLen = bezelHalf * (if (isGoldSurge) 0.036f else 0.024f)
+              val forkLen = bezelHalf * (if (isGoldSurge) 0.024f else 0.015f)
               val forkMid =
                 Offset(
                   curr.x + cos(midRad + branchSign * 0.45f) * forkLen * 0.55f * branchSign,
@@ -7604,19 +7639,19 @@ private fun RoundRipplingOverwatchAperture(
         }
 
         // Pulsing sapphire-cyan conduit waves along Left Conduit (225<->180<->135 + spurs) & Right Conduit (-45<->0<->45 + spurs)
-        // Top and bottom scoops remain 100% clear of ambient lightning
+        // Both 12 and 6 o'clock open U-scoops remain 100% clear during ambient Hub view
         val conduitSegments =
           arrayOf(
             // startDeg, startRFrac, endDeg, endRFrac, periodSec, phaseSec, duty, steps
-            floatArrayOf(225f, 0.930f, 180f, 0.897f, 2.8f, 0.15f, 0.42f, 10f),
-            floatArrayOf(180f, 0.897f, 135f, 0.903f, 3.1f, 1.35f, 0.40f, 10f),
-            floatArrayOf(-45f, 0.930f, 0f, 0.905f, 2.7f, 0.75f, 0.42f, 10f),
-            floatArrayOf(0f, 0.905f, 45f, 0.885f, 3.0f, 1.95f, 0.38f, 10f),
+            floatArrayOf(225f, 0.928f, 180f, 0.928f, 2.8f, 0.15f, 0.42f, 10f),
+            floatArrayOf(180f, 0.928f, 135f, 0.928f, 3.1f, 1.35f, 0.40f, 10f),
+            floatArrayOf(-45f, 0.928f, 0f, 0.928f, 2.7f, 0.75f, 0.42f, 10f),
+            floatArrayOf(0f, 0.928f, 45f, 0.928f, 3.0f, 1.95f, 0.38f, 10f),
             // Short trench spurs
-            floatArrayOf(225f, 0.930f, 240f, 0.868f, 3.5f, 0.40f, 0.28f, 6f),
-            floatArrayOf(135f, 0.903f, 120f, 0.868f, 3.7f, 1.85f, 0.26f, 6f),
-            floatArrayOf(-45f, 0.930f, -60f, 0.868f, 3.4f, 1.05f, 0.28f, 6f),
-            floatArrayOf(45f, 0.885f, 60f, 0.868f, 3.8f, 2.40f, 0.26f, 6f),
+            floatArrayOf(225f, 0.928f, 240f, 0.928f, 3.5f, 0.40f, 0.28f, 6f),
+            floatArrayOf(135f, 0.928f, 120f, 0.928f, 3.7f, 1.85f, 0.26f, 6f),
+            floatArrayOf(-45f, 0.928f, -60f, 0.928f, 3.4f, 1.05f, 0.28f, 6f),
+            floatArrayOf(45f, 0.928f, 60f, 0.928f, 3.8f, 2.40f, 0.26f, 6f),
           )
         for (i in conduitSegments.indices) {
           val seg = conduitSegments[i]
@@ -7650,10 +7685,10 @@ private fun RoundRipplingOverwatchAperture(
         // High-voltage full-ring charge-surge discharge bridging all segments (including 225<->315 & 45<->135) when charging a ship
         if (surgeNorm > 0.05f) {
           val surgeFlicker = 0.74f + 0.26f * sin(bezelTimeSec * 42f)
-          drawConduitLightningArc(225f, 0.930f, 315f, 0.930f, seed = 11, intensity = surgeNorm * surgeFlicker, isGoldSurge = true, steps = 12)
-          drawConduitLightningArc(45f, 0.885f, 135f, 0.903f, seed = 17, intensity = surgeNorm * surgeFlicker, isGoldSurge = false, steps = 12)
-          drawConduitLightningArc(135f, 0.903f, 225f, 0.930f, seed = 23, intensity = surgeNorm * 0.88f, isGoldSurge = false, steps = 12)
-          drawConduitLightningArc(-45f, 0.930f, 45f, 0.885f, seed = 29, intensity = surgeNorm * 0.88f, isGoldSurge = true, steps = 12)
+          drawConduitLightningArc(225f, 0.928f, 315f, 0.928f, seed = 11, intensity = surgeNorm * surgeFlicker, isGoldSurge = true, steps = 12)
+          drawConduitLightningArc(45f, 0.928f, 135f, 0.928f, seed = 17, intensity = surgeNorm * surgeFlicker, isGoldSurge = false, steps = 12)
+          drawConduitLightningArc(135f, 0.928f, 225f, 0.928f, seed = 23, intensity = surgeNorm * 0.88f, isGoldSurge = false, steps = 12)
+          drawConduitLightningArc(-45f, 0.928f, 45f, 0.928f, seed = 29, intensity = surgeNorm * 0.88f, isGoldSurge = true, steps = 12)
         }
 
         // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector resonance

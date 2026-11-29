@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 151
+const val CURRENT_RIFT_BUILD_VERSION = 152
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 152,
+      versionTag = "v1.0.152 // BUILD #152",
+      releaseDate = "Nov 29, 2026",
+      headline = "Ultra-Slim Option B Open Concave U-Scoop Overwatch Frame, Anchored Top & Bottom Scoop Pocket Readouts, Slim-Channel Resonance Conduit Lightning & Welcome Reticle Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Ultra-Slim Open U-Scoop Overwatch Frame: Expanded the circular Overwatch playfield window to fill the 87.2% inner aperture of the ultra-slim machined bezel, keeping the live arena and storm wall tucked cleanly behind the burnished-gold inner lip with open concave U-scoop pockets at 12 and 6 o'clock.",
+          "Anchored Top & Bottom U-Scoop Pocket Readouts: Positioned the two-line OVERWATCH header (or active RIFT HUB window title) dead-center inside the open top U-scoop pocket above the gold arch, and floated the live timer, average Resonance, active pilot count, and 1x zoom reset cleanly inside the open bottom U-scoop pocket below the lower arch.",
+          "Slim-Channel Crystal Facets & Conduit Lightning: Re-aligned all six hexagonal Resonance crystals and their diamond-facet glints along the slim side channel, tightening the pulsing multi-layer sapphire-cyan lightning arcs inside the recessed groove while keeping both scoops clear until a full-ring ship charge surge.",
+          "Welcome Briefing Reticle Polish: Removed duplicate inner corner brackets on the Welcome briefing Tutorial button so its edges never collide with the outer Welcome frame.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 151,
       versionTag = "v1.0.151 // BUILD #151",
       releaseDate = "Nov 29, 2026",
       headline = "True 1:1 Un-Warped Scoop 1 Overwatch Frame, Split Top & Bottom Scoop Readouts, Resonance-Matched Crystal Facets & Conduit Lightning, and Enlarged 46dp Jagged Rift Shard",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CRYSTALS & SHARD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

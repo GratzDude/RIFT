@@ -9958,9 +9958,9 @@ object RiftSpriteBaker {
     val r = sz * 0.5f
     val u = sz / 512f
 
-    // Un-warped Scoop 1 machined metallic bezel body (innerR = 0.758r .. outerR = 0.985r)
-    val ringMidR = r * 0.8715f
-    val ringStrokeW = r * 0.227f
+    // Option B ultra-slim machined metallic side ring (0.872r .. 0.985r)
+    val ringMidR = r * 0.9285f
+    val ringStrokeW = r * 0.113f
     val gunmetalRingPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -9983,25 +9983,25 @@ object RiftSpriteBaker {
       }
     c.drawCircle(cx, cy, ringMidR, gunmetalRingPaint)
 
-    // Recessed side conduit trench along 0.868r for pulsing crystal lightning
-    val conduitTrenchPaint =
+    // Recessed dark #090F1B side conduit groove centered at 0.928r
+    val conduitGroovePaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = r * 0.056f
+        strokeWidth = r * 0.040f
         color = Color.rgb(9, 15, 27)
       }
-    c.drawCircle(cx, cy, r * 0.868f, conduitTrenchPaint)
+    c.drawCircle(cx, cy, r * 0.928f, conduitGroovePaint)
 
     val rimDarkPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3.2f * u
+        strokeWidth = 2.6f * u
         color = Color.rgb(3, 7, 16)
       }
     val rimLightPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.8f * u
+        strokeWidth = 1.6f * u
         shader =
           LinearGradient(
             cx - r,
@@ -10016,7 +10016,7 @@ object RiftSpriteBaker {
     val goldRimPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 4.0f * u
+        strokeWidth = 3.2f * u
         shader =
           LinearGradient(
             cx - r,
@@ -10029,20 +10029,20 @@ object RiftSpriteBaker {
           )
       }
     c.drawCircle(cx, cy, r * 0.985f, rimDarkPaint)
-    c.drawCircle(cx, cy, r * 0.978f, rimLightPaint)
-    c.drawCircle(cx, cy, r * 0.896f, rimDarkPaint)
-    c.drawCircle(cx, cy, r * 0.840f, rimDarkPaint)
+    c.drawCircle(cx, cy, r * 0.979f, rimLightPaint)
+    c.drawCircle(cx, cy, r * 0.948f, rimDarkPaint)
+    c.drawCircle(cx, cy, r * 0.908f, rimDarkPaint)
 
-    // Micro-etched radial panel seam grooves along left & right flanks (clear of top/bottom scoops)
+    // Micro-etched radial panel seam grooves along left & right flanks (clear of top/bottom U-scoops)
     val seamPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.0f * u
-        color = Color.argb(190, 3, 7, 16)
+        strokeWidth = 1.8f * u
+        color = Color.argb(185, 3, 7, 16)
       }
     for (deg in intArrayOf(-60, -30, -15, 15, 30, 60, 120, 150, 165, 195, 210, 240)) {
       val a = (deg * PI / 180.0).toFloat()
-      c.drawLine(cx + cos(a) * r * 0.764f, cy + sin(a) * r * 0.764f, cx + cos(a) * r * 0.982f, cy + sin(a) * r * 0.982f, seamPaint)
+      c.drawLine(cx + cos(a) * r * 0.876f, cy + sin(a) * r * 0.876f, cx + cos(a) * r * 0.982f, cy + sin(a) * r * 0.982f, seamPaint)
     }
 
     val clearPaint =
@@ -10050,110 +10050,87 @@ object RiftSpriteBaker {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
       }
 
-    // Top 12 o'clock stepped concave scoop notch: notch floor at y = cy - 0.895r with gold-trimmed shoulders at ±22 deg
-    val shoulderRad = (22.0 * PI / 180.0).toFloat()
-    val outerShoulderX = sin(shoulderRad) * r * 0.992f
-    val outerShoulderY = cy - cos(shoulderRad) * r * 0.992f
-    val notchFloorY = cy - r * 0.895f
-    val notchHalfW = r * 0.275f
-    val topScoopClearPath =
-      Path().apply {
-        moveTo(cx - outerShoulderX - 6f * u, cy - r * 1.04f)
-        lineTo(cx - outerShoulderX, outerShoulderY)
-        lineTo(cx - notchHalfW, notchFloorY)
-        lineTo(cx + notchHalfW, notchFloorY)
-        lineTo(cx + outerShoulderX, outerShoulderY)
-        lineTo(cx + outerShoulderX + 6f * u, cy - r * 1.04f)
-        close()
-      }
-    c.drawPath(topScoopClearPath, clearPaint)
-    val topScoopTrimPath =
-      Path().apply {
-        moveTo(cx - outerShoulderX, outerShoulderY)
-        lineTo(cx - notchHalfW, notchFloorY)
-        lineTo(cx + notchHalfW, notchFloorY)
-        lineTo(cx + outerShoulderX, outerShoulderY)
-      }
-    c.drawPath(
-      topScoopTrimPath,
+    // Open inward-stepped concave U-scoops at BOTH 12 o'clock (-90 deg) and 6 o'clock (+90 deg):
+    // Clear outside 0.912r across ±23 deg from vertical, leaving sleek burnished-gold & gunmetal bridges (0.872r..0.912r)
+    val bridgeOuterR = r * 0.912f
+    val scoopClearOuterR = r * 1.04f
+    val bridgeArcRect = RectF(cx - bridgeOuterR, cy - bridgeOuterR, cx + bridgeOuterR, cy + bridgeOuterR)
+    val outerArcRect = RectF(cx - scoopClearOuterR, cy - scoopClearOuterR, cx + scoopClearOuterR, cy + scoopClearOuterR)
+    val scoopBridgeChassisPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 5.4f * u
+        strokeWidth = 4.2f * u
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = Color.rgb(22, 30, 44)
-      },
-    )
-    c.drawPath(
-      topScoopTrimPath,
+      }
+    val scoopBridgeGoldPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.6f * u
+        strokeWidth = 2.4f * u
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = Color.rgb(250, 204, 21)
-      },
-    )
-
-    // Bottom 6 o'clock recessed dark-gunmetal (#1E2229 -> #282D36) trapezoidal text bay centered at y = cy + 0.837r
-    // spanning y = +0.783r .. +0.891r with 0.48r width, framed in burnished gold
-    val bayTopY = cy + r * 0.783f
-    val bayBotY = cy + r * 0.891f
-    val bayTopHalfW = r * 0.225f
-    val bayBotHalfW = r * 0.255f
-    val bottomBayPath =
-      Path().apply {
-        moveTo(cx - bayTopHalfW, bayTopY)
-        lineTo(cx + bayTopHalfW, bayTopY)
-        lineTo(cx + bayBotHalfW, bayBotY)
-        lineTo(cx - bayBotHalfW, bayBotY)
-        close()
       }
-    c.drawPath(
-      bottomBayPath,
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        shader =
-          LinearGradient(
-            cx,
-            bayTopY,
-            cx,
-            bayBotY,
-            intArrayOf(Color.rgb(30, 34, 41), Color.rgb(40, 45, 54)),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-          )
-      },
-    )
-    c.drawPath(
-      bottomBayPath,
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 3.0f * u
-        strokeJoin = Paint.Join.ROUND
-        shader =
-          LinearGradient(
-            cx - bayBotHalfW,
-            bayTopY,
-            cx + bayBotHalfW,
-            bayBotY,
-            intArrayOf(Color.rgb(250, 204, 21), Color.rgb(180, 83, 9), Color.rgb(250, 204, 21)),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-          )
-      },
-    )
+    for (centerDeg in floatArrayOf(-90f, 90f)) {
+      val startDeg = centerDeg - 23f
+      val endDeg = centerDeg + 23f
+      val startRad = (startDeg * PI / 180.0).toFloat()
+      val endRad = (endDeg * PI / 180.0).toFloat()
+      val scoopCutPath =
+        Path().apply {
+          moveTo(cx + cos(startRad) * bridgeOuterR, cy + sin(startRad) * bridgeOuterR)
+          arcTo(bridgeArcRect, startDeg, 46f, false)
+          lineTo(cx + cos(endRad) * scoopClearOuterR, cy + sin(endRad) * scoopClearOuterR)
+          arcTo(outerArcRect, endDeg, -46f, false)
+          close()
+        }
+      c.drawPath(scoopCutPath, clearPaint)
 
-    // Helper to draw a multi-faceted sapphire-cyan Resonance crystal with crisp internal facet ridge lines
-    fun drawSapphireCrystal(halfLen: Float, halfWid: Float) {
+      val shoulderOuterR = r * 0.985f
+      val trimPath =
+        Path().apply {
+          moveTo(cx + cos(startRad) * shoulderOuterR, cy + sin(startRad) * shoulderOuterR)
+          lineTo(cx + cos(startRad) * bridgeOuterR, cy + sin(startRad) * bridgeOuterR)
+          arcTo(bridgeArcRect, startDeg, 46f, false)
+          lineTo(cx + cos(endRad) * shoulderOuterR, cy + sin(endRad) * shoulderOuterR)
+        }
+      c.drawPath(trimPath, scoopBridgeChassisPaint)
+      c.drawPath(trimPath, scoopBridgeGoldPaint)
+    }
+
+    // Helper to draw a compact hexagonal-mounted multi-faceted sapphire-cyan Resonance crystal
+    fun drawHexMountedSapphireCrystal(halfLen: Float, halfWid: Float) {
+      val hexOuterLen = halfLen * 1.38f
+      val hexOuterWid = halfWid * 1.48f
+      val hexMount =
+        Path().apply {
+          moveTo(0f, -hexOuterLen)
+          lineTo(hexOuterWid, -hexOuterLen * 0.48f)
+          lineTo(hexOuterWid, hexOuterLen * 0.48f)
+          lineTo(0f, hexOuterLen)
+          lineTo(-hexOuterWid, hexOuterLen * 0.48f)
+          lineTo(-hexOuterWid, -hexOuterLen * 0.48f)
+          close()
+        }
+      c.drawPath(
+        hexMount,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          style = Paint.Style.FILL
+          color = Color.rgb(22, 33, 52)
+        },
+      )
+      c.drawPath(hexMount, goldRimPaint)
+      c.drawPath(hexMount, rimDarkPaint)
+
       val crystalPath =
         Path().apply {
           moveTo(0f, -halfLen)
-          lineTo(halfWid, -halfLen * 0.22f)
-          lineTo(halfWid * 0.84f, halfLen * 0.34f)
+          lineTo(halfWid, -halfLen * 0.24f)
+          lineTo(halfWid * 0.86f, halfLen * 0.34f)
           lineTo(0f, halfLen)
-          lineTo(-halfWid * 0.84f, halfLen * 0.34f)
-          lineTo(-halfWid, -halfLen * 0.22f)
+          lineTo(-halfWid * 0.86f, halfLen * 0.34f)
+          lineTo(-halfWid, -halfLen * 0.24f)
           close()
         }
       c.drawPath(
@@ -10176,88 +10153,29 @@ object RiftSpriteBaker {
       val facetRidgePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
           color = Color.argb(235, 224, 242, 254)
-          strokeWidth = 1.65f * u
+          strokeWidth = 1.45f * u
           strokeCap = Paint.Cap.ROUND
         }
-      c.drawLine(0f, -halfLen * 0.82f, 0f, halfLen * 0.82f, facetRidgePaint)
-      c.drawLine(-halfWid * 0.78f, -halfLen * 0.16f, halfWid * 0.78f, halfLen * 0.12f, facetRidgePaint)
-      c.drawLine(-halfWid * 0.56f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
-      c.drawLine(halfWid * 0.56f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
+      c.drawLine(0f, -halfLen * 0.80f, 0f, halfLen * 0.80f, facetRidgePaint)
+      c.drawLine(-halfWid * 0.76f, -halfLen * 0.14f, halfWid * 0.76f, halfLen * 0.14f, facetRidgePaint)
+      c.drawLine(-halfWid * 0.52f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
+      c.drawLine(halfWid * 0.52f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
     }
 
-    val goldClampPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        shader =
-          LinearGradient(
-            -r,
-            -r,
-            r,
-            r,
-            intArrayOf(Color.rgb(250, 204, 21), Color.rgb(180, 83, 9), Color.rgb(120, 53, 15)),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP,
-          )
-      }
-    val clampChassisPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.rgb(22, 33, 52)
-      }
-
-    // Six Resonance crystals at exact normalized (deg, rFrac) coordinates matching the authored Scoop 1 bezel
-    val crystalPlacements =
-      arrayOf(
-        floatArrayOf(0f, 0.905f, 16.5f, 9.2f, 0f),
-        floatArrayOf(180f, 0.897f, 16.5f, 9.2f, 0f),
-        floatArrayOf(45f, 0.885f, 15.5f, 8.6f, 1f),
-        floatArrayOf(135f, 0.903f, 15.5f, 8.6f, 1f),
-        floatArrayOf(225f, 0.930f, 15.5f, 8.6f, 1f),
-        floatArrayOf(315f, 0.930f, 15.5f, 8.6f, 1f),
-      )
-    for (spec in crystalPlacements) {
-      val deg = spec[0]
-      val rFrac = spec[1]
-      val halfLen = spec[2] * u
-      val halfWid = spec[3] * u
-      val isDiagonal = spec[4] > 0.5f
+    // Six compact hexagonal-mounted sapphire-cyan Resonance crystals centered along rFrac = 0.928f
+    for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
       c.save()
       c.translate(cx, cy)
       c.rotate(deg)
-      val mountInner = r * (rFrac - 0.068f)
-      val mountOuter = r * (rFrac + 0.056f).coerceAtMost(0.992f)
-      val mountHalfH = (if (isDiagonal) 28f else 22f) * u
-      val chassis =
-        Path().apply {
-          moveTo(mountInner, -mountHalfH * 0.82f)
-          lineTo(mountOuter, -mountHalfH)
-          lineTo(mountOuter, mountHalfH)
-          lineTo(mountInner, mountHalfH * 0.82f)
-          close()
-        }
-      c.drawPath(chassis, clampChassisPaint)
-      c.drawPath(chassis, rimDarkPaint)
-      if (isDiagonal) {
-        val goldJaw =
-          Path().apply {
-            moveTo(mountInner + 4f * u, -mountHalfH * 0.58f)
-            lineTo(mountOuter - 3f * u, -mountHalfH * 0.72f)
-            lineTo(mountOuter - 3f * u, mountHalfH * 0.72f)
-            lineTo(mountInner + 4f * u, mountHalfH * 0.58f)
-            close()
-          }
-        c.drawPath(goldJaw, goldClampPaint)
-        c.drawPath(goldJaw, rimDarkPaint)
-      }
-      c.translate(r * rFrac, 0f)
-      drawSapphireCrystal(halfLen = halfLen, halfWid = halfWid)
+      c.translate(r * 0.928f, 0f)
+      drawHexMountedSapphireCrystal(halfLen = 11.8f * u, halfWid = 6.8f * u)
       c.restore()
     }
 
-    // Guarantee 100% transparent aperture interior inside 0.755r with burnished-gold inner lip ring along 0.758r
-    c.drawCircle(cx, cy, r * 0.755f, clearPaint)
-    c.drawCircle(cx, cy, r * 0.758f, goldRimPaint)
-    c.drawCircle(cx, cy, r * 0.752f, rimDarkPaint)
+    // Guarantee 100% circular transparent interior inside 0.872r with crisp thin burnished-gold inner lip along 0.874r
+    c.drawCircle(cx, cy, r * 0.872f, clearPaint)
+    c.drawCircle(cx, cy, r * 0.874f, goldRimPaint)
+    c.drawCircle(cx, cy, r * 0.870f, rimDarkPaint)
 
     return bmp
   }
