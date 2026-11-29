@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 152
+const val CURRENT_RIFT_BUILD_VERSION = 153
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 153,
+      versionTag = "v1.0.153 // BUILD #153",
+      releaseDate = "Nov 29, 2026",
+      headline = "Clean Un-Layered Overwatch Crystals, Jagged Triad-Bounded Side Lightning, Exact Resonance Lightning Crystal Symbol Everywhere, Purple Rift Shard Count, Top-Left Dossier Cleanup & Hub vs. In-Rift Pilot Counts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Un-Layered Overwatch Crystals: Removed the overlapping procedural cross-glint lines over the six Overwatch bezel crystals so the authored 3D faceted sapphire-cyan crystals show cleanly with only a subtle radial breathing glow.",
+          "Jagged Triad-Bounded Side Conduit Lightning: Replaced smooth sine arcs and corner trench spurs with authentic 16-step jagged, midpoint-displaced forked electric filaments and a crackling sister strand locked strictly between the three left crystals and three right crystals, saving full-ring cyan and solar-gold surges for ship charging.",
+          "Exact Resonance Lightning Crystal Symbol Everywhere: Unified every Resonance icon across the Hub cards, Overwatch readouts, and in-match HUD to use the upright faceted sapphire-cyan lightning crystal with reactive refresh on startup.",
+          "Purple Rift Shard Balance & Clean Top-Left Dossier Pod: Styled the bottom-left Rift Shard readout in vivid amethyst purple to match the jagged gem, and simplified the top-left pod subtitle to PILOT DOSSIER while keeping your live Conduit Rank featured on the RESONANCE wing card.",
+          "Split Hub vs. In-Rift Live Pilot Counts: Separated live pilot counts on Screen 1 so SUBSPACE COMMS reports pilots currently online in the Rift Hub while ACTIVE RIFTS reports only pilots actively flying inside live Rifts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 152,
       versionTag = "v1.0.152 // BUILD #152",
       releaseDate = "Nov 29, 2026",
       headline = "Ultra-Slim Option B Open Concave U-Scoop Overwatch Frame, Anchored Top & Bottom Scoop Pocket Readouts, Slim-Channel Resonance Conduit Lightning & Welcome Reticle Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SLIM U-SCOOP RING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

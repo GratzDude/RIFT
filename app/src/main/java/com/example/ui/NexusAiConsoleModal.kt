@@ -440,11 +440,15 @@ fun FluxToroidIcon(sizeDp: Dp = 14.dp, modifier: Modifier = Modifier) {
 @Composable
 fun ResonanceCrestIcon(sizeDp: Dp = 14.dp, modifier: Modifier = Modifier) {
   val visualRev = RiftVisualForgeState.visualRevision
-  val bmp = remember(visualRev) { RiftSpriteBaker.resonanceIconBitmap.asImageBitmap() }
+  val bmp =
+    remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+    }
   Canvas(modifier = modifier.size(sizeDp)) {
     drawImage(
-      bmp,
+      image = bmp,
       dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+      filterQuality = FilterQuality.High,
     )
   }
 }
@@ -3505,7 +3509,7 @@ private fun OrbitalHubSpatialStage(
   onCheckOrApplyUpdate: () -> Unit = {},
   engine: RiftGameEngine?,
   currentUserId: String,
-  totalOnlinePilots: Int,
+  @Suppress("UNUSED_PARAMETER") totalOnlinePilots: Int,
   syndicateOnlineCount: Int,
   strikeWingOnlineCount: Int,
   unreadCommsCount: Int,
@@ -4888,10 +4892,48 @@ private fun OrbitalHubSpatialStage(
         ) { mode ->
           when (mode) {
             RiftHubSideBayMode.HUB_MAIN -> {
-              val activeRiftsLiveCount =
-                remember(overwatchInstances, totalOnlinePilots) {
-                  maxOf(overwatchInstances.sumOf { it.pilotCount }, totalOnlinePilots).coerceAtLeast(0)
+              val hubAndRiftCounts =
+                remember(
+                  onlineHumanPilots,
+                  overwatchInstances,
+                  currentUserId,
+                  blockedPilotUids,
+                  isNetworkOnline,
+                  isInMatch,
+                ) {
+                  val seen = HashSet<String>()
+                  var remoteInHubCount = 0
+                  var remoteInRiftCount = 0
+                  for (p in onlineHumanPilots) {
+                    val uid = p.userId.ifBlank { p.id }.trim()
+                    if (uid.isBlank() || uid == currentUserId) continue
+                    if (uid in blockedPilotUids || uid.lowercase(Locale.US) in blockedPilotUids) continue
+                    if (!seen.add(uid.lowercase(Locale.US))) continue
+                    val sec = p.sectorId.trim().uppercase(Locale.US)
+                    val isHubSector =
+                      sec.isEmpty() ||
+                        sec == "NEXUS_LOBBY" ||
+                        sec == "RIFT_HUB" ||
+                        sec == "ORBIT" ||
+                        sec == "NEXUS_ORBIT"
+                    if (isHubSector) {
+                      remoteInHubCount++
+                    } else {
+                      remoteInRiftCount++
+                    }
+                  }
+                  val hubPilotsOnlineCount =
+                    if (!isNetworkOnline) 0 else (remoteInHubCount + if (!isInMatch) 1 else 0).coerceAtLeast(0)
+                  val activeRiftsLiveCount =
+                    maxOf(
+                        overwatchInstances.sumOf { it.pilotCount },
+                        remoteInRiftCount + if (isInMatch) 1 else 0,
+                      )
+                      .coerceAtLeast(0)
+                  hubPilotsOnlineCount to activeRiftsLiveCount
                 }
+              val hubPilotsOnlineCount = hubAndRiftCounts.first
+              val activeRiftsLiveCount = hubAndRiftCounts.second
               Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -4920,8 +4962,8 @@ private fun OrbitalHubSpatialStage(
                   badgeText =
                     when {
                       !isNetworkOnline -> "OFFLINE"
-                      unreadCommsCount > 0 -> "$unreadCommsCount NEW • $totalOnlinePilots ONLINE"
-                      else -> "$totalOnlinePilots ONLINE"
+                      unreadCommsCount > 0 -> "$unreadCommsCount NEW • $hubPilotsOnlineCount ONLINE"
+                      else -> "$hubPilotsOnlineCount ONLINE"
                     },
                   badgeColor = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
                   isTabletDeck = isTabletDeck,
@@ -6405,15 +6447,13 @@ private fun PortTopPilotPod(
   heightDp: Dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   pilotIdentityLabel: String,
-  conduitRankLabel: String = "",
+  @Suppress("UNUSED_PARAMETER") conduitRankLabel: String = "",
   isGoogleAuthenticated: Boolean,
   isStreaming: Boolean,
   onClickCallsign: () -> Unit,
 ) {
   val callsignFontSize = if (pilotIdentityLabel.length > 15) 10.2.sp else 11.4.sp
-  val subtitleText =
-    if (conduitRankLabel.isNotBlank()) "DOSSIER • $conduitRankLabel"
-    else "PILOT DOSSIER"
+  val subtitleText = "PILOT DOSSIER"
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   Row(
     modifier =
@@ -6654,7 +6694,7 @@ private fun PortBottomTelemetryPod(
       SingleJaggedRiftShardEmblem(sizeDp = 46.dp, animPhaseRad = fluxOrbitRad)
       Text(
         text = shardText,
-        color = Color(0xFFF8FAFC),
+        color = Color(0xFFC084FC),
         fontSize = 10.4.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
@@ -7496,7 +7536,7 @@ private fun RoundRipplingOverwatchAperture(
           filterQuality = FilterQuality.High,
         )
 
-        // Exact 6 slim-channel Resonance crystal coordinates (deg, rFrac = 0.928f) relative to bezelHalf
+        // Exact 6 slim-channel Resonance crystal coordinates (deg, rFrac = 0.928f) — soft radial glow ONLY (zero cross-glint lines over authored 3D crystals)
         val surgeNorm = (chargeSurgeRemainingSec / 1.15f).coerceIn(0f, 1f)
         val crystalNodes =
           arrayOf(
@@ -7511,22 +7551,19 @@ private fun RoundRipplingOverwatchAperture(
           val deg = crystalNodes[idx][0]
           val rFrac = crystalNodes[idx][1]
           val rad = (deg * PI / 180.0).toFloat()
-          val cosA = cos(rad)
-          val sinA = sin(rad)
-          val nx = cx + cosA * bezelHalf * rFrac
-          val ny = cy + sinA * bezelHalf * rFrac
+          val nx = cx + cos(rad) * bezelHalf * rFrac
+          val ny = cy + sin(rad) * bezelHalf * rFrac
           val breathe = 0.5f + 0.5f * sin(bezelTimeSec * 2.4f + idx * 1.15f)
-          val glintR = (bezelHalf * (0.040f + 0.012f * breathe + 0.028f * surgeNorm)).coerceAtLeast(5.dp.toPx())
-          val glintAlpha = (0.34f + 0.26f * breathe + 0.38f * surgeNorm).coerceIn(0.22f, 0.96f)
+          val glintR = (bezelHalf * (0.044f + 0.012f * breathe + 0.026f * surgeNorm)).coerceAtLeast(5.dp.toPx())
+          val glintAlpha = (0.14f + 0.12f * breathe + 0.45f * surgeNorm).coerceIn(0.10f, 0.72f)
           drawCircle(
             brush =
               Brush.radialGradient(
                 colorStops =
                   arrayOf(
-                    0.00f to Color(0xFFE0F2FE).copy(alpha = glintAlpha),
-                    0.30f to (if (surgeNorm > 0.25f) Color(0xFFFACC15) else Color(0xFF00F5D4)).copy(alpha = glintAlpha * 0.78f),
-                    0.62f to Color(0xFF38BDF8).copy(alpha = glintAlpha * 0.44f),
-                    0.86f to Color(0xFF0284C7).copy(alpha = glintAlpha * 0.20f),
+                    0.00f to (if (surgeNorm > 0.28f) Color(0xFFFEF9C3) else Color(0xFFE0F2FE)).copy(alpha = glintAlpha * 0.78f),
+                    0.34f to (if (surgeNorm > 0.25f) Color(0xFFFACC15) else Color(0xFF00F5D4)).copy(alpha = glintAlpha * 0.62f),
+                    0.68f to Color(0xFF38BDF8).copy(alpha = glintAlpha * 0.30f),
                     1.00f to Color.Transparent,
                   ),
                 center = Offset(nx, ny),
@@ -7535,135 +7572,168 @@ private fun RoundRipplingOverwatchAperture(
             radius = glintR,
             center = Offset(nx, ny),
           )
-
-          // Crisp internal diamond-facet cross-glint lines scaled to compact hexagonal crystals
-          val tanX = -sinA
-          val tanY = cosA
-          val majorLen = bezelHalf * (0.019f + 0.005f * breathe + 0.009f * surgeNorm)
-          val minorLen = bezelHalf * (0.011f + 0.003f * breathe + 0.006f * surgeNorm)
-          val facetColor =
-            (if (surgeNorm > 0.35f) Color(0xFFFEF08A) else Color(0xFFE0F2FE)).copy(
-              alpha = (0.52f + 0.34f * breathe + 0.14f * surgeNorm).coerceIn(0.35f, 0.98f)
-            )
-          val facetGlow =
-            (if (surgeNorm > 0.35f) Color(0xFFFACC15) else Color(0xFF00F5D4)).copy(
-              alpha = (0.32f + 0.22f * breathe + 0.24f * surgeNorm).coerceIn(0.20f, 0.85f)
-            )
-          val pTanA = Offset(nx - tanX * majorLen, ny - tanY * majorLen)
-          val pTanB = Offset(nx + tanX * majorLen, ny + tanY * majorLen)
-          val pRadA = Offset(nx - cosA * minorLen, ny - sinA * minorLen)
-          val pRadB = Offset(nx + cosA * minorLen, ny + sinA * minorLen)
-          drawLine(facetGlow, pTanA, pTanB, 1.9.dp.toPx(), StrokeCap.Round)
-          drawLine(facetGlow, pRadA, pRadB, 1.7.dp.toPx(), StrokeCap.Round)
-          drawLine(facetColor, pTanA, pTanB, 0.85.dp.toPx(), StrokeCap.Round)
-          drawLine(facetColor, pRadA, pRadB, 0.80.dp.toPx(), StrokeCap.Round)
         }
 
-        // Helper for multi-layer sapphire-cyan / solar-gold branching lightning tightly confined inside the slim 0.928r conduit groove
+        // Authentic 16-step midpoint-displaced jagged forked electric filament solver strictly bounded inside [minBoundDeg..maxBoundDeg]
         val conduitTrenchR = bezelHalf * 0.928f
         fun drawConduitLightningArc(
           startDeg: Float,
           startRFrac: Float,
           endDeg: Float,
           endRFrac: Float,
+          minBoundDeg: Float,
+          maxBoundDeg: Float,
           seed: Int,
           intensity: Float,
           isGoldSurge: Boolean,
-          steps: Int = 10,
         ) {
           if (intensity <= 0.04f) return
-          val jitterTick = (bezelTimeSec * (if (isGoldSurge) 28f else 17f)).toInt()
-          val outerPlasmaColor =
-            (if (isGoldSurge) Color(0xFFD97706) else Color(0xFF0284C7)).copy(
-              alpha = (0.34f * intensity).coerceIn(0.06f, 0.68f)
-            )
-          val midArcColor =
-            (if (isGoldSurge) Color(0xFFFACC15) else Color(0xFF38BDF8)).copy(
-              alpha = (0.58f * intensity).coerceIn(0.10f, 0.86f)
-            )
-          val innerArcColor =
-            (if (isGoldSurge) Color(0xFFFDE047) else Color(0xFF00F5D4)).copy(
-              alpha = (0.78f * intensity).coerceIn(0.14f, 0.94f)
-            )
-          val coreColor =
-            (if (isGoldSurge) Color(0xFFFEF9C3) else Color(0xFFE0F2FE)).copy(
-              alpha = (0.94f * intensity).coerceIn(0.18f, 1.0f)
-            )
-          val outerStroke = (if (isGoldSurge) 4.4.dp else 3.4.dp).toPx()
-          val midStroke = (if (isGoldSurge) 2.7.dp else 2.0.dp).toPx()
-          val innerStroke = (if (isGoldSurge) 1.65.dp else 1.25.dp).toPx()
-          val coreStroke = (if (isGoldSurge) 0.98.dp else 0.72.dp).toPx()
-          val maxRadialJitter = bezelHalf * (if (isGoldSurge) 0.018f else 0.011f)
-
-          fun arcPt(stepIdx: Int): Offset {
-            val t = stepIdx.toFloat() / steps.toFloat()
-            val deg = startDeg + (endDeg - startDeg) * t
-            val rad = (deg * PI / 180.0).toFloat()
-            val envelope = sin(t * PI.toFloat())
-            val endpointR = bezelHalf * (startRFrac + (endRFrac - startRFrac) * t)
-            val baseR = endpointR + (conduitTrenchR - endpointR) * envelope
-            val hashVal = sin((stepIdx * 19.37f + seed * 37.13f + jitterTick * 11.71f).toDouble()).toFloat()
-            val rOffset = hashVal * maxRadialJitter * envelope
-            return Offset(cx + cos(rad) * (baseR + rOffset), cy + sin(rad) * (baseR + rOffset))
+          val jitterTick = (bezelTimeSec * (if (isGoldSurge) 26f else 22f)).toInt()
+          fun boltNoise(salt: Int): Float {
+            var x = (salt * 73856093) xor (seed * 19349663) xor (jitterTick * 83492791)
+            x = (x xor (x ushr 13)) * 1274126177
+            x = x xor (x ushr 16)
+            return ((x and 0xFFFF).toFloat() / 32767.5f) - 1f
           }
 
-          var prev = arcPt(0)
-          for (s in 1..steps) {
-            val curr = arcPt(s)
-            drawLine(outerPlasmaColor, prev, curr, outerStroke, StrokeCap.Round)
-            drawLine(midArcColor, prev, curr, midStroke, StrokeCap.Round)
-            drawLine(innerArcColor, prev, curr, innerStroke, StrokeCap.Round)
-            drawLine(coreColor, prev, curr, coreStroke, StrokeCap.Round)
-            if (steps >= 8 && (s == 3 || s == 5 || s == 7)) {
-              val branchSign = if ((s + seed + jitterTick) % 2 == 0) 1f else -1f
-              val midDeg = startDeg + (endDeg - startDeg) * (s.toFloat() / steps.toFloat())
-              val midRad = (midDeg * PI / 180.0).toFloat()
-              val forkLen = bezelHalf * (if (isGoldSurge) 0.024f else 0.015f)
-              val forkMid =
-                Offset(
-                  curr.x + cos(midRad + branchSign * 0.45f) * forkLen * 0.55f * branchSign,
-                  curr.y + sin(midRad + branchSign * 0.45f) * forkLen * 0.55f * branchSign,
-                )
-              val forkEnd =
-                Offset(
-                  forkMid.x + cos(midRad + branchSign * 0.85f) * forkLen * 0.52f * branchSign,
-                  forkMid.y + sin(midRad + branchSign * 0.85f) * forkLen * 0.52f * branchSign,
-                )
-              drawLine(midArcColor.copy(alpha = midArcColor.alpha * 0.72f), curr, forkMid, midStroke * 0.68f, StrokeCap.Round)
-              drawLine(coreColor.copy(alpha = coreColor.alpha * 0.84f), curr, forkMid, coreStroke * 0.80f, StrokeCap.Round)
-              drawLine(innerArcColor.copy(alpha = innerArcColor.alpha * 0.62f), forkMid, forkEnd, innerStroke * 0.62f, StrokeCap.Round)
-              drawLine(coreColor.copy(alpha = coreColor.alpha * 0.72f), forkMid, forkEnd, coreStroke * 0.68f, StrokeCap.Round)
+          val outerColor =
+            (if (isGoldSurge) Color(0xFFD97706) else Color(0xFF0284C7)).copy(
+              alpha = (0.32f * intensity).coerceIn(0.05f, 0.68f)
+            )
+          val midColor =
+            (if (isGoldSurge) Color(0xFFFACC15) else Color(0xFF00F5D4)).copy(
+              alpha = (0.78f * intensity).coerceIn(0.12f, 0.96f)
+            )
+          val coreColor =
+            (if (isGoldSurge) Color(0xFFFEF9C3) else Color(0xFFF0F9FF)).copy(
+              alpha = (0.96f * intensity).coerceIn(0.18f, 1.0f)
+            )
+          val outerStroke = 2.1.dp.toPx()
+          val midStroke = 1.05.dp.toPx()
+          val coreStroke = 0.52.dp.toPx()
+          val maxRadialJitter = bezelHalf * (if (isGoldSurge) 0.026f else 0.019f)
+
+          fun buildMidpointDisplacedOffsets(strandSalt: Int, jitterScale: Float): FloatArray {
+            val offsets = FloatArray(17)
+            offsets[0] = 0f
+            offsets[16] = 0f
+            var step = 8
+            var amp = maxRadialJitter * jitterScale
+            while (step >= 1) {
+              var i = 0
+              while (i < 16) {
+                val mid = i + step
+                val avg = (offsets[i] + offsets[i + step * 2]) * 0.5f
+                offsets[mid] = avg + boltNoise(mid * 31 + step * 17 + strandSalt) * amp
+                i += step * 2
+              }
+              amp *= 0.54f
+              step /= 2
             }
-            prev = curr
+            offsets[0] = 0f
+            offsets[16] = 0f
+            return offsets
+          }
+
+          fun resolveStrandPoints(strandSalt: Int, jitterScale: Float): Pair<Array<Offset>, FloatArray> {
+            val radialOffsets = buildMidpointDisplacedOffsets(strandSalt, jitterScale)
+            val degs = FloatArray(17)
+            val pts =
+              Array(17) { s ->
+                val t = s / 16f
+                val rawDeg = startDeg + (endDeg - startDeg) * t
+                val deg =
+                  if (s == 0 || s == 16) {
+                    rawDeg
+                  } else {
+                    val angJitter = boltNoise(s * 53 + strandSalt * 11) * 1.35f * jitterScale
+                    (rawDeg + angJitter).coerceIn(minBoundDeg, maxBoundDeg)
+                  }
+                degs[s] = deg
+                val rad = (deg * PI / 180.0).toFloat()
+                val envelope = if (s == 0 || s == 16) 0f else sin(t * PI.toFloat()).coerceAtLeast(0.18f)
+                val endpointR = bezelHalf * (startRFrac + (endRFrac - startRFrac) * t)
+                val baseR = endpointR + (conduitTrenchR - endpointR) * envelope
+                val rr = baseR + radialOffsets[s] * envelope
+                Offset(cx + cos(rad) * rr, cy + sin(rad) * rr)
+              }
+            return pts to degs
+          }
+
+          // Primary 16-step jagged bolt (3 crisp passes)
+          val (primaryPts, primaryDegs) = resolveStrandPoints(strandSalt = 13, jitterScale = 1.0f)
+          for (s in 1..16) {
+            val p0 = primaryPts[s - 1]
+            val p1 = primaryPts[s]
+            drawLine(outerColor, p0, p1, outerStroke, StrokeCap.Round)
+            drawLine(midColor, p0, p1, midStroke, StrokeCap.Round)
+            drawLine(coreColor, p0, p1, coreStroke, StrokeCap.Round)
+          }
+
+          // Secondary intertwined sister strand crackling alongside primary bolt
+          val (sisterPts, _) = resolveStrandPoints(strandSalt = 97, jitterScale = 0.62f)
+          val sisterOuter = outerColor.copy(alpha = outerColor.alpha * 0.65f)
+          val sisterMid =
+            (if (isGoldSurge) Color(0xFFFDE047) else Color(0xFF38BDF8)).copy(alpha = midColor.alpha * 0.65f)
+          val sisterCore = coreColor.copy(alpha = coreColor.alpha * 0.65f)
+          for (s in 1..16) {
+            val p0 = sisterPts[s - 1]
+            val p1 = sisterPts[s]
+            drawLine(sisterOuter, p0, p1, outerStroke * 0.68f, StrokeCap.Round)
+            drawLine(sisterMid, p0, p1, midStroke * 0.68f, StrokeCap.Round)
+            drawLine(sisterCore, p0, p1, coreStroke * 0.68f, StrokeCap.Round)
+          }
+
+          // 3-segment jagged diagonal forks branching at steps 4, 8, 12 — strictly clamped inside [minBoundDeg..maxBoundDeg]
+          val forkMidStroke = 0.75.dp.toPx()
+          val forkCoreStroke = 0.40.dp.toPx()
+          val forkMidColor =
+            (if (isGoldSurge) Color(0xFFFACC15) else Color(0xFF38BDF8)).copy(alpha = (0.76f * intensity).coerceIn(0.10f, 0.92f))
+          val forkCoreColor = coreColor.copy(alpha = (0.90f * intensity).coerceIn(0.14f, 0.98f))
+          val forkNodes = intArrayOf(4, 8, 12)
+          for (nodeIdx in forkNodes) {
+            val basePt = primaryPts[nodeIdx]
+            val baseDeg = primaryDegs[nodeIdx]
+            val dirSweep = if (boltNoise(nodeIdx * 71 + 3) >= 0f) 1f else -1f
+            val dirRad = if (boltNoise(nodeIdx * 89 + 7) >= 0f) 1f else -1f
+            val forkSweepDeg = 5.5f * dirSweep
+            val forkRadialReach = bezelHalf * 0.024f * dirRad
+            var prevFork = basePt
+            for (segIdx in 1..3) {
+              val ft = segIdx / 3f
+              val jitterDeg = boltNoise(nodeIdx * 101 + segIdx * 29) * 1.4f
+              val fDeg = (baseDeg + forkSweepDeg * ft + jitterDeg).coerceIn(minBoundDeg, maxBoundDeg)
+              val fRad = (fDeg * PI / 180.0).toFloat()
+              val rJit = boltNoise(nodeIdx * 131 + segIdx * 43) * bezelHalf * 0.008f
+              val fR = conduitTrenchR + forkRadialReach * ft + rJit
+              val nextFork = Offset(cx + cos(fRad) * fR, cy + sin(fRad) * fR)
+              val decay = 1.0f - (segIdx - 1) * 0.22f
+              drawLine(forkMidColor.copy(alpha = forkMidColor.alpha * decay), prevFork, nextFork, forkMidStroke * decay, StrokeCap.Round)
+              drawLine(forkCoreColor.copy(alpha = forkCoreColor.alpha * decay), prevFork, nextFork, forkCoreStroke * decay, StrokeCap.Round)
+              prevFork = nextFork
+            }
           }
         }
 
-        // Pulsing sapphire-cyan conduit waves along Left Conduit (225<->180<->135 + spurs) & Right Conduit (-45<->0<->45 + spurs)
-        // Both 12 and 6 o'clock open U-scoops remain 100% clear during ambient Hub view
+        // Ambient jagged lightning strictly bounded between the 3 left crystals (135..225) & 3 right crystals (-45..45) — zero spurs
         val conduitSegments =
           arrayOf(
-            // startDeg, startRFrac, endDeg, endRFrac, periodSec, phaseSec, duty, steps
-            floatArrayOf(225f, 0.928f, 180f, 0.928f, 2.8f, 0.15f, 0.42f, 10f),
-            floatArrayOf(180f, 0.928f, 135f, 0.928f, 3.1f, 1.35f, 0.40f, 10f),
-            floatArrayOf(-45f, 0.928f, 0f, 0.928f, 2.7f, 0.75f, 0.42f, 10f),
-            floatArrayOf(0f, 0.928f, 45f, 0.928f, 3.0f, 1.95f, 0.38f, 10f),
-            // Short trench spurs
-            floatArrayOf(225f, 0.928f, 240f, 0.928f, 3.5f, 0.40f, 0.28f, 6f),
-            floatArrayOf(135f, 0.928f, 120f, 0.928f, 3.7f, 1.85f, 0.26f, 6f),
-            floatArrayOf(-45f, 0.928f, -60f, 0.928f, 3.4f, 1.05f, 0.28f, 6f),
-            floatArrayOf(45f, 0.928f, 60f, 0.928f, 3.8f, 2.40f, 0.26f, 6f),
+            // startDeg, startRFrac, endDeg, endRFrac, minBoundDeg, maxBoundDeg, periodSec, phaseSec, duty
+            floatArrayOf(225f, 0.928f, 180f, 0.928f, 136f, 224f, 2.8f, 0.15f, 0.44f),
+            floatArrayOf(180f, 0.928f, 135f, 0.928f, 136f, 224f, 3.1f, 1.35f, 0.42f),
+            floatArrayOf(-45f, 0.928f, 0f, 0.928f, -44f, 44f, 2.7f, 0.75f, 0.44f),
+            floatArrayOf(0f, 0.928f, 45f, 0.928f, -44f, 44f, 3.0f, 1.95f, 0.40f),
           )
         for (i in conduitSegments.indices) {
           val seg = conduitSegments[i]
-          val cyclePos = ((bezelTimeSec + seg[5]) % seg[4]) / seg[4]
-          val duty = seg[6]
+          val cyclePos = ((bezelTimeSec + seg[7]) % seg[6]) / seg[6]
+          val duty = seg[8]
           val ambientAlpha =
             if (cyclePos < duty) {
               val localT = cyclePos / duty
               val env = sin(localT * PI.toFloat())
               val flicker = 0.68f + 0.32f * sin(bezelTimeSec * 33f + i * 2.3f)
-              val spurScale = if (i >= 4) 0.76f else 0.92f
-              (env * flicker * spurScale).coerceIn(0f, 0.94f)
+              (env * flicker * 0.94f).coerceIn(0f, 0.95f)
             } else {
               0f
             }
@@ -7674,21 +7744,22 @@ private fun RoundRipplingOverwatchAperture(
               startRFrac = seg[1],
               endDeg = seg[2],
               endRFrac = seg[3],
+              minBoundDeg = seg[4],
+              maxBoundDeg = seg[5],
               seed = i + 1,
               intensity = combinedIntensity,
               isGoldSurge = surgeNorm > 0.12f && (i % 2 == 0 || surgeNorm > 0.55f),
-              steps = seg[7].toInt(),
             )
           }
         }
 
-        // High-voltage full-ring charge-surge discharge bridging all segments (including 225<->315 & 45<->135) when charging a ship
+        // High-voltage full-ring charge-surge discharge bridging all 4 quadrants strictly when charging a ship
         if (surgeNorm > 0.05f) {
           val surgeFlicker = 0.74f + 0.26f * sin(bezelTimeSec * 42f)
-          drawConduitLightningArc(225f, 0.928f, 315f, 0.928f, seed = 11, intensity = surgeNorm * surgeFlicker, isGoldSurge = true, steps = 12)
-          drawConduitLightningArc(45f, 0.928f, 135f, 0.928f, seed = 17, intensity = surgeNorm * surgeFlicker, isGoldSurge = false, steps = 12)
-          drawConduitLightningArc(135f, 0.928f, 225f, 0.928f, seed = 23, intensity = surgeNorm * 0.88f, isGoldSurge = false, steps = 12)
-          drawConduitLightningArc(-45f, 0.928f, 45f, 0.928f, seed = 29, intensity = surgeNorm * 0.88f, isGoldSurge = true, steps = 12)
+          drawConduitLightningArc(225f, 0.928f, 315f, 0.928f, 226f, 314f, seed = 11, intensity = surgeNorm * surgeFlicker, isGoldSurge = true)
+          drawConduitLightningArc(45f, 0.928f, 135f, 0.928f, 46f, 134f, seed = 17, intensity = surgeNorm * surgeFlicker, isGoldSurge = false)
+          drawConduitLightningArc(135f, 0.928f, 225f, 0.928f, 136f, 224f, seed = 23, intensity = surgeNorm * 0.88f, isGoldSurge = false)
+          drawConduitLightningArc(-45f, 0.928f, 45f, 0.928f, -44f, 44f, seed = 29, intensity = surgeNorm * 0.88f, isGoldSurge = true)
         }
 
         // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector resonance

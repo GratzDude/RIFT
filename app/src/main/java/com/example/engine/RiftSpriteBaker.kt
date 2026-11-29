@@ -661,6 +661,7 @@ object RiftSpriteBaker {
       arrayOf(
         "HANGAR_PAD",
         "RESONANCE",
+        "RESONANCE_CRYSTAL",
         "SUBSPACE_COMMS",
         "ACTIVE_RIFTS",
         "SHARD_STORE",
@@ -673,6 +674,7 @@ object RiftSpriteBaker {
         when (assetKey) {
           "OVERWATCH_OUTER" -> 768
           "OVERWATCH_INNER" -> 512
+          "RESONANCE_CRYSTAL" -> 128
           else -> 256
         }
       getHubMenu3dAssetBitmap(assetKey, targetPx)
@@ -1391,11 +1393,10 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Draws the custom Solar-Gold & Cyan Harmonic Winged Tuning Crest (`resonanceIconBitmap`):
-   * - Deep midnight containment backing disc (`#050E1D`) with subtle gold/cyan corona.
-   * - Twin outward-radiating curved acoustic resonance wave arcs (`#00F5D4` outer + `#FACC15` inner).
-   * - Sleek upward-swept winged solar-gold chevron (`#F59E0B` -> `#FACC15` -> `#FEF08A`) cradling
-   *   a bright white-gold harmonic tuning sphere (`#FFFFFF` -> `#FACC15` -> `#00F5D4`).
+   * Draws the upright faceted Sapphire-Cyan Resonance Lightning Crystal (`resonanceIconBitmap`):
+   * - Hexagonal-bipyramid crystal silhouette shaded from `#0284C7` -> `#38BDF8` -> `#00F5D4` -> `#E0F2FE`.
+   * - Crisp `#020617` outer silhouette ink rim with bright `#F0F9FF` internal facet ridges.
+   * - Twin sharp forked `#38BDF8`/`#F0F9FF` electric lightning filaments crackling along both flanks.
    */
   fun drawResonanceCrestIcon(
     c: Canvas,
@@ -1417,114 +1418,183 @@ object RiftSpriteBaker {
         strokeJoin = Paint.Join.ROUND
       }
 
-    // 1. Ambient solar-cyan corona + dark midnight contrast disc
+    // 1. Subtle sapphire-cyan halo behind the crystal
     fillPaint.shader =
       RadialGradient(
         cx,
         cy,
-        (r * 1.05f).coerceAtLeast(1f),
-        intArrayOf(aCol(110, 250, 204, 21), aCol(62, 0, 245, 212), aCol(0, 5, 14, 29)),
-        floatArrayOf(0f, 0.62f, 1f),
+        (r * 1.06f).coerceAtLeast(1f),
+        intArrayOf(aCol(115, 0, 245, 212), aCol(68, 56, 189, 248), aCol(0, 2, 132, 199)),
+        floatArrayOf(0f, 0.54f, 1f),
         Shader.TileMode.CLAMP,
       )
-    c.drawCircle(cx, cy, r * 1.05f, fillPaint)
+    c.drawCircle(cx, cy, r * 1.06f, fillPaint)
     fillPaint.shader = null
 
-    fillPaint.color = aCol(235, 5, 14, 29)
-    c.drawCircle(cx, cy, r * 0.88f, fillPaint)
+    // 2. Upright hexagonal-bipyramid sapphire-cyan crystal geometry
+    val halfH = r * 0.94f
+    val halfW = r * 0.50f
+    val shoulderY = cy - halfH * 0.40f
+    val lowerHipY = cy + halfH * 0.40f
+    val topY = cy - halfH
+    val botY = cy + halfH
+    val leftX = cx - halfW
+    val rightX = cx + halfW
+    val innerLeftX = cx - halfW * 0.36f
+    val innerRightX = cx + halfW * 0.36f
 
-    // 2. Twin flanking curved harmonic resonance wave arcs (left & right)
-    val outerWaveRect = RectF(cx - r * 0.94f, cy - r * 0.86f, cx + r * 0.94f, cy + r * 0.86f)
-    strokePaint.strokeWidth = (r * 0.105f).coerceAtLeast(1.2f)
-    strokePaint.color = aCol(235, 0, 245, 212)
-    c.drawArc(outerWaveRect, 144f, 72f, false, strokePaint)
-    c.drawArc(outerWaveRect, -36f, 72f, false, strokePaint)
-
-    val innerWaveRect = RectF(cx - r * 0.72f, cy - r * 0.66f, cx + r * 0.72f, cy + r * 0.66f)
-    strokePaint.strokeWidth = (r * 0.09f).coerceAtLeast(1.0f)
-    strokePaint.color = aCol(215, 250, 204, 21)
-    c.drawArc(innerWaveRect, 150f, 60f, false, strokePaint)
-    c.drawArc(innerWaveRect, -30f, 60f, false, strokePaint)
-
-    // 3. Upward-swept solar-gold winged tuning chevron
-    val leftWing =
+    val fullCrystalPath =
       Path().apply {
-        moveTo(cx, cy + r * 0.72f)
-        lineTo(cx - r * 0.72f, cy - r * 0.44f)
-        lineTo(cx - r * 0.44f, cy - r * 0.62f)
-        lineTo(cx, cy + r * 0.22f)
+        moveTo(cx, topY)
+        lineTo(rightX, shoulderY)
+        lineTo(rightX, lowerHipY)
+        lineTo(cx, botY)
+        lineTo(leftX, lowerHipY)
+        lineTo(leftX, shoulderY)
         close()
       }
-    val rightWing =
+
+    // Left sunlit facet (#E0F2FE -> #00F5D4 -> #38BDF8)
+    val leftBodyFacet =
       Path().apply {
-        moveTo(cx, cy + r * 0.72f)
-        lineTo(cx + r * 0.72f, cy - r * 0.44f)
-        lineTo(cx + r * 0.44f, cy - r * 0.62f)
-        lineTo(cx, cy + r * 0.22f)
+        moveTo(cx, topY)
+        lineTo(innerLeftX, shoulderY)
+        lineTo(innerLeftX, lowerHipY)
+        lineTo(cx, botY)
+        lineTo(leftX, lowerHipY)
+        lineTo(leftX, shoulderY)
         close()
       }
     fillPaint.shader =
       LinearGradient(
-        cx - r * 0.72f,
-        cy - r * 0.62f,
+        leftX,
+        topY,
         cx,
-        cy + r * 0.72f,
-        intArrayOf(aCol(255, 254, 240, 138), aCol(255, 250, 204, 21), aCol(255, 245, 158, 11)),
-        floatArrayOf(0f, 0.55f, 1f),
+        botY,
+        intArrayOf(aCol(255, 224, 242, 254), aCol(255, 0, 245, 212), aCol(255, 56, 189, 248)),
+        floatArrayOf(0f, 0.48f, 1f),
         Shader.TileMode.CLAMP,
       )
-    c.drawPath(leftWing, fillPaint)
+    c.drawPath(leftBodyFacet, fillPaint)
 
+    // Right deep sapphire shadow facet (#38BDF8 -> #0284C7 -> #0369A1)
+    val rightBodyFacet =
+      Path().apply {
+        moveTo(cx, topY)
+        lineTo(rightX, shoulderY)
+        lineTo(rightX, lowerHipY)
+        lineTo(cx, botY)
+        lineTo(innerRightX, lowerHipY)
+        lineTo(innerRightX, shoulderY)
+        close()
+      }
     fillPaint.shader =
       LinearGradient(
-        cx + r * 0.72f,
-        cy - r * 0.62f,
         cx,
-        cy + r * 0.72f,
-        intArrayOf(aCol(255, 250, 204, 21), aCol(255, 245, 158, 11), aCol(255, 180, 83, 9)),
-        floatArrayOf(0f, 0.55f, 1f),
+        topY,
+        rightX,
+        botY,
+        intArrayOf(aCol(255, 56, 189, 248), aCol(255, 2, 132, 199), aCol(255, 3, 105, 161)),
+        floatArrayOf(0f, 0.52f, 1f),
         Shader.TileMode.CLAMP,
       )
-    c.drawPath(rightWing, fillPaint)
-    fillPaint.shader = null
+    c.drawPath(rightBodyFacet, fillPaint)
 
-    // Crisp specular edge highlight along upper wing bevels
-    strokePaint.strokeWidth = (r * 0.065f).coerceAtLeast(0.95f)
-    strokePaint.color = aCol(240, 255, 255, 255)
-    c.drawLine(cx - r * 0.70f, cy - r * 0.43f, cx - r * 0.44f, cy - r * 0.60f, strokePaint)
-    c.drawLine(cx - r * 0.44f, cy - r * 0.60f, cx, cy + r * 0.20f, strokePaint)
-    strokePaint.color = aCol(220, 0, 245, 212)
-    c.drawLine(cx + r * 0.44f, cy - r * 0.60f, cx + r * 0.70f, cy - r * 0.43f, strokePaint)
-
-    // 4. Central bright harmonic tuning sphere cradled between the wings
-    val orbY = cy - r * 0.22f
-    val orbR = r * 0.28f
+    // Bright central hexagonal table facet (#E0F2FE -> #38BDF8 -> #00F5D4)
+    val centerTableFacet =
+      Path().apply {
+        moveTo(cx, topY + halfH * 0.22f)
+        lineTo(innerRightX, shoulderY)
+        lineTo(innerRightX, lowerHipY)
+        lineTo(cx, botY - halfH * 0.22f)
+        lineTo(innerLeftX, lowerHipY)
+        lineTo(innerLeftX, shoulderY)
+        close()
+      }
     fillPaint.shader =
-      RadialGradient(
-        cx - orbR * 0.25f,
-        orbY - orbR * 0.25f,
-        (orbR * 1.45f).coerceAtLeast(1f),
-        intArrayOf(
-          aCol(255, 255, 255, 255),
-          aCol(254, 254, 240, 138),
-          aCol(245, 0, 245, 212),
-          aCol(0, 0, 245, 212),
-        ),
-        floatArrayOf(0f, 0.42f, 0.78f, 1f),
+      LinearGradient(
+        innerLeftX,
+        topY,
+        innerRightX,
+        botY,
+        intArrayOf(aCol(255, 240, 249, 255), aCol(255, 125, 211, 252), aCol(255, 0, 245, 212)),
+        floatArrayOf(0f, 0.50f, 1f),
         Shader.TileMode.CLAMP,
       )
-    c.drawCircle(cx, orbY, orbR * 1.38f, fillPaint)
+    c.drawPath(centerTableFacet, fillPaint)
+
+    // Upper crown specular highlight wedge
+    val crownGlint =
+      Path().apply {
+        moveTo(cx, topY)
+        lineTo(innerLeftX, shoulderY)
+        lineTo(cx, cy - halfH * 0.14f)
+        close()
+      }
     fillPaint.shader = null
-    fillPaint.color = aCol(255, 255, 255, 255)
-    c.drawCircle(cx, orbY, orbR * 0.56f, fillPaint)
+    fillPaint.color = aCol(235, 240, 249, 255)
+    c.drawPath(crownGlint, fillPaint)
+
+    // 3. Crisp #020617 outer silhouette ink rim
+    strokePaint.strokeWidth = (r * 0.095f).coerceAtLeast(1.1f)
+    strokePaint.color = aCol(245, 2, 6, 23)
+    c.drawPath(fullCrystalPath, strokePaint)
+
+    // 4. Bright #F0F9FF internal facet ridges
+    strokePaint.strokeWidth = (r * 0.055f).coerceAtLeast(0.8f)
+    strokePaint.color = aCol(235, 240, 249, 255)
+    c.drawLine(cx, topY + halfH * 0.06f, innerLeftX, shoulderY, strokePaint)
+    c.drawLine(innerLeftX, shoulderY, innerLeftX, lowerHipY, strokePaint)
+    c.drawLine(innerLeftX, lowerHipY, cx, botY - halfH * 0.06f, strokePaint)
+    c.drawLine(innerLeftX, shoulderY, leftX, shoulderY, strokePaint)
+    strokePaint.color = aCol(200, 186, 230, 253)
+    c.drawLine(cx, topY + halfH * 0.06f, innerRightX, shoulderY, strokePaint)
+    c.drawLine(innerRightX, shoulderY, innerRightX, lowerHipY, strokePaint)
+    c.drawLine(innerRightX, lowerHipY, cx, botY - halfH * 0.06f, strokePaint)
+    c.drawLine(innerRightX, shoulderY, rightX, shoulderY, strokePaint)
+
+    // 5. Twin sharp forked electric lightning filaments crackling along left and right flanks
+    fun drawFlankLightning(sign: Float) {
+      val bolt =
+        Path().apply {
+          moveTo(cx + sign * halfW * 0.72f, cy - halfH * 0.76f)
+          lineTo(cx + sign * halfW * 1.48f, cy - halfH * 0.36f)
+          lineTo(cx + sign * halfW * 1.06f, cy - halfH * 0.06f)
+          lineTo(cx + sign * halfW * 1.56f, cy + halfH * 0.30f)
+          lineTo(cx + sign * halfW * 0.84f, cy + halfH * 0.74f)
+        }
+      val fork =
+        Path().apply {
+          moveTo(cx + sign * halfW * 1.48f, cy - halfH * 0.36f)
+          lineTo(cx + sign * halfW * 1.82f, cy - halfH * 0.14f)
+          moveTo(cx + sign * halfW * 1.56f, cy + halfH * 0.30f)
+          lineTo(cx + sign * halfW * 1.86f, cy + halfH * 0.08f)
+        }
+      // Outer cyan-blue sheath
+      strokePaint.strokeWidth = (r * 0.125f).coerceAtLeast(1.3f)
+      strokePaint.color = aCol(220, 56, 189, 248)
+      c.drawPath(bolt, strokePaint)
+      strokePaint.strokeWidth = (r * 0.095f).coerceAtLeast(1.0f)
+      c.drawPath(fork, strokePaint)
+      // White-ice lightning core
+      strokePaint.strokeWidth = (r * 0.058f).coerceAtLeast(0.75f)
+      strokePaint.color = aCol(255, 240, 249, 255)
+      c.drawPath(bolt, strokePaint)
+      strokePaint.strokeWidth = (r * 0.045f).coerceAtLeast(0.65f)
+      c.drawPath(fork, strokePaint)
+    }
+    drawFlankLightning(-1f)
+    drawFlankLightning(1f)
   }
 
   fun bake3dResonanceCrestIcon(sizePx: Int = 64): Bitmap {
-    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val cleanSize = sizePx.coerceIn(32, 256)
+    tryDecodeAuthoredHub3dDrawable("RESONANCE_CRYSTAL", cleanSize)?.let { return it }
+    val bmp = Bitmap.createBitmap(cleanSize, cleanSize, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val cx = sizePx * 0.5f
-    val cy = sizePx * 0.5f
-    drawResonanceCrestIcon(c, cx, cy, sizePx * 0.43f, alpha = 255)
+    val cx = cleanSize * 0.5f
+    val cy = cleanSize * 0.5f
+    drawResonanceCrestIcon(c, cx, cy, cleanSize * 0.46f, alpha = 255)
     return bmp
   }
 
@@ -9115,6 +9185,7 @@ object RiftSpriteBaker {
         hub3dAssetCache.clear()
         hubAuthoredDrawablePresent.clear()
         brawl3dMenuIconCache.clear()
+        resonanceIconBitmap = bake3dResonanceCrestIcon(64)
         spriteVisualRevision++
       }
     }
@@ -9124,6 +9195,7 @@ object RiftSpriteBaker {
     when (cleanKey) {
       "HANGAR_PAD" -> "ic_hub_hangar_pad_3d"
       "RESONANCE" -> "ic_hub_resonance_3d"
+      "RESONANCE_CRYSTAL" -> "ic_hub_resonance_crystal_3d"
       "SUBSPACE_COMMS" -> "ic_hub_subspace_comms_3d"
       "ACTIVE_RIFTS" -> "ic_hub_active_rifts_3d"
       "SHARD_STORE" -> "ic_hub_shard_store_3d"
@@ -9247,6 +9319,7 @@ object RiftSpriteBaker {
           syndicateTag = "",
           sizePx = sizePx,
         )
+      "RESONANCE_CRYSTAL" -> bake3dResonanceCrestIcon(sizePx)
       "HANGAR_PAD" -> bakeDarkMetallicHangarPadBitmap(sizePx)
       "ACTIVE_RIFTS" -> bakeDarkMetallicActiveRiftsGateBitmap(sizePx)
       "SHARD_STORE" -> bakeDarkMetallicShardStoreBitmap(sizePx)
@@ -9983,14 +10056,16 @@ object RiftSpriteBaker {
       }
     c.drawCircle(cx, cy, ringMidR, gunmetalRingPaint)
 
-    // Recessed dark #090F1B side conduit groove centered at 0.928r
+    // Recessed dark #090F1B side conduit grooves strictly bounded to the left (135..225 deg) & right (-45..45 deg) triads
     val conduitGroovePaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = r * 0.040f
         color = Color.rgb(9, 15, 27)
       }
-    c.drawCircle(cx, cy, r * 0.928f, conduitGroovePaint)
+    val grooveRect = RectF(cx - r * 0.928f, cy - r * 0.928f, cx + r * 0.928f, cy + r * 0.928f)
+    c.drawArc(grooveRect, -45f, 90f, false, conduitGroovePaint)
+    c.drawArc(grooveRect, 135f, 90f, false, conduitGroovePaint)
 
     val rimDarkPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {

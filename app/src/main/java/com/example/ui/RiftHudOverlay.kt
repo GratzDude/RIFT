@@ -969,7 +969,10 @@ fun RiftHudOverlay(
   if (promotedBannerTierIndex in RiftProgressionCatalog.CONDUIT_RANK_TIERS.indices) {
    val promotedTier = RiftProgressionCatalog.CONDUIT_RANK_TIERS[promotedBannerTierIndex]
    val promotedAccent = Color(promotedTier.accentColorHex)
-   val promoResonanceIcon = remember(visualRev) { RiftSpriteBaker.resonanceIconBitmap.asImageBitmap() }
+   val promoResonanceIcon =
+    remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
+     RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+    }
    Box(
     modifier = Modifier.align(Alignment.TopCenter)
      .padding(top = if (showPracticeTutorialPanel) 172.dp else 48.dp)
@@ -1919,7 +1922,10 @@ private fun SymmetricBottomConsoleLayout(
  @Composable
  fun RightWingInner(fillEqualSpace: Boolean) {
   val shardDisplay = if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) "999K" else engine.riftShards.toString()
-  val resonanceIcon = remember(visualRev) { RiftSpriteBaker.resonanceIconBitmap.asImageBitmap() }
+  val resonanceIcon =
+   remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
+    RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+   }
   val riftShardIcon = remember(visualRev) { RiftSpriteBaker.riftShardIconBitmap.asImageBitmap() }
   Row(
    modifier = (if (fillEqualSpace) Modifier.fillMaxSize() else Modifier.wrapContentSize())
@@ -2411,7 +2417,10 @@ private fun KillFeedRow(entry: KillFeedEntry, alpha: Float) {
   Text(killerDisplay, color = killerColor, fontSize = 7.2.sp, fontWeight = FontWeight.ExtraBold, style = rowTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
   Text(">>", color = (if (isHighBountyShutdown) Color(0xFFF59E0B) else Color(0xFFCBD5E1)).copy(alpha = 0.85f * alpha), fontSize = 6.8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = rowTextStyle)
   Text(victimDisplay, color = victimColor, fontSize = 7.6.sp, fontWeight = FontWeight.ExtraBold, style = rowTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-  val feedResonanceBmp = remember(RiftVisualForgeState.visualRevision) { RiftSpriteBaker.resonanceIconBitmap.asImageBitmap() }
+  val feedResonanceBmp =
+   remember(RiftVisualForgeState.visualRevision, RiftSpriteBaker.spriteVisualRevision) {
+    RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+   }
   Image(
    bitmap = feedResonanceBmp,
    contentDescription = "Resonance",
