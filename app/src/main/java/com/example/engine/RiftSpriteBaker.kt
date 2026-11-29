@@ -664,6 +664,7 @@ object RiftSpriteBaker {
         "SUBSPACE_COMMS",
         "ACTIVE_RIFTS",
         "SHARD_STORE",
+        "RIFT_SHARD_SINGLE",
         "OVERWATCH_OUTER",
         "OVERWATCH_INNER",
       )
@@ -9120,6 +9121,7 @@ object RiftSpriteBaker {
       "SUBSPACE_COMMS" -> "ic_hub_subspace_comms_3d"
       "ACTIVE_RIFTS" -> "ic_hub_active_rifts_3d"
       "SHARD_STORE" -> "ic_hub_shard_store_3d"
+      "RIFT_SHARD_SINGLE" -> "ic_hub_rift_shard_single_3d"
       "OVERWATCH_OUTER" -> "ic_hub_overwatch_outer_3d"
       "OVERWATCH_INNER" -> "ic_hub_overwatch_inner_3d"
       else -> "ic_hub_${cleanKey.lowercase()}_3d"
@@ -9242,6 +9244,7 @@ object RiftSpriteBaker {
       "HANGAR_PAD" -> bakeDarkMetallicHangarPadBitmap(sizePx)
       "ACTIVE_RIFTS" -> bakeDarkMetallicActiveRiftsGateBitmap(sizePx)
       "SHARD_STORE" -> bakeDarkMetallicShardStoreBitmap(sizePx)
+      "RIFT_SHARD_SINGLE" -> bakeSingleJaggedRiftShardBitmap(sizePx)
       "OVERWATCH_OUTER" -> bakeOverwatchSlimOuterBezelBitmap(sizePx)
       "OVERWATCH_INNER" -> bakeOverwatchSlimInnerVernierBitmap(sizePx)
       else -> bakeDarkMetallicShardStoreBitmap(sizePx)
@@ -9727,6 +9730,219 @@ object RiftSpriteBaker {
     return bmp
   }
 
+  private fun bakeSingleJaggedRiftShardBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(64, 512)
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val h = sz * 0.86f
+    val halfH = h * 0.5f
+    val halfW = sz * 0.30f
+    val u = sz / 256f
+
+    // Single bold upright asymmetric jagged diamond-amethyst/cyan Rift Shard crystal (~86% height fill)
+    val outerPath =
+      Path().apply {
+        moveTo(cx + halfW * 0.08f, cy - halfH)
+        lineTo(cx + halfW * 0.78f, cy - halfH * 0.42f)
+        lineTo(cx + halfW * 0.54f, cy - halfH * 0.16f)
+        lineTo(cx + halfW * 0.96f, cy + halfH * 0.14f)
+        lineTo(cx + halfW * 0.42f, cy + halfH * 0.58f)
+        lineTo(cx - halfW * 0.06f, cy + halfH)
+        lineTo(cx - halfW * 0.62f, cy + halfH * 0.52f)
+        lineTo(cx - halfW * 0.46f, cy + halfH * 0.18f)
+        lineTo(cx - halfW * 0.94f, cy - halfH * 0.12f)
+        lineTo(cx - halfW * 0.54f, cy - halfH * 0.56f)
+        close()
+      }
+
+    val crystalBasePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - halfW,
+            cy - halfH,
+            cx + halfW,
+            cy + halfH,
+            intArrayOf(
+              Color.rgb(56, 189, 248),
+              Color.rgb(147, 51, 234),
+              Color.rgb(88, 28, 135),
+              Color.rgb(15, 23, 42),
+            ),
+            floatArrayOf(0f, 0.36f, 0.74f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(outerPath, crystalBasePaint)
+
+    // Clip inner crystal facets, swirling magenta-violet-cyan vortex core, and forked internal lightning
+    c.save()
+    c.clipPath(outerPath)
+
+    // Left sunlit specular facet bevel
+    val leftFacet =
+      Path().apply {
+        moveTo(cx + halfW * 0.08f, cy - halfH)
+        lineTo(cx - halfW * 0.54f, cy - halfH * 0.56f)
+        lineTo(cx - halfW * 0.94f, cy - halfH * 0.12f)
+        lineTo(cx - halfW * 0.12f, cy + halfH * 0.04f)
+        close()
+      }
+    c.drawPath(
+      leftFacet,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - halfW,
+            cy - halfH,
+            cx,
+            cy,
+            intArrayOf(Color.argb(235, 224, 242, 254), Color.argb(175, 56, 189, 248), Color.argb(65, 147, 51, 234)),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      },
+    )
+
+    // Right deep amethyst/magenta facet bevel
+    val rightFacet =
+      Path().apply {
+        moveTo(cx + halfW * 0.08f, cy - halfH)
+        lineTo(cx + halfW * 0.78f, cy - halfH * 0.42f)
+        lineTo(cx + halfW * 0.96f, cy + halfH * 0.14f)
+        lineTo(cx + halfW * 0.10f, cy + halfH * 0.12f)
+        close()
+      }
+    c.drawPath(
+      rightFacet,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx,
+            cy - halfH,
+            cx + halfW,
+            cy + halfH * 0.3f,
+            intArrayOf(Color.argb(210, 236, 72, 153), Color.argb(185, 147, 51, 234), Color.argb(190, 30, 27, 75)),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      },
+    )
+
+    // Swirling magenta-violet-cyan vortex core in the heart of the shard
+    val coreR = halfW * 1.05f
+    c.drawCircle(
+      cx,
+      cy - halfH * 0.04f,
+      coreR,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          RadialGradient(
+            cx,
+            cy - halfH * 0.04f,
+            coreR,
+            intArrayOf(
+              Color.argb(245, 224, 242, 254),
+              Color.argb(230, 0, 245, 212),
+              Color.argb(200, 236, 72, 153),
+              Color.argb(120, 147, 51, 234),
+              Color.argb(0, 15, 23, 42),
+            ),
+            floatArrayOf(0f, 0.24f, 0.52f, 0.78f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      },
+    )
+
+    // Subtle internal vortex swirl ribbons
+    val swirlPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.2f * u
+        strokeCap = Paint.Cap.ROUND
+      }
+    val swirlRect = RectF(cx - coreR * 0.62f, cy - halfH * 0.04f - coreR * 0.78f, cx + coreR * 0.62f, cy - halfH * 0.04f + coreR * 0.78f)
+    swirlPaint.color = Color.argb(210, 0, 245, 212)
+    c.drawArc(swirlRect, -55f, 135f, false, swirlPaint)
+    swirlPaint.color = Color.argb(205, 236, 72, 153)
+    c.drawArc(swirlRect, 125f, 130f, false, swirlPaint)
+
+    // Forked internal #E0F2FE lightning filaments
+    val boltGlowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5.4f * u
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(150, 56, 189, 248)
+      }
+    val boltCorePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * u
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.rgb(224, 242, 254)
+      }
+    val mainBolt =
+      Path().apply {
+        moveTo(cx + halfW * 0.04f, cy - halfH * 0.78f)
+        lineTo(cx - halfW * 0.14f, cy - halfH * 0.34f)
+        lineTo(cx + halfW * 0.16f, cy - halfH * 0.04f)
+        lineTo(cx - halfW * 0.18f, cy + halfH * 0.32f)
+        lineTo(cx + halfW * 0.02f, cy + halfH * 0.74f)
+      }
+    val forkBolt =
+      Path().apply {
+        moveTo(cx + halfW * 0.16f, cy - halfH * 0.04f)
+        lineTo(cx + halfW * 0.52f, cy + halfH * 0.12f)
+        moveTo(cx - halfW * 0.14f, cy - halfH * 0.34f)
+        lineTo(cx - halfW * 0.52f, cy - halfH * 0.16f)
+      }
+    c.drawPath(mainBolt, boltGlowPaint)
+    c.drawPath(forkBolt, boltGlowPaint)
+    c.drawPath(mainBolt, boltCorePaint)
+    c.drawPath(forkBolt, boltCorePaint)
+
+    // Internal specular facet ridge lines
+    val ridgePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f * u
+        color = Color.argb(215, 224, 242, 254)
+      }
+    c.drawLine(cx + halfW * 0.08f, cy - halfH, cx - halfW * 0.06f, cy + halfH, ridgePaint)
+    c.drawLine(cx - halfW * 0.94f, cy - halfH * 0.12f, cx + halfW * 0.96f, cy + halfH * 0.14f, ridgePaint)
+
+    c.restore()
+
+    // Crisp #020617 outer silhouette ink rim (zero pedestal, zero outer circle)
+    val inkRimPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5.2f * u
+        strokeJoin = Paint.Join.ROUND
+        color = Color.rgb(2, 6, 23)
+      }
+    c.drawPath(outerPath, inkRimPaint)
+    val rimSpecPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f * u
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(175, 224, 242, 254)
+      }
+    c.drawPath(outerPath, rimSpecPaint)
+
+    return bmp
+  }
+
   private fun bakeOverwatchSlimOuterBezelBitmap(sizePx: Int): Bitmap {
     val sz = sizePx.coerceIn(128, 512)
     val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
@@ -9736,7 +9952,7 @@ object RiftSpriteBaker {
     val r = sz * 0.5f
     val u = sz / 512f
 
-    // 86.5%-open machined metallic outer bezel ring (innerR = 0.878r .. outerR = 0.968r)
+    // Scoop 1 machined metallic outer bezel ring (innerR = 0.878r .. outerR = 0.968r)
     val ringMidR = r * 0.922f
     val ringStrokeW = r * 0.088f
     val gunmetalRingPaint =
@@ -9761,7 +9977,6 @@ object RiftSpriteBaker {
       }
     c.drawCircle(cx, cy, ringMidR, gunmetalRingPaint)
 
-    // Outer dark ink rim & crisp beveled edge lines
     val rimDarkPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -9788,19 +10003,87 @@ object RiftSpriteBaker {
     c.drawCircle(cx, cy, r * 0.962f, rimLightPaint)
     c.drawCircle(cx, cy, r * 0.884f, rimLightPaint)
 
-    // Micro-etched radial panel seam grooves around outer gunmetal chassis
+    // Micro-etched radial panel seam grooves along left & right flanks (clear of top/bottom scoops)
     val seamPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.0f * u
         color = Color.argb(190, 3, 7, 16)
       }
-    for (i in 0 until 16) {
-      val a = (i * 22.5 * PI / 180.0).toFloat()
+    for (deg in intArrayOf(-60, -30, -15, 15, 30, 60, 120, 150, 165, 195, 210, 240)) {
+      val a = (deg * PI / 180.0).toFloat()
       c.drawLine(cx + cos(a) * r * 0.880f, cy + sin(a) * r * 0.880f, cx + cos(a) * r * 0.965f, cy + sin(a) * r * 0.965f, seamPaint)
     }
 
-    // 4 Raised Burnished-Gold & Titanium Diagonal Lock Clamps (45, 135, 225, 315 deg)
+    // Symmetrical recessed concave scoops at 12 o'clock (-90 deg) and 6 o'clock (+90 deg)
+    val clearPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      }
+    val scoopArcPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4.2f * u
+        strokeCap = Paint.Cap.ROUND
+        color = Color.rgb(30, 41, 59)
+      }
+    val scoopTrimGoldPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f * u
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb(215, 250, 204, 21)
+      }
+    for (signY in intArrayOf(-1, 1)) {
+      val scoopOval =
+        RectF(
+          cx - r * 0.34f,
+          cy + signY * r * 0.965f - r * 0.11f,
+          cx + r * 0.34f,
+          cy + signY * r * 0.965f + r * 0.11f,
+        )
+      c.drawOval(scoopOval, clearPaint)
+      val arcStart = if (signY < 0) 14f else 194f
+      c.drawArc(scoopOval, arcStart, 152f, false, scoopArcPaint)
+      c.drawArc(scoopOval, arcStart + 4f, 144f, false, scoopTrimGoldPaint)
+    }
+
+    // Helper to draw a faceted sapphire-cyan crystal (#0284C7 / #38BDF8 / #00F5D4)
+    fun drawSapphireCrystal(halfLen: Float, halfWid: Float) {
+      val crystalPath =
+        Path().apply {
+          moveTo(0f, -halfLen)
+          lineTo(halfWid, -halfLen * 0.25f)
+          lineTo(halfWid * 0.86f, halfLen * 0.35f)
+          lineTo(0f, halfLen)
+          lineTo(-halfWid * 0.86f, halfLen * 0.35f)
+          lineTo(-halfWid, -halfLen * 0.25f)
+          close()
+        }
+      c.drawPath(
+        crystalPath,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          style = Paint.Style.FILL
+          shader =
+            LinearGradient(
+              -halfWid,
+              -halfLen,
+              halfWid,
+              halfLen,
+              intArrayOf(Color.rgb(224, 242, 254), Color.rgb(0, 245, 212), Color.rgb(56, 189, 248), Color.rgb(2, 132, 199)),
+              floatArrayOf(0f, 0.28f, 0.64f, 1f),
+              Shader.TileMode.CLAMP,
+            )
+        },
+      )
+      c.drawPath(crystalPath, rimDarkPaint)
+      c.drawLine(0f, -halfLen * 0.72f, 0f, halfLen * 0.72f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(230, 224, 242, 254)
+        strokeWidth = 1.6f * u
+      })
+    }
+
+    // 4 Raised Burnished-Gold & Gunmetal Diagonal Lock Clamps + Sapphire-Cyan Crystals (45, 135, 225, 315 deg)
     val goldClampPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -9836,35 +10119,40 @@ object RiftSpriteBaker {
       c.drawPath(chassis, rimDarkPaint)
       val goldJaw =
         Path().apply {
-          moveTo(r * 0.882f, -15f * u)
-          lineTo(r * 0.978f, -21f * u)
-          lineTo(r * 0.978f, 21f * u)
-          lineTo(r * 0.882f, 15f * u)
+          moveTo(r * 0.882f, -16f * u)
+          lineTo(r * 0.978f, -22f * u)
+          lineTo(r * 0.978f, 22f * u)
+          lineTo(r * 0.882f, 16f * u)
           close()
         }
       c.drawPath(goldJaw, goldClampPaint)
       c.drawPath(goldJaw, rimDarkPaint)
+      c.translate(r * 0.928f, 0f)
+      drawSapphireCrystal(halfLen = 13.5f * u, halfWid = 7.4f * u)
       c.restore()
     }
 
-    // Port & Starboard Sapphire-Cyan Optical Coupler Nodes (0, 180 deg)
-    val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    for (dir in intArrayOf(-1, 1)) {
-      val nx = cx + dir * r * 0.928f
-      nodePaint.color = Color.rgb(15, 23, 42)
-      c.drawCircle(nx, cy, 11.5f * u, nodePaint)
-      c.drawCircle(nx, cy, 11.5f * u, rimDarkPaint)
-      nodePaint.color = Color.rgb(0, 245, 212)
-      c.drawCircle(nx, cy, 6.2f * u, nodePaint)
-      nodePaint.color = Color.rgb(186, 230, 253)
-      c.drawCircle(nx - 1.4f * u, cy - 1.4f * u, 2.4f * u, nodePaint)
+    // 2 Horizontal Port & Starboard Sapphire-Cyan Coupler Crystals (0, 180 deg) — zero crystals at 12 or 6 o'clock
+    for (horizDeg in intArrayOf(0, 180)) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(horizDeg.toFloat())
+      val coupler =
+        Path().apply {
+          moveTo(r * 0.872f, -18f * u)
+          lineTo(r * 0.984f, -22f * u)
+          lineTo(r * 0.984f, 22f * u)
+          lineTo(r * 0.872f, 18f * u)
+          close()
+        }
+      c.drawPath(coupler, clampChassisPaint)
+      c.drawPath(coupler, rimDarkPaint)
+      c.translate(r * 0.928f, 0f)
+      drawSapphireCrystal(halfLen = 14.5f * u, halfWid = 8.2f * u)
+      c.restore()
     }
 
     // Guarantee 100% transparent interior inside 0.865r
-    val clearPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-      }
     c.drawCircle(cx, cy, r * 0.865f, clearPaint)
 
     return bmp

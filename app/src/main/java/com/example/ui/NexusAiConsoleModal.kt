@@ -91,6 +91,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +112,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -1418,6 +1420,8 @@ fun NexusAiConsoleModal(
   onReportPilot: (String, String) -> Unit = { _, _ -> },
   onEnterHudDragArenaMode: () -> Unit = {},
   onSyncSyndicateMetaNow: () -> Unit = {},
+  showStartupWelcomePrompt: Boolean = false,
+  onDismissStartupWelcomePrompt: () -> Unit = {},
   renderModuleForNode: (@Composable (NexusCoreNode) -> Unit)? = null,
   embeddedModuleContent: (@Composable () -> Unit)? = null,
 ) {
@@ -1567,6 +1571,8 @@ fun NexusAiConsoleModal(
       onReportPilot = onReportPilot,
       onEnterHudDragArenaMode = onEnterHudDragArenaMode,
       onSyncSyndicateMetaNow = onSyncSyndicateMetaNow,
+      showStartupWelcomePrompt = showStartupWelcomePrompt,
+      onDismissStartupWelcomePrompt = onDismissStartupWelcomePrompt,
       renderModuleForNode = renderModuleForNode,
       embeddedModuleContent = embeddedModuleContent,
     )
@@ -1718,6 +1724,8 @@ private class NexusAiConsoleParams(
   val onReportPilot: (String, String) -> Unit,
   val onEnterHudDragArenaMode: () -> Unit,
   val onSyncSyndicateMetaNow: () -> Unit,
+  val showStartupWelcomePrompt: Boolean,
+  val onDismissStartupWelcomePrompt: () -> Unit,
   val renderModuleForNode: (@Composable (NexusCoreNode) -> Unit)?,
   val embeddedModuleContent: (@Composable () -> Unit)?,
 ) {
@@ -2879,6 +2887,8 @@ private fun NexusOrbitalHubStageHost(
         }
       },
       onSwitchAccount = { uiState.showSwitchAccountConfirmModal = true },
+      showStartupWelcomePrompt = params.showStartupWelcomePrompt,
+      onDismissStartupWelcomePrompt = params.onDismissStartupWelcomePrompt,
     )
   }
 }
@@ -3530,6 +3540,8 @@ private fun OrbitalHubSpatialStage(
   isGoogleAuthenticated: Boolean = true,
   @Suppress("UNUSED_PARAMETER") cloudSyncHealth: CloudSyncHealth = CloudSyncHealth(),
   onSwitchAccount: () -> Unit = {},
+  showStartupWelcomePrompt: Boolean = false,
+  onDismissStartupWelcomePrompt: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
@@ -3540,6 +3552,29 @@ private fun OrbitalHubSpatialStage(
   var liveShardsBonus by remember(riftShards) { mutableStateOf(0L) }
   var dossierRefreshNonce by remember { mutableIntStateOf(0) }
   var hubTutorialStep by remember { mutableIntStateOf(0) }
+  var chargeSurgeRemainingSec by remember { mutableFloatStateOf(0f) }
+  val isChargeSurgeActive = chargeSurgeRemainingSec > 0f
+  LaunchedEffect(isChargeSurgeActive, headless) {
+    if (!isChargeSurgeActive) return@LaunchedEffect
+    if (headless) {
+      chargeSurgeRemainingSec = 0f
+      return@LaunchedEffect
+    }
+    var prevNs = 0L
+    while (chargeSurgeRemainingSec > 0f) {
+      withFrameNanos { frameNs ->
+        if (prevNs != 0L) {
+          val dt = ((frameNs - prevNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+          chargeSurgeRemainingSec = (chargeSurgeRemainingSec - dt).coerceAtLeast(0f)
+        }
+        prevNs = frameNs
+      }
+    }
+  }
+  val triggerChargeShipWithSurge: (Int) -> Unit = { chosenShip ->
+    chargeSurgeRemainingSec = 1.15f
+    onChargeShip(chosenShip)
+  }
   val syncEquippedCosmeticsNow: () -> Unit = {
     val uid = currentUserId.ifBlank { null }
     val equippedTrim = localPrefs.getEquippedCosmeticId("HULL_TRIM", uid).coerceIn(0, 5)
@@ -3924,7 +3959,7 @@ private fun OrbitalHubSpatialStage(
     val isTabletDeck = safeH >= 480.dp || aspect < 1.76f
     val outerPadH = 4.dp
     val wingStackGap = 5.dp
-    val minPodH = minOf(74.dp, (safeH * 0.215f).coerceAtLeast(52.dp))
+    val minPodH = minOf(74.dp, (safeH * 0.215f).coerceAtLeast(60.dp))
     val cornerPodHeight = (safeH * 0.215f).coerceIn(minPodH, 86.dp)
     val bayHeaderHeight = 48.dp
 
@@ -3938,6 +3973,7 @@ private fun OrbitalHubSpatialStage(
     val wingWidthDp = (sideSpanEachDp + 18.dp).coerceAtLeast(156.dp)
     val openCornerAnchorDp = outerPadH + sideSpanEachDp + 2.dp
     val overwatchRadiusDp = overwatchStageDiameterDp * 0.5f
+    val topScoopYDp = (safeH * 0.5f - overwatchRadiusDp - 14.dp).coerceAtLeast(2.dp)
     val outerR = overwatchRadiusDp * 1.07f
     val topReadoutDy = (safeH * 0.5f - 32.dp).coerceIn(0.dp, outerR * 0.96f)
     val chordDx =
@@ -4055,11 +4091,12 @@ private fun OrbitalHubSpatialStage(
         blockedPilotUids = blockedPilotUids,
         shipSpinDeg = shipSpinDeg,
         fluxOrbitRad = fluxOrbitRad,
+        chargeSurgeRemainingSec = chargeSurgeRemainingSec,
         renameDraft = renameDraftState,
         onRenameDraftChange = { renameDraftState = it },
         resolveShipResonance = { resolveLocalShipResonance(it) },
         onChargeShip = { chosenShip ->
-          onChargeShip(chosenShip)
+          triggerChargeShipWithSurge(chosenShip)
         },
         onCustomizeRiftFrame = {
           onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
@@ -4242,6 +4279,7 @@ private fun OrbitalHubSpatialStage(
                   isTabletDeck = isTabletDeck,
                   isInMatch = isInMatch,
                   shardText = shardText,
+                  fluxOrbitRad = fluxOrbitRad,
                   onOpenHowToPlayTutorial = triggerHubGuidedTourOrFlight,
                   onClickShards = onClickShards,
                 )
@@ -4298,7 +4336,7 @@ private fun OrbitalHubSpatialStage(
                   onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                 },
                 onChargeRiftFrame = {
-                  onChargeShip(10)
+                  triggerChargeShipWithSurge(10)
                   onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                   onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
                 },
@@ -5313,11 +5351,12 @@ private fun OrbitalHubSpatialStage(
         }
       }
 
-      // 4. OPEN-SPACE CORNER CONTROLS OUTSIDE OVERWATCH (Top-Left Option #1 Terminal + Chevrons, Top-Right RIFT IN, Bottom-Left/Right Confirm/Back)
+      // 4. OPEN-SPACE CORNER CONTROLS OUTSIDE OVERWATCH (Universal Top-Scoop Overwatch Readout / Window Identifier)
       OverwatchOpenSpaceCornerOverlays(
         openCornerAnchorDp = openCornerAnchorDp,
         openCornerMaxWidthDp = openCornerMaxWidthDp,
         topLeftCornerMaxWidthDp = topLeftCornerMaxWidthDp,
+        topScoopYDp = topScoopYDp,
         isTabletDeck = isTabletDeck,
         isFocused = centerFocused,
         overwatchInstances = overwatchInstances,
@@ -5362,7 +5401,7 @@ private fun OrbitalHubSpatialStage(
           when (val p = overwatchPrompt) {
             is OverwatchCircularPrompt.ShipInspect -> {
               if (!p.hideChargeButton) {
-                onChargeShip(p.shipId)
+                triggerChargeShipWithSurge(p.shipId)
                 onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                 onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
               } else {
@@ -5402,7 +5441,7 @@ private fun OrbitalHubSpatialStage(
               onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
             }
             OverwatchCircularPrompt.RiftFrameDrydock -> {
-              onChargeShip(10)
+              triggerChargeShipWithSurge(10)
               onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
               onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
             }
@@ -5425,7 +5464,7 @@ private fun OrbitalHubSpatialStage(
             }
             OverwatchCircularPrompt.None -> {
               if (sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY) {
-                onChargeShip(10)
+                triggerChargeShipWithSurge(10)
                 onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
               }
             }
@@ -5472,6 +5511,20 @@ private fun OrbitalHubSpatialStage(
             hubTutorialStep = 0
             onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
             onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
+          },
+        )
+      }
+
+      if (showStartupWelcomePrompt && hubTutorialStep == 0) {
+        RiftStartupWelcomeOverlay(
+          isTabletDeck = isTabletDeck,
+          pulseAlpha = tutorialPulseAlpha,
+          onStartTutorial = {
+            onDismissStartupWelcomePrompt()
+            hubTutorialStep = 1
+          },
+          onSkipWelcome = {
+            onDismissStartupWelcomePrompt()
           },
         )
       }
@@ -5543,22 +5596,22 @@ private fun HubGuidedTutorialCoachmarkCard(
     when (step) {
       1 ->
         "OVERWATCH & LIVE SECTORS" to
-          "Pinch 1.0x to 6.0x inside Overwatch to inspect live combat, or tap the top-center OVERWATCH crown to inspect active pilots, switch live Rifts, or launch into combat."
+          "Pinch 1.0x to 6.0x inside Overwatch to zoom into live space combat, or tap the top OVERWATCH readout to inspect active pilots, switch live Rifts, or deploy right into a match."
       2 ->
-        "RESONANCE & LEADERBOARDS" to
-          "Live Resonance ranks top pilots across Global, Per-Ship, and Syndicate Leaderboards and unlocks Ranked rewards (Frame C-E, Finishers, Halos, and Warps) while held."
+        "RESONANCE & HOW IT WORKS" to
+          "Earn per-ship Resonance from eliminations, assists, objectives, and 45%+ weapon accuracy, and lose a share when eliminated. Your combined Live Resonance raises your starting match Resonance (100 to 500), leaderboard rank, and active ranked rewards — plus 3 Daily Directives award free Rift Shards."
       3 ->
-        "HANGAR DECK & 100-PT PARITY" to
-          "All 10 starfighters share an identical 100-Point stat and weapon budget from 0 Resonance. Tap CHARGE on any ship to lock your hull with orbiting Flux icons across all modes."
+        "HANGAR DECK & BALANCED SHIPS" to
+          "All 10 starfighters are open from the start and share an equal 100-point weapon and hull budget so skill decides every duel. Tap CHARGE on any ship to set it as your active fighter across all modes."
       4 ->
-        "RIFT FRAME DRAG & DROP DRYDOCK" to
-          "Drag Primary Weapons from the left shelf and Secondary or Crate modules from the right shelf onto Ship 10's Overwatch sockets, then slide the 5 hull stat bars."
+        "RIFT FRAME CUSTOM BUILDER" to
+          "Build your own custom fighter in Ship 10. Drag Primary Weapons from the left shelf and Secondary modules from the right shelf onto the Overwatch sockets, then tune all 5 hull stat bars inside your 100-point budget."
       5 ->
         "SYNDICATES, SQUADRON & RIFT AI" to
-          "Form a 5-pilot Squadron with live team voice, charter a real-player Syndicate, or open Subspace Comms for sector channels and tactical Rift AI."
+          "Team up in a 5-pilot Squadron with live team voice, join or charter a player Syndicate for Syndicate Wars, or open Subspace Comms for sector chat and tactical Rift AI."
       else ->
         "ACTIVE RIFTS & FLIGHT TRAINING" to
-          "Queue into 6 Competitive Modes or tune Custom Rift rules in Overwatch. Tap START FLIGHT TRAINING > below to launch Phase 2 live arena flight!"
+          "Queue into 6 live competitive modes or host Custom Rifts with your own rules. Tap START FLIGHT TRAINING > below to fly a solo practice Rift and master drift flight and Flux management."
     }
   val isFinalStep = step >= 6
 
@@ -5797,6 +5850,247 @@ private fun HubGuidedTutorialCoachmarkCard(
             fontFamily = FontFamily.Monospace,
             style = TextStyle(shadow = textShadow),
           )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun RiftStartupWelcomeOverlay(
+  isTabletDeck: Boolean,
+  pulseAlpha: Float,
+  onStartTutorial: () -> Unit,
+  onSkipWelcome: () -> Unit,
+) {
+  BackHandler(onBack = onSkipWelcome)
+  val textShadow =
+    remember {
+      Shadow(color = Color(0xF001040B), offset = Offset(0f, 1.5f), blurRadius = 7f)
+    }
+  val bullets =
+    remember {
+      listOf(
+        "Twin-Stick Drift Flight: " to
+          "Left stick thrusts your ship through zero-gravity space; right stick aims and fires primary weapons, secondary abilities, and boosts.",
+        "Flux Powers Everything: " to
+          "Firing weapons, boosting, and shields all draw from your ship's Flux capacitor — manage your Flux to stay lethal and survive.",
+        "Fly the Rifts: " to
+          "Space is filled with glowing Rifts (Plasma, Repulsor, Gravity, Phase, and Unstable) that push, pull, damage, warp, or launch your ship and shots.",
+        "Build Your Resonance: " to
+          "Score eliminations, assists, objectives, and accurate hits to raise your ship's Resonance, unlock stronger starting Resonance (100 to 500), climb the leaderboards, and earn ranked cosmetics.",
+      )
+    }
+
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .zIndex(6f)
+        .background(Color(0x9C020612))
+        .pointerInput(Unit) { detectTapGestures { } }
+        .padding(horizontal = 16.dp, vertical = 10.dp)
+        .testTag("rift_startup_welcome_prompt"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      modifier =
+        Modifier.widthIn(min = 320.dp, max = if (isTabletDeck) 520.dp else 456.dp)
+          .drawBehind {
+            val w = size.width
+            val h = size.height
+            if (w <= 8f || h <= 8f) return@drawBehind
+            val safePulse = pulseAlpha.coerceIn(0.45f, 1f)
+            val sx = if (w >= h) 1f else (w / h).coerceIn(0.35f, 1f)
+            val sy = if (w >= h) (h / w).coerceIn(0.35f, 1f) else 1f
+            val baseR = maxOf(w, h) * 0.62f
+            scale(scaleX = sx, scaleY = sy, pivot = center) {
+              drawCircle(
+                brush =
+                  Brush.radialGradient(
+                    colorStops =
+                      arrayOf(
+                        0.00f to Color(0xF0030A18),
+                        0.68f to Color(0xCC040D1E),
+                        1.00f to Color.Transparent,
+                      ),
+                    center = center,
+                    radius = baseR,
+                  ),
+                radius = baseR,
+                center = center,
+              )
+            }
+
+            val tick = minOf(12.dp.toPx(), w * 0.09f, h * 0.16f)
+            val sw = 1.6.dp.toPx()
+            val goldCol = Color(0xFFFFD700).copy(alpha = safePulse)
+            val cyanCol = Color(0xFF00F5D4).copy(alpha = safePulse)
+            val pad = 2.dp.toPx()
+            drawLine(goldCol, Offset(pad, pad + tick), Offset(pad, pad), sw, StrokeCap.Round)
+            drawLine(goldCol, Offset(pad, pad), Offset(pad + tick, pad), sw, StrokeCap.Round)
+            drawLine(cyanCol, Offset(w - pad - tick, pad), Offset(w - pad, pad), sw, StrokeCap.Round)
+            drawLine(cyanCol, Offset(w - pad, pad), Offset(w - pad, pad + tick), sw, StrokeCap.Round)
+            drawLine(cyanCol, Offset(pad, h - pad - tick), Offset(pad, h - pad), sw, StrokeCap.Round)
+            drawLine(cyanCol, Offset(pad, h - pad), Offset(pad + tick, h - pad), sw, StrokeCap.Round)
+            drawLine(goldCol, Offset(w - pad - tick, h - pad), Offset(w - pad, h - pad), sw, StrokeCap.Round)
+            drawLine(goldCol, Offset(w - pad, h - pad - tick), Offset(w - pad, h - pad), sw, StrokeCap.Round)
+
+            val laserStroke = 1.3.dp.toPx()
+            drawLine(
+              brush =
+                Brush.horizontalGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color.Transparent,
+                      0.18f to Color(0xFF00F5D4).copy(alpha = 0.86f),
+                      0.50f to Color(0xFFFFD700).copy(alpha = safePulse * 0.90f),
+                      0.82f to Color(0xFF00F5D4).copy(alpha = 0.86f),
+                      1.00f to Color.Transparent,
+                    )
+                ),
+              start = Offset(w * 0.06f, pad),
+              end = Offset(w * 0.94f, pad),
+              strokeWidth = laserStroke,
+              cap = StrokeCap.Round,
+            )
+            drawLine(
+              brush =
+                Brush.horizontalGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color.Transparent,
+                      0.18f to Color(0xFFFFD700).copy(alpha = safePulse * 0.84f),
+                      0.50f to Color(0xFF00F5D4).copy(alpha = 0.90f),
+                      0.82f to Color(0xFFFFD700).copy(alpha = safePulse * 0.84f),
+                      1.00f to Color.Transparent,
+                    )
+                ),
+              start = Offset(w * 0.06f, h - pad),
+              end = Offset(w * 0.94f, h - pad),
+              strokeWidth = laserStroke,
+              cap = StrokeCap.Round,
+            )
+          }
+          .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = "QUICK PILOT BRIEFING",
+          color = Color(0xFFFACC15),
+          fontSize = 9.2.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 1.2.sp,
+          style = TextStyle(shadow = textShadow),
+        )
+        Text(
+          text = "WELCOME TO RIFT",
+          color = Color(0xFF00F5D4),
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 1.1.sp,
+          style = TextStyle(shadow = textShadow),
+        )
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          bullets.forEach { (lead, body) ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(7.dp),
+              verticalAlignment = Alignment.Top,
+            ) {
+              Text(
+                text = "▸",
+                color = Color(0xFF38BDF8),
+                fontSize = if (isTabletDeck) 10.5.sp else 9.6.sp,
+                fontWeight = FontWeight.Black,
+                style = TextStyle(shadow = textShadow),
+              )
+              Text(
+                text =
+                  buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color(0xFFFEF08A), fontWeight = FontWeight.ExtraBold)) {
+                      append(lead)
+                    }
+                    withStyle(SpanStyle(color = Color(0xFFE2E8F0), fontWeight = FontWeight.Normal)) {
+                      append(body)
+                    }
+                  },
+                fontSize = if (isTabletDeck) 9.8.sp else 9.0.sp,
+                lineHeight = if (isTabletDeck) 13.0.sp else 12.0.sp,
+                fontFamily = FontFamily.SansSerif,
+                style = TextStyle(shadow = textShadow),
+              )
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .cockpitReticleSurface(
+                  accent = Color(0xFF38BDF8),
+                  isSelected = true,
+                  drawCornerTicks = false,
+                  featherAlpha = 0.42f,
+                )
+                .clickable { onSkipWelcome() }
+                .padding(horizontal = 14.dp)
+                .testTag("welcome_btn_skip"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "SKIP",
+              color = Color(0xFFCBD5E1),
+              fontSize = 10.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 1.0.sp,
+              style = TextStyle(shadow = textShadow),
+            )
+          }
+
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .cockpitReticleSurface(
+                  accent = Color(0xFF00F5D4),
+                  isSelected = true,
+                  drawCornerTicks = true,
+                  featherAlpha = 0.56f,
+                )
+                .clickable { onStartTutorial() }
+                .padding(horizontal = 14.dp)
+                .testTag("welcome_btn_tutorial"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "TUTORIAL",
+              color = Color(0xFF00F5D4),
+              fontSize = 10.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 1.0.sp,
+              style = TextStyle(shadow = textShadow),
+            )
+          }
         }
       }
     }
@@ -6191,12 +6485,90 @@ private fun PortTopPilotPod(
 }
 
 @Composable
+private fun SingleJaggedRiftShardEmblem(
+  sizeDp: Dp = 34.dp,
+  animPhaseRad: Float = 0f,
+) {
+  val context = LocalContext.current
+  remember(context) {
+    RiftSpriteBaker.initHubAssetContext(context)
+    true
+  }
+  val shardBmp =
+    remember(RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getHubMenu3dAssetBitmap("RIFT_SHARD_SINGLE", 256).asImageBitmap()
+    }
+  Box(
+    modifier = Modifier.size(sizeDp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      bitmap = shardBmp,
+      contentDescription = "Rift Shards",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.fillMaxSize(),
+    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      if (w <= 4f || h <= 4f) return@Canvas
+      val cx = w * 0.5f
+      val cy = h * 0.5f
+      val diamondClip =
+        Path().apply {
+          moveTo(cx, cy - h * 0.34f)
+          lineTo(cx + w * 0.22f, cy)
+          lineTo(cx, cy + h * 0.34f)
+          lineTo(cx - w * 0.22f, cy)
+          close()
+        }
+      val pulse = 0.5f + 0.5f * kotlin.math.sin(animPhaseRad * 2f)
+      val shimmerDrift = kotlin.math.sin(animPhaseRad) * h * 0.14f
+      val sparkGate = kotlin.math.sin(animPhaseRad * 3.7f)
+      clipPath(diamondClip) {
+        drawCircle(
+          brush =
+            Brush.radialGradient(
+              colorStops =
+                arrayOf(
+                  0.00f to Color(0xFFE0F2FE).copy(alpha = 0.28f + 0.22f * pulse),
+                  0.45f to Color(0xFF00F5D4).copy(alpha = 0.18f + 0.14f * pulse),
+                  0.82f to Color(0xFFEC4899).copy(alpha = 0.14f + 0.12f * (1f - pulse)),
+                  1.00f to Color.Transparent,
+                ),
+              center = Offset(cx, cy + shimmerDrift),
+              radius = w * 0.28f,
+            ),
+          radius = w * 0.28f,
+          center = Offset(cx, cy + shimmerDrift),
+        )
+        if (sparkGate > 0.35f) {
+          val sparkAlpha = ((sparkGate - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.78f
+          val zigX = if (kotlin.math.cos(animPhaseRad * 5.1f) >= 0f) w * 0.06f else -w * 0.06f
+          val p0 = Offset(cx, cy - h * 0.24f)
+          val p1 = Offset(cx + zigX, cy - h * 0.04f)
+          val p2 = Offset(cx - zigX * 0.8f, cy + h * 0.10f)
+          val p3 = Offset(cx, cy + h * 0.24f)
+          drawLine(Color(0xFF38BDF8).copy(alpha = sparkAlpha * 0.55f), p0, p1, 2.0.dp.toPx(), StrokeCap.Round)
+          drawLine(Color(0xFF38BDF8).copy(alpha = sparkAlpha * 0.55f), p1, p2, 2.0.dp.toPx(), StrokeCap.Round)
+          drawLine(Color(0xFF38BDF8).copy(alpha = sparkAlpha * 0.55f), p2, p3, 2.0.dp.toPx(), StrokeCap.Round)
+          drawLine(Color(0xFFE0F2FE).copy(alpha = sparkAlpha), p0, p1, 0.9.dp.toPx(), StrokeCap.Round)
+          drawLine(Color(0xFFE0F2FE).copy(alpha = sparkAlpha), p1, p2, 0.9.dp.toPx(), StrokeCap.Round)
+          drawLine(Color(0xFFE0F2FE).copy(alpha = sparkAlpha), p2, p3, 0.9.dp.toPx(), StrokeCap.Round)
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun PortBottomTelemetryPod(
   modifier: Modifier = Modifier.fillMaxWidth(),
   heightDp: Dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   isInMatch: Boolean,
   shardText: String,
+  fluxOrbitRad: Float = 0f,
   onOpenHowToPlayTutorial: () -> Unit,
   onClickShards: () -> Unit,
 ) {
@@ -6210,7 +6582,7 @@ private fun PortBottomTelemetryPod(
           primaryBorder = Color(0xFFFFD700),
           secondaryBorder = Color(0xFF00F5D4),
         )
-        .padding(horizontal = 6.dp, vertical = 4.dp),
+        .padding(horizontal = 6.dp, vertical = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
   ) {
@@ -6257,28 +6629,13 @@ private fun PortBottomTelemetryPod(
       verticalArrangement = Arrangement.Center,
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Brawl3dMenuEmblem(iconKey = "SHARD_STORE", sizeDp = 16.dp)
-        Text(
-          text = shardText,
-          color = Color(0xFF38BDF8),
-          fontSize = 10.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-      }
-      Spacer(modifier = Modifier.height(2.dp))
+      SingleJaggedRiftShardEmblem(sizeDp = 34.dp, animPhaseRad = fluxOrbitRad)
+      Spacer(modifier = Modifier.height(1.dp))
       Text(
-        text = "SHARD STORE",
-        color = Color(0xFF00F5D4),
-        fontSize = 8.6.sp,
-        fontWeight = FontWeight.Bold,
+        text = shardText,
+        color = Color(0xFFE0F2FE),
+        fontSize = 10.2.sp,
+        fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
         softWrap = false,
@@ -6659,6 +7016,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   @Suppress("UNUSED_PARAMETER") openCornerAnchorDp: Dp,
   @Suppress("UNUSED_PARAMETER") openCornerMaxWidthDp: Dp,
   @Suppress("UNUSED_PARAMETER") topLeftCornerMaxWidthDp: Dp = openCornerMaxWidthDp,
+  topScoopYDp: Dp = 3.dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   @Suppress("UNUSED_PARAMETER") isFocused: Boolean,
   @Suppress("UNUSED_PARAMETER") overwatchInstances: List<OverwatchRiftInstance>,
@@ -6683,12 +7041,88 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   @Suppress("UNUSED_PARAMETER") onBottomLeftBackOrCancel: () -> Unit,
   @Suppress("UNUSED_PARAMETER") onBottomRightConfirmOrCharge: () -> Unit,
 ) {
-  val showOverwatchCrown =
-    overwatchPrompt == OverwatchCircularPrompt.None &&
-      sideBayMode != RiftHubSideBayMode.RIFT_FRAME_BAY
-  if (!showOverwatchCrown) return
-
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 7f) }
+  val isOverwatchCrownMode =
+    sideBayMode == RiftHubSideBayMode.HUB_MAIN || sideBayMode == RiftHubSideBayMode.OVERWATCH_INSPECT_BAY
+
+  if (!isOverwatchCrownMode) {
+    val windowTitle =
+      when (sideBayMode) {
+        RiftHubSideBayMode.HANGAR_BAY -> "HANGAR DECK"
+        RiftHubSideBayMode.RIFT_FRAME_BAY -> "RIFT FRAME"
+        RiftHubSideBayMode.CONDUIT_BAY -> "RESONANCE"
+        RiftHubSideBayMode.SHARD_STORE_BAY -> "SHARD STORE"
+        RiftHubSideBayMode.DOSSIER_BAY -> "PILOT DOSSIER"
+        RiftHubSideBayMode.SYNDICATE_BAY -> "SYNDICATES"
+        RiftHubSideBayMode.SQUADRON_BAY -> "SQUADRON"
+        RiftHubSideBayMode.GAME_MODES_BAY -> "ACTIVE RIFTS"
+        RiftHubSideBayMode.HELM_CODEX_BAY -> "HELM SYSTEMS"
+        RiftHubSideBayMode.HUB_MAIN,
+        RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> "OVERWATCH"
+      }
+    Column(
+      modifier =
+        Modifier.align(Alignment.TopCenter)
+          .offset(y = topScoopYDp)
+          .zIndex(3f)
+          .drawBehind {
+            val w = size.width
+            val h = size.height
+            if (w <= 8f || h <= 8f) return@drawBehind
+            val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
+            val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
+            val baseR = maxOf(w, h) * 0.70f
+            scale(scaleX = sx, scaleY = sy, pivot = center) {
+              drawCircle(
+                brush =
+                  Brush.radialGradient(
+                    colorStops =
+                      arrayOf(
+                        0.00f to Color(0xCC020816),
+                        0.58f to Color(0x6C041022),
+                        1.00f to Color.Transparent,
+                      ),
+                    center = center,
+                    radius = baseR,
+                  ),
+                radius = baseR,
+                center = center,
+              )
+            }
+          }
+          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .testTag("nexus_scoop_window_identifier"),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(1.5.dp),
+    ) {
+      Text(
+        text = "RIFT HUB",
+        color = Color(0xFF38BDF8),
+        fontSize = 8.0.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 1.1.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+      Text(
+        text = windowTitle,
+        color = Color.White,
+        fontSize = 11.2.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.8.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
+    return
+  }
+
+  if (overwatchPrompt != OverwatchCircularPrompt.None) return
+
   val countdownText = remember(liveRemainingSec) { formatOverwatchTimerMmSs(liveRemainingSec) }
   val humanCount = activeInstance.pilotCount.coerceAtLeast(0)
   val modeHeaderLine = activeInstance.modeTitle.uppercase(Locale.US)
@@ -6697,8 +7131,8 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   Column(
     modifier =
       Modifier.align(Alignment.TopCenter)
+        .offset(y = topScoopYDp)
         .zIndex(3f)
-        .padding(top = 3.dp)
         .minimumInteractiveComponentSize()
         .drawBehind {
           val w = size.width
@@ -6857,6 +7291,7 @@ private fun RoundRipplingOverwatchAperture(
   blockedPilotUids: Set<String> = emptySet(),
   shipSpinDeg: Float = 0f,
   fluxOrbitRad: Float = 0f,
+  chargeSurgeRemainingSec: Float = 0f,
   renameDraft: String = "",
   onRenameDraftChange: (String) -> Unit = {},
   resolveShipResonance: (Int) -> Int = { 0 },
@@ -6891,26 +7326,19 @@ private fun RoundRipplingOverwatchAperture(
     remember(RiftSpriteBaker.spriteVisualRevision) {
       RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_OUTER", 512).asImageBitmap()
     }
-  val innerVernierBmp =
-    remember(RiftSpriteBaker.spriteVisualRevision) {
-      RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_INNER", 512).asImageBitmap()
+  var bezelTimeSec by remember(headless) { mutableFloatStateOf(if (headless) 1.2f else 0f) }
+  LaunchedEffect(headless) {
+    if (headless) return@LaunchedEffect
+    var startNs = 0L
+    while (true) {
+      withFrameNanos { frameNs ->
+        if (startNs == 0L) startNs = frameNs
+        bezelTimeSec = ((frameNs - startNs) / 1_000_000_000.0).toFloat()
+      }
     }
-  val ripplePhase =
-    if (headless) {
-      0.45f
-    } else {
-      val transition = rememberInfiniteTransition(label = "round_rippling_aperture")
-      val p by
-        transition.animateFloat(
-          initialValue = 0f,
-          targetValue = (2.0 * PI).toFloat(),
-          animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
-          label = "round_ripple_rad",
-        )
-      p
-    }
+  }
 
-  val energyNorm = (activeInstance.combinedResonance / 1600f).coerceIn(0.24f, 1.0f)
+  val sectorResonanceNorm = (activeInstance.combinedResonance / 1600f).coerceIn(0.24f, 1.0f)
 
   var lensBoxSize by remember { mutableStateOf(IntSize.Zero) }
   var gestureSurfaceRootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -6983,24 +7411,12 @@ private fun RoundRipplingOverwatchAperture(
           )
         }
 
-        // Animated 2-Layer Slim Option B 3D Overwatch Bezel (86.5%-open machined metallic outer frame + counter-rotating inner vernier ring)
+        // Stationary Scooped 3D Overwatch Bezel (0f rotation — zero inner vernier rotation)
         val bezelDiameterPx = (apertureR * 2.14f).roundToInt().coerceAtLeast(32)
         val bezelHalf = bezelDiameterPx * 0.5f
         val bezelOffset = IntOffset((cx - bezelHalf).roundToInt(), (cy - bezelHalf).roundToInt())
         val bezelSize = IntSize(bezelDiameterPx, bezelDiameterPx)
-        val innerSpinDeg = if (headless) 0f else -(ripplePhase * 180f / PI.toFloat())
 
-        // Layer 1 (Back/Inner): Counter-rotating brass-gold & cyan vernier tick ring
-        rotate(degrees = innerSpinDeg, pivot = center) {
-          drawImage(
-            image = innerVernierBmp,
-            dstOffset = bezelOffset,
-            dstSize = bezelSize,
-            filterQuality = FilterQuality.High,
-          )
-        }
-
-        // Layer 2 (Front/Outer): Stationary dark-gunmetal & burnished-gold 4-clamp bezel frame
         drawImage(
           image = outerBezelBmp,
           dstOffset = bezelOffset,
@@ -7008,11 +7424,138 @@ private fun RoundRipplingOverwatchAperture(
           filterQuality = FilterQuality.High,
         )
 
-        // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector energy
-        val meniscusShiftDeg = if (headless) 0f else sin(ripplePhase) * 6f
+        // Crystal Node Breathing Radial Cyan Glints (strictly at 0, 45, 135, 180, 225, 315 deg — zero at 12 or 6 o'clock)
+        val crystalTrackR = bezelHalf * 0.922f
+        val surgeNorm = (chargeSurgeRemainingSec / 1.15f).coerceIn(0f, 1f)
+        val crystalAnglesDeg = floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)
+        for (idx in crystalAnglesDeg.indices) {
+          val deg = crystalAnglesDeg[idx]
+          val rad = (deg * PI / 180.0).toFloat()
+          val nx = cx + cos(rad) * crystalTrackR
+          val ny = cy + sin(rad) * crystalTrackR
+          val breathe = 0.5f + 0.5f * sin(bezelTimeSec * 2.3f + idx * 1.15f)
+          val glintR = (bezelHalf * (0.048f + 0.016f * breathe + 0.036f * surgeNorm)).coerceAtLeast(5.dp.toPx())
+          val glintAlpha = (0.28f + 0.24f * breathe + 0.42f * surgeNorm).coerceIn(0.18f, 0.95f)
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colorStops =
+                  arrayOf(
+                    0.00f to Color(0xFFE0F2FE).copy(alpha = glintAlpha),
+                    0.35f to (if (surgeNorm > 0.25f) Color(0xFFFACC15) else Color(0xFF00F5D4)).copy(alpha = glintAlpha * 0.72f),
+                    0.72f to Color(0xFF38BDF8).copy(alpha = glintAlpha * 0.34f),
+                    1.00f to Color.Transparent,
+                  ),
+                center = Offset(nx, ny),
+                radius = glintR,
+              ),
+            radius = glintR,
+            center = Offset(nx, ny),
+          )
+        }
+
+        // Helper for midpoint-displaced curved branching lightning arc along crystalTrackR
+        fun drawCurvedCrystalArc(
+          startDeg: Float,
+          endDeg: Float,
+          seed: Int,
+          intensity: Float,
+          isGoldSurge: Boolean,
+        ) {
+          if (intensity <= 0.04f) return
+          val steps = 8
+          val jitterTick = (bezelTimeSec * (if (isGoldSurge) 26f else 15f)).toInt()
+          val glowColor =
+            (if (isGoldSurge) Color(0xFFFACC15) else Color(0xFF38BDF8)).copy(
+              alpha = (0.42f * intensity).coerceIn(0.06f, 0.78f)
+            )
+          val coreColor =
+            (if (isGoldSurge) Color(0xFFFEF08A) else Color(0xFFE0F2FE)).copy(
+              alpha = (0.90f * intensity).coerceIn(0.12f, 0.98f)
+            )
+          val glowStroke = (if (isGoldSurge) 3.4.dp else 2.3.dp).toPx()
+          val coreStroke = (if (isGoldSurge) 1.35.dp else 0.95.dp).toPx()
+          val maxRadialJitter = bezelHalf * (if (isGoldSurge) 0.030f else 0.018f)
+
+          fun arcPt(stepIdx: Int): Offset {
+            val t = stepIdx.toFloat() / steps.toFloat()
+            val deg = startDeg + (endDeg - startDeg) * t
+            val rad = (deg * PI / 180.0).toFloat()
+            val envelope = sin(t * PI.toFloat())
+            val hashVal = sin((stepIdx * 19.37f + seed * 37.13f + jitterTick * 11.71f).toDouble()).toFloat()
+            val rOffset = hashVal * maxRadialJitter * envelope
+            return Offset(cx + cos(rad) * (crystalTrackR + rOffset), cy + sin(rad) * (crystalTrackR + rOffset))
+          }
+
+          var prev = arcPt(0)
+          for (s in 1..steps) {
+            val curr = arcPt(s)
+            drawLine(glowColor, prev, curr, glowStroke, StrokeCap.Round)
+            drawLine(coreColor, prev, curr, coreStroke, StrokeCap.Round)
+            if (s == 3 || s == 5) {
+              val branchSign = if ((s + seed + jitterTick) % 2 == 0) 1f else -1f
+              val midDeg = startDeg + (endDeg - startDeg) * (s.toFloat() / steps.toFloat())
+              val midRad = (midDeg * PI / 180.0).toFloat()
+              val forkLen = bezelHalf * (if (isGoldSurge) 0.036f else 0.022f)
+              val forkEnd =
+                Offset(
+                  curr.x + cos(midRad + branchSign * 0.55f) * forkLen * branchSign,
+                  curr.y + sin(midRad + branchSign * 0.55f) * forkLen * branchSign,
+                )
+              drawLine(glowColor.copy(alpha = glowColor.alpha * 0.75f), curr, forkEnd, glowStroke * 0.72f, StrokeCap.Round)
+              drawLine(coreColor.copy(alpha = coreColor.alpha * 0.80f), curr, forkEnd, coreStroke * 0.75f, StrokeCap.Round)
+            }
+            prev = curr
+          }
+        }
+
+        // Intermittent ambient crystal-to-crystal cyan lightning strictly along Left Triad (135 <-> 180 <-> 225) & Right Triad (315 <-> 0 <-> 45)
+        val ambientArcSpecs =
+          arrayOf(
+            floatArrayOf(135f, 180f, 3.1f, 0.2f, 0.34f),
+            floatArrayOf(180f, 225f, 3.6f, 1.7f, 0.30f),
+            floatArrayOf(-45f, 0f, 2.9f, 0.9f, 0.36f),
+            floatArrayOf(0f, 45f, 3.4f, 2.3f, 0.28f),
+          )
+        for (i in ambientArcSpecs.indices) {
+          val spec = ambientArcSpecs[i]
+          val cyclePos = ((bezelTimeSec + spec[3]) % spec[2]) / spec[2]
+          val duty = spec[4]
+          val ambientAlpha =
+            if (cyclePos < duty) {
+              val localT = cyclePos / duty
+              val env = sin(localT * PI.toFloat())
+              val flicker = 0.65f + 0.35f * sin(bezelTimeSec * 31f + i * 2.1f)
+              (env * flicker * 0.78f).coerceIn(0f, 0.85f)
+            } else {
+              0f
+            }
+          val combinedIntensity = maxOf(ambientAlpha, surgeNorm)
+          if (combinedIntensity > 0.04f) {
+            drawCurvedCrystalArc(
+              startDeg = spec[0],
+              endDeg = spec[1],
+              seed = i + 1,
+              intensity = combinedIntensity,
+              isGoldSurge = surgeNorm > 0.12f && (i % 2 == 0 || surgeNorm > 0.55f),
+            )
+          }
+        }
+
+        // High-voltage charge-surge discharge across all crystal nodes around the ring when charging a ship
+        if (surgeNorm > 0.05f) {
+          val surgeFlicker = 0.72f + 0.28f * sin(bezelTimeSec * 42f)
+          drawCurvedCrystalArc(225f, 315f, seed = 11, intensity = surgeNorm * surgeFlicker, isGoldSurge = true)
+          drawCurvedCrystalArc(45f, 135f, seed = 17, intensity = surgeNorm * surgeFlicker, isGoldSurge = false)
+          drawCurvedCrystalArc(135f, 225f, seed = 23, intensity = surgeNorm * 0.85f, isGoldSurge = false)
+          drawCurvedCrystalArc(-45f, 45f, seed = 29, intensity = surgeNorm * 0.85f, isGoldSurge = true)
+        }
+
+        // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector resonance
+        val meniscusShiftDeg = if (headless) 0f else sin(bezelTimeSec * 1.2f) * 6f
         val meniscusLightDeg = -134f + meniscusShiftDeg
         val meniscusR = apertureR * 0.955f
-        val meniscusPulse = (0.36f + 0.34f * energyNorm + if (isFocused) 0.14f else 0f).coerceIn(0.24f, 0.88f)
+        val meniscusPulse = (0.36f + 0.34f * sectorResonanceNorm + if (isFocused) 0.14f else 0f).coerceIn(0.24f, 0.88f)
         drawArc(
           brush =
             Brush.sweepGradient(
@@ -7030,7 +7573,7 @@ private fun RoundRipplingOverwatchAperture(
           style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
         )
         drawArc(
-          color = Color(0xFF38BDF8).copy(alpha = (0.22f + 0.24f * energyNorm).coerceIn(0.18f, 0.56f)),
+          color = Color(0xFF38BDF8).copy(alpha = (0.22f + 0.24f * sectorResonanceNorm).coerceIn(0.18f, 0.56f)),
           startAngle = meniscusLightDeg + 148f,
           sweepAngle = 56f,
           useCenter = false,

@@ -22,40 +22,110 @@ jobs:
       - name: Unpack & File Uploaded 3D Assets into drawable-nodpi
         run: |
           mkdir -p app/src/main/res/drawable-nodpi
-          MOVED=0
-          shopt -s nullglob nocaseglob
-          for z in incoming-assets/*.zip *.zip; do
-            [ -f "$z" ] || continue
-            TMP_UNPACK=$(mktemp -d)
-            unzip -oq "$z" -d "$TMP_UNPACK" || true
-            while IFS= read -r -d '' f; do
-              base=$(basename "$f")
-              lower=$(echo "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/_/g')
-              cp -f "$f" "app/src/main/res/drawable-nodpi/$lower"
-              MOVED=1
-            done < <(find "$TMP_UNPACK" -type f \( -iname 'ic_hub_*_3d.png' -o -iname 'ic_hub_*_3d.webp' \) -print0)
-            rm -rf "$TMP_UNPACK"
-            if [[ "$z" == incoming-assets/* ]]; then
-              rm -f "$z"
-              MOVED=1
-            fi
-          done
-          for f in incoming-assets/ic_hub_*_3d.png incoming-assets/ic_hub_*_3d.webp ic_hub_*_3d.png ic_hub_*_3d.webp; do
-            [ -f "$f" ] || continue
-            base=$(basename "$f")
-            lower=$(echo "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/_/g')
-            mv -f "$f" "app/src/main/res/drawable-nodpi/$lower"
-            MOVED=1
-          done
-          shopt -u nullglob nocaseglob
-          if [ "$MOVED" -eq 1 ] && [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets 2>/dev/null || true)" ]; then
+          python3 - <<'PY'
+          import fnmatch
+          import os
+          import pathlib
+          import re
+          import shutil
+          import subprocess
+          import zipfile
+
+          dest_dir = pathlib.Path("app/src/main/res/drawable-nodpi")
+          dest_dir.mkdir(parents=True, exist_ok=True)
+
+          def asset_timestamp(path: pathlib.Path) -> float:
+              try:
+                  res = subprocess.run(
+                      ["git", "log", "-1", "--format=%ct", "--", str(path)],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  out = res.stdout.strip()
+                  if out.isdigit():
+                      return float(int(out))
+              except Exception:
+                  pass
+              try:
+                  return float(path.stat().st_mtime)
+              except Exception:
+                  return 0.0
+
+          zip_candidates = []
+          for folder in (pathlib.Path("incoming-assets"), pathlib.Path(".")):
+              if folder.is_dir():
+                  for entry in folder.iterdir():
+                      if entry.is_file() and entry.suffix.lower() == ".zip":
+                          zip_candidates.append(entry)
+
+          zip_candidates.sort(key=lambda p: (asset_timestamp(p), str(p).lower()))
+
+          cleanup_patterns = ("*drawable_nodpi*.zip", "*3d_assets*.zip", "*3d_drawables*.zip")
+          zips_to_remove = []
+          extracted_count = 0
+
+          for zpath in zip_candidates:
+              try:
+                  with zipfile.ZipFile(zpath, "r") as zf:
+                      for member in zf.infolist():
+                          if member.is_dir():
+                              continue
+                          base = pathlib.Path(member.filename).name
+                          low_base = base.lower()
+                          if fnmatch.fnmatch(low_base, "ic_hub_*_3d.png") or fnmatch.fnmatch(low_base, "ic_hub_*_3d.webp"):
+                              clean_name = re.sub(r"[^a-z0-9._-]", "_", low_base)
+                              target = dest_dir / clean_name
+                              with zf.open(member, "r") as src, open(target, "wb") as dst:
+                                  shutil.copyfileobj(src, dst)
+                              extracted_count += 1
+                              print(f"Filed {zpath} -> {target}")
+              except Exception as exc:
+                  print(f"Skipping unreadable zip {zpath}: {exc}")
+
+              is_incoming = zpath.parent.name == "incoming-assets"
+              low_name = zpath.name.lower()
+              matches_asset_zip = any(fnmatch.fnmatch(low_name, pat) for pat in cleanup_patterns)
+              if is_incoming or matches_asset_zip:
+                  zips_to_remove.append(str(zpath))
+
+          for folder in (pathlib.Path("incoming-assets"), pathlib.Path(".")):
+              if folder.is_dir():
+                  for entry in sorted(folder.iterdir(), key=lambda p: (asset_timestamp(p), str(p).lower())):
+                      if not entry.is_file():
+                          continue
+                      low_name = entry.name.lower()
+                      if fnmatch.fnmatch(low_name, "ic_hub_*_3d.png") or fnmatch.fnmatch(low_name, "ic_hub_*_3d.webp"):
+                          clean_name = re.sub(r"[^a-z0-9._-]", "_", low_name)
+                          target = dest_dir / clean_name
+                          shutil.move(str(entry), str(target))
+                          extracted_count += 1
+                          print(f"Moved loose asset {entry} -> {target}")
+
+          pathlib.Path("/tmp/rift_asset_zips_to_remove.txt").write_text(
+              "\n".join(zips_to_remove), encoding="utf-8"
+          )
+          print(f"3D Hub asset auto-filer complete: extracted={extracted_count}, cleanup_zips={len(zips_to_remove)}")
+          PY
+
+          if [ -s /tmp/rift_asset_zips_to_remove.txt ]; then
+            while IFS= read -r z; do
+              [ -n "$z" ] || continue
+              git rm -f --ignore-unmatch "$z" || rm -f "$z"
+            done < /tmp/rift_asset_zips_to_remove.txt
+            rm -f /tmp/rift_asset_zips_to_remove.txt
+          fi
+
+          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A app/src/main/res/drawable-nodpi
             if [ -d "incoming-assets" ]; then
               git add -A incoming-assets || true
             fi
-            git commit -m "chore: auto-file uploaded 3D hub drawable-nodpi assets [skip ci]" || true
+            git add -u || true
+            git commit -m "chore: auto-file uploaded 3D hub drawable-nodpi assets and clean asset zips [skip ci]" || true
+            git pull --rebase origin main || true
             git push origin HEAD:main || true
           fi
 

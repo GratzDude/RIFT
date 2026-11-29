@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 149
+const val CURRENT_RIFT_BUILD_VERSION = 150
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 150,
+      versionTag = "v1.0.150 // BUILD #150",
+      releaseDate = "Nov 29, 2026",
+      headline = "Stationary Scooped Overwatch Frame with Crystal Lightning, Universal Scoop Window Identifier, Single Jagged Rift Shard, Hub-First Startup & Plain-English Welcome/Tutorial",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Stationary Scooped Overwatch Frame & Side-Crystal Lightning: Locked the circular Overwatch bezel into a stationary machined frame with symmetrical 12 and 6 o'clock recessed scoops and 6 glowing sapphire-cyan crystals on the left and right arcs that fire subtle intermittent cyan lightning arcs — surging with high-voltage cyan and gold lightning whenever you charge a ship.",
+          "Universal Top-Scoop Window Identifier: Anchored the centered OVERWATCH readout directly over the 12 o'clock scoop on the Main Rift Hub and Overwatch Inspect views, and added a clean two-line RIFT HUB window identifier in the same top scoop for Hangar Deck, Rift Frame, Resonance, Shard Store, Pilot Dossier, Syndicates, Squadron, Active Rifts, and Helm Systems.",
+          "Single Jagged Rift Shard Button: Replaced the bottom-left Shard Store text stack with a dedicated single jagged Rift Shard crystal emblem with subtle animated inner cyan/magenta shimmer and your live shard balance directly underneath.",
+          "Hub-First Startup & Plain-English Welcome/Tutorial: All pilots now launch directly into the Main Rift Hub instead of being forced into Practice Rift. Drifters and first-time Sworn Pilots receive a clear floating Welcome briefing with Tutorial and Skip options, and the 6-step Hub Guide now uses straightforward plain-English explanations of drift flight, Flux, Rifts, Resonance, balanced 100-point ships, and Daily Directives.",
+          "Newest-Wins Asset Auto-Filer & Zip Cleanup: Updated the GitHub build pipeline to unpack uploaded 3D Hub asset zips oldest-to-newest so newer art always wins, automatically remove unpacked asset zips from both incoming-assets and repo root, and rebase safely before pushing.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 149,
       versionTag = "v1.0.149 // BUILD #149",
       releaseDate = "Nov 28, 2026",
       headline = "Screen 1 Authored 3D Drawable Pipeline, GitHub Auto-Filer, Stationary Hangar Launch Pad, Animated 2-Layer Slim Overwatch Bezel & Inward Corner Pods",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3D HUB ASSETS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

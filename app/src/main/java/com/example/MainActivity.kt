@@ -1211,48 +1211,33 @@ fun RiftArenaScreen(
   var activeMusicSummary by remember { mutableStateOf(sfx.currentMusicRecipe.customPromptSummary) }
   var musicForgePrompt by remember { mutableStateOf(localPrefs.getMusicForgePrompt()) }
 
-  val initialStartInPracticeRift = remember(currentUserId, isGoogleAuthenticated) {
-    if (!isGoogleAuthenticated || localPrefs.isGuestBypassEnabled()) {
-      true
-    } else {
-      val hasLocalCareerHistory =
-        localPrefs.getAllTimeKills(currentUserId) > 0L ||
+  var showStartupWelcomePrompt by remember(currentUserId, isGoogleAuthenticated) {
+    val isDrifter = !isGoogleAuthenticated || localPrefs.isGuestBypassEnabled()
+    val hasLocalCareerHistory =
+      !isDrifter &&
+        (localPrefs.getAllTimeKills(currentUserId) > 0L ||
           localPrefs.getPvpKills(currentUserId) > 0L ||
           localPrefs.getConvergencesWon(currentUserId) > 0L ||
-          localPrefs.getPeakResonance(currentUserId) > 0
-      if (hasLocalCareerHistory) {
-        localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
-        false
-      } else if (!localPrefs.hasCompletedSwornPracticeTutorial(currentUserId)) {
-        localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
-        true
-      } else {
-        false
-      }
+          localPrefs.getPeakResonance(currentUserId) > 0)
+    if (hasLocalCareerHistory) {
+      localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
     }
-  }
-  var autoStartedSwornPracticePendingCloudCheck by remember(currentUserId, isGoogleAuthenticated) {
     mutableStateOf(
-      isGoogleAuthenticated && !localPrefs.isGuestBypassEnabled() && initialStartInPracticeRift
+      isDrifter ||
+        (!hasLocalCareerHistory && !localPrefs.hasCompletedSwornPracticeTutorial(currentUserId))
     )
   }
 
   var currentFps by remember { mutableIntStateOf(60) }
   var frameTick by remember { mutableIntStateOf(0) }
   var toastMessage by remember {
-    mutableStateOf<String?>(
-      if (initialStartInPracticeRift) {
-        "PRACTICE RIFT INITIALIZED // SOLO FLIGHT BRIEFING"
-      } else {
-        "RIFT HUB ONLINE // SELECT RIFT TO DEPLOY"
-      }
-    )
+    mutableStateOf<String?>("RIFT HUB ONLINE // SELECT RIFT TO DEPLOY")
   }
   var toastVersion by remember { mutableIntStateOf(0) }
   var unreadCommsCount by remember { mutableIntStateOf(0) }
 
   var bootToNexusHub by remember { mutableStateOf(true) }
-  var isNexusShellOpen by remember { mutableStateOf(!initialStartInPracticeRift) }
+  var isNexusShellOpen by remember { mutableStateOf(true) }
   var activeNexusNode by remember { mutableStateOf(NexusCoreNode.ORBITAL_HUB) }
   var hubRequestedSideBay by remember { mutableStateOf("HUB_MAIN") }
   var hubSideBayRequestNonce by remember { mutableIntStateOf(0) }
@@ -1465,11 +1450,7 @@ fun RiftArenaScreen(
         switchLocalPlayerShip(selectedShipId, forceFromHangar = true)
         syncEquippedCosmeticsToEngine(this)
         localPlayer.bounty = getLocalStartingBounty()
-        if (initialStartInPracticeRift) {
-          enterEphemeralPracticeRift(startTutorial = true)
-        } else {
-          leaveActiveMatchToNexusOrbit()
-        }
+        leaveActiveMatchToNexusOrbit()
       } catch (t: Throwable) {
         Log.e(RIFT_STARTUP_LOG_TAG, "Engine startup state hydration fallback triggered", t)
         runCatching {
@@ -1858,16 +1839,7 @@ fun RiftArenaScreen(
           currentUserId.isNotBlank()
       ) {
         localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
-        if (
-          autoStartedSwornPracticePendingCloudCheck &&
-            engine.isEphemeralPracticeRift &&
-            engine.practiceTutorialStepIndex == 0
-        ) {
-          autoStartedSwornPracticePendingCloudCheck = false
-          openNexusNode(NexusCoreNode.ORBITAL_HUB)
-        }
-      } else {
-        autoStartedSwornPracticePendingCloudCheck = false
+        showStartupWelcomePrompt = false
       }
       val mergedAllTimeKills = maxOf(engine.allTimeKills, cloudDossier.allTimeKills)
       val mergedAllTimeDeaths = maxOf(engine.allTimeDeaths, cloudDossier.allTimeDeaths)
@@ -4861,6 +4833,18 @@ fun RiftArenaScreen(
                 forgeInitialTab = NexusForgeTab.AUDIO_SFX
                 isForgeFullScreenStage = false
                 openNexusNode(NexusCoreNode.STAR_FORGE)
+              },
+              showStartupWelcomePrompt =
+                showStartupWelcomePrompt && !needsInitialSwornCallsign && !showFullChangelogModal,
+              onDismissStartupWelcomePrompt = {
+                if (
+                  isGoogleAuthenticated &&
+                    !localPrefs.isGuestBypassEnabled() &&
+                    currentUserId.isNotBlank()
+                ) {
+                  localPrefs.setCompletedSwornPracticeTutorial(true, currentUserId)
+                }
+                showStartupWelcomePrompt = false
               },
               renderModuleForNode = renderModuleForNode,
               embeddedModuleContent = embeddedModuleContent,
