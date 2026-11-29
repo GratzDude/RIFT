@@ -115,7 +115,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -1399,6 +1398,7 @@ fun NexusAiConsoleModal(
   onRerollDailyDirectiveSlot: (Int) -> Boolean = { false },
   onClaimDailySweepBonus: () -> Long = { 0L },
   onUnlockOrEquipCosmeticItem: (String, CosmeticCatalogItem) -> Pair<Boolean, String> = { _, _ -> false to "" },
+  onUnlockOrEquipShipCosmetic: ((shipId: Int, item: CosmeticCatalogItem) -> Pair<Boolean, String>)? = null,
   onUnlockOrSelectFrameSlotId: (String) -> Pair<Boolean, String> = { false to "" },
   activeCustomSlotId: String = "Frame A",
   activeCustomSlot: CustomShipLoadoutSlot = CustomShipLoadoutSlot(),
@@ -1550,6 +1550,7 @@ fun NexusAiConsoleModal(
       onRerollDailyDirectiveSlot = onRerollDailyDirectiveSlot,
       onClaimDailySweepBonus = onClaimDailySweepBonus,
       onUnlockOrEquipCosmeticItem = onUnlockOrEquipCosmeticItem,
+      onUnlockOrEquipShipCosmetic = onUnlockOrEquipShipCosmetic,
       onUnlockOrSelectFrameSlotId = onUnlockOrSelectFrameSlotId,
       activeCustomSlotId = activeCustomSlotId,
       activeCustomSlot = activeCustomSlot,
@@ -1704,6 +1705,7 @@ private class NexusAiConsoleParams(
   val onRerollDailyDirectiveSlot: (Int) -> Boolean,
   val onClaimDailySweepBonus: () -> Long,
   val onUnlockOrEquipCosmeticItem: (String, CosmeticCatalogItem) -> Pair<Boolean, String>,
+  val onUnlockOrEquipShipCosmetic: ((shipId: Int, item: CosmeticCatalogItem) -> Pair<Boolean, String>)?,
   val onUnlockOrSelectFrameSlotId: (String) -> Pair<Boolean, String>,
   val activeCustomSlotId: String,
   val activeCustomSlot: CustomShipLoadoutSlot,
@@ -2742,6 +2744,7 @@ private fun NexusOrbitalHubStageHost(
       onUnlockOrEquipCosmeticItem = { item ->
         params.onUnlockOrEquipCosmeticItem(item.category, item)
       },
+      onUnlockOrEquipShipCosmetic = params.onUnlockOrEquipShipCosmetic,
       onUnlockOrSelectFrameSlotId = { slotId -> params.onUnlockOrSelectFrameSlotId(slotId) },
       activeCustomSlotId = params.activeCustomSlotId,
       activeCustomSlot = params.activeCustomSlot,
@@ -3485,6 +3488,7 @@ private fun OrbitalHubSpatialStage(
   onRerollDailyDirectiveSlot: (Int) -> Unit = {},
   onClaimDailySweepBonus: () -> Unit = {},
   onUnlockOrEquipCosmeticItem: (CosmeticCatalogItem) -> Pair<Boolean, String> = { false to "" },
+  onUnlockOrEquipShipCosmetic: ((shipId: Int, item: CosmeticCatalogItem) -> Pair<Boolean, String>)? = null,
   onUnlockOrSelectFrameSlotId: (String) -> Pair<Boolean, String> = { false to "" },
   activeCustomSlotId: String = "Frame A",
   activeCustomSlot: CustomShipLoadoutSlot = CustomShipLoadoutSlot(),
@@ -5158,27 +5162,33 @@ private fun OrbitalHubSpatialStage(
                   }
                 },
                 onEquipOrBuyCosmetic = { item ->
-                  val uidOrNull = currentUserId.ifBlank { null }
-                  val effectiveShards =
-                    if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
-                      RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE
+                  val (ok, msg) =
+                    if (onUnlockOrEquipShipCosmetic != null) {
+                      onUnlockOrEquipShipCosmetic(targetSid, item)
                     } else {
-                      (riftShards + liveShardsBonus).coerceAtLeast(0L)
+                      val uidOrNull = currentUserId.ifBlank { null }
+                      val effectiveShards =
+                        if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
+                          RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE
+                        } else {
+                          (riftShards + liveShardsBonus).coerceAtLeast(0L)
+                        }
+                      val (localOk, localMsg, updatedShards) =
+                        localPrefs.unlockOrEquipShipCosmetic(
+                          shipId = targetSid,
+                          item = item,
+                          liveResonance = liveResonance,
+                          currentShards = effectiveShards,
+                          uid = uidOrNull,
+                        )
+                      if (localOk && !RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
+                        engine?.riftShards = updatedShards
+                        liveShardsBonus = updatedShards - riftShards
+                      }
+                      localOk to localMsg
                     }
-                  val (ok, msg, updatedShards) =
-                    localPrefs.unlockOrEquipShipCosmetic(
-                      shipId = targetSid,
-                      item = item,
-                      liveResonance = liveResonance,
-                      currentShards = effectiveShards,
-                      uid = uidOrNull,
-                    )
                   hangarCosmeticBanner = msg
                   if (ok) {
-                    if (!RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
-                      engine?.riftShards = updatedShards
-                      liveShardsBonus = updatedShards - riftShards
-                    }
                     when (item.category) {
                       "HULL_TRIM" -> hangarPreviewSkinId = item.id.coerceIn(0, 5)
                       "KILL_FINISHER" -> hangarPreviewFinisherId = item.id.coerceIn(0, 5)
@@ -8031,28 +8041,37 @@ private fun OverwatchCircularGlassPromptOverlay(
             "PRI ${ship.primaryShortLabel.uppercase(Locale.US)}: ${ship.primaryStreams}x${ship.primaryDamage.toInt()} DMG • ${ship.primaryCost.toInt()} FLUX • ${String.format(Locale.US, "%.2fs", ship.primaryCooldown)}$bouncePart"
           }
         val secondaryLine =
-          remember(ship) {
-            if (!ship.hasBomb || ship.bombType.equals("NONE", ignoreCase = true)) {
-              "SEC NONE • PASSIVE HULL RESERVE"
-            } else {
-              val effectLabel =
-                if (ship.bombDamage > 0f) {
-                  "${ship.bombDamage.toInt()} DMG"
-                } else {
-                  when (ship.bombType.uppercase(Locale.US)) {
-                    "PHASE_DASH" -> "WARP + SHIELD"
-                    "CLOAK_EMP" -> "CLOAK + EMP"
-                    "INTERDICTOR_DOME" -> "6S STASIS DOME"
-                    "STASIS_BARRIER" -> "REFLECT WALL"
-                    "NATIVE_MULTI" -> "4X MULTI-FIRE"
-                    "HOLO_PHANTOM" -> "DECOY + CLOAK"
-                    "HYPER_SURGE" -> "SPEED SURGE"
-                    "TRACTOR_BEAM" -> "GRAV SNARE"
-                    "REPEL_PULSE" -> "RADIAL REPEL"
-                    else -> "TACTICAL ABILITY"
+          remember(ship, RiftCalibrationState.cloakDrainPerSec) {
+            when {
+              ship.supportsNativeMultifire && (!ship.hasBomb || ship.bombType.equals("NONE", ignoreCase = true)) -> {
+                "SEC ${ship.secondaryShortLabel.uppercase(Locale.US)}: 4X MULTI-FIRE • 0 FLUX • TOGGLE"
+              }
+              ship.bombType.equals("CLOAK_EMP", ignoreCase = true) -> {
+                "SEC ${ship.secondaryShortLabel.uppercase(Locale.US)}: CLOAK (${RiftCalibrationState.cloakDrainPerSec.toInt()}/s) + 0-FLUX EMP • ${String.format(Locale.US, "%.1fs", ship.bombCooldown)}"
+              }
+              !ship.hasBomb || ship.bombType.equals("NONE", ignoreCase = true) -> {
+                "SEC NONE • PASSIVE HULL RESERVE"
+              }
+              else -> {
+                val effectLabel =
+                  if (ship.bombDamage > 0f) {
+                    "${ship.bombDamage.toInt()} DMG"
+                  } else {
+                    when (ship.bombType.uppercase(Locale.US)) {
+                      "PHASE_DASH" -> "WARP + SHIELD"
+                      "CLOAK_EMP" -> "CLOAK + EMP"
+                      "INTERDICTOR_DOME" -> "6S STASIS DOME"
+                      "STASIS_BARRIER" -> "REFLECT WALL"
+                      "NATIVE_MULTI" -> "4X MULTI-FIRE"
+                      "HOLO_PHANTOM" -> "DECOY + CLOAK"
+                      "HYPER_SURGE" -> "SPEED SURGE"
+                      "TRACTOR_BEAM" -> "GRAV SNARE"
+                      "REPEL_PULSE" -> "RADIAL REPEL"
+                      else -> "TACTICAL ABILITY"
+                    }
                   }
-                }
-              "SEC ${ship.secondaryShortLabel.uppercase(Locale.US)}: $effectLabel • ${ship.bombCost.toInt()} FLUX • ${String.format(Locale.US, "%.1fs", ship.bombCooldown)}"
+                "SEC ${ship.secondaryShortLabel.uppercase(Locale.US)}: $effectLabel • ${ship.bombCost.toInt()} FLUX • ${String.format(Locale.US, "%.1fs", ship.bombCooldown)}"
+              }
             }
           }
 
@@ -9499,7 +9518,7 @@ private fun OverwatchRiftFrameDrydockView(
   dragPointerRootOffset: Offset,
   onSaveCustomSlot: (CustomShipLoadoutSlot) -> Unit,
   onOpenFrameRenamePrompt: () -> Unit,
-  onChargeRiftFrame: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") onChargeRiftFrame: () -> Unit,
   onUpdatePrimarySocketBounds: (Rect) -> Unit,
   onUpdateSecondarySocketBounds: (Rect) -> Unit,
 ) {
@@ -9547,7 +9566,7 @@ private fun OverwatchRiftFrameDrydockView(
   Column(
     modifier =
       Modifier.fillMaxWidth(0.86f)
-        .padding(top = 2.dp, bottom = 22.dp)
+        .padding(top = 2.dp, bottom = 8.dp)
         .testTag("overwatch_rift_frame_drydock"),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(1.5.dp),
@@ -9904,37 +9923,6 @@ private fun OverwatchRiftFrameDrydockView(
         }
       },
     )
-
-    // 4. Charge Rift Frame Action Safely Inside Bottom Circular Chord (>= 48dp touch target, pure-light reticle)
-    Row(
-      modifier =
-        Modifier.fillMaxWidth(0.56f)
-          .minimumInteractiveComponentSize()
-          .heightIn(min = 48.dp)
-          .cockpitReticleSurface(
-            accent = if (isCharged) Color(0xFF00F5D4) else Color(0xFFFFD700),
-            isSelected = true,
-            drawCornerTicks = true,
-            featherAlpha = 0.50f,
-          )
-          .clickable { onChargeRiftFrame() }
-          .padding(horizontal = 10.dp)
-          .testTag("overwatch_drydock_charge_button"),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-    ) {
-      Text(
-        text = if (isCharged) "RIFT FRAME CHARGED" else "CHARGE RIFT FRAME",
-        color = Color.White,
-        fontSize = if (isTabletDeck) 8.2.sp else 7.6.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
-      FluxToroidIcon(sizeDp = 10.5.dp)
-    }
   }
 }
 
@@ -10468,18 +10456,16 @@ private fun HangarOverwatchMiniPlayfield(
       }
     }
 
-    // Ship sprite facing right (standard sprites point up -> +90f rotation faces right)
+    // Ship sprite natively faces right (+X / 0 degrees)
     val shipAlpha = if (bombKey == "CLOAK_EMP" && secPhase < 0.34f) 0.38f else 1.0f
-    rotate(degrees = 90f, pivot = Offset(shipX, shipY)) {
-      val half = (shipDrawSize * 0.5f).roundToInt()
-      drawImage(
-        image = shipBmp,
-        dstOffset = IntOffset(shipX.roundToInt() - half, shipY.roundToInt() - half),
-        dstSize = IntSize(half * 2, half * 2),
-        alpha = shipAlpha,
-        filterQuality = FilterQuality.High,
-      )
-    }
+    val half = (shipDrawSize * 0.5f).roundToInt()
+    drawImage(
+      image = shipBmp,
+      dstOffset = IntOffset(shipX.roundToInt() - half, shipY.roundToInt() - half),
+      dstSize = IntSize(half * 2, half * 2),
+      alpha = shipAlpha,
+      filterQuality = FilterQuality.High,
+    )
 
     // Authentic Cycling Primary Weapon Volleys (streams, spread, parallel twins, wall bounces)
     val priCadence = ship.primaryCooldown.coerceIn(0.24f, 0.72f)
@@ -10521,9 +10507,11 @@ private fun HangarOverwatchMiniPlayfield(
     }
 
     // Authentic Cycling Secondary / Class Ability Showcase
-    if (ship.hasBomb && bombKey != "NONE") {
+    val effectiveSecKey =
+      if (ship.supportsNativeMultifire && (!ship.hasBomb || bombKey == "NONE")) "NATIVE_MULTI" else bombKey
+    if ((ship.hasBomb || ship.supportsNativeMultifire) && effectiveSecKey != "NONE") {
       val bx = shipX + shipDrawSize * 0.35f + (secPhase / 0.72f).coerceIn(0f, 1f) * volleySpan
-      when (bombKey) {
+      when (effectiveSecKey) {
         "BOUNCE", "CHAKRAM", "DISC" -> {
           val bounceY = shipY - abs(sin(secPhase * PI.toFloat() * 2.5f)) * h * 0.28f + h * 0.08f
           drawCircle(
@@ -10541,7 +10529,7 @@ private fun HangarOverwatchMiniPlayfield(
           } else {
             val burstT = ((secPhase - 0.45f) / 0.45f).coerceIn(0f, 1f)
             val burstR = burstT * min(w, h) * 0.28f
-            val count = if (bombKey == "NOVA_RING" || bombKey == "BURST") 12 else 8
+            val count = if (effectiveSecKey == "NOVA_RING" || effectiveSecKey == "BURST") 12 else 8
             for (k in 0 until count) {
               val a = k * (2f * PI.toFloat() / count) + t
               drawCircle(
@@ -10594,7 +10582,7 @@ private fun HangarOverwatchMiniPlayfield(
         }
         "LANCE_BEAM", "TRACTOR_BEAM" -> {
           if (secPhase < 0.65f) {
-            val beamColor = if (bombKey == "LANCE_BEAM") Color(0xFFFB7185) else Color(0xFF38BDF8)
+            val beamColor = if (effectiveSecKey == "LANCE_BEAM") Color(0xFFFB7185) else Color(0xFF38BDF8)
             drawLine(beamColor.copy(alpha = 0.52f), Offset(shipX + shipDrawSize * 0.34f, shipY), Offset(droneX, droneY), 6.dp.toPx(), StrokeCap.Round)
             drawLine(Color.White.copy(alpha = 0.95f), Offset(shipX + shipDrawSize * 0.34f, shipY), Offset(droneX, droneY), 2.dp.toPx(), StrokeCap.Round)
           }
@@ -10628,7 +10616,7 @@ private fun HangarOverwatchMiniPlayfield(
           }
         }
         "NATIVE_MULTI", "SHATTER_CONE" -> {
-          val fanCount = if (bombKey == "SHATTER_CONE") 6 else 4
+          val fanCount = if (effectiveSecKey == "SHATTER_CONE") 6 else 4
           for (f in 0 until fanCount) {
             val fn = (f.toFloat() / (fanCount - 1).toFloat()) - 0.5f
             val fx = shipX + shipDrawSize * 0.35f + ((secPhase * 1.4f) % 1f) * volleySpan

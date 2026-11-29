@@ -996,6 +996,19 @@ class RiftAuditConsistencyTest {
     assertTrue("RESONANCE hub asset must be non-empty", resHub.width > 0 && resHub.height > 0)
     assertTrue("OVERWATCH_OUTER hub asset must be non-empty", overwatchOuter.width > 0 && overwatchOuter.height > 0)
   }
+
+  @Test
+  fun `build162_twinfangMultiFire_disruptorCloakEmp_andBuildVersionLockstep`() {
+    val twinfang = RiftCodex.getShipById(5)
+    assertTrue("Twinfang (#5) must support native multi-fire", twinfang.supportsNativeMultifire)
+    assertFalse("Twinfang (#5) must have hasBomb == false", twinfang.hasBomb)
+
+    val disruptor = RiftCodex.getShipById(6)
+    assertEquals("Disruptor (#6) must use CLOAK_EMP secondary", "CLOAK_EMP", disruptor.bombType)
+    assertTrue("Cloak drain per second must be positive", RiftCalibrationState.cloakDrainPerSec > 0f)
+
+    assertEquals(162, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+  }
 }
 
 

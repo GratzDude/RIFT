@@ -1052,7 +1052,7 @@ internal fun RiftFrameLoadoutSideBay(
   activeCustomSlotId: String,
   liveResonance: Int,
   pointBudget: Int,
-  isCharged: Boolean,
+  @Suppress("UNUSED_PARAMETER") isCharged: Boolean,
   localPrefs: LocalPilotPrefs,
   currentUserId: String,
   onBackToHub: () -> Unit,
@@ -1060,14 +1060,13 @@ internal fun RiftFrameLoadoutSideBay(
   onSaveCustomSlot: (CustomShipLoadoutSlot) -> Unit,
   onPreviewWeaponStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit,
   onPreviewInOverwatch: () -> Unit,
-  onChargeRiftFrame: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") onChargeRiftFrame: () -> Unit,
   onStartDragItem: (DraggedRiftFrameItem, Offset) -> Unit = { _, _ -> },
   onUpdateDragRootOffset: (Offset) -> Unit = {},
   onEndDragItem: () -> Unit = {},
   onOpenFrameRenamePrompt: (() -> Unit)? = null,
   onReturnToShips: (() -> Unit)? = null,
 ) {
-  val density = LocalDensity.current
   val keyboardController = LocalSoftwareKeyboardController.current
   val uidOrNull = currentUserId.ifBlank { null }
   val effectiveBudget = pointBudget.coerceAtLeast(100)
@@ -1553,39 +1552,6 @@ internal fun RiftFrameLoadoutSideBay(
             )
           }
         }
-      }
-
-      // Borderless Reticle Charge Rift Frame Button
-      val chargeFontSp = 10.4.sp
-      val fluxDp = with(density) { chargeFontSp.toDp() }
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .height(48.dp)
-            .cockpitReticleSurface(
-              accent = Color(0xFF00F5D4),
-              isSelected = true,
-              drawCornerTicks = true,
-              featherAlpha = 0.54f,
-            )
-            .clickable {
-              commitDraftClamped(draftSlot)
-              onChargeRiftFrame()
-            }
-            .padding(horizontal = 10.dp)
-            .testTag("rift_frame_charge_btn"),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = if (isCharged) "RIFT FRAME CHARGED " else "CHARGE RIFT FRAME ",
-          color = Color.White,
-          fontSize = chargeFontSp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        FluxToroidIcon(sizeDp = fluxDp)
       }
     }
   }

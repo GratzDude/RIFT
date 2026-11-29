@@ -4649,6 +4649,25 @@ fun RiftArenaScreen(
                 }
                 ok to msg
               },
+              onUnlockOrEquipShipCosmetic = { targetShipId, item ->
+                val (ok, msg, updatedShards) =
+                  localPrefs.unlockOrEquipShipCosmetic(
+                    shipId = targetShipId.coerceIn(1, 10),
+                    item = item,
+                    liveResonance = engine.liveResonance,
+                    currentShards = engine.riftShards,
+                    uid = currentUserId,
+                  )
+                if (ok) {
+                  engine.riftShards = updatedShards
+                  syncEquippedCosmeticsToEngine(engine)
+                  pushCloudProgressionNow()
+                  frameTick++
+                  sfx.playPrize()
+                  engine.onStatsUpdated()
+                }
+                ok to msg
+              },
               onUnlockOrSelectFrameSlotId = { rawSlotId ->
                 val normSlotId = CustomShipLoadoutSlot.normalizeSlotId(rawSlotId)
                 val gate = RiftProgressionCatalog.getFrameSlotGate(normSlotId)

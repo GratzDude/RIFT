@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 161
+const val CURRENT_RIFT_BUILD_VERSION = 162
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 162,
+      versionTag = "v1.0.162 // BUILD #162",
+      releaseDate = "Nov 29, 2026",
+      headline = "Pre-Launch Hangar Mini-Playfield Orientation, Single-Charge Drydock & Per-Ship Cosmetic Cloud Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Mini-Playfield Orientation & Twinfang Multi-Fire Showcase: Removed the extra 90-degree ship rotation so every hull faces straight right toward the target drone, and enabled Twinfang's native 4-bolt fan burst preview in the Overwatch mini-playfield.",
+          "Accurate Twinfang & Disruptor Secondary Telemetry: Updated Ship Inspect telemetry to report Twinfang's 0-Flux 4X Multi-Fire toggle and Disruptor's live Cloak Flux drain rate plus 0-Flux EMP cooldown.",
+          "Single-Charge Rift Frame Drydock & Cloud Cosmetic Sync: Removed redundant inner Charge buttons in the Rift Frame wing and Overwatch drydock so the bottom scoop remains the single Charge control, and wired per-ship Hangar cosmetic purchases and equips directly to cloud sync and prize audio feedback.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 161,
       versionTag = "v1.0.161 // BUILD #161",
       releaseDate = "Nov 29, 2026",
       headline = "Hangar Deck Overhaul, Split Live Overwatch Mini-Playfield, Per-Ship Cosmetics & Top-Scoop Hub Return",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR OVERHAUL",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
