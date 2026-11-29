@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 153
+const val CURRENT_RIFT_BUILD_VERSION = 154
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 154,
+      versionTag = "v1.0.154 // BUILD #154",
+      releaseDate = "Nov 29, 2026",
+      headline = "Expanded Tablet-to-GitHub 3D & Normal-Map Asset Auto-Filer With AAPT2 Resource Sanitization",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Expanded Tablet-to-GitHub 3D & 2.5D Normal-Map Auto-Filer: Widened the automated drawable-nodpi GitHub workflow unpacker across both zip archives and loose uploads in incoming-assets and the repository root to file authored Hub icons and backgrounds (ic_hub_*, bg_hub_*), 2.5D starfighter hulls and skins (ship_*), Space Obstacles (obs_*), Rift Station Safe Harbor art (station_*), Supply Pods (pod_*), weapon and buff emblems (wpn_*, buff_*), and matched tangent-space normal and specular maps (*_nrm, *_spec).",
+          "AAPT2-Safe Drawable Name Sanitization & Mobile Zip Hygiene: Added automatic stem normalization (lowercase a-z, 0-9, and single underscores, safe prefixing for leading digits or reserved keywords) plus zero-byte and mobile/macOS metadata skipping (__MACOSX, .DS_Store, ._*) so browser and tablet asset drops never trigger Android resource merger failures.",
+          "Expanded Asset Zip Cleanup & Live Drive Manifest Categorization: Added automatic post-extraction cleanup for *rift_assets*.zip, *ship_assets*.zip, and *normal_assets*.zip alongside *drawable_nodpi*.zip, *3d_assets*.zip, and *3d_drawables*.zip, and annotated normal/specular vs. color drawables in the synced Google Drive slice index.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 153,
       versionTag = "v1.0.153 // BUILD #153",
       releaseDate = "Nov 29, 2026",
       headline = "Clean Un-Layered Overwatch Crystals, Jagged Triad-Bounded Side Lightning, Exact Resonance Lightning Crystal Symbol Everywhere, Purple Rift Shard Count, Top-Left Dossier Cleanup & Hub vs. In-Rift Pilot Counts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH CRYSTALS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

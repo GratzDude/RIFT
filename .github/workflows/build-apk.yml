@@ -23,6 +23,7 @@ jobs:
         run: |
           mkdir -p app/src/main/res/drawable-nodpi
           python3 - <<'PY'
+          from __future__ import annotations
           import fnmatch
           import os
           import pathlib
@@ -33,6 +34,37 @@ jobs:
 
           dest_dir = pathlib.Path("app/src/main/res/drawable-nodpi")
           dest_dir.mkdir(parents=True, exist_ok=True)
+
+          ALLOWED_PREFIXES = (
+              "ic_hub_",
+              "bg_hub_",
+              "ship_",
+              "obs_",
+              "station_",
+              "pod_",
+              "wpn_",
+              "buff_",
+          )
+          ALLOWED_EXTS = (".png", ".webp")
+          RESERVED_IDENTIFIERS = {
+              "in", "is", "as", "do", "if", "for", "val", "var", "fun",
+              "class", "object", "return", "package", "default", "interface",
+              "continue", "break", "throw", "try", "when", "while",
+              "null", "true", "false",
+          }
+
+          def sanitize_drawable_filename(raw_name: str) -> str | None:
+              raw_stem, raw_ext = os.path.splitext(raw_name)
+              ext = raw_ext.lower()
+              if ext not in ALLOWED_EXTS:
+                  return None
+              stem = re.sub(r"[^a-z0-9_]+", "_", raw_stem.lower()).strip("_")
+              stem = re.sub(r"_+", "_", stem).strip("_")
+              if not any(stem.startswith(prefix) for prefix in ALLOWED_PREFIXES):
+                  return None
+              if not stem or stem[0].isdigit() or stem in RESERVED_IDENTIFIERS:
+                  stem = f"img_{stem}"
+              return f"{stem}{ext}"
 
           def asset_timestamp(path: pathlib.Path) -> float:
               try:
@@ -61,25 +93,38 @@ jobs:
 
           zip_candidates.sort(key=lambda p: (asset_timestamp(p), str(p).lower()))
 
-          cleanup_patterns = ("*drawable_nodpi*.zip", "*3d_assets*.zip", "*3d_drawables*.zip")
+          cleanup_patterns = (
+              "*drawable_nodpi*.zip",
+              "*3d_assets*.zip",
+              "*3d_drawables*.zip",
+              "*rift_assets*.zip",
+              "*ship_assets*.zip",
+              "*normal_assets*.zip",
+          )
           zips_to_remove = []
+          loose_moved = []
           extracted_count = 0
 
           for zpath in zip_candidates:
               try:
                   with zipfile.ZipFile(zpath, "r") as zf:
                       for member in zf.infolist():
-                          if member.is_dir():
+                          if member.is_dir() or member.file_size <= 0:
                               continue
-                          base = pathlib.Path(member.filename).name
-                          low_base = base.lower()
-                          if fnmatch.fnmatch(low_base, "ic_hub_*_3d.png") or fnmatch.fnmatch(low_base, "ic_hub_*_3d.webp"):
-                              clean_name = re.sub(r"[^a-z0-9._-]", "_", low_base)
-                              target = dest_dir / clean_name
-                              with zf.open(member, "r") as src, open(target, "wb") as dst:
-                                  shutil.copyfileobj(src, dst)
-                              extracted_count += 1
-                              print(f"Filed {zpath} -> {target}")
+                          pure_path = pathlib.PurePosixPath(member.filename)
+                          if "__macosx" in [part.lower() for part in pure_path.parts]:
+                              continue
+                          base = pure_path.name
+                          if not base or base.startswith(".") or base.startswith("._"):
+                              continue
+                          clean_name = sanitize_drawable_filename(base)
+                          if not clean_name:
+                              continue
+                          target = dest_dir / clean_name
+                          with zf.open(member, "r") as src, open(target, "wb") as dst:
+                              shutil.copyfileobj(src, dst)
+                          extracted_count += 1
+                          print(f"Filed {zpath}:{member.filename} -> {target}")
               except Exception as exc:
                   print(f"Skipping unreadable zip {zpath}: {exc}")
 
@@ -94,18 +139,33 @@ jobs:
                   for entry in sorted(folder.iterdir(), key=lambda p: (asset_timestamp(p), str(p).lower())):
                       if not entry.is_file():
                           continue
-                      low_name = entry.name.lower()
-                      if fnmatch.fnmatch(low_name, "ic_hub_*_3d.png") or fnmatch.fnmatch(low_name, "ic_hub_*_3d.webp"):
-                          clean_name = re.sub(r"[^a-z0-9._-]", "_", low_name)
-                          target = dest_dir / clean_name
+                      if entry.name.startswith(".") or entry.name.startswith("._"):
+                          continue
+                      try:
+                          if entry.stat().st_size <= 0:
+                              continue
+                      except OSError:
+                          continue
+                      clean_name = sanitize_drawable_filename(entry.name)
+                      if not clean_name:
+                          continue
+                      target = dest_dir / clean_name
+                      if entry.resolve() != target.resolve():
                           shutil.move(str(entry), str(target))
+                          loose_moved.append(str(entry))
                           extracted_count += 1
                           print(f"Moved loose asset {entry} -> {target}")
 
           pathlib.Path("/tmp/rift_asset_zips_to_remove.txt").write_text(
               "\n".join(zips_to_remove), encoding="utf-8"
           )
-          print(f"3D Hub asset auto-filer complete: extracted={extracted_count}, cleanup_zips={len(zips_to_remove)}")
+          pathlib.Path("/tmp/rift_loose_assets_moved.txt").write_text(
+              "\n".join(loose_moved), encoding="utf-8"
+          )
+          print(
+              f"3D & normal-map asset auto-filer complete: extracted={extracted_count}, "
+              f"cleanup_zips={len(zips_to_remove)}, loose_moved={len(loose_moved)}"
+          )
           PY
 
           if [ -s /tmp/rift_asset_zips_to_remove.txt ]; then
@@ -116,7 +176,15 @@ jobs:
             rm -f /tmp/rift_asset_zips_to_remove.txt
           fi
 
-          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
+          if [ -s /tmp/rift_loose_assets_moved.txt ]; then
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              git rm -f --ignore-unmatch "$f" || true
+            done < /tmp/rift_loose_assets_moved.txt
+            rm -f /tmp/rift_loose_assets_moved.txt
+          fi
+
+          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip *.png *.webp 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A app/src/main/res/drawable-nodpi
@@ -124,7 +192,7 @@ jobs:
               git add -A incoming-assets || true
             fi
             git add -u || true
-            git commit -m "chore: auto-file uploaded 3D hub drawable-nodpi assets and clean asset zips [skip ci]" || true
+            git commit -m "chore: auto-file uploaded 3D & normal-map drawable-nodpi assets and clean asset zips [skip ci]" || true
             git pull --rebase origin main || true
             git push origin HEAD:main || true
           fi
@@ -771,7 +839,8 @@ jobs:
               else []
           )
           asset_lines = [
-              f"- `{ap.name}` ({ap.stat().st_size:,} bytes)"
+              f"- `{ap.name}` ({ap.stat().st_size:,} bytes) "
+              f"{'[NORMAL/SPEC]' if ap.stem.lower().endswith(('_nrm', '_normal', '_spec')) else '[ALBEDO/3D]'}"
               for ap in drawable_assets
           ]
           if not asset_lines:
