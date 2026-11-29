@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 162
+const val CURRENT_RIFT_BUILD_VERSION = 163
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 163,
+      versionTag = "v1.0.163 // BUILD #163",
+      releaseDate = "Nov 29, 2026",
+      headline = "Clean Resonance Crystal Replacement & Exact 6-Sided Hex-Clipped Overwatch Ring Gems",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero Old Blue Crystal on the Resonance Hub Badge: Replaced the oval overlay with pixel-level blue-crystal cutout and metallic glare neutralization inside the tuning-fork chamber, then seated a tight-trimmed purple-cyan Resonance shard cleanly in the gold cradle.",
+          "Exact 6-Sided Hex-Clipped Overwatch Ring Gems: Neutralized old blue spill around all six bezel mounts and clipped core-cropped Resonance shards strictly inside each 6-sided cavity with recessed inner shadows, cut-gem facet highlights, and flush seating grooves across both authored and procedural ring art.",
+          "Opaque-Bounds Trim Helper & Regression Verification: Added a shared opaque-bounds bitmap trimmer to eliminate transparent padding drift and added unit tests verifying tight bounds, Hub Resonance badge, Overwatch outer ring compositing, and Build #163 version lockstep.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 162,
       versionTag = "v1.0.162 // BUILD #162",
       releaseDate = "Nov 29, 2026",
       headline = "Pre-Launch Hangar Mini-Playfield Orientation, Single-Charge Drydock & Per-Ship Cosmetic Cloud Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

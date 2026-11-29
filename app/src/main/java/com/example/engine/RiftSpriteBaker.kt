@@ -15,6 +15,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -9728,6 +9729,37 @@ object RiftSpriteBaker {
     }
   }
 
+  internal fun computeOpaqueBoundsRect(bmp: Bitmap, alphaThreshold: Int = 24): Rect {
+    val w = bmp.width
+    val h = bmp.height
+    if (w <= 0 || h <= 0) {
+      return Rect(0, 0, w.coerceAtLeast(1), h.coerceAtLeast(1))
+    }
+    val pixels = IntArray(w * h)
+    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+    var minX = w
+    var minY = h
+    var maxX = -1
+    var maxY = -1
+    for (y in 0 until h) {
+      val rowOffset = y * w
+      for (x in 0 until w) {
+        val alpha = (pixels[rowOffset + x] ushr 24) and 0xFF
+        if (alpha >= alphaThreshold) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    return if (maxX >= minX && maxY >= minY) {
+      Rect(minX, minY, maxX + 1, maxY + 1)
+    } else {
+      Rect(0, 0, w.coerceAtLeast(1), h.coerceAtLeast(1))
+    }
+  }
+
   private fun compositeResonanceCrystalIntoHubBadge(baseBmp: Bitmap, cleanSize: Int): Bitmap {
     val mutable =
       if (baseBmp.isMutable && baseBmp.config == Bitmap.Config.ARGB_8888) {
@@ -9737,40 +9769,93 @@ object RiftSpriteBaker {
         baseBmp.recycle()
         copy
       }
+    val w = mutable.width
+    val h = mutable.height
+    if (w > 0 && h > 0) {
+      val pixels = IntArray(w * h)
+      mutable.getPixels(pixels, 0, w, 0, 0, w, h)
+      val yStart = (h * 0.05f).toInt().coerceIn(0, h - 1)
+      val yEnd = (h * 0.74f).toInt().coerceIn(0, h - 1)
+      val xStart = (w * 0.24f).toInt().coerceIn(0, w - 1)
+      val xEnd = (w * 0.76f).toInt().coerceIn(0, w - 1)
+      val wf = w.toFloat()
+      val hf = h.toFloat()
+      for (y in yStart..yEnd) {
+        val rowOffset = y * w
+        val ny = y.toFloat() / hf
+        for (x in xStart..xEnd) {
+          val idx = rowOffset + x
+          val px = pixels[idx]
+          val a = (px ushr 24) and 0xFF
+          if (a == 0) continue
+          val r = (px ushr 16) and 0xFF
+          val g = (px ushr 8) and 0xFF
+          val b = px and 0xFF
+          val nx = x.toFloat() / wf
+          val blueExcess = maxOf(b - r, ((g + b) / 2) - r)
+          val inInnerChamber =
+            (ny in 0.06f..0.60f && nx in 0.365f..0.635f) ||
+              (ny in 0.60f..0.70f && nx in 0.40f..0.60f)
+          if (inInnerChamber) {
+            if (blueExcess >= 14 || (b >= r - 4 && b >= 125 && g >= 115)) {
+              pixels[idx] = 0
+            } else if (blueExcess in 5..13) {
+              val newA = (a * ((14 - blueExcess) / 10f)).toInt().coerceIn(0, a)
+              val newG = minOf(g, r + 4).coerceIn(0, 255)
+              val newB = minOf(b, r + 4).coerceIn(0, 255)
+              pixels[idx] = Color.argb(newA, r, newG, newB)
+            }
+          } else if (b > r + 14 && b > 55) {
+            val spill = (b - r).coerceAtLeast(0)
+            val newB = (b - spill * 0.72f).toInt().coerceIn(0, 255)
+            val newG = (g - ((g - r).coerceAtLeast(0) * 0.48f)).toInt().coerceIn(0, 255)
+            pixels[idx] = Color.argb(a, r, newG, newB)
+          }
+        }
+      }
+      mutable.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
     val c = Canvas(mutable)
-    val cx = cleanSize * 0.50f
-    val cy = cleanSize * 0.485f
-    val rx = cleanSize * 0.135f
-    val ry = cleanSize * 0.195f
-    c.save()
-    c.translate(cx, cy)
-    c.scale(1f, ry / rx)
-    val cavityPaint =
+    val crystalBmp = bake3dResonanceCrestIcon((cleanSize * 0.62f).roundToInt().coerceIn(48, 256))
+    val srcBounds = computeOpaqueBoundsRect(crystalBmp, alphaThreshold = 24)
+
+    // Subtle dark grounding shadow strictly behind the bottom-center of the V-cradle
+    val shadowCx = cleanSize * 0.50f
+    val shadowCy = cleanSize * 0.61f
+    val shadowR = (cleanSize * 0.09f).coerceAtLeast(4f)
+    val cradleShadowPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader =
           RadialGradient(
-            0f,
-            0f,
-            rx,
+            shadowCx,
+            shadowCy,
+            shadowR,
             intArrayOf(
-              Color.argb(245, 7, 14, 29),
-              Color.argb(225, 7, 14, 29),
-              Color.argb(0, 7, 14, 29),
+              Color.argb(175, 3, 6, 14),
+              Color.argb(85, 3, 6, 14),
+              Color.argb(0, 3, 6, 14),
             ),
-            floatArrayOf(0f, 0.72f, 1f),
+            floatArrayOf(0f, 0.58f, 1f),
             Shader.TileMode.CLAMP,
           )
       }
-    c.drawCircle(0f, 0f, rx, cavityPaint)
-    c.restore()
+    c.drawCircle(shadowCx, shadowCy, shadowR, cradleShadowPaint)
 
-    val crystalPx = (cleanSize * 0.44f).roundToInt().coerceIn(32, 256)
-    val crystalBmp = bake3dResonanceCrestIcon(crystalPx)
-    val drawH = cleanSize * 0.40f
-    val drawW = drawH * (crystalBmp.width.toFloat() / crystalBmp.height.coerceAtLeast(1).toFloat())
+    val srcAspect =
+      srcBounds.width().coerceAtLeast(1).toFloat() / srcBounds.height().coerceAtLeast(1).toFloat()
+    var drawH = cleanSize * 0.52f
+    val maxDrawW = cleanSize * 0.28f
+    var drawW = drawH * srcAspect
+    if (drawW > maxDrawW) {
+      drawW = maxDrawW
+      drawH = drawW / srcAspect.coerceAtLeast(0.01f)
+    }
+    val cx = cleanSize * 0.50f
+    val cy = cleanSize * 0.44f
     val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
     val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    c.drawBitmap(crystalBmp, null, dst, bmpPaint)
+    c.drawBitmap(crystalBmp, srcBounds, dst, bmpPaint)
     return mutable
   }
 
@@ -9783,18 +9868,57 @@ object RiftSpriteBaker {
         baseBmp.recycle()
         copy
       }
-    val c = Canvas(mutable)
+    val w = mutable.width
+    val h = mutable.height
     val cx = cleanSize * 0.5f
     val cy = cleanSize * 0.5f
     val ringR = cleanSize * 0.5f * 0.928f
-    val halfH = cleanSize * 0.036f
-    val halfW = cleanSize * 0.025f
-    val crystalH = cleanSize * 0.088f
-    val crystalW = cleanSize * 0.068f
-    val crystalPx = (cleanSize * 0.12f).roundToInt().coerceIn(24, 128)
-    val ringCrystalBmp = bake3dResonanceCrestIcon(crystalPx)
+    val socketAngles = floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)
 
-    val socketWellPath =
+    // Step A: Neutralize residual old-blue spill around all 6 bezel openings
+    if (w > 0 && h > 0) {
+      val pixels = IntArray(w * h)
+      mutable.getPixels(pixels, 0, w, 0, 0, w, h)
+      val patchR = (cleanSize * 0.052f).coerceAtLeast(4f)
+      val patchR2 = patchR * patchR
+      for (deg in socketAngles) {
+        val rad = Math.toRadians(deg.toDouble())
+        val sx = cx + (cos(rad) * ringR).toFloat()
+        val sy = cy + (sin(rad) * ringR).toFloat()
+        val minX = (sx - patchR).toInt().coerceIn(0, w - 1)
+        val maxX = (sx + patchR).toInt().coerceIn(0, w - 1)
+        val minY = (sy - patchR).toInt().coerceIn(0, h - 1)
+        val maxY = (sy + patchR).toInt().coerceIn(0, h - 1)
+        for (py in minY..maxY) {
+          val rowOffset = py * w
+          val dy = py - sy
+          for (px in minX..maxX) {
+            val dx = px - sx
+            if (dx * dx + dy * dy > patchR2) continue
+            val idx = rowOffset + px
+            val col = pixels[idx]
+            val a = (col ushr 24) and 0xFF
+            if (a == 0) continue
+            val r = (col ushr 16) and 0xFF
+            val g = (col ushr 8) and 0xFF
+            val b = col and 0xFF
+            if (b > r + 22 && b > 75 && r < 140) {
+              val newR = (r + (b - r) * 0.35f).toInt().coerceIn(0, 255)
+              val newG = (g * 0.72f).toInt().coerceIn(0, 255)
+              val newB = (b * 0.80f).toInt().coerceIn(0, 255)
+              pixels[idx] = Color.argb(a, newR, newG, newB)
+            }
+          }
+        }
+      }
+      mutable.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
+    // Step B: Exact 6-sided hex-clipped recessed gem inset inside each gold bezel cavity
+    val c = Canvas(mutable)
+    val halfH = cleanSize * 0.0365f
+    val halfW = cleanSize * 0.0195f
+    val innerHexSlotPath =
       Path().apply {
         moveTo(0f, -halfH)
         lineTo(halfW, -halfH * 0.48f)
@@ -9804,21 +9928,59 @@ object RiftSpriteBaker {
         lineTo(-halfW, -halfH * 0.48f)
         close()
       }
+    val ringCrystalBmp = bake3dResonanceCrestIcon((cleanSize * 0.18f).roundToInt().coerceIn(48, 160))
+    val rawBounds = computeOpaqueBoundsRect(ringCrystalBmp, alphaThreshold = 28)
+    val insetX = (rawBounds.width() * 0.10f).roundToInt().coerceAtMost((rawBounds.width() - 2).coerceAtLeast(0) / 2)
+    val insetY = (rawBounds.height() * 0.08f).roundToInt().coerceAtMost((rawBounds.height() - 2).coerceAtLeast(0) / 2)
+    val srcCore =
+      Rect(
+        rawBounds.left + insetX,
+        rawBounds.top + insetY,
+        (rawBounds.right - insetX).coerceAtLeast(rawBounds.left + insetX + 1),
+        (rawBounds.bottom - insetY).coerceAtLeast(rawBounds.top + insetY + 1),
+      )
     val wellPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.rgb(6, 11, 22)
+        color = Color.rgb(5, 9, 20)
       }
     val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val crystalDst = RectF(-crystalW * 0.5f, -crystalH * 0.5f, crystalW * 0.5f, crystalH * 0.5f)
+    val recessedShadowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (cleanSize * 0.0055f).coerceAtLeast(1.4f)
+        color = Color.argb(170, 3, 7, 18)
+      }
+    val facetHighlightPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (cleanSize * 0.0022f).coerceAtLeast(0.8f)
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb(135, 224, 242, 254)
+      }
+    val grooveOutlinePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (cleanSize * 0.0028f).coerceAtLeast(1.0f)
+        color = Color.argb(185, 8, 14, 26)
+      }
+    val crystalDst = RectF(-halfW * 1.12f, -halfH * 1.06f, halfW * 1.12f, halfH * 1.06f)
 
-    for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
+    for (deg in socketAngles) {
       c.save()
       c.translate(cx, cy)
       c.rotate(deg)
       c.translate(ringR, 0f)
-      c.drawPath(socketWellPath, wellPaint)
-      c.drawBitmap(ringCrystalBmp, null, crystalDst, bmpPaint)
+      c.drawPath(innerHexSlotPath, wellPaint)
+      c.save()
+      c.clipPath(innerHexSlotPath)
+      c.drawBitmap(ringCrystalBmp, srcCore, crystalDst, bmpPaint)
+      c.drawPath(innerHexSlotPath, recessedShadowPaint)
+      c.drawLine(0f, -halfH * 0.78f, 0f, halfH * 0.78f, facetHighlightPaint)
+      c.drawLine(-halfW * 0.78f, -halfH * 0.36f, 0f, -halfH * 0.14f, facetHighlightPaint)
+      c.drawLine(0f, -halfH * 0.14f, halfW * 0.78f, -halfH * 0.36f, facetHighlightPaint)
+      c.restore()
+      c.drawPath(innerHexSlotPath, grooveOutlinePaint)
       c.restore()
     }
     return mutable
@@ -10695,40 +10857,89 @@ object RiftSpriteBaker {
       c.drawPath(trimPath, scoopBridgeGoldPaint)
     }
 
-    // Six compact hexagonal-mounted jagged Resonance crystals centered along rFrac = 0.928f
-    val socketCrystalPx = (sz * 0.12f).roundToInt().coerceIn(24, 128)
+    // Six compact 6-sided hex-clipped Resonance gems centered along rFrac = 0.928f (1:1 with authored compositor)
+    val socketCrystalPx = (sz * 0.18f).roundToInt().coerceIn(48, 160)
     val socketCrystalBmp = bake3dResonanceCrestIcon(socketCrystalPx)
+    val rawSocketBounds = computeOpaqueBoundsRect(socketCrystalBmp, alphaThreshold = 28)
+    val sockInsetX =
+      (rawSocketBounds.width() * 0.10f).roundToInt().coerceAtMost((rawSocketBounds.width() - 2).coerceAtLeast(0) / 2)
+    val sockInsetY =
+      (rawSocketBounds.height() * 0.08f).roundToInt().coerceAtMost((rawSocketBounds.height() - 2).coerceAtLeast(0) / 2)
+    val socketSrcCore =
+      Rect(
+        rawSocketBounds.left + sockInsetX,
+        rawSocketBounds.top + sockInsetY,
+        (rawSocketBounds.right - sockInsetX).coerceAtLeast(rawSocketBounds.left + sockInsetX + 1),
+        (rawSocketBounds.bottom - sockInsetY).coerceAtLeast(rawSocketBounds.top + sockInsetY + 1),
+      )
     val socketBmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val socketCrystalH = sz * 0.088f
-    val socketCrystalW = sz * 0.068f
-    val socketCrystalDst =
-      RectF(-socketCrystalW * 0.5f, -socketCrystalH * 0.5f, socketCrystalW * 0.5f, socketCrystalH * 0.5f)
     val socketWellFill =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.rgb(6, 11, 22)
+        color = Color.rgb(5, 9, 20)
       }
+    val socketRecessedShadowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (sz * 0.0055f).coerceAtLeast(1.4f)
+        color = Color.argb(170, 3, 7, 18)
+      }
+    val socketFacetHighlightPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (sz * 0.0022f).coerceAtLeast(0.8f)
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb(135, 224, 242, 254)
+      }
+    val socketGrooveOutlinePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (sz * 0.0028f).coerceAtLeast(1.0f)
+        color = Color.argb(185, 8, 14, 26)
+      }
+    val hexOuterLen = 11.8f * u * 1.38f
+    val hexOuterWid = 6.8f * u * 1.48f
+    val hexMount =
+      Path().apply {
+        moveTo(0f, -hexOuterLen)
+        lineTo(hexOuterWid, -hexOuterLen * 0.48f)
+        lineTo(hexOuterWid, hexOuterLen * 0.48f)
+        lineTo(0f, hexOuterLen)
+        lineTo(-hexOuterWid, hexOuterLen * 0.48f)
+        lineTo(-hexOuterWid, -hexOuterLen * 0.48f)
+        close()
+      }
+    val innerHexH = hexOuterLen * 0.86f
+    val innerHexW = hexOuterWid * 0.82f
+    val innerHexPath =
+      Path().apply {
+        moveTo(0f, -innerHexH)
+        lineTo(innerHexW, -innerHexH * 0.48f)
+        lineTo(innerHexW, innerHexH * 0.48f)
+        lineTo(0f, innerHexH)
+        lineTo(-innerHexW, innerHexH * 0.48f)
+        lineTo(-innerHexW, -innerHexH * 0.48f)
+        close()
+      }
+    val socketCrystalDst = RectF(-innerHexW * 1.12f, -innerHexH * 1.06f, innerHexW * 1.12f, innerHexH * 1.06f)
     for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
       c.save()
       c.translate(cx, cy)
       c.rotate(deg)
       c.translate(r * 0.928f, 0f)
-      val hexOuterLen = 11.8f * u * 1.38f
-      val hexOuterWid = 6.8f * u * 1.48f
-      val hexMount =
-        Path().apply {
-          moveTo(0f, -hexOuterLen)
-          lineTo(hexOuterWid, -hexOuterLen * 0.48f)
-          lineTo(hexOuterWid, hexOuterLen * 0.48f)
-          lineTo(0f, hexOuterLen)
-          lineTo(-hexOuterWid, hexOuterLen * 0.48f)
-          lineTo(-hexOuterWid, -hexOuterLen * 0.48f)
-          close()
-        }
       c.drawPath(hexMount, socketWellFill)
       c.drawPath(hexMount, goldRimPaint)
       c.drawPath(hexMount, rimDarkPaint)
-      c.drawBitmap(socketCrystalBmp, null, socketCrystalDst, socketBmpPaint)
+      c.drawPath(innerHexPath, socketWellFill)
+      c.save()
+      c.clipPath(innerHexPath)
+      c.drawBitmap(socketCrystalBmp, socketSrcCore, socketCrystalDst, socketBmpPaint)
+      c.drawPath(innerHexPath, socketRecessedShadowPaint)
+      c.drawLine(0f, -innerHexH * 0.78f, 0f, innerHexH * 0.78f, socketFacetHighlightPaint)
+      c.drawLine(-innerHexW * 0.78f, -innerHexH * 0.36f, 0f, -innerHexH * 0.14f, socketFacetHighlightPaint)
+      c.drawLine(0f, -innerHexH * 0.14f, innerHexW * 0.78f, -innerHexH * 0.36f, socketFacetHighlightPaint)
+      c.restore()
+      c.drawPath(innerHexPath, socketGrooveOutlinePaint)
       c.restore()
     }
 

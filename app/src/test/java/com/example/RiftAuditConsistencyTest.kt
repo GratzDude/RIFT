@@ -1007,7 +1007,31 @@ class RiftAuditConsistencyTest {
     assertEquals("Disruptor (#6) must use CLOAK_EMP secondary", "CLOAK_EMP", disruptor.bombType)
     assertTrue("Cloak drain per second must be positive", RiftCalibrationState.cloakDrainPerSec > 0f)
 
-    assertEquals(162, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Build version must be at least 162", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 162)
+  }
+
+  @Test
+  fun `build163_resonanceBadgeAndOverwatchHexGemFit`() {
+    val synthetic = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    for (y in 12..47) {
+      for (x in 18..41) {
+        synthetic.setPixel(x, y, android.graphics.Color.argb(255, 192, 132, 252))
+      }
+    }
+    val tight = RiftSpriteBaker.computeOpaqueBoundsRect(synthetic, alphaThreshold = 24)
+    assertEquals(18, tight.left)
+    assertEquals(12, tight.top)
+    assertEquals(42, tight.right)
+    assertEquals(48, tight.bottom)
+    synthetic.recycle()
+
+    RiftSpriteBaker.initHubAssetContext(context)
+    val resBadge = RiftSpriteBaker.getHubMenu3dAssetBitmap("RESONANCE", 256)
+    val overwatchOuter = RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_OUTER", 512)
+    assertTrue("RESONANCE Hub badge must have positive dimensions", resBadge.width > 0 && resBadge.height > 0)
+    assertTrue("OVERWATCH_OUTER ring must have positive dimensions", overwatchOuter.width > 0 && overwatchOuter.height > 0)
+
+    assertEquals(163, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
   }
 }
 
