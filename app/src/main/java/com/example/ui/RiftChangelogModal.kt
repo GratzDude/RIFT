@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 155
+const val CURRENT_RIFT_BUILD_VERSION = 157
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 157,
+      versionTag = "v1.0.157 // BUILD #157",
+      releaseDate = "Nov 29, 2026",
+      headline = "Newest-First Index-Free Cloud Streams, Combat Listener Gating & Off-Main-Thread Asset Boot",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Newest-First Combat & Subspace Comms Streams Without Composite Indexes: Added chronological sortable document IDs and descending document-ID ordering across live combat events, Subspace Comms, and bug report cards so active sectors always receive the latest traffic with zero custom Firestore composite indexes.",
+          "Combat-Idle Non-Combat Listener Gating With Instant Cache Fallback: Automatically pauses background Leaderboard, Syndicate directory, Subspace Comms, and Public Custom Game Firestore listeners during active Rift dogfights while preserving cached Hub state with zero flicker when returning to the Rift Hub.",
+          "Off-Main-Thread Startup Asset Initialization: Moved Rift Station and Supply Pod asset loading onto a background worker thread and trimmed artificial splash waits for faster cold startup on phones and tablets.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 156,
+      versionTag = "v1.0.156 // BUILD #156",
+      releaseDate = "Nov 29, 2026",
+      headline = "Automated Phone & Tablet Viewport Smoke Harness, Wing Clipping Fix & Blocking Pre-Publish Test Gate",
+      badgeLabel = "CI SMOKE HARNESS",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Automated Multi-Viewport UI Smoke Harness: Added deterministic Robolectric Compose UI tests covering both 960x540 phone and 16:10 8.8-inch tablet layouts across the Welcome briefing, 6-step Hub guide, Hangar, Rift Frame Drydock, Resonance, Active Rifts, Subspace Comms, Squadron, Syndicates, Pilot Dossier, Rift Shards, Helm Systems, Codex, Patch Log, 1:1 Star Forge density bypass, and background audio silence.",
+          "Phone Wing Width Clamping Fix: Tightened tablet layout detection and bounded Hub side-wing width against the Overwatch ring radius so left and right corner pods stay completely inside the viewport with zero horizontal clipping on phones and tablets.",
+          "Blocking Pre-Publish CI Test Gate: Updated the GitHub build pipeline to run the full unit and viewport smoke test suite before compiling release bundles, halting publication on any failure and attaching the test output tail to the build summary.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 155,
       versionTag = "v1.0.155 // BUILD #155",
       releaseDate = "Nov 29, 2026",
       headline = "Asset-First 2.5D Ship, Obstacle & Station Relighting Loader & High-CCU Cloud Fanout Guardrails",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ASSET & CLOUD SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

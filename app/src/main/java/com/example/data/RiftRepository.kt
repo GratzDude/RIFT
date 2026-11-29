@@ -11,11 +11,13 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
 import java.util.Locale
@@ -1072,7 +1074,12 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     if (targetClean.isEmpty() || targetClean == uid) return@runCatching
     val now = event.createdAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
     val rawId = event.id.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "")
-    val docId = rawId.ifEmpty { "ce_${uid.take(10)}_${now}_${(100..999).random()}" }
+    val docId =
+      if (rawId.matches(Regex("^ce_\\d{13}_.*$"))) {
+        rawId
+      } else {
+        buildSortableEventDocId("ce", now, uid.take(8))
+      }
     val docRef = db.collection("sector_combat_events").document(docId)
     val safeType = if (event.eventType == "ELIMINATED") "ELIMINATED" else "HIT"
     val payload =
@@ -1112,6 +1119,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     var initialBatchProcessed = false
     return db.collection(path)
       .whereEqualTo("sectorId", safeSector)
+      .orderBy(FieldPath.documentId(), Query.Direction.DESCENDING)
       .limit(64)
       .snapshots()
       .map { snapshot ->
@@ -1617,6 +1625,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val path = "sector_comms"
     return db.collection(path)
       .whereEqualTo("visibility", "public")
+      .orderBy(FieldPath.documentId(), Query.Direction.DESCENDING)
       .limit(160)
       .snapshots()
       .map { snapshot ->
@@ -1650,7 +1659,12 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
   suspend fun postSectorCommMessage(msg: SyndicateChatMessage): Result<Unit> = runCatching {
     val uid = requireUserId()
     val rawId = msg.id.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "")
-    val docId = rawId.ifEmpty { "comm_${System.currentTimeMillis()}" }
+    val docId =
+      if (rawId.matches(Regex("^comm_\\d{13}_.*$"))) {
+        rawId
+      } else {
+        buildSortableEventDocId("comm", msg.createdAtMs.takeIf { it > 0L } ?: System.currentTimeMillis())
+      }
     val docRef = db.collection("sector_comms").document(docId)
     val safeLabel = msg.timestampLabel.trim().uppercase(Locale.US).take(24).ifEmpty { "#SECTOR-LOUNGE" }
     val safeObjective =
@@ -1730,7 +1744,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     if (isAuthenticatedNonGuest()) {
       val commCard =
         SyndicateChatMessage(
-          id = docId,
+          id = buildSortableEventDocId("comm", now, "bug"),
           senderUid = requireUserId(),
           senderCallsign = report.reporterCallsign,
           senderSyndicateTag = report.syndicateTag,
@@ -2029,6 +2043,21 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
         handleFirestoreError(e, OperationType.GET, docRef.path)
       }
       throw e
+    }
+  }
+
+  companion object {
+    internal fun buildSortableEventDocId(
+      prefix: String,
+      timestampMs: Long,
+      salt: String = "",
+    ): String {
+      val cleanPrefix = prefix.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "").ifEmpty { "evt" }
+      val paddedTs = timestampMs.coerceAtLeast(0L).toString().padStart(13, '0')
+      val cleanSalt = salt.trim().replace(Regex("[^a-zA-Z0-9_-]"), "").take(16)
+      val rand = (100..999).random()
+      return if (cleanSalt.isNotEmpty()) "${cleanPrefix}_${paddedTs}_${cleanSalt}_${rand}"
+      else "${cleanPrefix}_${paddedTs}_${rand}"
     }
   }
 }

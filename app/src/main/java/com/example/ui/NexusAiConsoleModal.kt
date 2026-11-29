@@ -3961,7 +3961,7 @@ private fun OrbitalHubSpatialStage(
     val safeW = maxWidth
     val safeH = maxHeight
     val aspect = safeW.value / safeH.value.coerceAtLeast(1f)
-    val isTabletDeck = safeH >= 480.dp || aspect < 1.76f
+    val isTabletDeck = aspect < 1.76f || safeH >= 560.dp
     val outerPadH = 4.dp
     val wingStackGap = 5.dp
     val minPodH = minOf(82.dp, (safeH * 0.225f).coerceAtLeast(68.dp))
@@ -3982,7 +3982,8 @@ private fun OrbitalHubSpatialStage(
     val topReadoutDy = (safeH * 0.5f - 32.dp).coerceIn(0.dp, outerR * 0.96f)
     val chordDx =
       kotlin.math.sqrt((outerR.value * outerR.value - topReadoutDy.value * topReadoutDy.value).coerceAtLeast(0f)).dp
-    val hubMainWingWidthDp = wingWidthDp.coerceIn(168.dp, if (isTabletDeck) 244.dp else 216.dp)
+    val maxSafeWingFitDp = (safeW * 0.5f - overwatchRadiusDp * 0.97f - outerPadH).coerceAtLeast(156.dp)
+    val hubMainWingWidthDp = wingWidthDp.coerceIn(156.dp, minOf(if (isTabletDeck) 244.dp else 216.dp, maxSafeWingFitDp))
     val curveTuckDp = (overwatchRadiusDp - chordDx).coerceIn(18.dp, 64.dp)
     val isHubMainBay = sideBayMode == RiftHubSideBayMode.HUB_MAIN
     val hubStageContext = LocalContext.current

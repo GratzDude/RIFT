@@ -3,15 +3,19 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.LocalPilotPrefs
+import com.example.data.RiftRepository
 import com.example.data.UgcModeration
 import com.example.engine.AnomalyType
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftCodex
 import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
+import com.example.engine.RiftSpriteBaker
 import com.example.engine.SpatialAnomalyEntity
 import com.example.engine.WallRect
 import kotlin.math.hypot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -838,6 +842,39 @@ class RiftAuditConsistencyTest {
       assertTrue(com.example.ui.RiftViewModel.hostBroadcastCustomPhysics)
     } finally {
       com.example.ui.RiftViewModel.hostBroadcastCustomPhysics = true
+    }
+  }
+
+  @Test
+  fun `build157 sortable event doc ids order chronologically across combat events comms and bug cards`() {
+    val t1 = 1_760_000_000_000L
+    val t2 = 1_760_000_005_000L
+    val t3 = 1_760_000_010_000L
+
+    val combatOld = RiftRepository.buildSortableEventDocId("ce", t1, "zzzz9999")
+    val combatNew = RiftRepository.buildSortableEventDocId("ce", t2, "aaaa1111")
+    assertTrue("Newer combat event ID ($combatNew) must sort after older ($combatOld)", combatNew > combatOld)
+    assertTrue("Combat ID must match time-first pattern", combatOld.matches(Regex("^ce_\\d{13}_.*$")))
+    assertTrue("Combat ID must match time-first pattern", combatNew.matches(Regex("^ce_\\d{13}_.*$")))
+
+    val commT1 = RiftRepository.buildSortableEventDocId("comm", t1)
+    val bugCardT2 = RiftRepository.buildSortableEventDocId("comm", t2, "bug")
+    val commT3 = RiftRepository.buildSortableEventDocId("comm", t3)
+    assertTrue("Bug card at t2 ($bugCardT2) must sort after chat at t1 ($commT1)", bugCardT2 > commT1)
+    assertTrue("Chat at t3 ($commT3) must sort after bug card at t2 ($bugCardT2)", commT3 > bugCardT2)
+    assertTrue("Bug card must share comm_ time-first prefix", bugCardT2.matches(Regex("^comm_\\d{13}_.*$")))
+  }
+
+  @Test
+  fun `build157 riftSpriteBaker initHubAssetContext initializes safely off main thread`() {
+    runBlocking(Dispatchers.Default) {
+      RiftSpriteBaker.initHubAssetContext(context)
+      val stationBmp = RiftSpriteBaker.safeZoneStationBitmap
+      val podBmp = RiftSpriteBaker.supplyPodFrameBitmap
+      val shipBmp = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+      assertTrue("safeZoneStationBitmap must have positive dimensions", stationBmp.width > 0 && stationBmp.height > 0)
+      assertTrue("supplyPodFrameBitmap must have positive dimensions", podBmp.width > 0 && podBmp.height > 0)
+      assertTrue("Ship 1 sprite must have positive dimensions", shipBmp.width > 0 && shipBmp.height > 0)
     }
   }
 }

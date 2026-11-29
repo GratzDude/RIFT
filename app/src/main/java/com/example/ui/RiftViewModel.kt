@@ -77,10 +77,22 @@ class RiftViewModel(
   val activeSectorId: StateFlow<String> = _activeSectorId.asStateFlow()
 
   private val _globalDirectoryActive = MutableStateFlow(true)
+  private val _hubMetaStreamsActive = MutableStateFlow(true)
+
+  @Volatile private var lastKnownLeaderboard: List<LeaderboardEntry> = emptyList()
+  @Volatile private var lastKnownSyndicates: List<SyndicateInfo> = emptyList()
+  @Volatile private var lastKnownSectorComms: List<SyndicateChatMessage> = emptyList()
+  @Volatile private var lastKnownPublicCustomGames: List<CloudCustomGameRoom> = emptyList()
 
   fun setGlobalDirectoryActive(active: Boolean) {
     if (_globalDirectoryActive.value != active) {
       _globalDirectoryActive.value = active
+    }
+  }
+
+  fun setHubMetaStreamsActive(active: Boolean) {
+    if (_hubMetaStreamsActive.value != active) {
+      _hubMetaStreamsActive.value = active
     }
   }
 
@@ -164,14 +176,18 @@ class RiftViewModel(
       )
 
   val leaderboardState: StateFlow<UiState<List<LeaderboardEntry>>> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
-          flowOf(UiState.Success(emptyList()))
+    combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
+      .distinctUntilChanged()
+      .flatMapLatest { shouldObserve ->
+        if (!shouldObserve) {
+          flowOf(UiState.Success(lastKnownLeaderboard))
         } else {
           repository
             .observeLeaderboard()
-            .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
+            .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { entries ->
+              lastKnownLeaderboard = entries
+              UiState.Success(entries)
+            }
             .retryWithExponentialBackoff("leaderboard")
             .catch { error ->
               if (error is CancellationException) throw error
@@ -287,14 +303,18 @@ class RiftViewModel(
       )
 
   val cloudSyndicatesState: StateFlow<UiState<List<SyndicateInfo>>> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
-          flowOf(UiState.Success(emptyList()))
+    combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
+      .distinctUntilChanged()
+      .flatMapLatest { shouldObserve ->
+        if (!shouldObserve) {
+          flowOf(UiState.Success(lastKnownSyndicates))
         } else {
           repository
             .observeCloudSyndicates()
-            .map<List<SyndicateInfo>, UiState<List<SyndicateInfo>>> { UiState.Success(it) }
+            .map<List<SyndicateInfo>, UiState<List<SyndicateInfo>>> { syndicates ->
+              lastKnownSyndicates = syndicates
+              UiState.Success(syndicates)
+            }
             .retryWithExponentialBackoff("cloudSyndicates")
             .catch { error ->
               if (error is CancellationException) throw error
@@ -304,19 +324,23 @@ class RiftViewModel(
       }
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = if (isCloudSessionReady()) UiState.Loading else UiState.Success(emptyList()),
       )
 
   val sectorCommsState: StateFlow<UiState<List<SyndicateChatMessage>>> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
-          flowOf(UiState.Success(emptyList()))
+    combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
+      .distinctUntilChanged()
+      .flatMapLatest { shouldObserve ->
+        if (!shouldObserve) {
+          flowOf(UiState.Success(lastKnownSectorComms))
         } else {
           repository
             .observeSectorComms()
-            .map<List<SyndicateChatMessage>, UiState<List<SyndicateChatMessage>>> { UiState.Success(it) }
+            .map<List<SyndicateChatMessage>, UiState<List<SyndicateChatMessage>>> { messages ->
+              lastKnownSectorComms = messages
+              UiState.Success(messages)
+            }
             .retryWithExponentialBackoff("sectorComms")
             .catch { error ->
               if (error is CancellationException) throw error
@@ -352,13 +376,18 @@ class RiftViewModel(
       )
 
   val publicCustomGamesState: StateFlow<List<CloudCustomGameRoom>> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
-          flowOf(emptyList())
+    combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
+      .distinctUntilChanged()
+      .flatMapLatest { shouldObserve ->
+        if (!shouldObserve) {
+          flowOf(lastKnownPublicCustomGames)
         } else {
           repository
             .observePublicCustomGames()
+            .map { rooms ->
+              lastKnownPublicCustomGames = rooms
+              rooms
+            }
             .retryWithExponentialBackoff("publicCustomGames")
             .catch { error ->
               if (error is CancellationException) throw error
@@ -643,7 +672,7 @@ class RiftViewModel(
 
     val msg =
       SyndicateChatMessage(
-        id = "comm_${now}_${(100..999).random()}",
+        id = RiftRepository.buildSortableEventDocId("comm", now),
         senderUid = currentUserId,
         senderCallsign = senderCallsign,
         senderSyndicateTag = senderSyndicateTag,

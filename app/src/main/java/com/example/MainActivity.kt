@@ -985,7 +985,6 @@ fun AppNavigation(
       startupProgress = 0.34f
       startupStatusText = "Preparing 2.5D Starfighters & Rift Station..."
       val prewarmUid = runCatching { auth.currentUser?.uid }.getOrNull() ?: permanentDeviceUid
-      RiftSpriteBaker.initHubAssetContext(context)
       withContext(Dispatchers.Default) {
         try {
           val preferredShip = localPrefs.getPreferredShipId(prewarmUid).coerceIn(1, 10)
@@ -995,6 +994,7 @@ fun AppNavigation(
           val savedTag = localPrefs.getSyndicateTag(prewarmUid)
           RiftSpriteBaker.activeHullTrimStyle = equippedTrim
           RiftCodex.updateActiveCustomShipSlot(loadedSlot)
+          RiftSpriteBaker.initHubAssetContext(context)
           RiftSpriteBaker.prewarmStartupAssets(
             activeShipId = preferredShip,
             trimStyle = equippedTrim,
@@ -1004,15 +1004,10 @@ fun AppNavigation(
           Log.e(RIFT_STARTUP_LOG_TAG, "Startup sprite prewarm fallback triggered", t)
         }
       }
-      startupProgress = 0.88f
-      startupStatusText = "Calibrating Sector Shaders & Audio..."
-      if (!isHeadless) {
-        delay(420L)
-      }
       startupProgress = 1.0f
       startupStatusText = "Ready to Rift In"
       if (!isHeadless) {
-        delay(180L)
+        delay(120L)
       }
     } catch (t: Throwable) {
       Log.e(RIFT_STARTUP_LOG_TAG, "Startup sequence recovered via safe fallback", t)
@@ -2290,10 +2285,11 @@ fun RiftArenaScreen(
     }
   }
 
-  LaunchedEffect(isNexusShellOpen, matchmakingQueueState.isQueueActive, engine.hasJoinedMatch) {
+  LaunchedEffect(isNexusShellOpen, matchmakingQueueState.isQueueActive, engine.hasJoinedMatch, frameTick) {
     viewModel.setGlobalDirectoryActive(
       isNexusShellOpen || matchmakingQueueState.isQueueActive || !engine.hasJoinedMatch
     )
+    viewModel.setHubMetaStreamsActive(isNexusShellOpen || !engine.hasJoinedMatch)
   }
 
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {

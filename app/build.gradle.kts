@@ -17,8 +17,8 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 155
-    versionName = "1.0.155"
+    versionCode = 157
+    versionName = "1.0.157"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -85,15 +85,16 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 tasks.withType<Test> {
-  maxHeapSize = "1024m"
+  maxHeapSize = "1536m"
   jvmArgs("-XX:MaxMetaspaceSize=384m")
   failFast = true
-  timeout.set(Duration.ofMinutes(2))
-  systemProperty("robolectric.offline", "true")
-  systemProperty(
-    "robolectric.dependency.dir",
-    "/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7",
-  )
+  timeout.set(Duration.ofMinutes(4))
+  val localRobolectricDir =
+    file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+  if (localRobolectricDir.isDirectory) {
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", localRobolectricDir.absolutePath)
+  }
   testLogging {
     events("passed", "failed", "skipped")
   }
@@ -158,7 +159,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
-  // debugImplementation(libs.androidx.compose.ui.test.manifest)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   // debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)

@@ -392,6 +392,13 @@ jobs:
           echo "RIFT_VERSION_NAME=$APP_VERSION_NAME" >> "$GITHUB_ENV"
           echo "Verified RIFT Play Console build applicationId=$APP_ID versionCode=$APP_VERSION_CODE versionName=$APP_VERSION_NAME"
 
+      - name: Run Deterministic Unit & Viewport Smoke Harness
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+
       - name: Build Debug APK & Signed Release AAB
         env:
           GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
@@ -777,6 +784,14 @@ jobs:
               log_tail = "No gradle-build.log found."
           log_tail = truncate_utf8(log_tail, 24000, "\n... [gradle log tail truncated] ...")
 
+          test_log_path = pathlib.Path("gradle-test.log")
+          if test_log_path.exists():
+              full_test_log = test_log_path.read_text(encoding="utf-8", errors="replace")
+              test_log_tail = "\n".join(full_test_log.splitlines()[-80:])
+          else:
+              test_log_tail = "No gradle-test.log found."
+          test_log_tail = truncate_utf8(test_log_tail, 12000, "\n... [gradle test log tail truncated] ...")
+
           rc_sha, _ = run_git(["rev-parse", "--verify", commit_sha])
           target_ref = commit_sha if (commit_sha != "unknown" and rc_sha == 0) else "HEAD"
           _, git_log_recent = run_git(["log", "-n", "5", "--oneline", target_ref])
@@ -810,6 +825,8 @@ jobs:
               f"{FENCE}text\n{diff_stat}\n{FENCE}\n\n"
               f"## 3. Gradle Build Output (Tail)\n"
               f"{FENCE}text\n{log_tail}\n{FENCE}\n\n"
+              f"## 3b. Unit & Viewport Smoke Test Output (Tail)\n"
+              f"{FENCE}text\n{test_log_tail}\n{FENCE}\n\n"
               f"## 4. Commit Diff (`{parent_ref}..{target_ref}`)\n"
               f"{FENCE}diff\n{diff_patch}\n{FENCE}\n"
           )

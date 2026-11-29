@@ -1,0 +1,615 @@
+package com.example
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.CloudSyncHealth
+import com.example.data.LeaderboardEntry
+import com.example.data.LivePilotState
+import com.example.data.LocalPilotPrefs
+import com.example.data.SyndicateInfo
+import com.example.engine.CustomShipLoadoutSlot
+import com.example.engine.RankedGameMode
+import com.example.engine.RiftCalibrationState
+import com.example.engine.RiftGameEngine
+import com.example.engine.RiftSoundSynthesizer
+import com.example.ui.CURRENT_RIFT_BUILD_VERSION
+import com.example.ui.NexusAiConsoleModal
+import com.example.ui.NexusChatMessage
+import com.example.ui.NexusCoreNode
+import com.example.ui.NexusForgeModal
+import com.example.ui.NexusForgeTab
+import com.example.ui.NexusStreamState
+import com.example.ui.OverwatchRiftInstance
+import com.example.ui.RiftChangelogModal
+import com.example.ui.theme.MyApplicationTheme
+import kotlin.math.abs
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class RiftViewportSmokeTest {
+
+  @get:Rule
+  val composeTestRule = createComposeRule()
+
+  @Before
+  fun setUp() {
+    RiftSoundSynthesizer.notifyAppForegroundState(false)
+    RiftCalibrationState.resetAll(context = null, engine = null)
+  }
+
+  @After
+  fun tearDown() {
+    RiftSoundSynthesizer.notifyAppForegroundState(false)
+    RiftSoundSynthesizer.activeInstance?.release()
+    RiftSoundSynthesizer.activeInstance = null
+    RiftCalibrationState.resetAll(context = null, engine = null)
+  }
+
+  private fun settleUi() {
+    if (composeTestRule.mainClock.autoAdvance) {
+      composeTestRule.waitForIdle()
+    } else {
+      composeTestRule.mainClock.advanceTimeByFrame()
+      composeTestRule.waitForIdle()
+    }
+  }
+
+  private fun assertAllVisibleTagsInsideRoot(tags: List<String>) {
+    settleUi()
+    val rootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val rootLeftPx = rootNode.positionInRoot.x
+    val rootTopPx = rootNode.positionInRoot.y
+    val rootWidthPx = rootNode.size.width.toFloat()
+    val rootHeightPx = rootNode.size.height.toFloat()
+    val rootRightPx = rootLeftPx + rootWidthPx
+    val rootBottomPx = rootTopPx + rootHeightPx
+    assertTrue("Root width must be positive ($rootWidthPx px)", rootWidthPx > 0f)
+    assertTrue("Root height must be positive ($rootHeightPx px)", rootHeightPx > 0f)
+    val tolerancePx = 2f * rootNode.layoutInfo.density.density
+    for (tag in tags) {
+      val matches = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("Expected testTag '$tag' to exist in composition tree", matches.isNotEmpty())
+      val node = matches.first()
+      val leftPx = node.positionInRoot.x
+      val topPx = node.positionInRoot.y
+      val widthPx = node.size.width.toFloat()
+      val heightPx = node.size.height.toFloat()
+      val rightPx = leftPx + widthPx
+      val bottomPx = topPx + heightPx
+      assertTrue("Tag '$tag' has non-positive width ($widthPx px)", widthPx > 0f)
+      assertTrue("Tag '$tag' has non-positive height ($heightPx px)", heightPx > 0f)
+      assertTrue(
+        "Tag '$tag' clipped left: left=${leftPx}px, rootLeft=${rootLeftPx}px",
+        leftPx >= rootLeftPx - tolerancePx,
+      )
+      assertTrue(
+        "Tag '$tag' clipped right: right=${rightPx}px, rootRight=${rootRightPx}px",
+        rightPx <= rootRightPx + tolerancePx,
+      )
+      assertTrue(
+        "Tag '$tag' clipped top: top=${topPx}px, rootTop=${rootTopPx}px",
+        topPx >= rootTopPx - tolerancePx,
+      )
+      assertTrue(
+        "Tag '$tag' clipped bottom: bottom=${bottomPx}px, rootBottom=${rootBottomPx}px",
+        bottomPx <= rootBottomPx + tolerancePx,
+      )
+    }
+  }
+
+  private fun assertNoBannedCopyOrEmojis() {
+    composeTestRule.waitForIdle()
+    val allNodes =
+      composeTestRule.onAllNodes(SemanticsMatcher("all_semantics_nodes") { true }, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+    val collectedStrings = ArrayList<String>(allNodes.size * 2)
+    for (node in allNodes) {
+      val cfg = node.config
+      if (SemanticsProperties.Text in cfg) {
+        cfg[SemanticsProperties.Text].forEach { collectedStrings.add(it.text) }
+      }
+      if (SemanticsProperties.EditableText in cfg) {
+        collectedStrings.add(cfg[SemanticsProperties.EditableText].text)
+      }
+      if (SemanticsProperties.ContentDescription in cfg) {
+        collectedStrings.addAll(cfg[SemanticsProperties.ContentDescription])
+      }
+    }
+    for (raw in collectedStrings) {
+      if (raw.isEmpty()) continue
+      for (ch in raw) {
+        val code = ch.code
+        val isEmoji =
+          Character.isSurrogate(ch) ||
+            code == 0xFE0F ||
+            code in 0x2600..0x27BF ||
+            code in 0x23E9..0x23FF ||
+            code == 0x2B50 ||
+            code == 0x2B55
+        assertFalse("Found disallowed emoji/symbol U+${code.toString(16)} in UI string: '$raw'", isEmoji)
+      }
+      for (pattern in BANNED_COPY_PATTERNS) {
+        if (raw.equals("STRIKE WING VANGUARD", ignoreCase = true)) continue
+        assertFalse(
+          "Found banned jargon matching '${pattern.pattern}' in UI string: '$raw'",
+          pattern.containsMatchIn(raw),
+        )
+      }
+    }
+  }
+
+  private fun clickFirstTag(tag: String, scrollFirst: Boolean = false) {
+    val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).onFirst()
+    if (scrollFirst) {
+      runCatching { node.performScrollTo() }
+    }
+    node.performClick()
+    settleUi()
+  }
+
+  private fun buildSampleOverwatchInstances(): List<OverwatchRiftInstance> =
+    listOf(
+      OverwatchRiftInstance(
+        key = "SECTOR_CONVERGENCE",
+        modeTitle = "SECTOR CONVERGENCE",
+        riftLabel = "SECTOR ALPHA",
+        rankedMode = RankedGameMode.SECTOR_CONVERGENCE,
+        customConfig = null,
+        pilotCount = 6,
+        combinedResonance = 1860,
+        seedSalt = 101,
+        avgResonance = 310,
+        remainingSeconds = 2400,
+      ),
+      OverwatchRiftInstance(
+        key = "FLUX_CORE",
+        modeTitle = "FLUX CORE",
+        riftLabel = "CORE BETA",
+        rankedMode = RankedGameMode.FLUX_CORE,
+        customConfig = null,
+        pilotCount = 4,
+        combinedResonance = 1120,
+        seedSalt = 202,
+        avgResonance = 280,
+        remainingSeconds = 1800,
+      ),
+    )
+
+  private fun buildSamplePilots(): List<LivePilotState> =
+    listOf(
+      LivePilotState(
+        id = "pilot_2",
+        userId = "pilot_2",
+        callsign = "VANGUARD",
+        syndicateTag = "NOVA",
+        shipId = 2L,
+        sectorId = "RIFT_HUB",
+        bounty = 420L,
+        liveResonance = 420L,
+      ),
+      LivePilotState(
+        id = "pilot_3",
+        userId = "pilot_3",
+        callsign = "SPECTRE",
+        syndicateTag = "SOL",
+        shipId = 5L,
+        sectorId = "SECTOR_CONVERGENCE",
+        bounty = 610L,
+        liveResonance = 610L,
+      ),
+    )
+
+  private fun buildSampleSyndicates(): List<SyndicateInfo> =
+    listOf(
+      SyndicateInfo(
+        tag = "NOVA",
+        name = "SOLAR NOVA",
+        motto = "Hold the Rift horizon.",
+        memberCount = 12,
+        combinedBounty = 9400L,
+        isCustom = false,
+      ),
+    )
+
+  private fun buildSampleLeaderboard(): List<LeaderboardEntry> =
+    listOf(
+      LeaderboardEntry(
+        userId = "pilot_1",
+        callsign = "TESTPILOT",
+        syndicateTag = "NOVA",
+        shipId = 1L,
+        pvpBounty = 320L,
+        allTimeBounty = 320L,
+      ),
+      LeaderboardEntry(
+        userId = "pilot_2",
+        callsign = "VANGUARD",
+        syndicateTag = "NOVA",
+        shipId = 2L,
+        pvpBounty = 420L,
+        allTimeBounty = 420L,
+      ),
+    )
+
+  private class HubHarnessCounters {
+    var showWelcome by mutableStateOf(true)
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var enterPracticeRiftCount by mutableIntStateOf(0)
+    var openForgeCount by mutableIntStateOf(0)
+    var openChangelogCount by mutableIntStateOf(0)
+  }
+
+  private fun mountHubHarness(): HubHarnessCounters {
+    val state = HubHarnessCounters()
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999999L,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 3,
+            syndicateOnlineCount = 2,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            onEnterPracticeRift = { state.enterPracticeRiftCount++ },
+            onOpenHowToPlayTutorial = { state.enterPracticeRiftCount++ },
+            activeNode = state.activeNode,
+            onSelectNode = { state.activeNode = it },
+            onSelectNexusLobby = { state.activeNode = NexusCoreNode.ORBITAL_HUB },
+            onOpenForge = { state.openForgeCount++ },
+            onOpenChangelogModal = { state.openChangelogCount++ },
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = state.showWelcome,
+            onDismissStartupWelcomePrompt = { state.showWelcome = false },
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+    return state
+  }
+
+  private fun verifyHubMainAndFullBaySweep(state: HubHarnessCounters) {
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    assertNoBannedCopyOrEmojis()
+
+    // 1. Hangar Deck -> Rift Frame Drydock -> Return to Hub
+    clickFirstTag("nexus_node_hangar_deck")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub", "hangar_bay_open_studio"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("hangar_bay_open_studio")
+    assertAllVisibleTagsInsideRoot(
+      listOf("nexus_btn_back_to_hub", "rift_frame_left_loadout_bay", "overwatch_rift_frame_drydock"),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+
+    // 2. Resonance Bay -> Return to Hub
+    clickFirstTag("nexus_node_resonance")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 3. Active Rifts Bay -> Return to Hub
+    clickFirstTag("nexus_node_convergence_gate")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 4. Full-Screen Subspace Comms -> Return to Hub
+    clickFirstTag("nexus_node_subspace_comms")
+    assertEquals(NexusCoreNode.SUBSPACE_COMMS, state.activeNode)
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+    assertEquals(NexusCoreNode.ORBITAL_HUB, state.activeNode)
+
+    // 5. Squadron Bay -> Return to Hub
+    clickFirstTag("nexus_top_wing")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 6. Syndicates Bay -> Return to Hub
+    clickFirstTag("nexus_top_syn")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 7. Pilot Dossier Bay -> Return to Hub
+    clickFirstTag("nexus_top_callsign")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 8. Rift Shards Store Bay -> Return to Hub
+    clickFirstTag("nexus_top_shards")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_btn_back_to_hub")
+
+    // 9. Helm Systems (Controls / Audio / System), Patch Log, Star Forge, Codex tabs -> Return to Hub
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_btn_back_to_hub",
+        "helm_left_systems_bay",
+        "helm_systems_tab_0",
+        "helm_systems_tab_1",
+        "helm_systems_tab_2",
+        "helm_open_changelog",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+
+    val changelogBefore = state.openChangelogCount
+    clickFirstTag("helm_open_changelog")
+    assertEquals(changelogBefore + 1, state.openChangelogCount)
+
+    clickFirstTag("helm_systems_tab_1")
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("helm_systems_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("helm_open_star_forge"))
+    val forgeBefore = state.openForgeCount
+    clickFirstTag("helm_open_star_forge", scrollFirst = true)
+    assertEquals(forgeBefore + 1, state.openForgeCount)
+
+    for (codexIdx in 0..4) {
+      clickFirstTag("helm_codex_tab_$codexIdx")
+      assertNoBannedCopyOrEmojis()
+    }
+
+    clickFirstTag("nexus_btn_back_to_hub")
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun phone960x540_hubCornerPodsAndFullBaySweep_zeroClippingOrCrash() {
+    val state = mountHubHarness()
+
+    // Welcome briefing verification & full 6-step guided Hub tutorial walkthrough
+    assertAllVisibleTagsInsideRoot(
+      listOf("rift_startup_welcome_prompt", "welcome_btn_skip", "welcome_btn_tutorial"),
+    )
+    assertNoBannedCopyOrEmojis()
+
+    clickFirstTag("welcome_btn_tutorial")
+    assertFalse("Welcome overlay should dismiss when Tutorial starts", state.showWelcome)
+
+    for (step in 1..6) {
+      assertAllVisibleTagsInsideRoot(listOf("hub_guided_tutorial_card", "hub_tutorial_btn_next"))
+      assertNoBannedCopyOrEmojis()
+      clickFirstTag("hub_tutorial_btn_next")
+    }
+    assertEquals(1, state.enterPracticeRiftCount)
+
+    verifyHubMainAndFullBaySweep(state)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h600dp-land-xhdpi")
+  fun tablet88Inch16x10_hubAndSubBays_zeroClippingOrCrash() {
+    val state = mountHubHarness()
+
+    assertAllVisibleTagsInsideRoot(
+      listOf("rift_startup_welcome_prompt", "welcome_btn_skip", "welcome_btn_tutorial"),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("welcome_btn_skip")
+    assertFalse("Welcome overlay should dismiss on Skip", state.showWelcome)
+
+    verifyHubMainAndFullBaySweep(state)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w800dp-h500dp-land-xhdpi")
+  fun starForge1to1Bypass_preservesNativeDensityAndExitsCleanly() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val sfx = RiftSoundSynthesizer(context.cacheDir)
+    val engine = RiftGameEngine(sfx = sfx)
+    val localPrefs = LocalPilotPrefs(context)
+
+    var nativeDensity = 0f
+    var bypassCapturedDensity = 0f
+    var scaledCapturedDensity = 0f
+    var showChangelog by mutableStateOf(false)
+    var exitedToHub by mutableStateOf(false)
+    var changelogAcknowledged by mutableStateOf(false)
+
+    composeTestRule.mainClock.autoAdvance = false
+    try {
+      composeTestRule.setContent {
+        MyApplicationTheme {
+          nativeDensity = LocalDensity.current.density
+          if (!showChangelog) {
+            DeviceAwareModalAutoScaler(bypassScaling = false) {
+              scaledCapturedDensity = LocalDensity.current.density
+            }
+            DeviceAwareModalAutoScaler(bypassScaling = true) {
+              bypassCapturedDensity = LocalDensity.current.density
+              NexusForgeModal(
+                engine = engine,
+                sfx = sfx,
+                localPrefs = localPrefs,
+                currentUserId = "pilot_1",
+                callsign = "TESTPILOT",
+                syndicateTag = "NOVA",
+                pilotLevel = 1,
+                riftShards = 999999L,
+                selectedShipId = 1,
+                activeCustomSlot = CustomShipLoadoutSlot(),
+                slot9BUnlocked = true,
+                slot9CUnlocked = false,
+                slot9DUnlocked = false,
+                slot9EUnlocked = false,
+                unlockFullNinthShipOverride = false,
+                sfxEnabled = false,
+                musicEnabled = false,
+                musicBpm = 120,
+                musicVolume = 0.5f,
+                sfxVolume = 0.5f,
+                initialTab = NexusForgeTab.DEV_STUDIO_STAGE,
+                isFullScreenStage = true,
+                onExitToNexusHub = { exitedToHub = true },
+              )
+            }
+          } else {
+            DeviceAwareModalAutoScaler(bypassScaling = false) {
+              RiftChangelogModal(
+                lastSeenBuild = CURRENT_RIFT_BUILD_VERSION - 1,
+                onAcknowledgeAndContinue = { changelogAcknowledged = true },
+              )
+            }
+          }
+        }
+      }
+      settleUi()
+      composeTestRule.mainClock.advanceTimeByFrame()
+
+      assertTrue("Native density must be positive", nativeDensity > 0f)
+      assertEquals(
+        "bypassScaling = true must preserve exact native density",
+        nativeDensity,
+        bypassCapturedDensity,
+        0.001f,
+      )
+      assertTrue(
+        "bypassScaling = false should compute virtual viewport density distinct from xhdpi native when viewport scales",
+        abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
+      )
+      assertAllVisibleTagsInsideRoot(
+        listOf("nexus_forge_modal", "dev_forge_interactive_stage_canvas", "forge_btn_back_to_tabs"),
+      )
+
+      clickFirstTag("forge_btn_back_to_tabs")
+      assertTrue("Star Forge exit button must invoke onExitToNexusHub", exitedToHub)
+      assertFalse("Slider drag state must be cleared on exit", RiftCalibrationState.isDraggingAnySlider)
+
+      // Verify RiftChangelogModal mounts cleanly and dismisses via changelog_btn_continue
+      composeTestRule.runOnUiThread { showChangelog = true }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_changelog_modal", "changelog_btn_continue"))
+      clickFirstTag("changelog_btn_continue")
+      assertTrue("Changelog acknowledge button must invoke dismissal callback", changelogAcknowledged)
+    } finally {
+      composeTestRule.mainClock.autoAdvance = true
+      sfx.release()
+      RiftSoundSynthesizer.activeInstance = null
+    }
+  }
+
+  @Test
+  fun audioLifecycleSilence_togglesCleanlyAcrossPauseAndResume() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val sfx = RiftSoundSynthesizer(context.cacheDir)
+    try {
+      RiftSoundSynthesizer.activeInstance = sfx
+
+      RiftSoundSynthesizer.notifyAppForegroundState(false)
+      assertFalse(
+        "Audio foreground state must be false after backgrounding",
+        RiftSoundSynthesizer.isAppCurrentlyForeground(),
+      )
+
+      RiftSoundSynthesizer.notifyAppForegroundState(true)
+      assertTrue(
+        "Audio foreground state must be true after resuming",
+        RiftSoundSynthesizer.isAppCurrentlyForeground(),
+      )
+
+      RiftSoundSynthesizer.notifyAppForegroundState(false)
+      assertFalse(
+        "Audio foreground state must return to false on pause/stop",
+        RiftSoundSynthesizer.isAppCurrentlyForeground(),
+      )
+    } finally {
+      sfx.release()
+      RiftSoundSynthesizer.activeInstance = null
+    }
+  }
+
+  companion object {
+    private val HUB_MAIN_CORE_TAGS =
+      listOf(
+        "nexus_top_callsign",
+        "nexus_btn_how_to_play",
+        "nexus_top_shards",
+        "nexus_node_helm_systems",
+        "nexus_top_syn",
+        "nexus_top_wing",
+        "nexus_node_hangar_deck",
+        "nexus_node_resonance",
+        "nexus_node_subspace_comms",
+        "nexus_node_convergence_gate",
+      )
+
+    private val BANNED_COPY_PATTERNS =
+      listOf(
+        Regex("\\bNEXUS\\s+HUB\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bNEXUS\\s+AI\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bNEXUS\\s+STATION\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bHVT\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bDYSON\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bBOUNTY\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bBTY\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bCLANS\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bDOOMSDAY\\b", RegexOption.IGNORE_CASE),
+        Regex("HOW\\s+TO\\?", RegexOption.IGNORE_CASE),
+        Regex("\\bSTRIKE\\s+WING\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bPILOT\\s+LEVEL\\b", RegexOption.IGNORE_CASE),
+      )
+  }
+}
