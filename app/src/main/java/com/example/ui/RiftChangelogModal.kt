@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 150
+const val CURRENT_RIFT_BUILD_VERSION = 151
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 151,
+      versionTag = "v1.0.151 // BUILD #151",
+      releaseDate = "Nov 29, 2026",
+      headline = "True 1:1 Un-Warped Scoop 1 Overwatch Frame, Split Top & Bottom Scoop Readouts, Resonance-Matched Crystal Facets & Conduit Lightning, and Enlarged 46dp Jagged Rift Shard",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True 1:1 Un-Warped Scoop 1 Overwatch Frame: Upgraded the Hub artwork pipeline to decode the Overwatch outer frame at high resolution and draw it at a crisp 1:1 square fit, matching the live circular playfield cleanly to the inner gold lip so storm walls never bleed into the top or bottom scoops.",
+          "Split Top & Bottom Scoop Readouts: Anchored the two-line OVERWATCH header (or active RIFT HUB window title) dead-center inside the 12 o'clock concave notch, and moved the live countdown timer, average Resonance, active pilot count, and 1x zoom reset directly onto the recessed 6 o'clock dark gunmetal plate.",
+          "Resonance-Matched Crystal Facets & Pulsing Conduit Lightning: Locked all six glowing sapphire-cyan crystals to their exact bezel mounts with diamond-facet cross-glints and multi-layer sapphire-cyan lightning arcs rippling along the recessed left and right conduit trenches—surging full-ring in cyan and solar gold whenever you charge a ship.",
+          "Enlarged Vivid Jagged Rift Shard Button: Enlarged the bottom-left Rift Shard emblem to 46dp with a tight dark-indigo and cyan radial contrast halo behind the gem and crisp white-ice balance numbers directly beneath.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 150,
       versionTag = "v1.0.150 // BUILD #150",
       releaseDate = "Nov 29, 2026",
       headline = "Stationary Scooped Overwatch Frame with Crystal Lightning, Universal Scoop Window Identifier, Single Jagged Rift Shard, Hub-First Startup & Plain-English Welcome/Tutorial",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SCOOP HUB & WELCOME",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
