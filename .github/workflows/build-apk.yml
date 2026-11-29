@@ -19,6 +19,46 @@ jobs:
         with:
           fetch-depth: 2
 
+      - name: Unpack & File Uploaded 3D Assets into drawable-nodpi
+        run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          MOVED=0
+          shopt -s nullglob nocaseglob
+          for z in incoming-assets/*.zip *.zip; do
+            [ -f "$z" ] || continue
+            TMP_UNPACK=$(mktemp -d)
+            unzip -oq "$z" -d "$TMP_UNPACK" || true
+            while IFS= read -r -d '' f; do
+              base=$(basename "$f")
+              lower=$(echo "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/_/g')
+              cp -f "$f" "app/src/main/res/drawable-nodpi/$lower"
+              MOVED=1
+            done < <(find "$TMP_UNPACK" -type f \( -iname 'ic_hub_*_3d.png' -o -iname 'ic_hub_*_3d.webp' \) -print0)
+            rm -rf "$TMP_UNPACK"
+            if [[ "$z" == incoming-assets/* ]]; then
+              rm -f "$z"
+              MOVED=1
+            fi
+          done
+          for f in incoming-assets/ic_hub_*_3d.png incoming-assets/ic_hub_*_3d.webp ic_hub_*_3d.png ic_hub_*_3d.webp; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            lower=$(echo "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/_/g')
+            mv -f "$f" "app/src/main/res/drawable-nodpi/$lower"
+            MOVED=1
+          done
+          shopt -u nullglob nocaseglob
+          if [ "$MOVED" -eq 1 ] && [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets 2>/dev/null || true)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add -A app/src/main/res/drawable-nodpi
+            if [ -d "incoming-assets" ]; then
+              git add -A incoming-assets || true
+            fi
+            git commit -m "chore: auto-file uploaded 3D hub drawable-nodpi assets [skip ci]" || true
+            git push origin HEAD:main || true
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -648,6 +688,25 @@ jobs:
           if not vol_lines:
               vol_lines.append("- (No RIFT-codebase-*.md volumes found on disk)")
 
+          drawable_nodpi_dir = pathlib.Path("app/src/main/res/drawable-nodpi")
+          drawable_assets = (
+              sorted(
+                  [
+                      p for p in drawable_nodpi_dir.iterdir()
+                      if p.is_file() and p.suffix.lower() in (".png", ".webp")
+                  ],
+                  key=lambda p: p.name.lower(),
+              )
+              if drawable_nodpi_dir.exists() and drawable_nodpi_dir.is_dir()
+              else []
+          )
+          asset_lines = [
+              f"- `{ap.name}` ({ap.stat().st_size:,} bytes)"
+              for ap in drawable_assets
+          ]
+          if not asset_lines:
+              asset_lines.append("- (No authored .png/.webp assets in app/src/main/res/drawable-nodpi yet)")
+
           table_rows = [
               "| File Path | Lines | UTF-8 Bytes | Slice Locations |",
               "| --- | ---: | ---: | --- |",
@@ -665,6 +724,8 @@ jobs:
               f"- **Total Slices:** `{len(slices)}` (`RIFT-slice-01.md` .. `RIFT-slice-{len(slices):02d}.md`, each `<= {SLICE_MAX_BYTES:,}` bytes)\n\n"
               f"## 4-Volume Codebase Snapshots\n"
               + "\n".join(vol_lines)
+              + "\n\n## Drawable-Nodpi Binary Assets\n"
+              + "\n".join(asset_lines)
               + "\n\n## Complete File-to-Slice Map\n"
               + "\n".join(table_rows)
               + "\n"

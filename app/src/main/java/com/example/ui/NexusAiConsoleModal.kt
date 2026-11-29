@@ -101,6 +101,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shadow
@@ -471,7 +472,7 @@ internal fun Spinning25dShipWithOrbitingFlux(
   isBestShip: Boolean = false,
   isSelected: Boolean = false,
   sizeDp: Dp = 54.dp,
-  orbitingFluxCount: Int = 5,
+  @Suppress("UNUSED_PARAMETER") orbitingFluxCount: Int = 5,
   trimStyleOverride: Int? = null,
   previewFinisherId: Int? = null,
   previewWarpStyleId: Int? = null,
@@ -492,7 +493,6 @@ internal fun Spinning25dShipWithOrbitingFlux(
         trimStyleOverride = effectiveTrim,
       ).asImageBitmap()
     }
-  val fluxBmp = remember(visualRev, spriteRev) { RiftSpriteBaker.fluxIconBitmap.asImageBitmap() }
 
   Box(
     modifier = modifier.size(sizeDp),
@@ -559,17 +559,6 @@ internal fun Spinning25dShipWithOrbitingFlux(
           )
         }
       }
-
-      // Charged Harmonic Plasma Orbit Track
-      if (isCharged) {
-        val orbitR = minDim * 0.425f
-        drawCircle(
-          color = Color(0x4000F5D4),
-          radius = orbitR,
-          center = center,
-          style = Stroke(width = 1.25.dp.toPx()),
-        )
-      }
     }
 
     // 2. Slowly Spinning 2.5D Ship Sprite (with subtle phase offset per ship hull)
@@ -578,7 +567,7 @@ internal fun Spinning25dShipWithOrbitingFlux(
     val hullFraction =
       when {
         hasCosmeticFx -> 0.58f
-        isCharged -> 0.66f
+        isCharged -> 0.68f
         else -> 0.72f
       }
     Image(
@@ -591,29 +580,6 @@ internal fun Spinning25dShipWithOrbitingFlux(
             rotationZ = (shipSpinDeg + clampedId * 27f) % 360f
           },
     )
-
-    // 3. Orbiting 3D Flux Icons Ringing the Charged Ship (suppressed during dedicated FX preview)
-    if (isCharged && orbitingFluxCount > 0 && !hasCosmeticFx) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val minDim = size.minDimension
-        if (minDim <= 8f) return@Canvas
-        val cx = center.x
-        val cy = center.y
-        val orbitR = minDim * 0.425f
-        val iconPx = (minDim * 0.22f).roundToInt().coerceAtLeast(8)
-        val halfIcon = iconPx * 0.5f
-        for (idx in 0 until orbitingFluxCount) {
-          val ang = fluxOrbitRad + idx * ((2.0 * PI) / orbitingFluxCount.toDouble()).toFloat()
-          val ix = (cx + cos(ang) * orbitR - halfIcon).roundToInt()
-          val iy = (cy + sin(ang) * orbitR - halfIcon).roundToInt()
-          drawImage(
-            image = fluxBmp,
-            dstOffset = IntOffset(ix, iy),
-            dstSize = IntSize(iconPx, iconPx),
-          )
-        }
-      }
-    }
 
     // 4. Live Animated Overwatch Preview FX (Resonance Leader Halos 0..3, Warp Signatures 0..3, Kill Finishers 0..4)
     if (hasCosmeticFx) {
@@ -3976,6 +3942,14 @@ private fun OrbitalHubSpatialStage(
     val topReadoutDy = (safeH * 0.5f - 32.dp).coerceIn(0.dp, outerR * 0.96f)
     val chordDx =
       kotlin.math.sqrt((outerR.value * outerR.value - topReadoutDy.value * topReadoutDy.value).coerceAtLeast(0f)).dp
+    val hubMainWingWidthDp = wingWidthDp.coerceIn(168.dp, if (isTabletDeck) 244.dp else 216.dp)
+    val curveTuckDp = (overwatchRadiusDp - chordDx).coerceIn(18.dp, 64.dp)
+    val isHubMainBay = sideBayMode == RiftHubSideBayMode.HUB_MAIN
+    val hubStageContext = LocalContext.current
+    remember(hubStageContext) {
+      RiftSpriteBaker.initHubAssetContext(hubStageContext)
+      true
+    }
     val topLeftCornerMaxWidthDp =
       (safeW * 0.5f - chordDx - openCornerAnchorDp - 4.dp).coerceIn(136.dp, 280.dp)
     val openCornerMaxWidthDp =
@@ -4152,11 +4126,20 @@ private fun OrbitalHubSpatialStage(
       // 2. PORT FLANKING 3D COCKPIT WING
       HubDigitizingScanlineBox(
         modifier =
-          Modifier.align(Alignment.CenterStart)
-            .zIndex(1f)
-            .padding(start = outerPadH, top = 2.dp, bottom = 2.dp)
-            .width(wingWidthDp)
-            .fillMaxHeight()
+          (if (isHubMainBay) {
+            Modifier.align(Alignment.Center)
+              .zIndex(1f)
+              .offset(x = -(overwatchRadiusDp + hubMainWingWidthDp * 0.5f - 14.dp))
+              .padding(vertical = 2.dp)
+              .width(hubMainWingWidthDp)
+              .fillMaxHeight()
+          } else {
+            Modifier.align(Alignment.CenterStart)
+              .zIndex(1f)
+              .padding(start = outerPadH, top = 2.dp, bottom = 2.dp)
+              .width(wingWidthDp)
+              .fillMaxHeight()
+          })
             .then(
               if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                 Modifier.cockpitReticleSurface(
@@ -4192,7 +4175,7 @@ private fun OrbitalHubSpatialStage(
                 verticalArrangement = Arrangement.spacedBy(wingStackGap),
               ) {
                 PortTopPilotPod(
-                  modifier = Modifier.fillMaxWidth().padding(end = 18.dp),
+                  modifier = Modifier.fillMaxWidth().padding(start = curveTuckDp * 0.55f, end = 12.dp),
                   heightDp = cornerPodHeight,
                   isTabletDeck = isTabletDeck,
                   pilotIdentityLabel = pilotIdentityLabel,
@@ -4219,13 +4202,8 @@ private fun OrbitalHubSpatialStage(
                   heroHubMode = true,
                   testTag = "nexus_node_hangar_deck",
                   visualContent = { sizeDp ->
-                    Spinning25dShipWithOrbitingFlux(
+                    HangarStationaryDockingVisual(
                       shipId = hangarIndicatedShipId,
-                      shipSpinDeg = shipSpinDeg,
-                      fluxOrbitRad = fluxOrbitRad,
-                      isCharged = hasChargedShip,
-                      isBestShip = resolvedBestShipId in 1..10 && hangarIndicatedShipId == resolvedBestShipId,
-                      isSelected = isHangarSelected,
                       sizeDp = sizeDp,
                     )
                   },
@@ -4259,6 +4237,7 @@ private fun OrbitalHubSpatialStage(
                 )
 
                 PortBottomTelemetryPod(
+                  modifier = Modifier.fillMaxWidth().padding(start = curveTuckDp * 0.45f, end = 6.dp),
                   heightDp = cornerPodHeight,
                   isTabletDeck = isTabletDeck,
                   isInMatch = isInMatch,
@@ -4827,11 +4806,20 @@ private fun OrbitalHubSpatialStage(
       // 3. STARBOARD FLANKING 3D COCKPIT WING
       HubDigitizingScanlineBox(
         modifier =
-          Modifier.align(Alignment.CenterEnd)
-            .zIndex(1f)
-            .padding(end = outerPadH, top = 2.dp, bottom = 2.dp)
-            .width(wingWidthDp)
-            .fillMaxHeight()
+          (if (isHubMainBay) {
+            Modifier.align(Alignment.Center)
+              .zIndex(1f)
+              .offset(x = (overwatchRadiusDp + hubMainWingWidthDp * 0.5f - 14.dp))
+              .padding(vertical = 2.dp)
+              .width(hubMainWingWidthDp)
+              .fillMaxHeight()
+          } else {
+            Modifier.align(Alignment.CenterEnd)
+              .zIndex(1f)
+              .padding(end = outerPadH, top = 2.dp, bottom = 2.dp)
+              .width(wingWidthDp)
+              .fillMaxHeight()
+          })
             .then(
               if (hubTutorialStep in listOf(3, 4, 5, 6)) {
                 Modifier.cockpitReticleSurface(
@@ -4871,7 +4859,7 @@ private fun OrbitalHubSpatialStage(
                 verticalArrangement = Arrangement.spacedBy(wingStackGap),
               ) {
                 StarboardTopCommandPod(
-                  modifier = Modifier.fillMaxWidth().padding(start = 18.dp),
+                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = curveTuckDp * 0.55f),
                   heightDp = cornerPodHeight,
                   isTabletDeck = isTabletDeck,
                   isInMatch = isInMatch,
@@ -4930,6 +4918,7 @@ private fun OrbitalHubSpatialStage(
                 )
 
                 StarboardBottomUplinkPod(
+                  modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = curveTuckDp * 0.45f),
                   heightDp = cornerPodHeight,
                   isTabletDeck = isTabletDeck,
                   syndicateTag = syndicateTag,
@@ -6142,7 +6131,7 @@ private fun PortTopPilotPod(
         )
         .padding(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.Start,
+    horizontalArrangement = Arrangement.End,
   ) {
     Row(
       modifier =
@@ -6152,7 +6141,7 @@ private fun PortTopPilotPod(
           .clickable { onClickCallsign() }
           .testTag("nexus_top_callsign"),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
     ) {
       SwirlingRiftVortexGlyph(
         modifier = Modifier.size(22.dp),
@@ -6161,6 +6150,7 @@ private fun PortTopPilotPod(
       Column(
         modifier = Modifier.weight(1f, fill = false),
         verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.End,
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -6202,6 +6192,7 @@ private fun PortTopPilotPod(
 
 @Composable
 private fun PortBottomTelemetryPod(
+  modifier: Modifier = Modifier.fillMaxWidth(),
   heightDp: Dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   isInMatch: Boolean,
@@ -6212,7 +6203,7 @@ private fun PortBottomTelemetryPod(
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   Row(
     modifier =
-      Modifier.fillMaxWidth()
+      modifier
         .height(heightDp)
         .chamferedSciFiPodSurface(
           isRightSide = false,
@@ -6221,12 +6212,11 @@ private fun PortBottomTelemetryPod(
         )
         .padding(horizontal = 6.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
   ) {
     Column(
       modifier =
-        Modifier.weight(1f)
-          .fillMaxHeight()
+        Modifier.fillMaxHeight()
           .minimumInteractiveComponentSize()
           .clickable { onOpenHowToPlayTutorial() }
           .padding(horizontal = 4.dp)
@@ -6259,8 +6249,7 @@ private fun PortBottomTelemetryPod(
 
     Column(
       modifier =
-        Modifier.weight(1f)
-          .fillMaxHeight()
+        Modifier.fillMaxHeight()
           .minimumInteractiveComponentSize()
           .clickable { onClickShards() }
           .padding(horizontal = 4.dp)
@@ -6322,7 +6311,7 @@ private fun StarboardTopCommandPod(
         )
         .padding(horizontal = 6.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = if (isInMatch) Arrangement.SpaceBetween else Arrangement.End,
+    horizontalArrangement = if (isInMatch) Arrangement.SpaceBetween else Arrangement.Start,
   ) {
     Column(
       modifier =
@@ -6332,7 +6321,7 @@ private fun StarboardTopCommandPod(
           .clickable { onOpenHelmSystems() }
           .testTag("nexus_node_helm_systems"),
       verticalArrangement = Arrangement.Center,
-      horizontalAlignment = if (isInMatch) Alignment.CenterHorizontally else Alignment.End,
+      horizontalAlignment = if (isInMatch) Alignment.CenterHorizontally else Alignment.Start,
     ) {
       Text(
         text = if (!isInMatch) "HELM SYSTEMS" else "HELM",
@@ -6423,6 +6412,7 @@ private fun StarboardTopCommandPod(
 
 @Composable
 private fun StarboardBottomUplinkPod(
+  modifier: Modifier = Modifier.fillMaxWidth(),
   heightDp: Dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   syndicateTag: String = "",
@@ -6437,7 +6427,7 @@ private fun StarboardBottomUplinkPod(
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   Row(
     modifier =
-      Modifier.fillMaxWidth()
+      modifier
         .height(heightDp)
         .chamferedSciFiPodSurface(
           isRightSide = true,
@@ -6446,12 +6436,11 @@ private fun StarboardBottomUplinkPod(
         )
         .padding(horizontal = 6.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.Start),
   ) {
     Column(
       modifier =
-        Modifier.weight(1f)
-          .fillMaxHeight()
+        Modifier.fillMaxHeight()
           .minimumInteractiveComponentSize()
           .clickable { onClickSyn() }
           .padding(horizontal = 4.dp)
@@ -6503,8 +6492,7 @@ private fun StarboardBottomUplinkPod(
 
     Column(
       modifier =
-        Modifier.weight(1f)
-          .fillMaxHeight()
+        Modifier.fillMaxHeight()
           .minimumInteractiveComponentSize()
           .clickable { onClickWing() }
           .padding(horizontal = 4.dp)
@@ -6894,6 +6882,19 @@ private fun RoundRipplingOverwatchAperture(
 ) {
   val headless = remember { isHeadlessGlEnvironment() }
   val density = LocalDensity.current
+  val apertureContext = LocalContext.current
+  remember(apertureContext) {
+    RiftSpriteBaker.initHubAssetContext(apertureContext)
+    true
+  }
+  val outerBezelBmp =
+    remember(RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_OUTER", 512).asImageBitmap()
+    }
+  val innerVernierBmp =
+    remember(RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_INNER", 512).asImageBitmap()
+    }
   val ripplePhase =
     if (headless) {
       0.45f
@@ -6982,253 +6983,60 @@ private fun RoundRipplingOverwatchAperture(
           )
         }
 
-        // 0. Subtle Perimeter Radial Reticle Lines & Range Ring Inside the Overwatch Aperture (0.84r .. 0.985r)
-        drawCircle(
-          color = Color(0x1E00F5D4),
-          radius = apertureR * 0.91f,
-          center = center,
-          style = Stroke(width = 0.75.dp.toPx()),
-        )
-        for (ret in 0 until 12) {
-          val rad = ret * (PI.toFloat() / 6f)
-          val isMajorReticle = ret % 3 == 0
-          val rIn = if (isMajorReticle) apertureR * 0.845f else apertureR * 0.905f
-          val rOut = apertureR * 0.982f
-          drawLine(
-            color = if (isMajorReticle) Color(0x3000F5D4) else Color(0x1E38BDF8),
-            start = Offset(cx + cos(rad) * rIn, cy + sin(rad) * rIn),
-            end = Offset(cx + cos(rad) * rOut, cy + sin(rad) * rOut),
-            strokeWidth = if (isMajorReticle) 0.95.dp.toPx() else 0.7.dp.toPx(),
-            cap = StrokeCap.Round,
+        // Animated 2-Layer Slim Option B 3D Overwatch Bezel (86.5%-open machined metallic outer frame + counter-rotating inner vernier ring)
+        val bezelDiameterPx = (apertureR * 2.14f).roundToInt().coerceAtLeast(32)
+        val bezelHalf = bezelDiameterPx * 0.5f
+        val bezelOffset = IntOffset((cx - bezelHalf).roundToInt(), (cy - bezelHalf).roundToInt())
+        val bezelSize = IntSize(bezelDiameterPx, bezelDiameterPx)
+        val innerSpinDeg = if (headless) 0f else -(ripplePhase * 180f / PI.toFloat())
+
+        // Layer 1 (Back/Inner): Counter-rotating brass-gold & cyan vernier tick ring
+        rotate(degrees = innerSpinDeg, pivot = center) {
+          drawImage(
+            image = innerVernierBmp,
+            dstOffset = bezelOffset,
+            dstSize = bezelSize,
+            filterQuality = FilterQuality.High,
           )
         }
 
-        // 1. Translucent Optical HUD Visor Lens Collar (#38050D1C glass meniscus + calibrated 72-tick vernier ring)
-        val outerCollarMidR = apertureR * 1.022f
-        val outerCollarWidth = (apertureR * 0.036f).coerceAtLeast(3.8.dp.toPx())
-        drawCircle(
-          brush =
-            Brush.verticalGradient(
-              colors =
-                listOf(
-                  Color(0x46071428),
-                  Color(0x38050D1C),
-                  Color(0x2E040A16),
-                  Color(0x38050D1C),
-                  Color(0x46071428),
-                ),
-              startY = cy - apertureR * 1.044f,
-              endY = cy + apertureR * 1.044f,
-            ),
-          radius = outerCollarMidR,
-          center = center,
-          style = Stroke(width = outerCollarWidth),
-        )
-        // Thin specular glass meniscus outer & inner lens rims
-        drawCircle(
-          brush =
-            Brush.verticalGradient(
-              listOf(
-                Color.White.copy(alpha = 0.56f),
-                Color(0xFF00F5D4).copy(alpha = 0.62f),
-                Color(0xFF38BDF8).copy(alpha = 0.42f),
-                Color(0xFF00F5D4).copy(alpha = 0.52f),
-              ),
-              startY = cy - apertureR * 1.042f,
-              endY = cy + apertureR * 1.042f,
-            ),
-          radius = apertureR * 1.042f,
-          center = center,
-          style = Stroke(width = 1.15.dp.toPx()),
-        )
-        drawCircle(
-          color = Color(0xFF00F5D4).copy(alpha = 0.36f),
-          radius = apertureR * 1.003f,
-          center = center,
-          style = Stroke(width = 0.85.dp.toPx()),
+        // Layer 2 (Front/Outer): Stationary dark-gunmetal & burnished-gold 4-clamp bezel frame
+        drawImage(
+          image = outerBezelBmp,
+          dstOffset = bezelOffset,
+          dstSize = bezelSize,
+          filterQuality = FilterQuality.High,
         )
 
-        // Calibrated 72-tick optical vernier ring around the glass collar
-        for (tick in 0 until 72) {
-          val rad = tick * (2f * PI.toFloat() / 72f)
-          val isCardinal = tick % 18 == 0
-          val isMajor = tick % 6 == 0
-          val rIn = apertureR * (if (isCardinal) 1.004f else if (isMajor) 1.009f else 1.016f)
-          val rOut = apertureR * (if (isCardinal) 1.042f else if (isMajor) 1.038f else 1.030f)
-          val tickColor =
-            when {
-              isCardinal -> Color(0xFFFFD700).copy(alpha = 0.86f)
-              isMajor -> Color(0xFF00F5D4).copy(alpha = 0.66f)
-              else -> Color(0xFF38BDF8).copy(alpha = 0.34f)
-            }
-          drawLine(
-            color = tickColor,
-            start = Offset(cx + cos(rad) * rIn, cy + sin(rad) * rIn),
-            end = Offset(cx + cos(rad) * rOut, cy + sin(rad) * rOut),
-            strokeWidth = (if (isCardinal) 1.35.dp else if (isMajor) 0.95.dp else 0.65.dp).toPx(),
-            cap = StrokeCap.Round,
-          )
-        }
-
-        // 2. Four Translucent Diagonal Optical Lock Arcs (45, 135, 225, 315 deg) + Luminous Port/Starboard Optical Nodes
-        val outerClampLipR = apertureR * 1.044f
-        for (diag in intArrayOf(45, 135, 225, 315)) {
-          drawArc(
-            color = if (diag == 135 || diag == 315) Color(0xFFFFD700).copy(alpha = 0.86f) else Color(0xFF00F5D4).copy(alpha = 0.72f),
-            startAngle = diag - 7.5f,
-            sweepAngle = 15f,
-            useCenter = false,
-            topLeft = Offset(cx - outerClampLipR, cy - outerClampLipR),
-            size = Size(outerClampLipR * 2f, outerClampLipR * 2f),
-            style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round),
-          )
-        }
-        for (wingSide in intArrayOf(-1, 1)) {
-          val nodeX = cx + wingSide * (apertureR * 1.034f)
-          drawCircle(color = Color(0x4400F5D4), radius = 4.6.dp.toPx(), center = Offset(nodeX, cy))
-          drawCircle(
-            color = Color(0xFF00F5D4).copy(alpha = 0.90f),
-            radius = 3.2.dp.toPx(),
-            center = Offset(nodeX, cy),
-            style = Stroke(width = 1.05.dp.toPx()),
-          )
-          drawCircle(color = Color.White, radius = 1.3.dp.toPx(), center = Offset(nodeX, cy))
-        }
-
-        // 3. Harmonic Polar Resonance Matrix (1.006r .. 1.030r) Reacting to Combined Sector Resonance
-        val numBands = 2
-        val numSegs = 44
-        val segSweepDeg = 360f / numSegs.toFloat()
-        val segGapDeg = 1.7f
-        val lightDirRad = ripplePhase * 0.75f
-        val secondaryLightRad = -ripplePhase * 0.5f + 2.1f
-        for (band in 0 until numBands) {
-          val rMid = apertureR * (1.028f - band * 0.015f)
-          val bandW = (apertureR * 0.011f).coerceAtLeast(1.1f)
-          val arcRect = Rect(cx - rMid, cy - rMid, cx + rMid, cy + rMid)
-          for (seg in 0 until numSegs) {
-            val segAngleRad = ((seg + 0.5f) / numSegs.toFloat()) * (2f * PI.toFloat())
-            val inwardWave =
-              0.5f + 0.5f * sin(band * 1.1f - ripplePhase * 3.0f + sin(segAngleRad * 3f) * 0.5f)
-            val primaryLit = (0.5f + 0.5f * cos(segAngleRad - lightDirRad)).pow(2.0f)
-            val goldLit = (0.5f + 0.5f * cos(segAngleRad - secondaryLightRad)).pow(2.4f)
-            val alpha =
-              ((0.15f + 0.50f * primaryLit + 0.34f * goldLit) * inwardWave * (0.58f + 0.42f * energyNorm))
-                .coerceIn(0.06f, 0.86f)
-            val col =
-              when {
-                goldLit > primaryLit * 1.06f -> Color(0xFFFFD700)
-                band == 1 -> Color(0xFF00F5D4)
-                else -> Color(0xFF38BDF8)
-              }
-            drawArc(
-              color = col.copy(alpha = alpha),
-              startAngle = seg * segSweepDeg + segGapDeg * 0.5f,
-              sweepAngle = (segSweepDeg - segGapDeg).coerceAtLeast(1.3f),
-              useCenter = false,
-              topLeft = arcRect.topLeft,
-              size = arcRect.size,
-              style = Stroke(width = bandW, cap = StrokeCap.Butt),
-            )
-          }
-        }
-
-        // 4. Calibrated 72-Tick Radar Azimuth Dial (4 Solar-Gold Cardinals, 8 Electric-Cyan Bearings, 60 Vernier Ticks)
-        for (t in 0 until 72) {
-          val ang = (t * PI / 36.0).toFloat()
-          val isCardinal = t % 18 == 0
-          val isSubCardinal = t % 6 == 0
-          val r0 =
-            when {
-              isCardinal -> apertureR * 0.956f
-              isSubCardinal -> apertureR * 0.972f
-              else -> apertureR * 0.985f
-            }
-          val r1 =
-            when {
-              isCardinal -> apertureR * 1.022f
-              isSubCardinal -> apertureR * 1.012f
-              else -> apertureR * 1.003f
-            }
-          val col =
-            when {
-              isCardinal -> Color(0xFFFFD700).copy(alpha = 0.95f)
-              isSubCardinal -> Color(0xFF00F5D4).copy(alpha = 0.76f)
-              else -> Color(0xFF38BDF8).copy(alpha = 0.36f)
-            }
-          val sw =
-            when {
-              isCardinal -> 1.65.dp.toPx()
-              isSubCardinal -> 1.15.dp.toPx()
-              else -> 0.65.dp.toPx()
-            }
-          drawLine(
-            color = col,
-            start = Offset(cx + cos(ang) * r0, cy + sin(ang) * r0),
-            end = Offset(cx + cos(ang) * r1, cy + sin(ang) * r1),
-            strokeWidth = sw,
-            cap = StrokeCap.Round,
-          )
-        }
-
-        // 5. Rotating Anodized Inner Aperture Lip + Top-Left Optical Specular Meniscus Highlights
-        rotate(degrees = (lightDirRad * 180f / PI.toFloat())) {
-          drawCircle(
-            brush =
-              Brush.sweepGradient(
-                0.00f to Color(0xFF00F5D4).copy(alpha = if (isFocused) 0.98f else 0.88f),
-                0.24f to Color(0xFF38BDF8).copy(alpha = 0.54f),
-                0.50f to Color(0xFFFFD700).copy(alpha = 0.92f),
-                0.76f to Color(0xFF091528).copy(alpha = 0.64f),
-                1.00f to Color(0xFF00F5D4).copy(alpha = if (isFocused) 0.98f else 0.88f),
-                center = center,
-              ),
-            radius = apertureR,
-            center = center,
-            style = Stroke(width = if (isFocused) 2.25.dp.toPx() else 1.8.dp.toPx()),
-          )
-        }
-
-        val meniscusShiftDeg = if (headless) 0f else sin(ripplePhase) * 5f
+        // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector energy
+        val meniscusShiftDeg = if (headless) 0f else sin(ripplePhase) * 6f
         val meniscusLightDeg = -134f + meniscusShiftDeg
-        val dispersionR = apertureR * 0.975f
+        val meniscusR = apertureR * 0.955f
+        val meniscusPulse = (0.36f + 0.34f * energyNorm + if (isFocused) 0.14f else 0f).coerceIn(0.24f, 0.88f)
         drawArc(
-          color = Color(0xFF00F5D4).copy(alpha = if (isFocused) 0.42f else 0.32f),
-          startAngle = meniscusLightDeg - 50f,
-          sweepAngle = 100f,
+          brush =
+            Brush.sweepGradient(
+              0.00f to Color(0xFF00F5D4).copy(alpha = meniscusPulse),
+              0.28f to Color(0xFF38BDF8).copy(alpha = meniscusPulse * 0.72f),
+              0.62f to Color(0xFF00F5D4).copy(alpha = meniscusPulse * 0.40f),
+              1.00f to Color(0xFF00F5D4).copy(alpha = meniscusPulse),
+              center = center,
+            ),
+          startAngle = meniscusLightDeg - 44f,
+          sweepAngle = 88f,
           useCenter = false,
-          topLeft = Offset(cx - dispersionR, cy - dispersionR),
-          size = Size(dispersionR * 2f, dispersionR * 2f),
-          style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
-        )
-        val specularR = apertureR * 0.989f
-        drawArc(
-          color = Color(0xFFF8FAFC).copy(alpha = if (isFocused) 0.92f else 0.80f),
-          startAngle = meniscusLightDeg - 36f,
-          sweepAngle = 72f,
-          useCenter = false,
-          topLeft = Offset(cx - specularR, cy - specularR),
-          size = Size(specularR * 2f, specularR * 2f),
-          style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round),
+          topLeft = Offset(cx - meniscusR, cy - meniscusR),
+          size = Size(meniscusR * 2f, meniscusR * 2f),
+          style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
         )
         drawArc(
-          color = Color.White.copy(alpha = if (isFocused) 0.98f else 0.90f),
-          startAngle = meniscusLightDeg - 10f,
-          sweepAngle = 20f,
+          color = Color(0xFF38BDF8).copy(alpha = (0.22f + 0.24f * energyNorm).coerceIn(0.18f, 0.56f)),
+          startAngle = meniscusLightDeg + 148f,
+          sweepAngle = 56f,
           useCenter = false,
-          topLeft = Offset(cx - specularR, cy - specularR),
-          size = Size(specularR * 2f, specularR * 2f),
-          style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round),
-        )
-        val causticOuterR = apertureR * 0.950f
-        drawArc(
-          color = Color(0xFFFFD700).copy(alpha = 0.28f + 0.16f * energyNorm),
-          startAngle = meniscusLightDeg + 150f,
-          sweepAngle = 60f,
-          useCenter = false,
-          topLeft = Offset(cx - causticOuterR, cy - causticOuterR),
-          size = Size(causticOuterR * 2f, causticOuterR * 2f),
-          style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round),
+          topLeft = Offset(cx - meniscusR, cy - meniscusR),
+          size = Size(meniscusR * 2f, meniscusR * 2f),
+          style = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round),
         )
       }
 

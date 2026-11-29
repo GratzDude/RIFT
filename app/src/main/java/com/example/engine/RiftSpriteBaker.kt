@@ -1,6 +1,8 @@
 package com.example.engine
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -224,6 +226,9 @@ object RiftSpriteBaker {
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
   private val brawl3dMenuIconCache = HashMap<String, Bitmap>()
+  @Volatile private var hubAssetContext: Context? = null
+  private val hub3dAssetCache = HashMap<String, Bitmap>()
+  private val hubAuthoredDrawablePresent = HashMap<String, Boolean>()
   private val customBuffIconCache = mutableMapOf<Int, Bitmap>()
   private val primaryWeaponIconCache = mutableMapOf<String, Bitmap>()
   private val secondaryAbilityIconCache = mutableMapOf<String, Bitmap>()
@@ -580,6 +585,8 @@ object RiftSpriteBaker {
       }
       nexusHubModuleEmblemCache.clear()
       brawl3dMenuIconCache.clear()
+      hub3dAssetCache.clear()
+      hubAuthoredDrawablePresent.clear()
       spriteVisualRevision++
     }
   }
@@ -590,6 +597,8 @@ object RiftSpriteBaker {
       obstacleRelightBundleCache.clear()
       nexusHubModuleEmblemCache.clear()
       brawl3dMenuIconCache.clear()
+      hub3dAssetCache.clear()
+      hubAuthoredDrawablePresent.clear()
       wallTileBitmap = bakeWallTile()
       wallShader = BitmapShader(wallTileBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
       safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
@@ -648,9 +657,18 @@ object RiftSpriteBaker {
         sizePx = 192,
       )
     }
-    val brawl3dMenuIcons = arrayOf("RESONANCE", "SUBSPACE_COMMS", "ACTIVE_RIFTS", "SHARD_STORE")
-    for (iconKey in brawl3dMenuIcons) {
-      getBrawl3dMenuIconBitmap(iconKey, 192)
+    val hub3dMenuAssets =
+      arrayOf(
+        "HANGAR_PAD",
+        "RESONANCE",
+        "SUBSPACE_COMMS",
+        "ACTIVE_RIFTS",
+        "SHARD_STORE",
+        "OVERWATCH_OUTER",
+        "OVERWATCH_INNER",
+      )
+    for (assetKey in hub3dMenuAssets) {
+      getHubMenu3dAssetBitmap(assetKey, if (assetKey.startsWith("OVERWATCH_")) 512 else 256)
     }
   }
 
@@ -9079,775 +9097,844 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Returns a cached `192x192` procedural 3D SDF raymarched stylized menu emblem bitmap for
-   * `"RESONANCE"`, `"SUBSPACE_COMMS"`, `"ACTIVE_RIFTS"`, or `"SHARD_STORE"`.
+   * Registers the application [Context] so [getHubMenu3dAssetBitmap] can decode authored high-DPI
+   * `drawable-nodpi` PNG/WebP Hub 3D assets before falling back to dark-metallic procedural renders.
    */
-  fun getBrawl3dMenuIconBitmap(iconKey: String, sizePx: Int = 192): Bitmap {
-    val cleanKey = iconKey.trim().uppercase()
-    val cleanSize = sizePx.coerceIn(64, 384)
+  fun initHubAssetContext(context: Context) {
+    val appCtx = context.applicationContext ?: context
+    synchronized(cacheLock) {
+      if (hubAssetContext == null) {
+        hubAssetContext = appCtx
+        hub3dAssetCache.clear()
+        hubAuthoredDrawablePresent.clear()
+        brawl3dMenuIconCache.clear()
+        spriteVisualRevision++
+      }
+    }
+  }
+
+  private fun hub3dDrawableNameForKey(cleanKey: String): String =
+    when (cleanKey) {
+      "HANGAR_PAD" -> "ic_hub_hangar_pad_3d"
+      "RESONANCE" -> "ic_hub_resonance_3d"
+      "SUBSPACE_COMMS" -> "ic_hub_subspace_comms_3d"
+      "ACTIVE_RIFTS" -> "ic_hub_active_rifts_3d"
+      "SHARD_STORE" -> "ic_hub_shard_store_3d"
+      "OVERWATCH_OUTER" -> "ic_hub_overwatch_outer_3d"
+      "OVERWATCH_INNER" -> "ic_hub_overwatch_inner_3d"
+      else -> "ic_hub_${cleanKey.lowercase()}_3d"
+    }
+
+  /**
+   * Returns true if an authored `drawable-nodpi` resource (`ic_hub_*_3d.png` or `.webp`) exists
+   * in the app resources for [assetKey].
+   */
+  fun hasAuthoredHub3dDrawable(assetKey: String): Boolean {
+    val cleanKey = assetKey.trim().uppercase()
+    synchronized(cacheLock) {
+      hubAuthoredDrawablePresent[cleanKey]?.let { return it }
+    }
+    val ctx = hubAssetContext ?: return false
+    val resName = hub3dDrawableNameForKey(cleanKey)
+    val resId =
+      try {
+        ctx.resources.getIdentifier(resName, "drawable", ctx.packageName)
+      } catch (_: Throwable) {
+        0
+      }
+    val present = resId != 0
+    synchronized(cacheLock) {
+      hubAuthoredDrawablePresent[cleanKey] = present
+    }
+    return present
+  }
+
+  /**
+   * Asset-first loader for Screen 1 Hub 3D artwork (`HANGAR_PAD`, `RESONANCE`, `SUBSPACE_COMMS`,
+   * `ACTIVE_RIFTS`, `SHARD_STORE`, `OVERWATCH_OUTER`, `OVERWATCH_INNER`). Decodes authored
+   * `drawable-nodpi` PNG/WebP assets when present, otherwise renders a crisp dark-gunmetal,
+   * burnished-gold, and sapphire-cyan hard-surface procedural fallback with zero white washout
+   * and zero outer 2D circle rings.
+   */
+  fun getHubMenu3dAssetBitmap(assetKey: String, sizePx: Int = 256): Bitmap {
+    val cleanKey = assetKey.trim().uppercase()
+    val cleanSize = sizePx.coerceIn(64, 512)
     val cacheKey = "$cleanKey:$spriteVisualRevision:$cleanSize"
     synchronized(cacheLock) {
-      brawl3dMenuIconCache[cacheKey]?.let { cached ->
+      hub3dAssetCache[cacheKey]?.let { cached ->
         if (!cached.isRecycled) return cached
       }
     }
-    val baked = bakeBrawl3dMenuIconBitmap(cleanKey, cleanSize)
+
+    val decodedAuthored = tryDecodeAuthoredHub3dDrawable(cleanKey, cleanSize)
+    val resolved = decodedAuthored ?: bakeHub3dProceduralAssetBitmap(cleanKey, cleanSize)
+
     synchronized(cacheLock) {
-      brawl3dMenuIconCache[cacheKey]?.let { cached ->
+      hub3dAssetCache[cacheKey]?.let { cached ->
         if (!cached.isRecycled) return cached
       }
-      if (brawl3dMenuIconCache.size > 24) {
-        brawl3dMenuIconCache.clear()
+      if (hub3dAssetCache.size > 32) {
+        hub3dAssetCache.clear()
       }
-      brawl3dMenuIconCache[cacheKey] = baked
-      return baked
+      hub3dAssetCache[cacheKey] = resolved
+      return resolved
     }
   }
 
-  private fun sdfSmoothMin(a: Float, b: Float, k: Float): Float {
-    val h = max(k - abs(a - b), 0f) / k
-    return min(a, b) - h * h * k * 0.25f
-  }
+  /**
+   * Routes legacy Hub 3D menu icon calls directly through [getHubMenu3dAssetBitmap].
+   */
+  fun getBrawl3dMenuIconBitmap(iconKey: String, sizePx: Int = 192): Bitmap =
+    getHubMenu3dAssetBitmap(iconKey, sizePx)
 
-  private fun sdfSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
-    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-  }
-
-  private fun sdfRoundBox(
-    px: Float,
-    py: Float,
-    pz: Float,
-    bx: Float,
-    by: Float,
-    bz: Float,
-    r: Float,
-  ): Float {
-    val qx = abs(px) - bx
-    val qy = abs(py) - by
-    val qz = abs(pz) - bz
-    val ox = max(qx, 0f)
-    val oy = max(qy, 0f)
-    val oz = max(qz, 0f)
-    return sqrt(ox * ox + oy * oy + oz * oz) + min(max(qx, max(qy, qz)), 0f) - r
-  }
-
-  private fun sdfCapsule(
-    px: Float,
-    py: Float,
-    pz: Float,
-    ax: Float,
-    ay: Float,
-    az: Float,
-    bx: Float,
-    by: Float,
-    bz: Float,
-    r: Float,
-  ): Float {
-    val pax = px - ax
-    val pay = py - ay
-    val paz = pz - az
-    val bax = bx - ax
-    val bay = by - ay
-    val baz = bz - az
-    val denom = (bax * bax + bay * bay + baz * baz).coerceAtLeast(1e-6f)
-    val h = ((pax * bax + pay * bay + paz * baz) / denom).coerceIn(0f, 1f)
-    val dx = pax - bax * h
-    val dy = pay - bay * h
-    val dz = paz - baz * h
-    return sqrt(dx * dx + dy * dy + dz * dz) - r
-  }
-
-  private fun sdfHexPrism(
-    px: Float,
-    py: Float,
-    pz: Float,
-    radius: Float,
-    halfDepth: Float,
-    bevel: Float,
-  ): Float {
-    val kx = -0.8660254f
-    val ky = 0.5f
-    val kz = 0.57735026f
-    var ax = abs(px)
-    var ay = abs(py)
-    val dotK = 2f * min(kx * ax + ky * ay, 0f)
-    ax -= dotK * kx
-    ay -= dotK * ky
-    val cx = ax - ax.coerceIn(-kz * radius, kz * radius)
-    val cy = ay - radius
-    val d2d = sqrt(cx * cx + cy * cy) * (if (cy < 0f) -1f else 1f)
-    val dz = abs(pz) - halfDepth
-    val ox = max(d2d, 0f)
-    val oz = max(dz, 0f)
-    return min(max(d2d, dz), 0f) + sqrt(ox * ox + oz * oz) - bevel
-  }
-
-  private fun sdfCrystalSpire(
-    px: Float,
-    py: Float,
-    pz: Float,
-    cx: Float,
-    cy: Float,
-    cz: Float,
-    tiltRad: Float,
-    halfH: Float,
-    widthR: Float,
-    depthR: Float,
-  ): Float {
-    val dx = px - cx
-    val dy = py - cy
-    val dz = pz - cz
-    val c = cos(tiltRad)
-    val s = sin(tiltRad)
-    val rx = dx * c - dy * s
-    val ry = dx * s + dy * c
-    val ax = abs(rx)
-    val az = abs(dz)
-    // Tapered faceted diamond-hex crystal profile with crisp top spire & angled bottom heel
-    val yNorm = (ry / halfH).coerceIn(-1.2f, 1.2f)
-    val taper =
-      if (yNorm < -0.15f) {
-        // Upper spire tip (screen-Y down => negative ry is top)
-        (1f - ((-yNorm - 0.15f) / 0.85f).coerceIn(0f, 1f) * 0.96f).coerceAtLeast(0.03f)
+  private fun tryDecodeAuthoredHub3dDrawable(cleanKey: String, targetSizePx: Int): Bitmap? {
+    val ctx = hubAssetContext ?: return null
+    val resName = hub3dDrawableNameForKey(cleanKey)
+    val resId =
+      try {
+        ctx.resources.getIdentifier(resName, "drawable", ctx.packageName)
+      } catch (_: Throwable) {
+        0
+      }
+    synchronized(cacheLock) {
+      hubAuthoredDrawablePresent[cleanKey] = (resId != 0)
+    }
+    if (resId == 0) return null
+    return try {
+      val opts =
+        BitmapFactory.Options().apply {
+          inScaled = false
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+      val raw = BitmapFactory.decodeResource(ctx.resources, resId, opts) ?: return null
+      if (raw.width <= 0 || raw.height <= 0) return null
+      if (raw.width == targetSizePx && raw.height == targetSizePx && raw.config == Bitmap.Config.ARGB_8888) {
+        raw
       } else {
-        // Lower crystal body tapering gently into faceted base
-        (1f - ((yNorm + 0.15f) / 1.15f).coerceIn(0f, 1f) * 0.58f).coerceAtLeast(0.18f)
+        val scaled = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(scaled)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawBitmap(raw, null, RectF(0f, 0f, targetSizePx.toFloat(), targetSizePx.toFloat()), paint)
+        raw.recycle()
+        scaled
       }
-    val rw = widthR * taper
-    val rd = depthR * taper
-    val facetA = (ax * 0.88f + az * 0.50f) - rw
-    val facetB = (ax * 0.42f + az * 0.92f) - rd
-    val facetC = abs(ry) - halfH
-    val dHex = max(facetA, facetB)
-    val ox = max(dHex, 0f)
-    val oy = max(facetC, 0f)
-    return (min(max(dHex, facetC), 0f) + sqrt(ox * ox + oy * oy)) * 0.82f - 0.018f
-  }
-
-  private fun evalBrawlIconSdf(
-    iconId: Int,
-    x: Float,
-    y: Float,
-    z: Float,
-    outMat: IntArray,
-  ): Float {
-    return when (iconId) {
-      0 -> {
-        // RESONANCE: 3-blade Solar-Gold swept wings (halfDepth = 0.16f), Cobalt-Titanium hex trophy shield,
-        // and levitating emissive #00F5D4 diamond tuning crystal core
-        val sx = abs(x)
-        val wTop = sdfCapsule(sx, y, z, 0.24f, -0.30f, -0.02f, 0.88f, -0.52f, -0.06f, 0.155f)
-        val wMid = sdfCapsule(sx, y, z, 0.22f, -0.04f, -0.03f, 0.78f, -0.14f, -0.07f, 0.145f)
-        val wLow = sdfCapsule(sx, y, z, 0.18f, 0.22f, -0.04f, 0.62f, 0.18f, -0.08f, 0.132f)
-        val wingsRaw = sdfSmoothMin(sdfSmoothMin(wTop, wMid, 0.06f), wLow, 0.06f)
-        val wings = max(wingsRaw, abs(z + 0.04f) - 0.16f)
-
-        // Central Cobalt-Titanium beveled hex trophy shield + crest crown
-        val shieldHex = sdfHexPrism(x, y * 0.92f + 0.04f, z - 0.05f, 0.43f, 0.145f, 0.055f)
-        val shieldTail = sdfCapsule(x, y, z, 0f, 0.24f, 0.05f, 0f, 0.56f, 0.03f, 0.135f)
-        val shield = sdfSmoothMin(shieldHex, shieldTail, 0.06f)
-
-        // Gold collar trim at top of shield
-        val crownBar = sdfCapsule(sx, y, z, 0.0f, -0.44f, 0.08f, 0.28f, -0.34f, 0.06f, 0.072f)
-        val goldBody = sdfSmoothMin(wings, crownBar, 0.05f)
-
-        // Levitating emissive #00F5D4 tuning crystal hovering forward at z = +0.23f
-        val crystal = sdfCrystalSpire(x, y, z, 0f, -0.01f, 0.24f, 0f, 0.30f, 0.175f, 0.155f)
-
-        var d = goldBody
-        var mat = 1
-        if (shield < d) {
-          d = shield
-          mat = 2
-        }
-        val dMerged = sdfSmoothMin(goldBody, shield, 0.045f)
-        if (crystal < dMerged) {
-          d = crystal
-          mat = 3
-        } else {
-          d = dMerged
-        }
-        outMat[0] = mat
-        d
-      }
-      1 -> {
-        // SUBSPACE_COMMS: Tilted Brushed-Titanium & Sky-Blue rounded hex transceiver pod (halfDepth = 0.18f),
-        // twin Solar-Gold antenna horns, recessed #00F5D4 AI lens core, and 3 floating emissive soundwave bars
-        val rollC = 0.990f
-        val rollS = -0.140f
-        val tx = x * rollC - y * rollS
-        val ty = x * rollS + y * rollC
-        val tz = z
-
-        // Main rounded hex transceiver chassis
-        val pod = sdfHexPrism(tx, ty - 0.08f, tz + 0.02f, 0.56f, 0.18f, 0.085f)
-        // Side titanium ear-grips
-        val grip = sdfRoundBox(abs(tx) - 0.55f, ty - 0.08f, tz + 0.02f, 0.06f, 0.18f, 0.12f, 0.045f)
-        val podChassis = sdfSmoothMin(pod, grip, 0.05f)
-
-        // Twin Solar-Gold antenna horns + orb tips
-        val hornStem = sdfCapsule(abs(tx), ty, tz, 0.30f, -0.42f, 0.0f, 0.50f, -0.74f, 0.04f, 0.068f)
-        val hornDx = abs(tx) - 0.51f
-        val hornDy = ty + 0.76f
-        val hornDz = tz - 0.04f
-        val hornOrb = sqrt(hornDx * hornDx + hornDy * hornDy + hornDz * hornDz) - 0.11f
-        val horns = sdfSmoothMin(hornStem, hornOrb, 0.04f)
-
-        // Recessed AI lens core on pod face
-        val ldx = tx
-        val ldy = ty - 0.08f
-        val ldz = tz - 0.18f
-        val lensCore = sqrt(ldx * ldx + ldy * ldy + ldz * ldz * 2.2f) - 0.25f
-
-        // 3 floating 3D emissive cyan-to-gold capsule soundwave bars hovering at z = +0.34f
-        val barL = sdfCapsule(tx, ty, tz, -0.22f, -0.02f, 0.34f, -0.22f, 0.18f, 0.34f, 0.056f)
-        val barM = sdfCapsule(tx, ty, tz, 0.00f, -0.12f, 0.37f, 0.00f, 0.26f, 0.37f, 0.062f)
-        val barR = sdfCapsule(tx, ty, tz, 0.22f, -0.02f, 0.34f, 0.22f, 0.18f, 0.34f, 0.056f)
-        val bars = min(barL, min(barM, barR))
-
-        val bodyUnion = sdfSmoothMin(podChassis, horns, 0.05f)
-        var d = bodyUnion
-        var mat = if (horns < podChassis) 2 else 1
-        if (lensCore < d) {
-          d = lensCore
-          mat = 3
-        }
-        if (bars < d) {
-          d = bars
-          mat = 4
-        }
-        outMat[0] = mat
-        d
-      }
-      2 -> {
-        // ACTIVE_RIFTS: Gunmetal & Solar-Gold octagonal portal torus gate (majorR = 0.66f, tubeR = 0.15f)
-        // with 6 raised extruded 3D emitter clamps framing a swirling cyan/violet/magenta event-horizon disc
-        val rXY = sqrt(x * x + y * y).coerceAtLeast(1e-5f)
-        val ang = atan2(y, x)
-        // Subtle 8-sided octagonal modulation of major radius
-        val octR = 0.66f * (1f + 0.036f * cos(ang * 8f))
-        val qx = rXY - octR
-        val torus = sqrt(qx * qx + z * z) - 0.15f
-
-        // 6 raised extruded 3D Solar-Gold emitter clamps spaced every 60 degrees around the portal
-        val sector = (PI.toFloat() / 3f)
-        val foldedAng = ((ang % sector) + sector) % sector - sector * 0.5f
-        val fx = rXY * cos(foldedAng)
-        val fy = rXY * sin(foldedAng)
-        val clamp = sdfRoundBox(fx - 0.68f, fy, z, 0.135f, 0.088f, 0.195f, 0.042f)
-
-        // Recessed event-horizon disc inside the portal ring
-        val discRadial = rXY - 0.55f
-        val discZ = abs(z + 0.02f) - 0.045f
-        val disc = min(max(discRadial, discZ), 0f) + sqrt(max(discRadial, 0f).let { it * it } + max(discZ, 0f).let { it * it }) - 0.015f
-
-        val gateUnion = sdfSmoothMin(torus, clamp, 0.045f)
-        var d = gateUnion
-        var mat = if (clamp < torus + 0.015f) 2 else 1
-        if (disc < d) {
-          d = disc
-          mat = 3
-        }
-        outMat[0] = mat
-        d
-      }
-      else -> {
-        // SHARD_STORE: 3 angled faceted prismatic Amethyst/Cyan crystal spires with sharp specular ridges
-        val spireCenter = sdfCrystalSpire(x, y, z, 0.02f, -0.04f, 0.08f, 0.06f, 0.78f, 0.30f, 0.26f)
-        val spireLeft = sdfCrystalSpire(x, y, z, -0.38f, 0.14f, -0.02f, -0.44f, 0.58f, 0.24f, 0.21f)
-        val spireRight = sdfCrystalSpire(x, y, z, 0.42f, 0.16f, 0.00f, 0.48f, 0.54f, 0.23f, 0.20f)
-        val baseCluster = sdfSmoothMin(spireCenter, sdfSmoothMin(spireLeft, spireRight, 0.05f), 0.05f)
-        val mat =
-          when {
-            spireCenter <= spireLeft && spireCenter <= spireRight -> 1
-            spireLeft <= spireRight -> 2
-            else -> 3
-          }
-        outMat[0] = mat
-        baseCluster
-      }
+    } catch (_: Throwable) {
+      null
     }
   }
 
-  private fun bakeBrawl3dMenuIconBitmap(iconKey: String, sizePx: Int): Bitmap {
-    val sz = sizePx.coerceIn(64, 384)
-    val iconId =
-      when (iconKey) {
-        "RESONANCE" -> 0
-        "SUBSPACE_COMMS" -> 1
-        "ACTIVE_RIFTS" -> 2
-        else -> 3
-      }
-    val pixels = IntArray(sz * sz)
-
-    // 3/4 view rotation (pitch = -0.32f, yaw = 0.22f)
-    val cp = cos(-0.32f)
-    val sp = sin(-0.32f)
-    val cy = cos(0.22f)
-    val sy = sin(0.22f)
-
-    // Normalized lighting vectors (screen-Y down: -y is up, -x is left, +z is toward viewer)
-    val l1Len = sqrt(0.48f * 0.48f + 0.62f * 0.62f + 0.62f * 0.62f)
-    val l1x = -0.48f / l1Len
-    val l1y = -0.62f / l1Len
-    val l1z = 0.62f / l1Len
-
-    val l2Len = sqrt(0.55f * 0.55f + 0.56f * 0.56f + 0.24f * 0.24f)
-    val l2x = 0.55f / l2Len
-    val l2y = 0.56f / l2Len
-    val l2z = 0.24f / l2Len
-
-    val roZ = 3.05f
-    val boundR = 1.46f
-    val boundR2 = boundR * boundR
-    val invSz = 2f / sz.toFloat()
-    val matBuf = IntArray(1)
-    val scratchMat = IntArray(1)
-
-    for (py in 0 until sz) {
-      val uvY = (py + 0.5f) * invSz - 1f
-      val rowOffset = py * sz
-      for (px in 0 until sz) {
-        val uvX = (px + 0.5f) * invSz - 1f
-
-        // Ray direction with clean 3D perspective framing (~86% icon fill)
-        val rawDx = uvX * 0.39f
-        val rawDy = uvY * 0.39f
-        val rawDz = -1f
-        val invLen = 1f / sqrt(rawDx * rawDx + rawDy * rawDy + rawDz * rawDz)
-        val rdx = rawDx * invLen
-        val rdy = rawDy * invLen
-        val rdz = rawDz * invLen
-
-        // Analytic ray-sphere early out around origin
-        val b = roZ * rdz
-        val cSphere = roZ * roZ - boundR2
-        val disc = b * b - cSphere
-        var hit = false
-        var hitT = 0f
-        var minDist = 10f
-        var wx = 0f
-        var wy = 0f
-        var wz = 0f
-        var ox = 0f
-        var oy = 0f
-        var oz = 0f
-        var hitMat = 1
-
-        if (disc >= 0f) {
-          val sqrtDisc = sqrt(disc)
-          var t = max(0.05f, -b - sqrtDisc)
-          val tMax = (-b + sqrtDisc).coerceAtMost(5.2f)
-          var step = 0
-          while (step < 38 && t < tMax) {
-            wx = rdx * t
-            wy = rdy * t
-            wz = roZ + rdz * t
-
-            // Rotate world point into 3/4 object space (yaw then pitch)
-            val yx = wx * cy + wz * sy
-            val yz = -wx * sy + wz * cy
-            ox = yx
-            oy = wy * cp - yz * sp
-            oz = wy * sp + yz * cp
-
-            val d = evalBrawlIconSdf(iconId, ox, oy, oz, matBuf)
-            if (d < minDist) minDist = d
-            if (d < 0.0028f) {
-              hit = true
-              hitT = t
-              hitMat = matBuf[0]
-              break
-            }
-            t += d * 0.92f
-            step++
-          }
-        }
-
-        if (hit && hitT > 0f) {
-          // Central-difference 3D normal in object space
-          val eps = 0.0045f
-          val nxO =
-            evalBrawlIconSdf(iconId, ox + eps, oy, oz, scratchMat) -
-              evalBrawlIconSdf(iconId, ox - eps, oy, oz, scratchMat)
-          val nyO =
-            evalBrawlIconSdf(iconId, ox, oy + eps, oz, scratchMat) -
-              evalBrawlIconSdf(iconId, ox, oy - eps, oz, scratchMat)
-          val nzO =
-            evalBrawlIconSdf(iconId, ox, oy, oz + eps, scratchMat) -
-              evalBrawlIconSdf(iconId, ox, oy, oz - eps, scratchMat)
-          val nLen = sqrt(nxO * nxO + nyO * nyO + nzO * nzO).coerceAtLeast(1e-5f)
-          val onx = nxO / nLen
-          val ony = nyO / nLen
-          val onz = nzO / nLen
-
-          // Rotate normal back into world space (inverse pitch then inverse yaw)
-          val pny = ony * cp + onz * sp
-          val pnz = -ony * sp + onz * cp
-          val wnx = onx * cy - pnz * sy
-          val wny = pny
-          val wnz = onx * sy + pnz * cy
-
-          // 2-step SDF crevice ambient occlusion
-          val ao1 = evalBrawlIconSdf(iconId, ox + onx * 0.075f, oy + ony * 0.075f, oz + onz * 0.075f, scratchMat) / 0.075f
-          val ao2 = evalBrawlIconSdf(iconId, ox + onx * 0.165f, oy + ony * 0.165f, oz + onz * 0.165f, scratchMat) / 0.165f
-          val ao = (0.44f + 0.56f * ((ao1.coerceIn(0f, 1f) * 0.55f) + (ao2.coerceIn(0f, 1f) * 0.45f))).coerceIn(0.38f, 1f)
-
-          // Material albedo, shadow tint, clearcoat strength, rim color, and emissive boost
-          var baseR = 1f
-          var baseG = 0.84f
-          var baseB = 0.08f
-          var shadR = 0.56f
-          var shadG = 0.24f
-          var shadB = 0.06f
-          var rimR = 0.10f
-          var rimG = 0.96f
-          var rimB = 0.84f
-          var specStrength = 0.90f
-          var emissive = 0.0f
-
-          when (iconId) {
-            0 -> {
-              // RESONANCE
-              when (hitMat) {
-                1 -> {
-                  // Solar-Gold swept wings
-                  val tipGrad = (abs(ox) / 0.88f).coerceIn(0f, 1f)
-                  baseR = 1.00f
-                  baseG = 0.84f - tipGrad * 0.14f
-                  baseB = 0.12f + tipGrad * 0.06f
-                  shadR = 0.62f
-                  shadG = 0.25f
-                  shadB = 0.04f
-                  rimR = 0.00f
-                  rimG = 0.96f
-                  rimB = 0.84f
-                  specStrength = 1.05f
-                }
-                2 -> {
-                  // Cobalt-Titanium hex trophy shield
-                  val rimAccent = sdfSmoothstep(0.28f, 0.42f, hypot(ox, oy))
-                  baseR = 0.14f + rimAccent * 0.16f
-                  baseG = 0.42f + rimAccent * 0.30f
-                  baseB = 0.90f + rimAccent * 0.08f
-                  shadR = 0.06f
-                  shadG = 0.14f
-                  shadB = 0.44f
-                  rimR = 1.00f
-                  rimG = 0.86f
-                  rimB = 0.20f
-                  specStrength = 0.95f
-                }
-                else -> {
-                  // Emissive #00F5D4 tuning crystal
-                  val coreHot = sdfSmoothstep(0.22f, 0.0f, hypot(ox, oy))
-                  baseR = 0.04f + coreHot * 0.72f
-                  baseG = 0.96f + coreHot * 0.04f
-                  baseB = 0.86f + coreHot * 0.14f
-                  shadR = 0.02f
-                  shadG = 0.56f
-                  shadB = 0.68f
-                  rimR = 1.00f
-                  rimG = 1.00f
-                  rimB = 1.00f
-                  specStrength = 1.15f
-                  emissive = 0.52f
-                }
-              }
-            }
-            1 -> {
-              // SUBSPACE_COMMS
-              when (hitMat) {
-                1 -> {
-                  // Brushed-Titanium & Sky-Blue rounded hex transceiver pod
-                  val bezel = sdfSmoothstep(0.36f, 0.54f, hypot(ox, oy - 0.08f))
-                  baseR = 0.12f + bezel * 0.62f
-                  baseG = 0.64f + bezel * 0.20f
-                  baseB = 0.96f - bezel * 0.04f
-                  shadR = 0.07f
-                  shadG = 0.22f
-                  shadB = 0.48f
-                  rimR = 0.00f
-                  rimG = 0.96f
-                  rimB = 0.84f
-                  specStrength = 0.96f
-                }
-                2 -> {
-                  // Twin Solar-Gold antenna horns
-                  baseR = 1.00f
-                  baseG = 0.82f
-                  baseB = 0.10f
-                  shadR = 0.60f
-                  shadG = 0.24f
-                  shadB = 0.05f
-                  rimR = 0.35f
-                  rimG = 0.85f
-                  rimB = 1.00f
-                  specStrength = 1.08f
-                }
-                3 -> {
-                  // Recessed #00F5D4 AI lens core
-                  val rLens = hypot(ox, oy - 0.08f)
-                  val hot = sdfSmoothstep(0.20f, 0.02f, rLens)
-                  baseR = 0.03f + hot * 0.65f
-                  baseG = 0.94f + hot * 0.06f
-                  baseB = 0.85f + hot * 0.15f
-                  shadR = 0.02f
-                  shadG = 0.40f
-                  shadB = 0.56f
-                  rimR = 1.0f
-                  rimG = 1.0f
-                  rimB = 1.0f
-                  specStrength = 1.2f
-                  emissive = 0.55f
-                }
-                else -> {
-                  // 3 floating 3D emissive cyan-to-gold capsule soundwave bars
-                  val barMix = ((ox + 0.28f) / 0.56f).coerceIn(0f, 1f)
-                  baseR = 0.02f + barMix * 0.98f
-                  baseG = 0.96f - barMix * 0.10f
-                  baseB = 0.86f - barMix * 0.72f
-                  shadR = 0.04f + barMix * 0.55f
-                  shadG = 0.52f
-                  shadB = 0.58f - barMix * 0.45f
-                  rimR = 1.0f
-                  rimG = 0.98f
-                  rimB = 0.88f
-                  specStrength = 1.1f
-                  emissive = 0.48f
-                }
-              }
-            }
-            2 -> {
-              // ACTIVE_RIFTS
-              when (hitMat) {
-                1 -> {
-                  // Gunmetal & Sky-Titanium octagonal portal torus gate
-                  val rRing = hypot(ox, oy)
-                  val innerRim = sdfSmoothstep(0.60f, 0.51f, rRing)
-                  baseR = 0.24f + innerRim * 0.14f
-                  baseG = 0.34f + innerRim * 0.50f
-                  baseB = 0.52f + innerRim * 0.42f
-                  shadR = 0.08f
-                  shadG = 0.13f
-                  shadB = 0.26f
-                  rimR = 0.00f
-                  rimG = 0.96f
-                  rimB = 0.84f
-                  specStrength = 0.94f
-                }
-                2 -> {
-                  // 6 raised extruded Solar-Gold emitter clamps
-                  baseR = 1.00f
-                  baseG = 0.82f
-                  baseB = 0.12f
-                  shadR = 0.62f
-                  shadG = 0.25f
-                  shadB = 0.05f
-                  rimR = 0.66f
-                  rimG = 0.34f
-                  rimB = 0.98f
-                  specStrength = 1.12f
-                }
-                else -> {
-                  // #02040A event-horizon disc with swirling cyan/violet/magenta vortex arms
-                  val rv = hypot(ox, oy).coerceAtLeast(1e-4f)
-                  val av = atan2(oy, ox)
-                  val spiralA = sin(av * 3f + rv * 11.5f) * 0.5f + 0.5f
-                  val spiralB = sin(av * 3f + rv * 11.5f + 2.1f) * 0.5f + 0.5f
-                  val spiralC = sin(av * 3f + rv * 11.5f + 4.2f) * 0.5f + 0.5f
-                  val armMask = sdfSmoothstep(0.06f, 0.48f, rv) * sdfSmoothstep(0.55f, 0.26f, rv)
-                  val coreSingularity = sdfSmoothstep(0.18f, 0.0f, rv)
-                  val cyanArm = spiralA.pow(2.2f) * armMask
-                  val violetArm = spiralB.pow(2.2f) * armMask
-                  val magentaArm = spiralC.pow(2.4f) * armMask
-                  baseR = (0.01f + violetArm * 0.66f + magentaArm * 0.93f + coreSingularity * 0.88f).coerceIn(0f, 1f)
-                  baseG = (0.02f + cyanArm * 0.96f + violetArm * 0.33f + magentaArm * 0.28f + coreSingularity * 0.98f).coerceIn(0f, 1f)
-                  baseB = (0.05f + cyanArm * 0.84f + violetArm * 0.97f + magentaArm * 0.60f + coreSingularity * 1.00f).coerceIn(0f, 1f)
-                  shadR = baseR * 0.72f
-                  shadG = baseG * 0.72f
-                  shadB = baseB * 0.78f
-                  rimR = 0.0f
-                  rimG = 0.96f
-                  rimB = 0.84f
-                  specStrength = 0.55f
-                  emissive = 0.72f
-                }
-              }
-            }
-            else -> {
-              // SHARD_STORE: 3 angled faceted prismatic Amethyst/Magenta/Cyan crystal spires
-              val facetShift = ((oy + 0.75f) / 1.45f).coerceIn(0f, 1f)
-              when (hitMat) {
-                1 -> {
-                  // Central Amethyst-to-Electric-Cyan hero spire
-                  baseR = 0.58f * (1f - facetShift * 0.65f) + 0.14f
-                  baseG = 0.24f + facetShift * 0.72f
-                  baseB = 0.96f
-                  shadR = 0.28f
-                  shadG = 0.08f
-                  shadB = 0.58f
-                  rimR = 0.00f
-                  rimG = 0.96f
-                  rimB = 0.84f
-                  specStrength = 1.25f
-                  emissive = 0.28f
-                }
-                2 -> {
-                  // Left Amethyst-Fuchsia spire (#9333EA -> #E879F9)
-                  baseR = 0.88f - facetShift * 0.22f
-                  baseG = 0.34f + facetShift * 0.18f
-                  baseB = 0.98f
-                  shadR = 0.42f
-                  shadG = 0.08f
-                  shadB = 0.56f
-                  rimR = 1.00f
-                  rimG = 0.75f
-                  rimB = 1.00f
-                  specStrength = 1.22f
-                  emissive = 0.25f
-                }
-                else -> {
-                  // Right Cyan-Teal prismatic spire (#00F5D4 -> #38BDF8)
-                  baseR = 0.08f + facetShift * 0.24f
-                  baseG = 0.94f - facetShift * 0.12f
-                  baseB = 0.88f + facetShift * 0.10f
-                  shadR = 0.04f
-                  shadG = 0.36f
-                  shadB = 0.58f
-                  rimR = 0.92f
-                  rimG = 0.48f
-                  rimB = 0.98f
-                  specStrength = 1.22f
-                  emissive = 0.28f
-                }
-              }
-            }
-          }
-
-          // Stylized Toy-PBR Lighting
-          val ndl1 = wnx * l1x + wny * l1y + wnz * l1z
-          val keyRamp = sdfSmoothstep(-0.18f, 0.56f, ndl1)
-
-          // View vector toward camera
-          val vx = -rdx
-          val vy = -rdy
-          val vz = -rdz
-
-          // Half-vector clearcoat specular: smoothstep(0.75, 0.93, pow(max(0, NdotH), 22))
-          val hx = l1x + vx
-          val hy = l1y + vy
-          val hz = l1z + vz
-          val hInv = 1f / sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(1e-5f)
-          val ndh = max(0f, wnx * hx * hInv + wny * hy * hInv + wnz * hz * hInv)
-          val specCore = sdfSmoothstep(0.75f, 0.93f, ndh.pow(22f)) * specStrength
-          val specSoft = ndh.pow(7f) * 0.18f * specStrength
-
-          // Saturated kick/rim light L2 + grazing Fresnel
-          val ndl2 = max(0f, wnx * l2x + wny * l2y + wnz * l2z)
-          val ndv = max(0f, wnx * vx + wny * vy + wnz * vz)
-          val fresnel = (1f - ndv).pow(2.5f)
-          val rimFactor = (ndl2 * 0.42f + fresnel * 0.52f).coerceIn(0f, 0.85f)
-
-          // Combine stylized shadow ramp (never muddy grey), AO, emissive, rim, and glossy clearcoat
-          val litScale = 1.12f
-          var rOut = (shadR + (baseR * litScale - shadR) * keyRamp) * ao + baseR * emissive + rimR * rimFactor * 0.55f + (specCore * 0.96f + specSoft)
-          var gOut = (shadG + (baseG * litScale - shadG) * keyRamp) * ao + baseG * emissive + rimG * rimFactor * 0.55f + (specCore * 0.98f + specSoft)
-          var bOut = (shadB + (baseB * litScale - shadB) * keyRamp) * ao + baseB * emissive + rimB * rimFactor * 0.55f + (specCore * 1.00f + specSoft)
-
-          // Subtle internal cyan/gold bounce on Resonance wings near crystal
-          if (iconId == 0 && hitMat != 3) {
-            val dCry = hypot(ox, oy)
-            val cryBounce = sdfSmoothstep(0.62f, 0.14f, dCry) * 0.24f
-            gOut += cryBounce * 0.96f
-            bOut += cryBounce * 0.86f
-          }
-
-          val ri = (rOut.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-          val gi = (gOut.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-          val bi = (bOut.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-          pixels[rowOffset + px] = (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
-        } else {
-          // Miss ray: chunky anti-aliased #020617 outer ink contour + soft offset drop shadow + subtle inner glow (ZERO 2D circle ring)
-          var outA = 0f
-          var outR = 0.008f
-          var outG = 0.024f
-          var outB = 0.090f
-
-          // Soft offset drop shadow evaluated around (uvX - 0.035f, uvY + 0.055f)
-          val sWx = (uvX - 0.035f) * 1.18f
-          val sWy = (uvY + 0.055f) * 1.18f
-          if (sWx * sWx + sWy * sWy < 1.55f) {
-            val sOx = sWx * cy
-            val sYz = -sWx * sy
-            val sOy = sWy * cp - sYz * sp
-            val sOz = sWy * sp + sYz * cp
-            val sdShadow = evalBrawlIconSdf(iconId, sOx, sOy, sOz, scratchMat)
-            if (sdShadow < 0.20f) {
-              val shAlpha = sdfSmoothstep(0.20f, -0.02f, sdShadow) * 0.44f
-              outA = shAlpha
-            }
-          }
-
-          // Subtle radial emissive bloom (edge-free, zero stroke ring) for Resonance & Active Rifts
-          val uvRad = hypot(uvX, uvY)
-          if (iconId == 0 && uvRad < 0.94f) {
-            val glow = sdfSmoothstep(0.94f, 0.26f, uvRad) * 0.22f
-            if (glow > 0.004f) {
-              outR = outR * outA + 0.08f * glow
-              outG = outG * outA + 0.92f * glow
-              outB = outB * outA + 0.82f * glow
-              outA = (outA + glow * (1f - outA)).coerceIn(0f, 1f)
-              if (outA > 1e-4f) {
-                outR /= outA
-                outG /= outA
-                outB /= outA
-              }
-            }
-          } else if (iconId == 2 && uvRad < 0.94f) {
-            val glow = sdfSmoothstep(0.94f, 0.34f, uvRad) * 0.18f
-            if (glow > 0.004f) {
-              outR = outR * outA + 0.56f * glow
-              outG = outG * outA + 0.34f * glow
-              outB = outB * outA + 0.96f * glow
-              outA = (outA + glow * (1f - outA)).coerceIn(0f, 1f)
-              if (outA > 1e-4f) {
-                outR /= outA
-                outG /= outA
-                outB /= outA
-              }
-            }
-          }
-
-          // Chunky anti-aliased #020617 outer ink contour when minDist < 0.048f
-          if (minDist < 0.048f) {
-            val inkA = sdfSmoothstep(0.048f, 0.014f, minDist)
-            val invInk = 1f - inkA
-            val finalA = inkA + outA * invInk
-            if (finalA > 1e-4f) {
-              outR = (0.008f * inkA + outR * outA * invInk) / finalA
-              outG = (0.024f * inkA + outG * outA * invInk) / finalA
-              outB = (0.090f * inkA + outB * outA * invInk) / finalA
-            }
-            outA = finalA
-          }
-
-          if (outA > 0.004f) {
-            val ai = (outA.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            val ri = (outR.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            val gi = (outG.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            val bi = (outB.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            pixels[rowOffset + px] = (ai shl 24) or (ri shl 16) or (gi shl 8) or bi
-          } else {
-            pixels[rowOffset + px] = 0
-          }
-        }
-      }
+  private fun bakeHub3dProceduralAssetBitmap(cleanKey: String, sizePx: Int): Bitmap {
+    return when (cleanKey) {
+      "RESONANCE" ->
+        bakeNexusHubModuleEmblem(
+          moduleKey = "CONDUIT",
+          activeShipId = 1,
+          syndicateTag = "",
+          sizePx = sizePx,
+        )
+      "SUBSPACE_COMMS" ->
+        bakeNexusHubModuleEmblem(
+          moduleKey = "COMMS",
+          activeShipId = 1,
+          syndicateTag = "",
+          sizePx = sizePx,
+        )
+      "HANGAR_PAD" -> bakeDarkMetallicHangarPadBitmap(sizePx)
+      "ACTIVE_RIFTS" -> bakeDarkMetallicActiveRiftsGateBitmap(sizePx)
+      "SHARD_STORE" -> bakeDarkMetallicShardStoreBitmap(sizePx)
+      "OVERWATCH_OUTER" -> bakeOverwatchSlimOuterBezelBitmap(sizePx)
+      "OVERWATCH_INNER" -> bakeOverwatchSlimInnerVernierBitmap(sizePx)
+      else -> bakeDarkMetallicShardStoreBitmap(sizePx)
     }
+  }
 
+  private fun bakeDarkMetallicHangarPadBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(64, 512)
     val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
-    bmp.setPixels(pixels, 0, sz, 0, 0, sz, sz)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val r = sz * 0.44f
+    val u = sz / 256f
+
+    val gunmetalGrad =
+      LinearGradient(
+        cx - r,
+        cy - r,
+        cx + r,
+        cy + r,
+        intArrayOf(
+          Color.rgb(51, 65, 85),
+          Color.rgb(30, 41, 59),
+          Color.rgb(11, 18, 32),
+        ),
+        floatArrayOf(0f, 0.48f, 1f),
+        Shader.TileMode.CLAMP,
+      )
+    val goldGrad =
+      LinearGradient(
+        cx - r,
+        cy - r,
+        cx + r,
+        cy + r,
+        intArrayOf(
+          Color.rgb(250, 204, 21),
+          Color.rgb(217, 119, 6),
+          Color.rgb(146, 64, 14),
+        ),
+        floatArrayOf(0f, 0.52f, 1f),
+        Shader.TileMode.CLAMP,
+      )
+    val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; shader = gunmetalGrad }
+    val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; shader = goldGrad }
+    val darkStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * u
+        color = Color.rgb(3, 6, 14)
+        strokeJoin = Paint.Join.ROUND
+      }
+    val bevelStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * u
+        color = Color.argb(135, 148, 163, 184)
+      }
+    val shadowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(150, 1, 3, 9)
+      }
+    val cyanStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * u
+        color = Color.argb(125, 0, 245, 212)
+      }
+    val lightDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    // 1. Octagonal armored deck chassis with slight grounded drop shadow
+    fun makeOctagon(radius: Float): Path {
+      val path = Path()
+      for (i in 0 until 8) {
+        val a = (PI / 8.0).toFloat() + i * (PI.toFloat() * 0.25f)
+        val px = cx + cos(a) * radius
+        val py = cy + sin(a) * radius
+        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+      }
+      path.close()
+      return path
+    }
+
+    val outerOct = makeOctagon(r * 0.96f)
+    c.save()
+    c.translate(2.5f * u, 4.5f * u)
+    c.drawPath(outerOct, shadowPaint)
+    c.restore()
+    c.drawPath(outerOct, platePaint)
+    c.drawPath(outerOct, darkStroke)
+    c.drawPath(outerOct, bevelStroke)
+
+    // 2. Recessed obsidian launch well (#060A12) + subtle cyan landing guidance crosshairs
+    val wellOct = makeOctagon(r * 0.72f)
+    val wellPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          RadialGradient(
+            cx,
+            cy,
+            r * 0.74f,
+            intArrayOf(Color.rgb(12, 22, 38), Color.rgb(6, 10, 18), Color.rgb(3, 6, 12)),
+            floatArrayOf(0f, 0.65f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(wellOct, wellPaint)
+    c.drawPath(wellOct, darkStroke)
+
+    val guideOct = makeOctagon(r * 0.56f)
+    c.drawPath(guideOct, cyanStroke)
+    c.drawLine(cx - r * 0.52f, cy, cx - r * 0.20f, cy, cyanStroke)
+    c.drawLine(cx + r * 0.20f, cy, cx + r * 0.52f, cy, cyanStroke)
+    c.drawLine(cx, cy - r * 0.52f, cx, cy - r * 0.20f, cyanStroke)
+    c.drawLine(cx, cy + r * 0.20f, cx, cy + r * 0.52f, cyanStroke)
+
+    // 3. Radial armor panel seams & deck beacon nodes
+    val seamPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * u
+        color = Color.argb(180, 4, 8, 18)
+      }
+    for (i in 0 until 8) {
+      val a = (PI / 8.0).toFloat() + i * (PI.toFloat() * 0.25f)
+      c.drawLine(cx + cos(a) * r * 0.73f, cy + sin(a) * r * 0.73f, cx + cos(a) * r * 0.95f, cy + sin(a) * r * 0.95f, seamPaint)
+      val midA = a + (PI.toFloat() * 0.125f)
+      lightDotPaint.color = if (i % 2 == 0) Color.rgb(0, 245, 212) else Color.rgb(56, 189, 248)
+      c.drawCircle(cx + cos(midA) * r * 0.84f, cy + sin(midA) * r * 0.84f, 2.6f * u, lightDotPaint)
+    }
+
+    // 4. Four Heavy Hydraulic Docking Claws (45, 135, 225, 315 deg) in dark gunmetal + burnished gold tips
+    for (k in 0 until 4) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(45f + k * 90f)
+      val clawBody =
+        Path().apply {
+          moveTo(r * 0.56f, -9.5f * u)
+          lineTo(r * 1.03f, -15.5f * u)
+          lineTo(r * 1.06f, 0f)
+          lineTo(r * 1.03f, 15.5f * u)
+          lineTo(r * 0.56f, 9.5f * u)
+          close()
+        }
+      c.drawPath(clawBody, platePaint)
+      c.drawPath(clawBody, darkStroke)
+      c.drawPath(clawBody, bevelStroke)
+
+      val goldCap =
+        Path().apply {
+          moveTo(r * 0.74f, -7.2f * u)
+          lineTo(r * 0.94f, -10.5f * u)
+          lineTo(r * 0.94f, 10.5f * u)
+          lineTo(r * 0.74f, 7.2f * u)
+          close()
+        }
+      c.drawPath(goldCap, goldPaint)
+      c.drawPath(goldCap, darkStroke)
+
+      lightDotPaint.color = Color.rgb(0, 245, 212)
+      c.drawCircle(r * 0.63f, 0f, 3.0f * u, lightDotPaint)
+      c.restore()
+    }
+
+    return bmp
+  }
+
+  private fun bakeDarkMetallicActiveRiftsGateBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(64, 512)
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val r = sz * 0.44f
+    val u = sz / 256f
+
+    val gunmetalPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - r,
+            cy - r,
+            cx + r,
+            cy + r,
+            intArrayOf(Color.rgb(51, 65, 85), Color.rgb(30, 41, 59), Color.rgb(11, 18, 32)),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    val goldPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - r,
+            cy - r,
+            cx + r,
+            cy + r,
+            intArrayOf(Color.rgb(250, 204, 21), Color.rgb(180, 83, 9), Color.rgb(120, 53, 15)),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    val darkStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * u
+        color = Color.rgb(2, 5, 12)
+        strokeJoin = Paint.Join.ROUND
+      }
+    val bevelStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * u
+        color = Color.argb(135, 148, 163, 184)
+      }
+
+    // 1. #000000 Black-Core Volumetric Rift Portal + Swirling Sapphire-Cyan & Amethyst Plasma Filaments
+    val voidPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          RadialGradient(
+            cx,
+            cy,
+            r * 0.72f,
+            intArrayOf(
+              Color.rgb(0, 0, 0),
+              Color.rgb(5, 8, 22),
+              Color.rgb(30, 27, 75),
+              Color.argb(190, 2, 132, 199),
+              Color.argb(0, 0, 245, 212),
+            ),
+            floatArrayOf(0f, 0.34f, 0.62f, 0.84f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawCircle(cx, cy, r * 0.72f, voidPaint)
+
+    val swirlPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+      }
+    for (arm in 0 until 6) {
+      val baseAngle = arm * 60f
+      val arcPath = Path()
+      for (step in 0..16) {
+        val t = step / 16f
+        val rad = ((baseAngle + t * 145f) * PI / 180.0).toFloat()
+        val dist = r * (0.20f + t * 0.45f)
+        val px = cx + cos(rad) * dist
+        val py = cy + sin(rad) * dist
+        if (step == 0) arcPath.moveTo(px, py) else arcPath.lineTo(px, py)
+      }
+      swirlPaint.strokeWidth = (3.4f - (arm % 2) * 0.9f) * u
+      swirlPaint.color =
+        when (arm % 3) {
+          0 -> Color.argb(210, 0, 245, 212)
+          1 -> Color.argb(200, 147, 51, 234)
+          else -> Color.argb(205, 56, 189, 248)
+        }
+      c.drawPath(arcPath, swirlPaint)
+    }
+    // Deep pure-black event horizon singularity core
+    val blackCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    c.drawCircle(cx, cy, r * 0.24f, blackCorePaint)
+
+    // 2. Four Heavy Armored Warp Gate Pylon Claws (Octagonal-arched frame segments, zero flat circle)
+    for (k in 0 until 4) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(45f + k * 90f)
+      val arcSegment =
+        Path().apply {
+          moveTo(r * 0.64f, -34f * u)
+          lineTo(r * 0.90f, -44f * u)
+          lineTo(r * 1.04f, -14f * u)
+          lineTo(r * 1.04f, 14f * u)
+          lineTo(r * 0.90f, 44f * u)
+          lineTo(r * 0.64f, 34f * u)
+          lineTo(r * 0.72f, 10f * u)
+          lineTo(r * 0.72f, -10f * u)
+          close()
+        }
+      c.drawPath(arcSegment, gunmetalPaint)
+      c.drawPath(arcSegment, darkStroke)
+      c.drawPath(arcSegment, bevelStroke)
+
+      val goldEmitter =
+        Path().apply {
+          moveTo(r * 0.56f, -8.5f * u)
+          lineTo(r * 0.92f, -14.5f * u)
+          lineTo(r * 0.96f, 0f)
+          lineTo(r * 0.92f, 14.5f * u)
+          lineTo(r * 0.56f, 8.5f * u)
+          close()
+        }
+      c.drawPath(goldEmitter, goldPaint)
+      c.drawPath(goldEmitter, darkStroke)
+
+      val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0, 245, 212) }
+      c.drawCircle(r * 0.63f, 0f, 3.6f * u, nodePaint)
+      c.restore()
+    }
+
+    return bmp
+  }
+
+  private fun bakeDarkMetallicShardStoreBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(64, 512)
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val r = sz * 0.45f
+    val u = sz / 256f
+
+    val darkOutline =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.8f * u
+        color = Color.rgb(3, 6, 15)
+        strokeJoin = Paint.Join.ROUND
+      }
+    val edgeHighlight =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * u
+        color = Color.argb(185, 186, 230, 253)
+      }
+
+    fun drawFacetedSpire(
+      baseX: Float,
+      baseY: Float,
+      tipX: Float,
+      tipY: Float,
+      halfWidth: Float,
+      leftColor: Int,
+      rightColor: Int,
+      darkBaseColor: Int,
+    ) {
+      val dx = tipX - baseX
+      val dy = tipY - baseY
+      val len = hypot(dx, dy).coerceAtLeast(1f)
+      val nx = -dy / len
+      val ny = dx / len
+      val midX = baseX + dx * 0.36f
+      val midY = baseY + dy * 0.36f
+      val leftX = midX - nx * halfWidth
+      val leftY = midY - ny * halfWidth
+      val rightX = midX + nx * halfWidth
+      val rightY = midY + ny * halfWidth
+
+      val leftFacet =
+        Path().apply {
+          moveTo(tipX, tipY)
+          lineTo(leftX, leftY)
+          lineTo(baseX, baseY)
+          close()
+        }
+      val rightFacet =
+        Path().apply {
+          moveTo(tipX, tipY)
+          lineTo(baseX, baseY)
+          lineTo(rightX, rightY)
+          close()
+        }
+      val pLeft =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          style = Paint.Style.FILL
+          shader = LinearGradient(tipX, tipY, baseX, baseY, leftColor, darkBaseColor, Shader.TileMode.CLAMP)
+        }
+      val pRight =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          style = Paint.Style.FILL
+          shader = LinearGradient(tipX, tipY, baseX, baseY, rightColor, darkBaseColor, Shader.TileMode.CLAMP)
+        }
+      c.drawPath(leftFacet, pLeft)
+      c.drawPath(rightFacet, pRight)
+      c.drawLine(tipX, tipY, baseX, baseY, edgeHighlight)
+      val silhouette =
+        Path().apply {
+          moveTo(tipX, tipY)
+          lineTo(leftX, leftY)
+          lineTo(baseX, baseY)
+          lineTo(rightX, rightY)
+          close()
+        }
+      c.drawPath(silhouette, darkOutline)
+    }
+
+    // 1. Left & Right flanking crystal spires (dark-amethyst & sapphire-cyan)
+    drawFacetedSpire(
+      baseX = cx - r * 0.20f,
+      baseY = cy + r * 0.60f,
+      tipX = cx - r * 0.76f,
+      tipY = cy - r * 0.26f,
+      halfWidth = r * 0.24f,
+      leftColor = Color.rgb(192, 132, 252),
+      rightColor = Color.rgb(107, 33, 168),
+      darkBaseColor = Color.rgb(46, 16, 101),
+    )
+    drawFacetedSpire(
+      baseX = cx + r * 0.20f,
+      baseY = cy + r * 0.60f,
+      tipX = cx + r * 0.78f,
+      tipY = cy - r * 0.20f,
+      halfWidth = r * 0.23f,
+      leftColor = Color.rgb(0, 245, 212),
+      rightColor = Color.rgb(2, 132, 199),
+      darkBaseColor = Color.rgb(12, 74, 110),
+    )
+
+    // 2. Central Hero Faceted Crystal Spire (amethyst-cyan core)
+    drawFacetedSpire(
+      baseX = cx,
+      baseY = cy + r * 0.68f,
+      tipX = cx + r * 0.02f,
+      tipY = cy - r * 0.92f,
+      halfWidth = r * 0.34f,
+      leftColor = Color.rgb(56, 189, 248),
+      rightColor = Color.rgb(126, 34, 206),
+      darkBaseColor = Color.rgb(30, 27, 75),
+    )
+
+    // 3. Heavy Dark-Gunmetal & Burnished-Gold Claw Cradle Base
+    val basePlate =
+      Path().apply {
+        moveTo(cx - r * 0.66f, cy + r * 0.42f)
+        lineTo(cx - r * 0.34f, cy + r * 0.30f)
+        lineTo(cx + r * 0.34f, cy + r * 0.30f)
+        lineTo(cx + r * 0.66f, cy + r * 0.42f)
+        lineTo(cx + r * 0.50f, cy + r * 0.84f)
+        lineTo(cx - r * 0.50f, cy + r * 0.84f)
+        close()
+      }
+    val gunmetalBase =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - r * 0.6f,
+            cy + r * 0.3f,
+            cx + r * 0.6f,
+            cy + r * 0.86f,
+            intArrayOf(Color.rgb(51, 65, 85), Color.rgb(30, 41, 59), Color.rgb(11, 18, 32)),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    val goldTrim =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            cx - r * 0.3f,
+            cy + r * 0.38f,
+            cx + r * 0.3f,
+            cy + r * 0.72f,
+            intArrayOf(Color.rgb(250, 204, 21), Color.rgb(180, 83, 9)),
+            null,
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(basePlate, gunmetalBase)
+    c.drawPath(basePlate, darkOutline)
+    val goldClasp =
+      Path().apply {
+        moveTo(cx - r * 0.24f, cy + r * 0.34f)
+        lineTo(cx + r * 0.24f, cy + r * 0.34f)
+        lineTo(cx + r * 0.16f, cy + r * 0.74f)
+        lineTo(cx - r * 0.16f, cy + r * 0.74f)
+        close()
+      }
+    c.drawPath(goldClasp, goldTrim)
+    c.drawPath(goldClasp, darkOutline)
+
+    return bmp
+  }
+
+  private fun bakeOverwatchSlimOuterBezelBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(128, 512)
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val r = sz * 0.5f
+    val u = sz / 512f
+
+    // 86.5%-open machined metallic outer bezel ring (innerR = 0.878r .. outerR = 0.968r)
+    val ringMidR = r * 0.922f
+    val ringStrokeW = r * 0.088f
+    val gunmetalRingPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ringStrokeW
+        shader =
+          LinearGradient(
+            0f,
+            0f,
+            sz.toFloat(),
+            sz.toFloat(),
+            intArrayOf(
+              Color.rgb(51, 65, 85),
+              Color.rgb(30, 41, 59),
+              Color.rgb(11, 18, 32),
+              Color.rgb(30, 41, 59),
+            ),
+            floatArrayOf(0f, 0.34f, 0.68f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawCircle(cx, cy, ringMidR, gunmetalRingPaint)
+
+    // Outer dark ink rim & crisp beveled edge lines
+    val rimDarkPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.0f * u
+        color = Color.rgb(2, 6, 16)
+      }
+    val rimLightPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f * u
+        shader =
+          LinearGradient(
+            cx - r,
+            cy - r,
+            cx + r,
+            cy + r,
+            intArrayOf(Color.argb(175, 186, 230, 253), Color.argb(115, 56, 189, 248), Color.argb(145, 15, 23, 42)),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawCircle(cx, cy, r * 0.968f, rimDarkPaint)
+    c.drawCircle(cx, cy, r * 0.878f, rimDarkPaint)
+    c.drawCircle(cx, cy, r * 0.962f, rimLightPaint)
+    c.drawCircle(cx, cy, r * 0.884f, rimLightPaint)
+
+    // Micro-etched radial panel seam grooves around outer gunmetal chassis
+    val seamPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f * u
+        color = Color.argb(190, 3, 7, 16)
+      }
+    for (i in 0 until 16) {
+      val a = (i * 22.5 * PI / 180.0).toFloat()
+      c.drawLine(cx + cos(a) * r * 0.880f, cy + sin(a) * r * 0.880f, cx + cos(a) * r * 0.965f, cy + sin(a) * r * 0.965f, seamPaint)
+    }
+
+    // 4 Raised Burnished-Gold & Titanium Diagonal Lock Clamps (45, 135, 225, 315 deg)
+    val goldClampPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            -r,
+            -r,
+            r,
+            r,
+            intArrayOf(Color.rgb(250, 204, 21), Color.rgb(180, 83, 9), Color.rgb(120, 53, 15)),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    val clampChassisPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.rgb(22, 33, 52)
+      }
+    for (diag in intArrayOf(45, 135, 225, 315)) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(diag.toFloat())
+      val chassis =
+        Path().apply {
+          moveTo(r * 0.870f, -26f * u)
+          lineTo(r * 0.990f, -34f * u)
+          lineTo(r * 0.990f, 34f * u)
+          lineTo(r * 0.870f, 26f * u)
+          close()
+        }
+      c.drawPath(chassis, clampChassisPaint)
+      c.drawPath(chassis, rimDarkPaint)
+      val goldJaw =
+        Path().apply {
+          moveTo(r * 0.882f, -15f * u)
+          lineTo(r * 0.978f, -21f * u)
+          lineTo(r * 0.978f, 21f * u)
+          lineTo(r * 0.882f, 15f * u)
+          close()
+        }
+      c.drawPath(goldJaw, goldClampPaint)
+      c.drawPath(goldJaw, rimDarkPaint)
+      c.restore()
+    }
+
+    // Port & Starboard Sapphire-Cyan Optical Coupler Nodes (0, 180 deg)
+    val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    for (dir in intArrayOf(-1, 1)) {
+      val nx = cx + dir * r * 0.928f
+      nodePaint.color = Color.rgb(15, 23, 42)
+      c.drawCircle(nx, cy, 11.5f * u, nodePaint)
+      c.drawCircle(nx, cy, 11.5f * u, rimDarkPaint)
+      nodePaint.color = Color.rgb(0, 245, 212)
+      c.drawCircle(nx, cy, 6.2f * u, nodePaint)
+      nodePaint.color = Color.rgb(186, 230, 253)
+      c.drawCircle(nx - 1.4f * u, cy - 1.4f * u, 2.4f * u, nodePaint)
+    }
+
+    // Guarantee 100% transparent interior inside 0.865r
+    val clearPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      }
+    c.drawCircle(cx, cy, r * 0.865f, clearPaint)
+
+    return bmp
+  }
+
+  private fun bakeOverwatchSlimInnerVernierBitmap(sizePx: Int): Bitmap {
+    val sz = sizePx.coerceIn(128, 512)
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val cx = sz * 0.5f
+    val cy = sz * 0.5f
+    val r = sz * 0.5f
+    val u = sz / 512f
+
+    // Thin dark-brass inner collar track (0.868r .. 0.916r)
+    val trackPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = r * 0.044f
+        color = Color.argb(140, 11, 18, 32)
+      }
+    c.drawCircle(cx, cy, r * 0.892f, trackPaint)
+
+    // Segmented sapphire-cyan & brass-gold vernier telemetry arcs
+    val arcRect = RectF(cx - r * 0.892f, cy - r * 0.892f, cx + r * 0.892f, cy + r * 0.892f)
+    val segArcPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.2f * u
+        strokeCap = Paint.Cap.BUTT
+      }
+    for (seg in 0 until 24) {
+      segArcPaint.color =
+        when {
+          seg % 6 == 0 -> Color.argb(235, 250, 204, 21)
+          seg % 2 == 0 -> Color.argb(185, 0, 245, 212)
+          else -> Color.argb(135, 56, 189, 248)
+        }
+      c.drawArc(arcRect, seg * 15f + 2.5f, 10f, false, segArcPaint)
+    }
+
+    // Calibrated 72-tick brass-gold & cyan vernier scale (all strictly outside 0.865r)
+    val tickPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+      }
+    for (t in 0 until 72) {
+      val rad = (t * 2.0 * PI / 72.0).toFloat()
+      val isCardinal = t % 18 == 0
+      val isMajor = t % 6 == 0
+      val rIn = r * (if (isCardinal) 0.866f else if (isMajor) 0.874f else 0.884f)
+      val rOut = r * (if (isCardinal) 0.922f else if (isMajor) 0.916f else 0.908f)
+      tickPaint.strokeWidth = (if (isCardinal) 4.2f else if (isMajor) 2.6f else 1.5f) * u
+      tickPaint.color =
+        when {
+          isCardinal -> Color.argb(245, 250, 204, 21)
+          isMajor -> Color.argb(215, 0, 245, 212)
+          else -> Color.argb(145, 56, 189, 248)
+        }
+      c.drawLine(cx + cos(rad) * rIn, cy + sin(rad) * rIn, cx + cos(rad) * rOut, cy + sin(rad) * rOut, tickPaint)
+    }
+
+    // Guarantee 100% transparent interior inside 0.865r
+    val clearPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      }
+    c.drawCircle(cx, cy, r * 0.865f, clearPaint)
+
     return bmp
   }
 }

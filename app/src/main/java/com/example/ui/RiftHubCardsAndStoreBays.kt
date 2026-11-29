@@ -201,17 +201,17 @@ internal fun RiftVerticalCard(
             center = Offset(cx, cy),
           )
 
-          // 2. Luminous radial aura behind hero / spotlight visuals
-          if (isHighlighted || heroHubMode) {
+          // 2. Luminous radial aura behind non-hero spotlight visuals (heroHubMode skips colored background haze)
+          if (isHighlighted && !heroHubMode) {
             val auraCenter = if (isCompactPeer) Offset(w * 0.22f, cy) else Offset(cx, h * 0.36f)
-            val auraRadius = (min(w, h) * if (heroHubMode) 0.62f else 0.54f).coerceAtLeast(22f)
+            val auraRadius = (min(w, h) * 0.54f).coerceAtLeast(22f)
             drawCircle(
               brush =
                 Brush.radialGradient(
                   colors =
                     listOf(
-                      accent.copy(alpha = if (isHighlighted) 0.28f else 0.14f),
-                      secondaryAccent.copy(alpha = if (isHighlighted) 0.11f else 0.05f),
+                      accent.copy(alpha = 0.28f),
+                      secondaryAccent.copy(alpha = 0.11f),
                       Color.Transparent,
                     ),
                   center = auraCenter,
@@ -357,9 +357,9 @@ internal fun RiftVerticalCard(
     } else {
       val visualDp =
         when {
-          heroHubMode && maxHeight >= 150.dp -> 88.dp
-          heroHubMode && maxHeight >= 122.dp -> 82.dp
-          heroHubMode -> 76.dp
+          heroHubMode && maxHeight >= 150.dp -> 96.dp
+          heroHubMode && maxHeight >= 122.dp -> 88.dp
+          heroHubMode -> 80.dp
           isHighlighted -> 76.dp
           maxHeight >= 120.dp -> 54.dp
           else -> 46.dp
@@ -495,9 +495,14 @@ internal fun Brawl3dMenuEmblem(
   iconKey: String,
   sizeDp: Dp,
 ) {
+  val context = LocalContext.current
+  remember(context) {
+    RiftSpriteBaker.initHubAssetContext(context)
+    true
+  }
   val bmp =
     remember(iconKey, RiftSpriteBaker.spriteVisualRevision) {
-      RiftSpriteBaker.getBrawl3dMenuIconBitmap(iconKey, 192).asImageBitmap()
+      RiftSpriteBaker.getHubMenu3dAssetBitmap(iconKey, 256).asImageBitmap()
     }
   Image(
     bitmap = bmp,
@@ -506,6 +511,76 @@ internal fun Brawl3dMenuEmblem(
     filterQuality = FilterQuality.High,
     modifier = Modifier.size(sizeDp),
   )
+}
+
+@Composable
+internal fun HangarStationaryDockingVisual(
+  shipId: Int,
+  sizeDp: Dp,
+  trimStyleOverride: Int? = null,
+) {
+  val context = LocalContext.current
+  remember(context) {
+    RiftSpriteBaker.initHubAssetContext(context)
+    true
+  }
+  val clampedId = shipId.coerceIn(1, 10)
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customRev = RiftSpriteBaker.customShip9Version
+  val visualRev = RiftVisualForgeState.visualRevision
+  val effectiveTrim = (trimStyleOverride ?: RiftSpriteBaker.activeHullTrimStyle).coerceIn(0, 5)
+  val padBmp =
+    remember(spriteRev) {
+      RiftSpriteBaker.getHubMenu3dAssetBitmap("HANGAR_PAD", 256).asImageBitmap()
+    }
+  val shipBmp =
+    remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
+      RiftSpriteBaker.getShipSprite(
+        shipId = clampedId,
+        isAllied = true,
+        isHitFlashing = false,
+        trimStyleOverride = effectiveTrim,
+      ).asImageBitmap()
+    }
+  val density = LocalDensity.current
+  val liftUpPx = with(density) { (sizeDp * 0.025f).toPx() }
+
+  Box(
+    modifier = Modifier.size(sizeDp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      bitmap = padBmp,
+      contentDescription = "Hangar launch pad",
+      contentScale = ContentScale.Fit,
+      filterQuality = FilterQuality.High,
+      modifier = Modifier.fillMaxSize(),
+    )
+    Canvas(modifier = Modifier.size(sizeDp * 0.46f)) {
+      drawOval(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(Color(0xB8010308), Color(0x66010308), Color.Transparent),
+            center = center,
+            radius = size.maxDimension * 0.5f,
+          ),
+        topLeft = Offset(size.width * 0.06f, size.height * 0.16f),
+        size = Size(size.width * 0.88f, size.height * 0.68f),
+      )
+    }
+    Image(
+      bitmap = shipBmp,
+      contentDescription = "Docked hangar ship",
+      contentScale = ContentScale.Fit,
+      filterQuality = FilterQuality.High,
+      modifier =
+        Modifier.size(sizeDp * 0.62f)
+          .graphicsLayer {
+            rotationZ = -90f
+            translationY = -liftUpPx
+          },
+    )
+  }
 }
 
 @Composable

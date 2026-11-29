@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 148
+const val CURRENT_RIFT_BUILD_VERSION = 149
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 149,
+      versionTag = "v1.0.149 // BUILD #149",
+      releaseDate = "Nov 28, 2026",
+      headline = "Screen 1 Authored 3D Drawable Pipeline, GitHub Auto-Filer, Stationary Hangar Launch Pad, Animated 2-Layer Slim Overwatch Bezel & Inward Corner Pods",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Authored 3D Asset-First Pipeline & Dark-Metallic Fallbacks: Added an asset-first Hub loader that automatically decodes authored high-DPI PNG or WebP artwork from drawable-nodpi for Hangar Pad, Resonance, Subspace Comms, Active Rifts, Shard Store, and the 2-layer Overwatch bezel, falling back cleanly to dark-gunmetal, burnished-gold, and sapphire-cyan hard-surface 3D renders with zero white washout or outer 2D circles.",
+          "GitHub Auto-Filer & Google Drive Asset Inventory: Added an automatic workflow step that unpacks uploaded 3D Hub asset zips or image files directly into drawable-nodpi and updates the Google Drive slice index with a live Drawable-Nodpi Binary Assets inventory.",
+          "Stationary Hangar Launch Pad & Orbiting Flux Purge: Replaced the spinning Hangar Deck ship and orbiting Flux icon ring with a stationary upward-pointing docked hull resting over a grounded contact shadow on a 3D launch pad, removed colored background haze behind Hub hero icons, and enlarged Hub station emblems.",
+          "Animated 2-Layer Slim Overwatch Bezel & Inward Corner Pods: Replaced the multi-line 2D Overwatch bezel with an 86.5%-open machined metallic outer clamp frame layered over a slow counter-rotating inner vernier ring and pulsing cyan optical meniscus, and tucked both Hub wings and all four phone/tablet corner pods inward along the circular Overwatch curve.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 148,
       versionTag = "v1.0.148 // BUILD #148",
       releaseDate = "Nov 28, 2026",
       headline = "Screen 1 Main Rift Hub Redesign, Tactile 3D Menu Icons & Full Divider Purge",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB CROWN & CLEANUP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
