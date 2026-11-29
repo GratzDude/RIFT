@@ -490,7 +490,7 @@ internal fun DossierLeftIdentityBay(
     )
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp, bottom = 10.dp).verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
       // Pilot Identity + Conduit Rank Tier & Live Resonance Header Pod
@@ -724,7 +724,7 @@ internal fun DossierLeftIdentityBay(
           ) {
             RiftShardGemIcon(sizeDp = 12.dp)
             Text(
-              text = "250 >",
+              text = "50 >",
               color = Color(0xFFFACC15),
               fontSize = 8.0.sp,
               fontWeight = FontWeight.Black,
@@ -885,7 +885,7 @@ internal fun DossierRightCareerBay(
     )
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp).verticalScroll(rememberScrollState()),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp, end = 6.dp, bottom = 10.dp).verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
       // Full Career Stats Grid (Matches, Wins, Losses, Win %, Elims, Deaths, Assists, Accuracy, Crates, Rifts)
@@ -1127,7 +1127,7 @@ internal fun DossierRightCareerBay(
           val execPrefix = if (cleanKillerTag.isNotEmpty()) "[$cleanKillerTag] " else ""
           val (outcomeText, outcomeColor) =
             when {
-              exec.survivedToConvergence -> "SURVIVED TO SECTOR CONVERGENCE" to Color(0xFF00F5D4)
+              exec.survivedToConvergence -> "SURVIVED TO CONVERGENCE" to Color(0xFF00F5D4)
               exec.killerCallsign.isBlank() -> "ACTIVE UNDEFEATED STREAK" to Color(0xFFFFD700)
               else -> {
                 val killerHull = exec.killerShip.ifBlank { "UNKNOWN HULL" }.uppercase(Locale.US)
@@ -5708,7 +5708,7 @@ internal fun HelmRightCodexBay(
         heading = "PER-SHIP RESONANCE & 100-PT PARITY",
         badge = "PARITY",
         shortSubtitle = "Identical 100-point hull balance",
-        fullSummary = "All 10 ships operate on an identical 100-Point stat and weapon budget from 0 Resonance. Ranked rewards unlock Frame C-E bays, Finishers, Halos, and Warps without ever granting paid or ranked stat advantages.",
+        fullSummary = "All 10 ships operate on an identical 100-Point stat and weapon budget from 0 Resonance. Ranked rewards unlock Frame C-E bays, Finishers, and Halos without ever granting paid or ranked stat advantages.",
         tacticalNote = "Your highest-Resonance ship is highlighted in Solar Gold across Hangar and Pilot Dossier.",
         accentColor = Color(0xFFFFD700),
         accentHex = 0xFFFFD700L,
@@ -5717,7 +5717,7 @@ internal fun HelmRightCodexBay(
         heading = "5X RIFT STATION SAFE HARBOR",
         badge = "STATION",
         shortSubtitle = "Central disarm recharge sanctuary",
-        fullSummary = "Sector Convergence and Flux Core anchor the map with a 5x ship-scale Rift Station Safe Harbor. Weapons disarm inside while Flux rapidly recharges; staying past 15 seconds triggers an automatic sector eviction lockout.",
+        fullSummary = "Convergence and Flux Core anchor the map with a 5x ship-scale Rift Station Safe Harbor. Weapons disarm inside while Flux rapidly recharges; staying past 15 seconds triggers an automatic sector eviction lockout.",
         tacticalNote = "Objective team modes disable the central Safe Harbor to enforce continuous territory control.",
         accentColor = Color(0xFF38BDF8),
         accentHex = 0xFF38BDF8L,
@@ -5726,7 +5726,7 @@ internal fun HelmRightCodexBay(
         heading = "SYNDICATES, SQUADRONS & SHIP SKINS",
         badge = "SOCIAL",
         shortSubtitle = "Syndicates, Squadrons, Ship Skins",
-        fullSummary = "Charter or join a real-player Syndicate, form a 5-pilot Squadron with team voice chat, earn Ranked cosmetics via Live Resonance, or unlock Frame B and five permanent hull liveries in the Shard Store.",
+        fullSummary = "Charter or join a real-player Syndicate, form a 5-pilot Squadron with team voice chat, earn Ranked cosmetics via Live Resonance, or unlock Frame B and per-ship hull liveries in Hangar and the Shard Store.",
         tacticalNote = "Open Subspace Comms anytime for live channels, Squadron LFG invites, and tactical Rift AI.",
         accentColor = Color(0xFFC084FC),
         accentHex = 0xFFC084FCL,
@@ -5737,7 +5737,7 @@ internal fun HelmRightCodexBay(
   val modeCards = remember {
     listOf(
       CodexCardDescriptor(
-        heading = "SECTOR CONVERGENCE",
+        heading = "CONVERGENCE",
         badge = "OPEN 60M",
         shortSubtitle = "Open Safe Harbor arena",
         fullSummary = "Continuous 60-minute open sector dogfighting anchored by the central 5x Rift Station Safe Harbor. Harvest Supply Crates, ride Playfield Rifts, and build Live Resonance.",

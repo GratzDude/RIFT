@@ -484,10 +484,10 @@ class RiftAuditConsistencyTest {
     assertEquals(100, engine.localPlayer.bounty)
     assertEquals("GUEST", engine.localPlayer.syndicateTag)
     assertEquals("", engine.activeArmadaName)
-    assertEquals(150L, engine.riftShards)
+    assertEquals(30L, engine.riftShards)
     assertEquals(0L, prefs.getAllTimeKills("test_uid"))
     assertEquals(
-      com.example.data.RiftBillingManager.effectiveShardBalance(150L),
+      com.example.data.RiftBillingManager.effectiveShardBalance(30L),
       prefs.getRiftShards("test_uid"),
     )
   }
@@ -876,6 +876,125 @@ class RiftAuditConsistencyTest {
       assertTrue("supplyPodFrameBitmap must have positive dimensions", podBmp.width > 0 && podBmp.height > 0)
       assertTrue("Ship 1 sprite must have positive dimensions", shipBmp.width > 0 && shipBmp.height > 0)
     }
+  }
+
+  @Test
+  fun `build159_economyDownscale_botZeroResonance_warpRemoved_andRiftFrameNaming`() {
+    assertEquals("Convergence", com.example.engine.RankedGameMode.SECTOR_CONVERGENCE.title)
+
+    assertEquals(999L, com.example.data.RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE)
+    val drifterPouch = com.example.data.RiftBillingManager.findSkuByProductId("shards_250")
+    assertTrue("Drifter Pouch SKU must exist", drifterPouch != null)
+    assertEquals(50L, drifterPouch!!.totalShards)
+
+    val directives = com.example.engine.RiftProgressionCatalog.generateDailyDirectivesForDay(20_000L)
+    assertEquals(listOf(8L, 10L, 12L), directives.map { it.shardReward })
+    assertEquals(50L, com.example.engine.RiftProgressionCatalog.getFrameSlotGate("Frame B").shardCost)
+
+    assertTrue(com.example.engine.RiftProgressionCatalog.warpSignatures.isEmpty())
+    assertTrue(com.example.engine.RiftProgressionCatalog.getItemsForCategory("WARP_SIGNATURE").isEmpty())
+    assertFalse(com.example.engine.RiftProgressionCatalog.isRankedCosmeticCategory("WARP_SIGNATURE"))
+
+    assertFalse(com.example.engine.RiftProgressionCatalog.ENABLE_COMMERCIAL_PAID_COSMETICS)
+    assertEquals(1, com.example.engine.RiftProgressionCatalog.hullTrims.count { it.shardCost > 0L })
+    assertEquals(1, com.example.engine.RiftProgressionCatalog.killFinishers.count { it.shardCost > 0L })
+    assertEquals(1, com.example.engine.RiftProgressionCatalog.hvtHalos.count { it.shardCost > 0L })
+
+    for (slotId in com.example.engine.CustomShipLoadoutSlot.ALL_SLOT_IDS) {
+      assertEquals(
+        "Slot $slotId must default to Rift Frame",
+        "Rift Frame",
+        com.example.engine.CustomShipLoadoutSlot.defaultSlot(slotId).customName,
+      )
+    }
+    val legacyDecoded =
+      com.example.engine.CustomShipLoadoutSlot.fromJsonString(
+        """{"slotId":"Frame A","customName":"Rail Interceptor","aiGenerationsCount":0}""",
+        "Frame A",
+      )
+    assertEquals("Rift Frame", legacyDecoded.customName)
+
+    engine.rebuildRosterForMode("SECTOR_CONVERGENCE")
+    val bots = engine.ships.filter { !it.isHuman && !it.isLocalPlayer }
+    assertTrue("Expected AI bots in SECTOR_CONVERGENCE roster", bots.isNotEmpty())
+    for (bot in bots) {
+      assertEquals("Bot ${bot.callsign} must start at 0 Resonance", 0, bot.liveResonanceRating)
+      assertEquals("Bot ${bot.callsign} must have warp style 0", 0, bot.equippedWarpStyle)
+      assertEquals("Bot ${bot.callsign} must equip default hull skin at 0 Resonance", 0, bot.equippedHullSkin)
+      assertEquals("Bot ${bot.callsign} must equip default finisher at 0 Resonance", 0, bot.equippedKillFinisher)
+      assertEquals("Bot ${bot.callsign} must equip default halo at 0 Resonance", 0, bot.equippedHvtHaloStyle)
+    }
+  }
+
+  @Test
+  fun `build160_perShipPaidCosmetics_80PctRenameAndSweep_andCrystalSwap`() {
+    val prefs = LocalPilotPrefs(context)
+    val uid = "uid_build160_test"
+    prefs.setGuestBypassEnabled(false)
+    prefs.resetAllLocalPilotData(uid)
+
+    val paidSkin = com.example.engine.RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", 1)
+    assertTrue("Visual-test paid Skin id 1 must exist", paidSkin != null && paidSkin.shardCost > 0L)
+    val (skinOk, _, _) =
+      prefs.unlockOrEquipShipCosmetic(
+        shipId = 1,
+        item = paidSkin!!,
+        liveResonance = 0,
+        currentShards = 500L,
+        uid = uid,
+      )
+    assertTrue("Unlocking paid Skin on Ship 1 must succeed", skinOk)
+    assertTrue("Ship 1 must own paid Skin id 1", prefs.isShipCosmeticUnlocked("HULL_TRIM", 1, 1, uid))
+    assertEquals("Ship 1 must equip paid Skin id 1", 1, prefs.getEquippedShipCosmeticId("HULL_TRIM", 1, uid))
+    assertFalse("Ship 2 must NOT own Ship 1's paid Skin", prefs.isShipCosmeticUnlocked("HULL_TRIM", 1, 2, uid))
+    assertEquals("Ship 2 must stay on default skin 0", 0, prefs.getEquippedShipCosmeticId("HULL_TRIM", 2, uid))
+
+    val earnedFinisher = com.example.engine.RiftProgressionCatalog.getCosmeticItem("KILL_FINISHER", 1)
+    assertTrue("Earned Finisher id 1 must exist at 200 Resonance", earnedFinisher != null && earnedFinisher.freeAtResonance == 200)
+    prefs.setLiveResonance(250, uid)
+    val (finOk, _, _) =
+      prefs.unlockOrEquipShipCosmetic(
+        shipId = 1,
+        item = earnedFinisher!!,
+        liveResonance = 250,
+        currentShards = 500L,
+        uid = uid,
+      )
+    assertTrue("Equipping earned Finisher at 250 Resonance must succeed", finOk)
+    assertEquals("Ship 1 must have earned Finisher active", 1, prefs.getEquippedShipCosmeticId("KILL_FINISHER", 1, uid))
+    assertEquals("Ship 2 must share universal earned Finisher", 1, prefs.getEquippedShipCosmeticId("KILL_FINISHER", 2, uid))
+    prefs.setLiveResonance(100, uid)
+    assertEquals("Ship 1 earned Finisher must revert to 0 below 200 Resonance", 0, prefs.getEquippedShipCosmeticId("KILL_FINISHER", 1, uid))
+    assertEquals("Ship 2 earned Finisher must revert to 0 below 200 Resonance", 0, prefs.getEquippedShipCosmeticId("KILL_FINISHER", 2, uid))
+
+    val (firstRenameOk, _, firstShards) = prefs.changeSwornPilotCallsign("ALPHA_ONE", 100L, uid)
+    assertTrue("1st callsign rename must be free", firstRenameOk)
+    assertEquals(100L, firstShards)
+    val (blockedRenameOk, blockedMsg, _) = prefs.changeSwornPilotCallsign("ALPHA_TWO", 49L, uid)
+    assertFalse("2nd callsign rename must fail with 49 Shards", blockedRenameOk)
+    assertTrue("Error message must mention 50 Rift Shards", blockedMsg.contains("50"))
+    val (secondRenameOk, _, secondShards) = prefs.changeSwornPilotCallsign("ALPHA_TWO", 100L, uid)
+    assertTrue("2nd callsign rename must succeed with 100 Shards", secondRenameOk)
+    assertEquals("2nd callsign rename must cost exactly 50 Shards", 50L, secondShards)
+
+    val directives = prefs.getDailyDirectives(uid)
+    assertEquals(3, directives.size)
+    for (dir in directives) {
+      prefs.recordDailyDirectiveProgress(dir.metric, dir.targetValue, isAbsolutePeak = true, uid = uid)
+      val claimed = prefs.claimDailyDirectiveReward(dir.slotIndex, uid)
+      assertTrue("Directive ${dir.slotIndex} must claim cleanly", claimed != null)
+    }
+    val sweepReward = prefs.claimDailySweepBonus(uid)
+    assertTrue("Daily sweep bonus must trigger after 3 claimed directives", sweepReward != null)
+    assertEquals("Daily sweep bonus must pay 20 Shards", 20L, sweepReward!!.first)
+
+    RiftSpriteBaker.initHubAssetContext(context)
+    val resIcon = RiftSpriteBaker.resonanceIconBitmap
+    val resHub = RiftSpriteBaker.getHubMenu3dAssetBitmap("RESONANCE", 256)
+    val overwatchOuter = RiftSpriteBaker.getHubMenu3dAssetBitmap("OVERWATCH_OUTER", 512)
+    assertTrue("resonanceIconBitmap must be non-empty", resIcon.width > 0 && resIcon.height > 0)
+    assertTrue("RESONANCE hub asset must be non-empty", resHub.width > 0 && resHub.height > 0)
+    assertTrue("OVERWATCH_OUTER hub asset must be non-empty", overwatchOuter.width > 0 && overwatchOuter.height > 0)
   }
 }
 

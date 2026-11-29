@@ -99,7 +99,7 @@ enum class RankedGameMode(
 ) {
   SECTOR_CONVERGENCE(
     "SECTOR_CONVERGENCE",
-    "Sector Convergence",
+    "Convergence",
     "Free-For-All • 1-5 Pilot Squadron",
     "20 PILOTS • 60M",
   ),
@@ -1303,9 +1303,10 @@ class RiftGameEngine(
   }
 
   /**
-   * Deterministically assigns AI bot Live Resonance (seeded by bot skill tier when uninitialized)
-   * and equips Resonance-gated Ranked Cosmetics (Kill Finisher, Warp Signature, Leader Halo) plus
-   * tier-appropriate 0..5 Ship Skins (reserving Sovereign Solar Gold #2 for high-Resonance Ace bots).
+   * Synchronizes AI bot arena cosmetics strictly from each bot's ephemeral in-rift Live Resonance.
+   * Every AI bot spawns at 0 Resonance across all modes and Overwatch previews, equips default 0
+   * cosmetics at 0 Resonance, never equips Warp cosmetics, and uses only earned Resonance Finishers
+   * and Leader Halos (shardCost <= 0L) as its ephemeral in-rift Resonance rises.
    */
   private fun syncBotArenaCosmetics(bot: ShipEntity, skillTierOverride: Int? = null) {
     if (bot.isHuman || bot.isLocalPlayer) return
@@ -1323,24 +1324,19 @@ class RiftGameEngine(
           }
       }
 
-    if (bot.liveResonanceRating <= 0) {
-      bot.liveResonanceRating =
-        when (effectiveTier) {
-          0 -> 45 + (seedHash % 131) // Cadet: 45..175
-          1 -> 220 + (seedHash % 461) // Regular: 220..680
-          2 -> 720 + (seedHash % 601) // Veteran: 720..1320
-          else -> 1420 + (seedHash % 501) // Ace: 1420..1920
-        }
-    }
-
-    val res = bot.liveResonanceRating
+    val res = bot.liveResonanceRating.coerceAtLeast(0)
+    bot.liveResonanceRating = res
     bot.equippedHullSkin =
-      when {
-        effectiveTier == 0 || res < 180 -> if ((seedHash / 7) % 4 == 0) 1 else 0
-        res < 700 -> intArrayOf(0, 1, 5, 3, 0, 4)[(seedHash / 11) % 6]
-        res < 1500 -> intArrayOf(1, 3, 4, 5, 3, 0)[(seedHash / 13) % 6]
-        else -> intArrayOf(2, 2, 3, 4, 5, 1)[(seedHash / 17) % 6]
-      }.coerceIn(0, 5)
+      if (res <= 0) {
+        0
+      } else {
+        when {
+          effectiveTier == 0 || res < 180 -> if ((seedHash / 7) % 4 == 0) 1 else 0
+          res < 700 -> intArrayOf(0, 1, 5, 3, 0, 4)[(seedHash / 11) % 6]
+          res < 1500 -> intArrayOf(1, 3, 4, 5, 3, 0)[(seedHash / 13) % 6]
+          else -> intArrayOf(2, 2, 3, 4, 5, 1)[(seedHash / 17) % 6]
+        }.coerceIn(0, 5)
+      }
 
     bot.equippedKillFinisher =
       selectBotRankedCosmeticId(
@@ -1348,12 +1344,7 @@ class RiftGameEngine(
         liveResonance = res,
         salt = seedHash / 19,
       ).coerceIn(0, 4)
-    bot.equippedWarpStyle =
-      selectBotRankedCosmeticId(
-        catalog = RiftProgressionCatalog.warpSignatures,
-        liveResonance = res,
-        salt = seedHash / 23,
-      ).coerceIn(0, 3)
+    bot.equippedWarpStyle = 0
     bot.equippedHvtHaloStyle =
       selectBotRankedCosmeticId(
         catalog = RiftProgressionCatalog.hvtHalos,
@@ -1367,7 +1358,10 @@ class RiftGameEngine(
     liveResonance: Int,
     salt: Int,
   ): Int {
-    val unlocked = catalog.filter { RiftProgressionCatalog.isRankedCosmeticActive(it, liveResonance) }
+    val unlocked =
+      catalog.filter {
+        it.shardCost <= 0L && RiftProgressionCatalog.isRankedCosmeticActive(it, liveResonance)
+      }
     if (unlocked.size <= 1) return 0
     val nonDefault = unlocked.filter { it.id != 0 }
     if (nonDefault.isEmpty()) return 0
@@ -1855,7 +1849,7 @@ class RiftGameEngine(
   var xpFromBountyEarned: Float = 0f
   var xpFromBountyKilled: Float = 0f
   var pilotLevel: Int = 1
-  var riftShards: Long = 0L
+  var riftShards: Long = 30L
   var highestMilestoneLevelClaimed: Int = 0
   var spentCustomizationPoints: Int = 0
   var unlockedExtraSlots: Int = 0
@@ -1960,7 +1954,7 @@ class RiftGameEngine(
 
   /**
    * Master Fresh-Start Wipe:
-   * Resets all combat stats, 5 XP sources, Rift Shards (to 150), Armadas, Syndicates,
+   * Resets all combat stats, 5 XP sources, Rift Shards (to 30), Armadas, Syndicates,
    * and live sector state back to a clean Level 1 / GUEST / SOLO state.
    */
   fun performMasterFreshStartWipe(
@@ -1969,6 +1963,7 @@ class RiftGameEngine(
   ) {
     isEphemeralPracticeRift = false
     localPrefs?.wipeAllStatsArmadasAndSyndicates(uid)
+    localPrefs?.setRiftShards(com.example.data.RiftBillingManager.effectiveShardBalance(30L), uid)
 
     pvpKills = 0L
     pvpDeaths = 0L
@@ -1986,7 +1981,7 @@ class RiftGameEngine(
     xpFromBountyEarned = 0f
     xpFromBountyKilled = 0f
     pilotLevel = 1
-    riftShards = 150L
+    riftShards = 30L
     highestMilestoneLevelClaimed = 1
     spentCustomizationPoints = 0
     unlockedExtraSlots = 0
@@ -2125,6 +2120,7 @@ class RiftGameEngine(
           s.vx = 0f
           s.vy = 0f
           if (!s.isHuman) {
+            s.liveResonanceRating = 0
             syncBotArenaCosmetics(s)
           }
         }
@@ -2266,6 +2262,7 @@ class RiftGameEngine(
         s.y = sp.second
         s.inSafeZone = false
         s.wasInSafeZone = false
+        s.liveResonanceRating = 0
         syncBotArenaCosmetics(s)
       }
     }
@@ -4054,33 +4051,33 @@ class RiftGameEngine(
     val suffix = upper.substring(markerIdx + 3)
     val d0 = suffix.getOrNull(0)?.digitToIntOrNull()
     val d1 = suffix.getOrNull(1)?.digitToIntOrNull()
-    val d2 = suffix.getOrNull(2)?.digitToIntOrNull()
     val d3 = suffix.getOrNull(3)?.digitToIntOrNull()
 
     val skin = if (d0 != null && d0 in 0..5) d0 else 0
 
-    val finCandidate = if (d1 != null && d1 in 0..4) d1 else 0
+    val finCandidate = if (d1 != null && d1 in 0..5) d1 else 0
     val finItem = RiftProgressionCatalog.killFinishers.firstOrNull { it.id == finCandidate }
     val fin =
-      if (finItem != null && RiftProgressionCatalog.isRankedCosmeticActive(finItem, cleanRes)) {
+      if (
+        finItem != null &&
+          (RiftProgressionCatalog.isPaidPerShipCosmetic(finItem) ||
+            RiftProgressionCatalog.isRankedCosmeticActive(finItem, cleanRes))
+      ) {
         finCandidate
       } else {
         0
       }
 
-    val warpCandidate = if (d2 != null && d2 in 0..3) d2 else 0
-    val warpItem = RiftProgressionCatalog.warpSignatures.firstOrNull { it.id == warpCandidate }
-    val warp =
-      if (warpItem != null && RiftProgressionCatalog.isRankedCosmeticActive(warpItem, cleanRes)) {
-        warpCandidate
-      } else {
-        0
-      }
+    val warp = 0
 
-    val haloCandidate = if (d3 != null && d3 in 0..3) d3 else 0
+    val haloCandidate = if (d3 != null && d3 in 0..4) d3 else 0
     val haloItem = RiftProgressionCatalog.hvtHalos.firstOrNull { it.id == haloCandidate }
     val halo =
-      if (haloItem != null && RiftProgressionCatalog.isRankedCosmeticActive(haloItem, cleanRes)) {
+      if (
+        haloItem != null &&
+          (RiftProgressionCatalog.isPaidPerShipCosmetic(haloItem) ||
+            RiftProgressionCatalog.isRankedCosmeticActive(haloItem, cleanRes))
+      ) {
         haloCandidate
       } else {
         0
@@ -7902,6 +7899,7 @@ class RiftGameEngine(
       }
 
       val victimPreDeathBounty = target.bounty
+      val victimPreDeathResonance = target.liveResonanceRating.coerceAtLeast(0)
       val attacker = ships.find { it.id == attackerId }
       val attackerPreKillBounty = attacker?.bounty ?: 100
       val isUnstableRiftKill = forceUnstableRiftInstaKill || attackerId == "unstable_rift"
@@ -7949,7 +7947,7 @@ class RiftGameEngine(
         target.pendingRespawnBountyPenalty = min(50, selfStationBountyPenalty)
       }
       if (!target.isHuman) {
-        target.liveResonanceRating = max(35, target.liveResonanceRating - 14)
+        target.liveResonanceRating = max(0, target.liveResonanceRating - 14)
         syncBotArenaCosmetics(target)
       }
 
@@ -8042,11 +8040,7 @@ class RiftGameEngine(
             pvpBountyPeak = max(pvpBountyPeak, localPlayer.bounty.toLong())
             if (wasHvt) 28 else 18
           } else {
-            when {
-              liveResonance < 250 -> 6
-              liveResonance < 500 -> 3
-              else -> 10
-            }
+            (1 + (victimPreDeathResonance / 60)).coerceIn(1, 6)
           }
         val stationResCredit = max(1, (normalKillRes * 0.10f).roundToInt())
         adjustLocalResonance(stationResCredit, "10% STATION TRIGGER", showFctEvenIfRespawning = true)
@@ -8103,12 +8097,7 @@ class RiftGameEngine(
           adjustLocalResonance(if (wasHvt) 28 else 18, if (wasHvt) "HIGH RESONANCE SHUTDOWN" else "PVP KILL")
         } else {
           currentLifeStats.botKills++
-          val botResGain =
-            when {
-              liveResonance < 250 -> 6
-              liveResonance < 500 -> 4
-              else -> 2
-            }
+          val botResGain = (1 + (victimPreDeathResonance / 60)).coerceIn(1, 6)
           adjustLocalResonance(botResGain, "COMBAT KILL")
         }
         awardPilotXp(

@@ -263,9 +263,9 @@ class LocalPilotPrefs(context: Context) {
       return Triple(true, sanitized, currentShards)
     }
     val changeCount = getCallsignChangeCount(uid)
-    val cost = if (changeCount == 0) 0L else 250L
+    val cost = if (changeCount == 0) 0L else 50L
     if (currentShards < cost) {
-      return Triple(false, "Need 250 Rift Shards to change callsign.", currentShards)
+      return Triple(false, "Need 50 Rift Shards to change callsign.", currentShards)
     }
     val nextShards = (currentShards - cost).coerceAtLeast(0L)
     if (cost > 0L) {
@@ -897,7 +897,7 @@ class LocalPilotPrefs(context: Context) {
   }
 
   fun getRiftShards(uid: String? = null): Long {
-    val defaultSeed = RiftBillingManager.effectiveShardBalance(150L)
+    val defaultSeed = RiftBillingManager.effectiveShardBalance(30L)
     val scopedKey = uidKey(KEY_RIFT_SHARDS, uid)
     if (!uid.isNullOrBlank() && prefs.contains(scopedKey)) {
       return prefs.getLong(scopedKey, defaultSeed)
@@ -1108,6 +1108,7 @@ class LocalPilotPrefs(context: Context) {
     uid: String? = null,
   ): Boolean {
     val cat = category.trim().uppercase(Locale.US)
+    if (cat == "WARP_SIGNATURE") return itemId == 0
     if (cat == "FRAME_SLOT_PURCHASE") {
       return when (itemId) {
         0, 1 -> true
@@ -1125,10 +1126,9 @@ class LocalPilotPrefs(context: Context) {
         isPersistedUnlockFlag("cosmetic_unlocked_SHIP_SKIN_PURCHASE_$itemId", uid) ||
           isPersistedUnlockFlag("cosmetic_unlocked_HULL_TRIM_$itemId", uid)
       "KILL_FINISHER",
-      "WARP_SIGNATURE",
       "HVT_HALO" -> {
         val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, itemId)
-        item != null && getLiveResonance(uid) >= item.freeAtResonance
+        item != null && item.shardCost <= 0L && getLiveResonance(uid) >= item.freeAtResonance
       }
       else -> isPersistedUnlockFlag("cosmetic_unlocked_${cat}_$itemId", uid)
     }
@@ -1141,6 +1141,7 @@ class LocalPilotPrefs(context: Context) {
     uid: String? = null,
   ) {
     val cat = category.trim().uppercase(Locale.US)
+    if (cat == "WARP_SIGNATURE") return
     val ed = prefs.edit()
     when {
       cat == "FRAME_SLOT_PURCHASE" && itemId == 2 -> {
@@ -1180,6 +1181,7 @@ class LocalPilotPrefs(context: Context) {
 
   fun getEquippedCosmeticId(category: String, uid: String? = null): Int {
     val cat = category.trim().uppercase(Locale.US)
+    if (cat == "WARP_SIGNATURE") return 0
     val baseKey = "cosmetic_equipped_$cat"
     val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getInt(baseKey, 0) else 0
     val rawId =
@@ -1191,6 +1193,7 @@ class LocalPilotPrefs(context: Context) {
 
   fun setEquippedCosmeticId(category: String, itemId: Int, uid: String? = null) {
     val cat = category.trim().uppercase(Locale.US)
+    if (cat == "WARP_SIGNATURE") return
     val baseKey = "cosmetic_equipped_$cat"
     val cleanId = itemId.coerceAtLeast(0)
     val ed = prefs.edit().putInt(uidKey(baseKey, uid), cleanId)
@@ -1199,6 +1202,188 @@ class LocalPilotPrefs(context: Context) {
     }
     ed.apply()
     touchProgUpdatedAtMs(uid)
+  }
+
+  private fun normalizeCosmeticCategoryKey(category: String): String =
+    when (val cat = category.trim().uppercase(Locale.US)) {
+      "SHIP_SKIN", "SHIP_SKIN_PURCHASE" -> "HULL_TRIM"
+      else -> cat
+    }
+
+  fun isShipCosmeticUnlocked(
+    category: String,
+    itemId: Int,
+    shipId: Int,
+    uid: String? = null,
+  ): Boolean {
+    val cat = normalizeCosmeticCategoryKey(category)
+    val sid = shipId.coerceIn(1, 10)
+    if (cat == "WARP_SIGNATURE") return itemId == 0
+    if (itemId <= 0) return true
+    val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, itemId)
+    if (
+      item != null &&
+        item.shardCost <= 0L &&
+        com.example.engine.RiftProgressionCatalog.isRankedCosmeticCategory(cat)
+    ) {
+      return getLiveResonance(uid) >= item.freeAtResonance
+    }
+    return isPersistedUnlockFlag("cosmetic_ship_${sid}_${cat}_$itemId", uid)
+  }
+
+  fun setShipCosmeticUnlocked(
+    category: String,
+    itemId: Int,
+    shipId: Int,
+    unlocked: Boolean = true,
+    uid: String? = null,
+  ) {
+    val cat = normalizeCosmeticCategoryKey(category)
+    if (cat == "WARP_SIGNATURE" || itemId <= 0) return
+    val sid = shipId.coerceIn(1, 10)
+    val baseKey = "cosmetic_ship_${sid}_${cat}_$itemId"
+    val ed = prefs.edit().putBoolean(uidKey(baseKey, uid), unlocked)
+    if (canUseLegacyUnscopedFallback(uid)) {
+      ed.putBoolean(baseKey, unlocked)
+    }
+    ed.apply()
+    touchProgUpdatedAtMs(uid)
+  }
+
+  fun getEquippedShipCosmeticId(
+    category: String,
+    shipId: Int,
+    uid: String? = null,
+  ): Int {
+    val cat = normalizeCosmeticCategoryKey(category)
+    if (cat == "WARP_SIGNATURE") return 0
+    val sid = shipId.coerceIn(1, 10)
+    val perShipBaseKey = "cosmetic_ship_${sid}_equipped_$cat"
+    val scopedPerShipKey = uidKey(perShipBaseKey, uid)
+    val allowLegacy = canUseLegacyUnscopedFallback(uid)
+    val hasPerShipKey =
+      (!uid.isNullOrBlank() && prefs.contains(scopedPerShipKey)) ||
+        (allowLegacy && prefs.contains(perShipBaseKey))
+    val rawId =
+      if (hasPerShipKey) {
+        val fallback = if (allowLegacy) prefs.getInt(perShipBaseKey, 0) else 0
+        (if (!uid.isNullOrBlank()) prefs.getInt(scopedPerShipKey, fallback) else fallback)
+          .coerceAtLeast(0)
+      } else if (com.example.engine.RiftProgressionCatalog.isRankedCosmeticCategory(cat)) {
+        val univBaseKey = "cosmetic_equipped_$cat"
+        val univFallback = if (allowLegacy) prefs.getInt(univBaseKey, 0) else 0
+        val univId =
+          (if (!uid.isNullOrBlank()) prefs.getInt(uidKey(univBaseKey, uid), univFallback) else univFallback)
+            .coerceAtLeast(0)
+        val univItem = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, univId)
+        if (univId > 0 && univItem != null && univItem.shardCost <= 0L) univId else 0
+      } else {
+        0
+      }
+    if (rawId <= 0) return 0
+    return if (isShipCosmeticUnlocked(cat, rawId, sid, uid)) rawId else 0
+  }
+
+  fun setEquippedShipCosmeticId(
+    category: String,
+    itemId: Int,
+    shipId: Int,
+    uid: String? = null,
+  ) {
+    val cat = normalizeCosmeticCategoryKey(category)
+    if (cat == "WARP_SIGNATURE") return
+    val sid = shipId.coerceIn(1, 10)
+    val cleanId = itemId.coerceAtLeast(0)
+    val allowLegacy = canUseLegacyUnscopedFallback(uid)
+    val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, cleanId)
+    val isUniversalEarned =
+      com.example.engine.RiftProgressionCatalog.isRankedCosmeticCategory(cat) &&
+        (cleanId == 0 || (item != null && item.shardCost <= 0L))
+
+    val ed = prefs.edit()
+    val perShipBaseKey = "cosmetic_ship_${sid}_equipped_$cat"
+    ed.putInt(uidKey(perShipBaseKey, uid), cleanId)
+    if (allowLegacy) {
+      ed.putInt(perShipBaseKey, cleanId)
+    }
+    if (isUniversalEarned) {
+      val univBaseKey = "cosmetic_equipped_$cat"
+      ed.putInt(uidKey(univBaseKey, uid), cleanId)
+      if (allowLegacy) {
+        ed.putInt(univBaseKey, cleanId)
+      }
+      if (cleanId > 0) {
+        for (otherSid in 1..10) {
+          if (otherSid == sid) continue
+          val otherBaseKey = "cosmetic_ship_${otherSid}_equipped_$cat"
+          val otherScopedKey = uidKey(otherBaseKey, uid)
+          val otherPresent =
+            (!uid.isNullOrBlank() && prefs.contains(otherScopedKey)) ||
+              (allowLegacy && prefs.contains(otherBaseKey))
+          if (otherPresent) {
+            val otherFallback = if (allowLegacy) prefs.getInt(otherBaseKey, 0) else 0
+            val otherId =
+              (if (!uid.isNullOrBlank()) prefs.getInt(otherScopedKey, otherFallback) else otherFallback)
+                .coerceAtLeast(0)
+            val otherItem = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, otherId)
+            val otherIsPaid = otherId > 0 && otherItem != null && otherItem.shardCost > 0L
+            if (!otherIsPaid) {
+              ed.putInt(otherScopedKey, cleanId)
+              if (allowLegacy) ed.putInt(otherBaseKey, cleanId)
+            }
+          }
+        }
+      }
+    }
+    ed.apply()
+    touchProgUpdatedAtMs(uid)
+  }
+
+  fun unlockOrEquipShipCosmetic(
+    shipId: Int,
+    item: com.example.engine.CosmeticCatalogItem,
+    liveResonance: Int,
+    currentShards: Long,
+    uid: String? = null,
+  ): Triple<Boolean, String, Long> {
+    val cat = normalizeCosmeticCategoryKey(item.category)
+    val sid = shipId.coerceIn(1, 10)
+    if (cat == "WARP_SIGNATURE") {
+      return Triple(false, "WARP COSMETICS REMOVED", currentShards)
+    }
+    if (item.id <= 0) {
+      setEquippedShipCosmeticId(cat, 0, sid, uid)
+      return Triple(true, "EQUIPPED ${item.name.uppercase(Locale.US)}", currentShards)
+    }
+    val isUniversalEarned =
+      item.shardCost <= 0L && com.example.engine.RiftProgressionCatalog.isRankedCosmeticCategory(cat)
+    if (isUniversalEarned) {
+      return if (liveResonance >= item.freeAtResonance) {
+        setEquippedShipCosmeticId(cat, item.id, sid, uid)
+        Triple(true, "EQUIPPED ${item.name.uppercase(Locale.US)}", currentShards)
+      } else {
+        Triple(false, "ACTIVE AT ${item.freeAtResonance} LIVE RESONANCE", currentShards)
+      }
+    }
+    if (isShipCosmeticUnlocked(cat, item.id, sid, uid)) {
+      setEquippedShipCosmeticId(cat, item.id, sid, uid)
+      return Triple(true, "EQUIPPED ${item.name.uppercase(Locale.US)}", currentShards)
+    }
+    return if (item.shardCost > 0L && RiftBillingManager.canAffordShardSpend(currentShards, item.shardCost)) {
+      val updatedShards = RiftBillingManager.computeBalanceAfterSpend(currentShards, item.shardCost)
+      setRiftShards(updatedShards, uid)
+      setShipCosmeticUnlocked(cat, item.id, sid, true, uid)
+      setEquippedShipCosmeticId(cat, item.id, sid, uid)
+      val spendNote =
+        if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
+          "TESTER 0 SHARDS DEPLETED"
+        } else {
+          "-${item.shardCost} SHARDS"
+        }
+      Triple(true, "UNLOCKED & EQUIPPED ${item.name.uppercase(Locale.US)} ($spendNote)", updatedShards)
+    } else {
+      Triple(false, "REQUIRES ${item.shardCost} RIFT SHARDS", currentShards)
+    }
   }
 
   // =========================================================================
@@ -1525,7 +1710,7 @@ class LocalPilotPrefs(context: Context) {
   fun claimDailySweepBonus(uid: String? = null): Pair<Long, Int>? {
     val all = getDailyDirectives(uid)
     if (all.size < 3 || all.any { !it.claimed } || isDailySweepBonusClaimed(uid)) return null
-    val sweepShards = 100L
+    val sweepShards = 20L
     val sweepRes = 25
     setRiftShards(getRiftShards(uid) + sweepShards, uid)
     applyResonanceDelta(sweepRes, uid)
@@ -2500,14 +2685,26 @@ class LocalPilotPrefs(context: Context) {
       keys.add("cosmetic_unlocked_HULL_TRIM_$skinId")
       keys.add("cosmetic_unlocked_SHIP_SKIN_PURCHASE_$skinId")
     }
-    for (finId in 0..4) {
+    for (finId in 0..5) {
       keys.add("cosmetic_unlocked_KILL_FINISHER_$finId")
     }
-    for (styleId in 0..3) {
+    for (styleId in 0..4) {
       keys.add("cosmetic_unlocked_WARP_SIGNATURE_$styleId")
       keys.add("cosmetic_unlocked_HVT_HALO_$styleId")
     }
     for (shipId in 1..10) {
+      for (cat in listOf("HULL_TRIM", "KILL_FINISHER", "HVT_HALO")) {
+        keys.add("cosmetic_ship_${shipId}_equipped_$cat")
+      }
+      for (skinId in 1..5) {
+        keys.add("cosmetic_ship_${shipId}_HULL_TRIM_$skinId")
+      }
+      for (finId in 1..5) {
+        keys.add("cosmetic_ship_${shipId}_KILL_FINISHER_$finId")
+      }
+      for (haloId in 1..4) {
+        keys.add("cosmetic_ship_${shipId}_HVT_HALO_$haloId")
+      }
       keys.add(shipResonanceBaseKey(shipId))
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_lives")
       keys.add("${KEY_SHIP_SURVIVAL_PREFIX}${shipId}_pilot_total")
@@ -2626,7 +2823,7 @@ class LocalPilotPrefs(context: Context) {
     putScopedLong(KEY_RIFT_CAPTURES, 0L)
 
     // Progression & Rift Shards
-    val effectiveShards = RiftBillingManager.effectiveShardBalance(150L)
+    val effectiveShards = RiftBillingManager.effectiveShardBalance(30L)
     putScopedLong(KEY_XP_BUFFS, 0L)
     putScopedLong(KEY_XP_DAMAGE, 0L)
     putScopedLong(KEY_XP_ACCURACY, 0L)
@@ -2732,6 +2929,26 @@ class LocalPilotPrefs(context: Context) {
       } else {
         emptyList()
       }
+    val preservedPerShipPaid =
+      if (!isDrifter) {
+        buildList {
+          for (sid in 1..10) {
+            for (skinId in 1..5) {
+              if (isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, scopedUidArg)) {
+                add(Triple(sid, "HULL_TRIM", skinId))
+              }
+            }
+            if (isShipCosmeticUnlocked("KILL_FINISHER", 5, sid, scopedUidArg)) {
+              add(Triple(sid, "KILL_FINISHER", 5))
+            }
+            if (isShipCosmeticUnlocked("HVT_HALO", 4, sid, scopedUidArg)) {
+              add(Triple(sid, "HVT_HALO", 4))
+            }
+          }
+        }
+      } else {
+        emptyList()
+      }
 
     val protectedGlobalKeys = setOf(KEY_PRIMARY_SWORN_UID, KEY_CUSTOM_SYNDICATES_JSON, KEY_DEVICE_UID, KEY_GUEST_BYPASS)
     val unscopedKeys = if (clearUnscoped) unscopedLegacyPilotKeys() else emptySet()
@@ -2754,7 +2971,7 @@ class LocalPilotPrefs(context: Context) {
     clearHubTapTelemetryHistory()
     userSettingsPrefs.edit().putString(KEY_HUB_TAP_BUFFER, "").apply()
     getOrCreatePermanentDeviceUid()
-    setRiftShards(RiftBillingManager.effectiveShardBalance(150L), scopedUidArg)
+    setRiftShards(RiftBillingManager.effectiveShardBalance(30L), scopedUidArg)
 
     if (isDrifter) {
       val drifterEditor =
@@ -2767,7 +2984,7 @@ class LocalPilotPrefs(context: Context) {
       }
       drifterEditor.apply()
     } else {
-      // Restore permanent Shard purchases (Frame B and owned Ship Skins 1..5) for this Sworn Pilot
+      // Restore permanent Shard purchases (Frame B and per-ship paid cosmetics) for this Sworn Pilot
       if (preservedFrameBOwned) {
         setCosmeticUnlocked("FRAME_SLOT_PURCHASE", 2, true, scopedUidArg)
         setCustomSlotUnlocked("Frame B", true, scopedUidArg)
@@ -2775,6 +2992,9 @@ class LocalPilotPrefs(context: Context) {
       for (skinId in preservedOwnedHullSkins) {
         setCosmeticUnlocked("HULL_TRIM", skinId, true, scopedUidArg)
         setCosmeticUnlocked("SHIP_SKIN_PURCHASE", skinId, true, scopedUidArg)
+      }
+      for ((sid, cat, itemId) in preservedPerShipPaid) {
+        setShipCosmeticUnlocked(cat, itemId, sid, true, scopedUidArg)
       }
 
       if (!guestBypass) {
@@ -2935,10 +3155,38 @@ class LocalPilotPrefs(context: Context) {
       JSONObject().apply {
         put("HULL_TRIM", getEquippedCosmeticId("HULL_TRIM", uid))
         put("KILL_FINISHER", getEquippedCosmeticId("KILL_FINISHER", uid))
-        put("WARP_SIGNATURE", getEquippedCosmeticId("WARP_SIGNATURE", uid))
+        put("WARP_SIGNATURE", 0)
         put("HVT_HALO", getEquippedCosmeticId("HVT_HALO", uid))
       }
     obj.put("equippedCosmetics", equippedCosmeticsObj)
+    val ownedPerShipObj = JSONObject()
+    val equippedPerShipObj = JSONObject()
+    for (sid in 1..10) {
+      val ownedList = JSONArray()
+      for (skinId in 1..5) {
+        if (isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, uid)) {
+          ownedList.put("HULL_TRIM:$skinId")
+        }
+      }
+      if (isShipCosmeticUnlocked("KILL_FINISHER", 5, sid, uid)) {
+        ownedList.put("KILL_FINISHER:5")
+      }
+      if (isShipCosmeticUnlocked("HVT_HALO", 4, sid, uid)) {
+        ownedList.put("HVT_HALO:4")
+      }
+      if (ownedList.length() > 0) {
+        ownedPerShipObj.put(sid.toString(), ownedList)
+      }
+      val shipEquip =
+        JSONObject().apply {
+          put("HULL_TRIM", getEquippedShipCosmeticId("HULL_TRIM", sid, uid))
+          put("KILL_FINISHER", getEquippedShipCosmeticId("KILL_FINISHER", sid, uid))
+          put("HVT_HALO", getEquippedShipCosmeticId("HVT_HALO", sid, uid))
+        }
+      equippedPerShipObj.put(sid.toString(), shipEquip)
+    }
+    obj.put("ownedPerShipCosmetics", ownedPerShipObj)
+    obj.put("equippedPerShipCosmetics", equippedPerShipObj)
     val lockFallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getLong(KEY_SYNDICATE_LOCK_UNTIL_MS, 0L) else 0L
     val lockUntilMs = prefs.getLong(uidKey(KEY_SYNDICATE_LOCK_UNTIL_MS, uid), lockFallback).coerceAtLeast(0L)
     obj.put("syndicateDecisionMade", hasExplicitSyndicateDecision(uid))
@@ -2997,6 +3245,24 @@ class LocalPilotPrefs(context: Context) {
           val skinId = ownedSkinsArr.optInt(idx, 0)
           if (skinId in 1..5) {
             setCosmeticUnlocked("HULL_TRIM", skinId, true, uid)
+          }
+        }
+      }
+
+      val ownedPerShipObj = obj.optJSONObject("ownedPerShipCosmetics")
+      if (ownedPerShipObj != null) {
+        for (sid in 1..10) {
+          val arr = ownedPerShipObj.optJSONArray(sid.toString()) ?: continue
+          for (idx in 0 until arr.length()) {
+            val token = arr.optString(idx, "").trim()
+            val parts = token.split(":")
+            if (parts.size == 2) {
+              val cat = normalizeCosmeticCategoryKey(parts[0])
+              val itemId = parts[1].toIntOrNull() ?: 0
+              if (itemId > 0 && cat != "WARP_SIGNATURE") {
+                setShipCosmeticUnlocked(cat, itemId, sid, true, uid)
+              }
+            }
           }
         }
       }
@@ -3065,12 +3331,13 @@ class LocalPilotPrefs(context: Context) {
             com.example.engine.RiftSpriteBaker.activeHullTrimStyle = validHullTrim
           }
 
-          val cloudKillFinisher = equippedObj.optInt("KILL_FINISHER", 0).coerceIn(0, 4)
+          val cloudKillFinisher = equippedObj.optInt("KILL_FINISHER", 0).coerceIn(0, 5)
           val killFinItem = com.example.engine.RiftProgressionCatalog.getCosmeticItem("KILL_FINISHER", cloudKillFinisher)
           val validKillFinisher =
             if (
               cloudKillFinisher == 0 ||
                 (killFinItem != null &&
+                  killFinItem.shardCost <= 0L &&
                   com.example.engine.RiftProgressionCatalog.isRankedCosmeticActive(killFinItem, resultingLiveRes))
             ) {
               cloudKillFinisher
@@ -3079,26 +3346,13 @@ class LocalPilotPrefs(context: Context) {
             }
           setEquippedCosmeticId("KILL_FINISHER", validKillFinisher, uid)
 
-          val cloudWarpSignature = equippedObj.optInt("WARP_SIGNATURE", 0).coerceIn(0, 3)
-          val warpItem = com.example.engine.RiftProgressionCatalog.getCosmeticItem("WARP_SIGNATURE", cloudWarpSignature)
-          val validWarpSignature =
-            if (
-              cloudWarpSignature == 0 ||
-                (warpItem != null &&
-                  com.example.engine.RiftProgressionCatalog.isRankedCosmeticActive(warpItem, resultingLiveRes))
-            ) {
-              cloudWarpSignature
-            } else {
-              0
-            }
-          setEquippedCosmeticId("WARP_SIGNATURE", validWarpSignature, uid)
-
-          val cloudHvtHalo = equippedObj.optInt("HVT_HALO", 0).coerceIn(0, 3)
+          val cloudHvtHalo = equippedObj.optInt("HVT_HALO", 0).coerceIn(0, 4)
           val haloItem = com.example.engine.RiftProgressionCatalog.getCosmeticItem("HVT_HALO", cloudHvtHalo)
           val validHvtHalo =
             if (
               cloudHvtHalo == 0 ||
                 (haloItem != null &&
+                  haloItem.shardCost <= 0L &&
                   com.example.engine.RiftProgressionCatalog.isRankedCosmeticActive(haloItem, resultingLiveRes))
             ) {
               cloudHvtHalo
@@ -3106,6 +3360,24 @@ class LocalPilotPrefs(context: Context) {
               0
             }
           setEquippedCosmeticId("HVT_HALO", validHvtHalo, uid)
+        }
+
+        val equippedPerShipObj = obj.optJSONObject("equippedPerShipCosmetics")
+        if (equippedPerShipObj != null) {
+          for (sid in 1..10) {
+            val shipEq = equippedPerShipObj.optJSONObject(sid.toString()) ?: continue
+            val trimId = shipEq.optInt("HULL_TRIM", 0).coerceIn(0, 5)
+            val validTrim = if (trimId == 0 || isShipCosmeticUnlocked("HULL_TRIM", trimId, sid, uid)) trimId else 0
+            setEquippedShipCosmeticId("HULL_TRIM", validTrim, sid, uid)
+
+            val finId = shipEq.optInt("KILL_FINISHER", 0).coerceIn(0, 5)
+            val validFin = if (finId == 0 || isShipCosmeticUnlocked("KILL_FINISHER", finId, sid, uid)) finId else 0
+            setEquippedShipCosmeticId("KILL_FINISHER", validFin, sid, uid)
+
+            val haloId = shipEq.optInt("HVT_HALO", 0).coerceIn(0, 4)
+            val validHalo = if (haloId == 0 || isShipCosmeticUnlocked("HVT_HALO", haloId, sid, uid)) haloId else 0
+            setEquippedShipCosmeticId("HVT_HALO", validHalo, sid, uid)
+          }
         }
 
         if (obj.optBoolean("syndicateDecisionMade", false) || obj.has("syndicateTag")) {

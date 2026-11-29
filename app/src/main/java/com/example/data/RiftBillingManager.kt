@@ -13,7 +13,7 @@ import kotlinx.coroutines.tasks.await
 
 const val STUDIO_LEGAL_NAME: String = "Threshold Dynamics Studio, LLC"
 const val ENABLE_LIVE_PLAY_BILLING: Boolean = false
-const val TESTER_INFINITE_SHARD_BALANCE: Long = 999_999L
+const val TESTER_INFINITE_SHARD_BALANCE: Long = 999L
 
 val TESTER_INFINITE_SHARDS_ACTIVE: Boolean
   get() = !RiftBillingManager.isLivePlayBillingEnabled
@@ -49,11 +49,11 @@ sealed interface ShardPurchaseResult {
 }
 
 /**
- * Production-ready Google Play Billing & Tester Treasury controller for NEXUS
+ * Production-ready Google Play Billing & Tester Treasury controller for RIFT
  * (Threshold Dynamics Studio, LLC).
  *
  * While [ENABLE_LIVE_PLAY_BILLING] is `false`, all testers operate with a non-depleting
- * `999,999` Rift Shard treasury so every cosmetic, Rift Frame bay (A–E), respec, and
+ * `999` Rift Shard treasury so every cosmetic, Rift Frame bay (A–E), respec, and
  * Hull Forge voucher can be tested freely while commercial Play Billing stays cleanly dormant.
  */
 object RiftBillingManager {
@@ -72,7 +72,7 @@ object RiftBillingManager {
       ShardVaultSkuPack(
         productId = "shards_250",
         title = "DRIFTER POUCH",
-        shardAmount = 250L,
+        shardAmount = 50L,
         bonusShards = 0L,
         displayPriceUsd = "$1.99",
         badgeLabel = "STARTER",
@@ -81,17 +81,17 @@ object RiftBillingManager {
       ShardVaultSkuPack(
         productId = "shards_700",
         title = "VANGUARD CACHE",
-        shardAmount = 600L,
-        bonusShards = 100L,
+        shardAmount = 120L,
+        bonusShards = 20L,
         displayPriceUsd = "$4.99",
-        badgeLabel = "+100 BONUS",
+        badgeLabel = "+20 BONUS",
         accentHex = "#00F5D4",
       ),
       ShardVaultSkuPack(
         productId = "shards_2000",
         title = "CONDUIT VAULT",
-        shardAmount = 1650L,
-        bonusShards = 350L,
+        shardAmount = 330L,
+        bonusShards = 70L,
         displayPriceUsd = "$12.99",
         badgeLabel = "POPULAR",
         accentHex = "#A855F7",
@@ -99,8 +99,8 @@ object RiftBillingManager {
       ShardVaultSkuPack(
         productId = "shards_5000",
         title = "ARCHON TREASURY",
-        shardAmount = 4000L,
-        bonusShards = 1000L,
+        shardAmount = 800L,
+        bonusShards = 200L,
         displayPriceUsd = "$29.99",
         badgeLabel = "BEST VALUE",
         accentHex = "#FACC15",
@@ -142,14 +142,14 @@ object RiftBillingManager {
       return ShardPurchaseResult.TesterModeDormantNotice(
         productId = sku.productId,
         message =
-          "TESTER TREASURY ACTIVE: INFINITE 999,999 RIFT SHARDS ENABLED. " +
+          "TESTER TREASURY ACTIVE: INFINITE 999 RIFT SHARDS ENABLED. " +
             "GOOGLE PLAY BILLING ($STUDIO_LEGAL_NAME) STANDING BY FOR COMMERCIAL RELEASE.",
       )
     }
 
     if (activity == null || activity.isFinishing) {
       return ShardPurchaseResult.BillingUnavailable(
-        reason = "BILLING ACTIVITY CONTEXT UNAVAILABLE. RETURN TO NEXUS CONDUIT AND RETRY."
+        reason = "BILLING ACTIVITY CONTEXT UNAVAILABLE. RETURN TO RIFT CONDUIT AND RETRY."
       )
     }
 

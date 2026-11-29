@@ -1813,12 +1813,7 @@ object RiftSpriteBaker {
   fun bake3dResonanceCrestIcon(sizePx: Int = 64): Bitmap {
     val cleanSize = sizePx.coerceIn(32, 256)
     tryDecodeAuthoredHub3dDrawable("RESONANCE_CRYSTAL", cleanSize)?.let { return it }
-    val bmp = Bitmap.createBitmap(cleanSize, cleanSize, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    val cx = cleanSize * 0.5f
-    val cy = cleanSize * 0.5f
-    drawResonanceCrestIcon(c, cx, cy, cleanSize * 0.46f, alpha = 255)
-    return bmp
+    return bakeSingleJaggedRiftShardBitmap(cleanSize)
   }
 
   /**
@@ -2082,11 +2077,13 @@ object RiftSpriteBaker {
    * ~86% of the 64x64 frame so it remains crystal-clear down to 13dp–16dp HUD & header badges.
    */
   fun bake3dRiftShardIcon(sizePx: Int = 64): Bitmap {
-    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val cleanSize = sizePx.coerceIn(32, 256)
+    tryDecodeAuthoredHub3dDrawable("SHARD_STORE", cleanSize)?.let { return it }
+    val bmp = Bitmap.createBitmap(cleanSize, cleanSize, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val cx = sizePx * 0.5f
-    val cy = sizePx * 0.5f
-    drawRiftShardGemIcon(c, cx, cy, sizePx * 0.43f, alpha = 255)
+    val cx = cleanSize * 0.5f
+    val cy = cleanSize * 0.5f
+    drawRiftShardGemIcon(c, cx, cy, cleanSize * 0.43f, alpha = 255)
     return bmp
   }
 
@@ -9545,6 +9542,7 @@ object RiftSpriteBaker {
         stationRelightBundle = null
         supplyPodRelightBundle = null
         resonanceIconBitmap = bake3dResonanceCrestIcon(64)
+        riftShardIconBitmap = bake3dRiftShardIcon(64)
         safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
         supplyPodFrameBitmap = bakeSupplyPodFrameBitmap(160)
         spriteVisualRevision++
@@ -9613,7 +9611,7 @@ object RiftSpriteBaker {
     when (cleanKey) {
       "HANGAR_PAD" -> "ic_hub_hangar_pad_3d"
       "RESONANCE" -> "ic_hub_resonance_3d"
-      "RESONANCE_CRYSTAL" -> "ic_hub_resonance_crystal_3d"
+      "RESONANCE_CRYSTAL" -> "ic_hub_rift_shard_single_3d"
       "SUBSPACE_COMMS" -> "ic_hub_subspace_comms_3d"
       "ACTIVE_RIFTS" -> "ic_hub_active_rifts_3d"
       "SHARD_STORE" -> "ic_hub_shard_store_3d"
@@ -9665,7 +9663,16 @@ object RiftSpriteBaker {
     }
 
     val decodedAuthored = tryDecodeAuthoredHub3dDrawable(cleanKey, cleanSize)
-    val resolved = decodedAuthored ?: bakeHub3dProceduralAssetBitmap(cleanKey, cleanSize)
+    val resolved =
+      if (decodedAuthored != null) {
+        when (cleanKey) {
+          "RESONANCE" -> compositeResonanceCrystalIntoHubBadge(decodedAuthored, cleanSize)
+          "OVERWATCH_OUTER" -> compositeResonanceCrystalsIntoOverwatchOuter(decodedAuthored, cleanSize)
+          else -> decodedAuthored
+        }
+      } else {
+        bakeHub3dProceduralAssetBitmap(cleanKey, cleanSize)
+      }
 
     synchronized(cacheLock) {
       hub3dAssetCache[cacheKey]?.let { cached ->
@@ -9719,6 +9726,102 @@ object RiftSpriteBaker {
     } catch (_: Throwable) {
       null
     }
+  }
+
+  private fun compositeResonanceCrystalIntoHubBadge(baseBmp: Bitmap, cleanSize: Int): Bitmap {
+    val mutable =
+      if (baseBmp.isMutable && baseBmp.config == Bitmap.Config.ARGB_8888) {
+        baseBmp
+      } else {
+        val copy = baseBmp.copy(Bitmap.Config.ARGB_8888, true)
+        baseBmp.recycle()
+        copy
+      }
+    val c = Canvas(mutable)
+    val cx = cleanSize * 0.50f
+    val cy = cleanSize * 0.485f
+    val rx = cleanSize * 0.135f
+    val ry = cleanSize * 0.195f
+    c.save()
+    c.translate(cx, cy)
+    c.scale(1f, ry / rx)
+    val cavityPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader =
+          RadialGradient(
+            0f,
+            0f,
+            rx,
+            intArrayOf(
+              Color.argb(245, 7, 14, 29),
+              Color.argb(225, 7, 14, 29),
+              Color.argb(0, 7, 14, 29),
+            ),
+            floatArrayOf(0f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawCircle(0f, 0f, rx, cavityPaint)
+    c.restore()
+
+    val crystalPx = (cleanSize * 0.44f).roundToInt().coerceIn(32, 256)
+    val crystalBmp = bake3dResonanceCrestIcon(crystalPx)
+    val drawH = cleanSize * 0.40f
+    val drawW = drawH * (crystalBmp.width.toFloat() / crystalBmp.height.coerceAtLeast(1).toFloat())
+    val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
+    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    c.drawBitmap(crystalBmp, null, dst, bmpPaint)
+    return mutable
+  }
+
+  private fun compositeResonanceCrystalsIntoOverwatchOuter(baseBmp: Bitmap, cleanSize: Int): Bitmap {
+    val mutable =
+      if (baseBmp.isMutable && baseBmp.config == Bitmap.Config.ARGB_8888) {
+        baseBmp
+      } else {
+        val copy = baseBmp.copy(Bitmap.Config.ARGB_8888, true)
+        baseBmp.recycle()
+        copy
+      }
+    val c = Canvas(mutable)
+    val cx = cleanSize * 0.5f
+    val cy = cleanSize * 0.5f
+    val ringR = cleanSize * 0.5f * 0.928f
+    val halfH = cleanSize * 0.036f
+    val halfW = cleanSize * 0.025f
+    val crystalH = cleanSize * 0.088f
+    val crystalW = cleanSize * 0.068f
+    val crystalPx = (cleanSize * 0.12f).roundToInt().coerceIn(24, 128)
+    val ringCrystalBmp = bake3dResonanceCrestIcon(crystalPx)
+
+    val socketWellPath =
+      Path().apply {
+        moveTo(0f, -halfH)
+        lineTo(halfW, -halfH * 0.48f)
+        lineTo(halfW, halfH * 0.48f)
+        lineTo(0f, halfH)
+        lineTo(-halfW, halfH * 0.48f)
+        lineTo(-halfW, -halfH * 0.48f)
+        close()
+      }
+    val wellPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.rgb(6, 11, 22)
+      }
+    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val crystalDst = RectF(-crystalW * 0.5f, -crystalH * 0.5f, crystalW * 0.5f, crystalH * 0.5f)
+
+    for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(deg)
+      c.translate(ringR, 0f)
+      c.drawPath(socketWellPath, wellPaint)
+      c.drawBitmap(ringCrystalBmp, null, crystalDst, bmpPaint)
+      c.restore()
+    }
+    return mutable
   }
 
   private fun bakeHub3dProceduralAssetBitmap(cleanKey: String, sizePx: Int): Bitmap {
@@ -10592,10 +10695,26 @@ object RiftSpriteBaker {
       c.drawPath(trimPath, scoopBridgeGoldPaint)
     }
 
-    // Helper to draw a compact hexagonal-mounted multi-faceted sapphire-cyan Resonance crystal
-    fun drawHexMountedSapphireCrystal(halfLen: Float, halfWid: Float) {
-      val hexOuterLen = halfLen * 1.38f
-      val hexOuterWid = halfWid * 1.48f
+    // Six compact hexagonal-mounted jagged Resonance crystals centered along rFrac = 0.928f
+    val socketCrystalPx = (sz * 0.12f).roundToInt().coerceIn(24, 128)
+    val socketCrystalBmp = bake3dResonanceCrestIcon(socketCrystalPx)
+    val socketBmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val socketCrystalH = sz * 0.088f
+    val socketCrystalW = sz * 0.068f
+    val socketCrystalDst =
+      RectF(-socketCrystalW * 0.5f, -socketCrystalH * 0.5f, socketCrystalW * 0.5f, socketCrystalH * 0.5f)
+    val socketWellFill =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.rgb(6, 11, 22)
+      }
+    for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
+      c.save()
+      c.translate(cx, cy)
+      c.rotate(deg)
+      c.translate(r * 0.928f, 0f)
+      val hexOuterLen = 11.8f * u * 1.38f
+      val hexOuterWid = 6.8f * u * 1.48f
       val hexMount =
         Path().apply {
           moveTo(0f, -hexOuterLen)
@@ -10606,62 +10725,10 @@ object RiftSpriteBaker {
           lineTo(-hexOuterWid, -hexOuterLen * 0.48f)
           close()
         }
-      c.drawPath(
-        hexMount,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          style = Paint.Style.FILL
-          color = Color.rgb(22, 33, 52)
-        },
-      )
+      c.drawPath(hexMount, socketWellFill)
       c.drawPath(hexMount, goldRimPaint)
       c.drawPath(hexMount, rimDarkPaint)
-
-      val crystalPath =
-        Path().apply {
-          moveTo(0f, -halfLen)
-          lineTo(halfWid, -halfLen * 0.24f)
-          lineTo(halfWid * 0.86f, halfLen * 0.34f)
-          lineTo(0f, halfLen)
-          lineTo(-halfWid * 0.86f, halfLen * 0.34f)
-          lineTo(-halfWid, -halfLen * 0.24f)
-          close()
-        }
-      c.drawPath(
-        crystalPath,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          style = Paint.Style.FILL
-          shader =
-            LinearGradient(
-              -halfWid,
-              -halfLen,
-              halfWid,
-              halfLen,
-              intArrayOf(Color.rgb(224, 242, 254), Color.rgb(0, 245, 212), Color.rgb(56, 189, 248), Color.rgb(2, 132, 199)),
-              floatArrayOf(0f, 0.28f, 0.64f, 1f),
-              Shader.TileMode.CLAMP,
-            )
-        },
-      )
-      c.drawPath(crystalPath, rimDarkPaint)
-      val facetRidgePaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.argb(235, 224, 242, 254)
-          strokeWidth = 1.45f * u
-          strokeCap = Paint.Cap.ROUND
-        }
-      c.drawLine(0f, -halfLen * 0.80f, 0f, halfLen * 0.80f, facetRidgePaint)
-      c.drawLine(-halfWid * 0.76f, -halfLen * 0.14f, halfWid * 0.76f, halfLen * 0.14f, facetRidgePaint)
-      c.drawLine(-halfWid * 0.52f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
-      c.drawLine(halfWid * 0.52f, halfLen * 0.28f, 0f, -halfLen * 0.24f, facetRidgePaint)
-    }
-
-    // Six compact hexagonal-mounted sapphire-cyan Resonance crystals centered along rFrac = 0.928f
-    for (deg in floatArrayOf(0f, 45f, 135f, 180f, 225f, 315f)) {
-      c.save()
-      c.translate(cx, cy)
-      c.rotate(deg)
-      c.translate(r * 0.928f, 0f)
-      drawHexMountedSapphireCrystal(halfLen = 11.8f * u, halfWid = 6.8f * u)
+      c.drawBitmap(socketCrystalBmp, null, socketCrystalDst, socketBmpPaint)
       c.restore()
     }
 

@@ -1359,28 +1359,41 @@ fun RiftArenaScreen(
   fun syncEquippedCosmeticsToEngine(targetEngine: RiftGameEngine) {
     enforceLiveResonanceFrameSlotFallback(targetEngine.liveResonance, targetEngine)
     val liveRes = targetEngine.liveResonance
+    val activeSid = targetEngine.localPlayer.shipId.coerceIn(1, 10)
 
-    val rawKillFin = localPrefs.getEquippedCosmeticId("KILL_FINISHER", currentUserId)
+    val rawKillFin = localPrefs.getEquippedShipCosmeticId("KILL_FINISHER", activeSid, currentUserId).coerceIn(0, 5)
     val killFinItem = RiftProgressionCatalog.getCosmeticItem("KILL_FINISHER", rawKillFin)
     val killFin =
-      if (killFinItem != null && RiftProgressionCatalog.isRankedCosmeticActive(killFinItem, liveRes)) rawKillFin else 0
+      when {
+        rawKillFin <= 0 || killFinItem == null -> 0
+        killFinItem.shardCost > 0L ->
+          if (localPrefs.isShipCosmeticUnlocked("KILL_FINISHER", rawKillFin, activeSid, currentUserId)) rawKillFin else 0
+        else ->
+          if (RiftProgressionCatalog.isRankedCosmeticActive(killFinItem, liveRes)) rawKillFin else 0
+      }
 
-    val rawWarpSig = localPrefs.getEquippedCosmeticId("WARP_SIGNATURE", currentUserId)
-    val warpSigItem = RiftProgressionCatalog.getCosmeticItem("WARP_SIGNATURE", rawWarpSig)
-    val warpSig =
-      if (warpSigItem != null && RiftProgressionCatalog.isRankedCosmeticActive(warpSigItem, liveRes)) rawWarpSig else 0
-
-    val rawHvtHalo = localPrefs.getEquippedCosmeticId("HVT_HALO", currentUserId)
+    val rawHvtHalo = localPrefs.getEquippedShipCosmeticId("HVT_HALO", activeSid, currentUserId).coerceIn(0, 4)
     val hvtHaloItem = RiftProgressionCatalog.getCosmeticItem("HVT_HALO", rawHvtHalo)
     val hvtHalo =
-      if (hvtHaloItem != null && RiftProgressionCatalog.isRankedCosmeticActive(hvtHaloItem, liveRes)) rawHvtHalo else 0
+      when {
+        rawHvtHalo <= 0 || hvtHaloItem == null -> 0
+        hvtHaloItem.shardCost > 0L ->
+          if (localPrefs.isShipCosmeticUnlocked("HVT_HALO", rawHvtHalo, activeSid, currentUserId)) rawHvtHalo else 0
+        else ->
+          if (RiftProgressionCatalog.isRankedCosmeticActive(hvtHaloItem, liveRes)) rawHvtHalo else 0
+      }
 
-    val rawHullTrim = localPrefs.getEquippedCosmeticId("HULL_TRIM", currentUserId).coerceIn(0, 5)
-    val hullTrim = if (isPaidSkinOwnedNow(rawHullTrim)) rawHullTrim else 0
+    val rawHullTrim = localPrefs.getEquippedShipCosmeticId("HULL_TRIM", activeSid, currentUserId).coerceIn(0, 5)
+    val hullTrim =
+      if (rawHullTrim <= 0 || localPrefs.isShipCosmeticUnlocked("HULL_TRIM", rawHullTrim, activeSid, currentUserId)) {
+        rawHullTrim
+      } else {
+        0
+      }
 
     targetEngine.localPlayer.equippedHullSkin = hullTrim
     targetEngine.localPlayer.equippedKillFinisher = killFin
-    targetEngine.localPlayer.equippedWarpStyle = warpSig
+    targetEngine.localPlayer.equippedWarpStyle = 0
     targetEngine.localPlayer.equippedHvtHaloStyle = hvtHalo
     if (RiftSpriteBaker.activeHullTrimStyle != hullTrim) {
       RiftSpriteBaker.activeHullTrimStyle = hullTrim
@@ -2118,9 +2131,9 @@ fun RiftArenaScreen(
         .take(18)
         .ifEmpty { "NONE" }
     val skin = p.equippedHullSkin.coerceIn(0, 5)
-    val fin = p.equippedKillFinisher.coerceIn(0, 4)
-    val warp = p.equippedWarpStyle.coerceIn(0, 3)
-    val halo = p.equippedHvtHaloStyle.coerceIn(0, 3)
+    val fin = p.equippedKillFinisher.coerceIn(0, 5)
+    val warp = 0
+    val halo = p.equippedHvtHaloStyle.coerceIn(0, 4)
     val encodedSecondaryType = "${baseBomb}__C${skin}${fin}${warp}${halo}"
     viewModel.syncNativeLiveState(
       sectorId = broadcastSector,
@@ -3293,15 +3306,15 @@ fun RiftArenaScreen(
               val canAfford =
                 isFirstFree ||
                   engine.aiShipDesignTokens > 0 ||
-                  RiftBillingManager.canAffordShardSpend(engine.riftShards, 150L)
+                  RiftBillingManager.canAffordShardSpend(engine.riftShards, 30L)
               if (!canAfford) {
-                Pair(false, "NEED 150 RIFT SHARDS FOR HULL RE-DESIGN (OPEN RIFT CONDUIT).")
+                Pair(false, "NEED 30 RIFT SHARDS FOR HULL RE-DESIGN (OPEN RIFT CONDUIT).")
               } else {
                 if (!isFirstFree) {
                   if (engine.aiShipDesignTokens > 0) {
                     engine.aiShipDesignTokens--
                   } else {
-                    engine.riftShards = RiftBillingManager.computeBalanceAfterSpend(engine.riftShards, 150L)
+                    engine.riftShards = RiftBillingManager.computeBalanceAfterSpend(engine.riftShards, 30L)
                     localPrefs.setRiftShards(engine.riftShards, currentUserId)
                   }
                 }
@@ -3325,7 +3338,7 @@ fun RiftArenaScreen(
                   when {
                     isFirstFree -> "FREE 1ST DESIGN"
                     RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE -> "TESTER 0 SHARDS DEPLETED"
-                    else -> "-150 SHARDS"
+                    else -> "-30 SHARDS"
                   }
                 Pair(true, "HULL FORGED ($costNote): [$finalTitle] (${finalRecipe.silhouette})")
               }
@@ -4616,62 +4629,25 @@ fun RiftArenaScreen(
                   0L
                 }
               },
-              onUnlockOrEquipCosmeticItem = { category, item ->
-                val isPaidHullSkin =
-                  category == "HULL_TRIM" || (item.shardCost > 0L && item.freeAtResonance <= 0)
-                if (!isPaidHullSkin) {
-                  if (item.id == 0 || RiftProgressionCatalog.isRankedCosmeticActive(item, engine.liveResonance)) {
-                    localPrefs.setEquippedCosmeticId(category, item.id, currentUserId)
-                    syncEquippedCosmeticsToEngine(engine)
-                    pushCloudProgressionNow()
-                    frameTick++
-                    sfx.playPrize()
-                    engine.onStatsUpdated()
-                    true to "EQUIPPED ${item.name.uppercase(Locale.US)}"
-                  } else {
-                    false to "ACTIVE AT ${item.freeAtResonance} LIVE RESONANCE"
-                  }
-                } else {
-                  val alreadyOwned =
-                    item.id <= 0 ||
-                      localPrefs.isCosmeticUnlocked("HULL_TRIM", item.id, 1, currentUserId)
-                  if (alreadyOwned) {
-                    localPrefs.setEquippedCosmeticId("HULL_TRIM", item.id, currentUserId)
-                    RiftSpriteBaker.activeHullTrimStyle = item.id.coerceIn(0, 5)
-                    RiftCodex.updateActiveCustomShipSlot(activeCustomSlot)
-                    syncEquippedCosmeticsToEngine(engine)
-                    pushCloudProgressionNow()
-                    frameTick++
-                    sfx.playPrize()
-                    engine.onStatsUpdated()
-                    true to "EQUIPPED ${item.name.uppercase(Locale.US)}"
-                  } else if (
-                    item.shardCost > 0L &&
-                      RiftBillingManager.canAffordShardSpend(engine.riftShards, item.shardCost)
-                  ) {
-                    engine.riftShards =
-                      RiftBillingManager.computeBalanceAfterSpend(engine.riftShards, item.shardCost)
-                    localPrefs.setRiftShards(engine.riftShards, currentUserId)
-                    localPrefs.setCosmeticUnlocked("HULL_TRIM", item.id, true, currentUserId)
-                    localPrefs.setEquippedCosmeticId("HULL_TRIM", item.id, currentUserId)
-                    RiftSpriteBaker.activeHullTrimStyle = item.id.coerceIn(0, 5)
-                    RiftCodex.updateActiveCustomShipSlot(activeCustomSlot)
-                    syncEquippedCosmeticsToEngine(engine)
-                    pushCloudProgressionNow()
-                    frameTick++
-                    sfx.playPrize()
-                    engine.onStatsUpdated()
-                    val spendNote =
-                      if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
-                        "TESTER 0 SHARDS DEPLETED"
-                      } else {
-                        "-${item.shardCost} SHARDS"
-                      }
-                    true to "UNLOCKED & EQUIPPED ${item.name.uppercase(Locale.US)} ($spendNote)"
-                  } else {
-                    false to "REQUIRES ${item.shardCost} RIFT SHARDS"
-                  }
+              onUnlockOrEquipCosmeticItem = { _, item ->
+                val targetShipId = engine.localPlayer.shipId.coerceIn(1, 10)
+                val (ok, msg, updatedShards) =
+                  localPrefs.unlockOrEquipShipCosmetic(
+                    shipId = targetShipId,
+                    item = item,
+                    liveResonance = engine.liveResonance,
+                    currentShards = engine.riftShards,
+                    uid = currentUserId,
+                  )
+                if (ok) {
+                  engine.riftShards = updatedShards
+                  syncEquippedCosmeticsToEngine(engine)
+                  pushCloudProgressionNow()
+                  frameTick++
+                  sfx.playPrize()
+                  engine.onStatsUpdated()
                 }
+                ok to msg
               },
               onUnlockOrSelectFrameSlotId = { rawSlotId ->
                 val normSlotId = CustomShipLoadoutSlot.normalizeSlotId(rawSlotId)
@@ -4765,7 +4741,7 @@ fun RiftArenaScreen(
                 engine.xpFromBountyEarned = 0f
                 engine.xpFromBountyKilled = 0f
                 engine.pilotLevel = 1
-                val effectiveShards = RiftBillingManager.effectiveShardBalance(150L)
+                val effectiveShards = RiftBillingManager.effectiveShardBalance(30L)
                 engine.riftShards = effectiveShards
                 localPrefs.setRiftShards(effectiveShards, currentUserId)
                 engine.liveResonance = 0

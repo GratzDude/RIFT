@@ -79,6 +79,8 @@ data class FrameSlotGateInfo(
  */
 object RiftProgressionCatalog {
 
+  const val ENABLE_COMMERCIAL_PAID_COSMETICS: Boolean = false
+
   val CONDUIT_RANK_TIERS: List<ConduitRankTier> =
     listOf(
       ConduitRankTier(0, 149, "DRIFT INITIATE", 100, 0xFF38BDF8),
@@ -186,13 +188,13 @@ object RiftProgressionCatalog {
 
   /**
    * Deterministically generates the 3 Daily Conduit Directives for [utcDay] (100% on-device).
-   * Slot rewards: Slot 0 = 40 Shards + 10 Resonance, Slot 1 = 50 Shards + 15 Resonance, Slot 2 = 60 Shards + 20 Resonance (+100 Shards & +25 Resonance Sweep).
+   * Slot rewards: Slot 0 = 8 Shards + 10 Resonance, Slot 1 = 10 Shards + 15 Resonance, Slot 2 = 12 Shards + 20 Resonance (+20 Shards & +25 Resonance Sweep = 50 Shards/day total).
    */
   fun generateDailyDirectivesForDay(
     utcDay: Long,
     slotRerollCounts: IntArray = intArrayOf(0, 0, 0),
   ): List<DailyConduitDirective> {
-    val shardRewards = longArrayOf(40L, 50L, 60L)
+    val shardRewards = longArrayOf(8L, 10L, 12L)
     val resRewards = intArrayOf(10, 15, 20)
     val usedMetrics = mutableSetOf<DailyDirectiveMetric>()
     val result = ArrayList<DailyConduitDirective>(3)
@@ -341,9 +343,19 @@ object RiftProgressionCatalog {
         accentColorHex = 0xFFF43F5E.toInt(),
         freeAtResonance = 1650,
       ),
+      CosmeticCatalogItem(
+        id = 5,
+        category = "KILL_FINISHER",
+        name = "Quantum Prism Collapse",
+        summary = "Visual-test per-ship prismatic nova burst.",
+        freeAtLevel = 999,
+        shardCost = 100L,
+        accentColorHex = 0xFFE879F9.toInt(),
+        freeAtResonance = 0,
+      ),
     )
 
-  val hullTrims: List<CosmeticCatalogItem> =
+  private val baseHullTrims: List<CosmeticCatalogItem> =
     listOf(
       CosmeticCatalogItem(
         id = 0,
@@ -359,19 +371,23 @@ object RiftProgressionCatalog {
         id = 1,
         category = "HULL_TRIM",
         name = "Obsidian Ice-Cyan",
-        summary = "Stealth matte-obsidian plating with cryogenic ice-cyan specular edges.",
+        summary = "Visual-test per-ship obsidian plating with cryogenic ice-cyan edges.",
         freeAtLevel = 999,
-        shardCost = 350L,
+        shardCost = 70L,
         accentColorHex = 0xFF00F5D4.toInt(),
         freeAtResonance = 0,
       ),
+    )
+
+  private val commercialHullTrims: List<CosmeticCatalogItem> =
+    listOf(
       CosmeticCatalogItem(
         id = 2,
         category = "HULL_TRIM",
         name = "Sovereign Solar Gold",
         summary = "Regal gilded auric bevels over deep gunmetal hull armor.",
         freeAtLevel = 999,
-        shardCost = 500L,
+        shardCost = 100L,
         accentColorHex = 0xFFFACC15.toInt(),
         freeAtResonance = 0,
       ),
@@ -381,7 +397,7 @@ object RiftProgressionCatalog {
         name = "Rift Singularity Violet",
         summary = "Faceted amethyst crystal trim with pulsing ultraviolet phase conduits.",
         freeAtLevel = 999,
-        shardCost = 650L,
+        shardCost = 130L,
         accentColorHex = 0xFFA855F7.toInt(),
         freeAtResonance = 0,
       ),
@@ -391,7 +407,7 @@ object RiftProgressionCatalog {
         name = "Crimson Forge Anodized",
         summary = "Anodized crimson battle armor with molten reactor edge bevels.",
         freeAtLevel = 999,
-        shardCost = 750L,
+        shardCost = 150L,
         accentColorHex = 0xFFEF4444.toInt(),
         freeAtResonance = 0,
       ),
@@ -401,55 +417,16 @@ object RiftProgressionCatalog {
         name = "Cryo-Titanium Stealth",
         summary = "Brushed cryo-titanium stealth plating with sky-ice phase seams.",
         freeAtLevel = 999,
-        shardCost = 850L,
+        shardCost = 170L,
         accentColorHex = 0xFF38BDF8.toInt(),
         freeAtResonance = 0,
       ),
     )
 
-  val warpSignatures: List<CosmeticCatalogItem> =
-    listOf(
-      CosmeticCatalogItem(
-        id = 0,
-        category = "WARP_SIGNATURE",
-        name = "Cyan Phase Aperture",
-        summary = "Standard sector warp-in ring with clean electric-cyan convergence.",
-        freeAtLevel = 1,
-        shardCost = 0L,
-        accentColorHex = 0xFF00F5D4.toInt(),
-        freeAtResonance = 0,
-      ),
-      CosmeticCatalogItem(
-        id = 1,
-        category = "WARP_SIGNATURE",
-        name = "Solar Horizon Flash",
-        summary = "Golden coronal warp arrival with twin radial flare arcs.",
-        freeAtLevel = 25,
-        shardCost = 0L,
-        accentColorHex = 0xFFFFB300.toInt(),
-        freeAtResonance = 350,
-      ),
-      CosmeticCatalogItem(
-        id = 2,
-        category = "WARP_SIGNATURE",
-        name = "Amethyst Rift Tear",
-        summary = "Deep-space violet dimensional rift with crystalline phase sparks.",
-        freeAtLevel = 45,
-        shardCost = 0L,
-        accentColorHex = 0xFFC084FC.toInt(),
-        freeAtResonance = 750,
-      ),
-      CosmeticCatalogItem(
-        id = 3,
-        category = "WARP_SIGNATURE",
-        name = "Crimson Nova Entry",
-        summary = "High-energy crimson shock-ring arrival signature.",
-        freeAtLevel = 75,
-        shardCost = 0L,
-        accentColorHex = 0xFFFB7185.toInt(),
-        freeAtResonance = 1300,
-      ),
-    )
+  val hullTrims: List<CosmeticCatalogItem> =
+    if (ENABLE_COMMERCIAL_PAID_COSMETICS) baseHullTrims + commercialHullTrims else baseHullTrims
+
+  val warpSignatures: List<CosmeticCatalogItem> = emptyList()
 
   val hvtHalos: List<CosmeticCatalogItem> =
     listOf(
@@ -493,6 +470,16 @@ object RiftProgressionCatalog {
         accentColorHex = 0xFF00F5D4.toInt(),
         freeAtResonance = 1750,
       ),
+      CosmeticCatalogItem(
+        id = 4,
+        category = "HVT_HALO",
+        name = "Vanguard Obsidian Crown",
+        summary = "Visual-test per-ship obsidian-cyan crown halo.",
+        freeAtLevel = 999,
+        shardCost = 100L,
+        accentColorHex = 0xFF38BDF8.toInt(),
+        freeAtResonance = 0,
+      ),
     )
 
   val frameSlotGates: List<FrameSlotGateInfo> =
@@ -509,8 +496,8 @@ object RiftProgressionCatalog {
         slotId = "Frame B",
         archetypeTitle = "Scatter Brawler (100 Pts)",
         freeAtLevel = 999,
-        shardCost = 250L,
-        summary = "Permanently unlockable in the Shard Store for 250 Rift Shards.",
+        shardCost = 50L,
+        summary = "Permanently unlockable in the Shard Store for 50 Rift Shards.",
         freeAtResonance = 0,
       ),
       FrameSlotGateInfo(
@@ -551,13 +538,17 @@ object RiftProgressionCatalog {
     }
   }
 
+  fun isPaidPerShipCosmetic(item: CosmeticCatalogItem): Boolean = item.shardCost > 0L
+
+  fun isRankedCosmeticItem(item: CosmeticCatalogItem): Boolean =
+    item.shardCost <= 0L && isRankedCosmeticCategory(item.category)
+
   fun isRankedCosmeticActive(item: CosmeticCatalogItem, liveResonance: Int): Boolean =
-    item.id == 0 || liveResonance >= item.freeAtResonance
+    item.id == 0 || (item.shardCost <= 0L && liveResonance >= item.freeAtResonance)
 
   fun isRankedCosmeticCategory(category: String): Boolean {
     return when (category.trim().uppercase(Locale.US)) {
       "KILL_FINISHER",
-      "WARP_SIGNATURE",
       "HVT_HALO" -> true
       else -> false
     }
@@ -568,7 +559,7 @@ object RiftProgressionCatalog {
       "KILL_FINISHER" -> killFinishers
       "HULL_TRIM",
       "SHIP_SKIN" -> hullTrims
-      "WARP_SIGNATURE" -> warpSignatures
+      "WARP_SIGNATURE" -> emptyList()
       "HVT_HALO" -> hvtHalos
       else -> emptyList()
     }
@@ -1452,12 +1443,21 @@ data class CustomShipLoadoutSlot(
         else -> "Frame A"
       }
 
+    private val LEGACY_AUTO_FRAME_NAMES: Set<String> =
+      setOf(
+        "rail interceptor",
+        "scatter brawler",
+        "bank specialist",
+        "stealth phantom",
+        "stasis archon",
+      )
+
     fun defaultSlot(slotId: String): CustomShipLoadoutSlot {
       return when (normalizeSlotId(slotId)) {
         "Frame B" ->
           CustomShipLoadoutSlot(
             slotId = "Frame B",
-            customName = "Scatter Brawler",
+            customName = "Rift Frame",
             speedPts = 14,
             thrustPts = 22,
             turnPts = 12,
@@ -1481,7 +1481,7 @@ data class CustomShipLoadoutSlot(
         "Frame C" ->
           CustomShipLoadoutSlot(
             slotId = "Frame C",
-            customName = "Bank Specialist",
+            customName = "Rift Frame",
             speedPts = 18,
             thrustPts = 14,
             turnPts = 18,
@@ -1505,7 +1505,7 @@ data class CustomShipLoadoutSlot(
         "Frame D" ->
           CustomShipLoadoutSlot(
             slotId = "Frame D",
-            customName = "Stealth Phantom",
+            customName = "Rift Frame",
             speedPts = 20,
             thrustPts = 8,
             turnPts = 20,
@@ -1529,7 +1529,7 @@ data class CustomShipLoadoutSlot(
         "Frame E" ->
           CustomShipLoadoutSlot(
             slotId = "Frame E",
-            customName = "Stasis Archon",
+            customName = "Rift Frame",
             speedPts = 12,
             thrustPts = 12,
             turnPts = 11,
@@ -1553,7 +1553,7 @@ data class CustomShipLoadoutSlot(
         else ->
           CustomShipLoadoutSlot(
             slotId = "Frame A",
-            customName = "Rail Interceptor",
+            customName = "Rift Frame",
             speedPts = 25,
             thrustPts = 8,
             turnPts = 18,
@@ -1641,7 +1641,7 @@ data class CustomShipLoadoutSlot(
         }
 
         val rawCustomName = obj.optString("customName", "Rift Frame")
-        val cleanName =
+        val sanitizedName =
           rawCustomName
             .replace(Regex("(?i)^RIFT FRAME\\s*9[ABCDE]$"), "Rift Frame")
             .replace("9A", "Frame A")
@@ -1651,6 +1651,12 @@ data class CustomShipLoadoutSlot(
             .replace("9E", "Frame E")
             .take(18)
             .ifBlank { "Rift Frame" }
+        val cleanName =
+          if (aiCount == 0 && sanitizedName.trim().lowercase(Locale.US) in LEGACY_AUTO_FRAME_NAMES) {
+            "Rift Frame"
+          } else {
+            sanitizedName
+          }
 
         CustomShipLoadoutSlot(
           slotId = cleanSlot,

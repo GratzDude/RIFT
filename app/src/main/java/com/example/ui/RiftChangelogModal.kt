@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 158
+const val CURRENT_RIFT_BUILD_VERSION = 161
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 161,
+      versionTag = "v1.0.161 // BUILD #161",
+      releaseDate = "Nov 29, 2026",
+      headline = "Hangar Deck Overhaul, Split Live Overwatch Mini-Playfield, Per-Ship Cosmetics & Top-Scoop Hub Return",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Redesigned Hangar Deck & Seamless Rift Frame Flow: Placed the Charged Ship hero card above a fixed 2-column All-10 ship roster on the left wing, mounted live per-ship Cosmetics (Skins, Finishers, and Halos with zero Warp tab) on the right wing across Hangar and Rift Frame, and added a direct Customize swap on Ship 10 with a quick back-to-ships toggle.",
+          "Split Live Mini-Playfield & Real-Unit Telemetry: Replaced idle ship spin and abstract bars inside Overwatch Ship Inspect with a live mini-playfield demonstrating each ship's primary fire, secondary ability, and previewed cosmetics above real-unit weapon and physics telemetry (Max Flux, Regen, Afterburner Speed and Drain, Max Speed, Thrust, and Turn Rate), anchored with a bottom-scoop Charge button.",
+          "Top-Scoop Hub Navigation, Convergence Polish & 999 Tester Treasury: Made the enlarged top scoop a tappable return-to-Hub control across all side bays, removed redundant top-left back buttons, shortened Sector Convergence labels to Convergence, swapped the Hub Shard pod to the Shard Bundle emblem with 999 balance, added Pilot Dossier edge padding and 50-Shard rename badge, and synced the viewport smoke harness.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 160,
+      versionTag = "v1.0.160 // BUILD #160",
+      releaseDate = "Nov 29, 2026",
+      headline = "Per-Ship Paid Cosmetic Storage & Sync, 80% Scaled Utility Costs & Universal Crystal Swap",
+      badgeLabel = "PER-SHIP & CRYSTALS",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Per-Ship Paid Cosmetics & Cloud Sync: Added per-ship ownership and equip storage for paid Skins, Finishers, and Halos while keeping earned Resonance rewards universal across all 10 hulls, preserved per-ship purchases through telemetry resets, removed Warp cosmetic persistence, and synced per-ship cosmetics across cloud saves and live combat.",
+          "80% Downscaled Callsign, Forge & Daily Sweep Costs: Scaled subsequent callsign renames from 250 to 50 Rift Shards (first rename remains free), Hull Forge redesigns from 150 to 30 Shards, default starting balances from 150 to 30 Shards, and the Daily Directives sweep bonus from 100 to 20 Shards.",
+          "Universal Resonance Crystal & Shard Icon Swap: Unified the jagged Resonance crystal across the Resonance crest, Hub Resonance badge, and all six Overwatch outer ring sockets while routing the Hub Shard icon through the Shard Store bundle artwork.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 159,
+      versionTag = "v1.0.159 // BUILD #159",
+      releaseDate = "Nov 29, 2026",
+      headline = "80% Rift Shard Economy Downscale, Zero-Base Ephemeral Bots, Warp Removal & Rift Frame Defaults",
+      badgeLabel = "ECONOMY & BOTS",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "80% Rift Shard Economy Downscale: Scaled the dormant tester balance to 999 Rift Shards, fresh-start balances to 30 Rift Shards, Shard Store packs to 50 through 1,000 total Shards at existing prices, Daily Directives to 8/10/12 Shards (+20 sweep), and the Frame B unlock to 50 Rift Shards.",
+          "Zero-Base Ephemeral Bot Resonance & Anti-Farm Cap: Removed seeded bot Resonance tiers so every AI bot spawns at 0 Resonance across all modes and Overwatch previews, earns Resonance only inside its active Rift, resets to 0 on new matches, floors at 0 on elimination, and grants tightly capped 1 to 6 Resonance to human attackers.",
+          "Warp Cosmetic Removal, Earned + Visual-Test Cosmetics & Default Naming: Removed Warp cosmetics completely, paired earned Resonance Kill Finishers and Leader Halos plus Ship Skins with one paid visual-test cosmetic per category while commercial packs stay disabled, shortened Sector Convergence to Convergence, and defaulted all five Rift Frame slots to Rift Frame until renamed.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 158,
       versionTag = "v1.0.158 // BUILD #158",
       releaseDate = "Nov 29, 2026",
       headline = "Final Terminology Cleanup, Zero-Exception Copy Guard & Overwatch Scoop Bounds Verification",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TERMINOLOGY & SMOKE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

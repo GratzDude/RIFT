@@ -174,7 +174,7 @@ class RiftViewportSmokeTest {
     listOf(
       OverwatchRiftInstance(
         key = "SECTOR_CONVERGENCE",
-        modeTitle = "SECTOR CONVERGENCE",
+        modeTitle = "CONVERGENCE",
         riftLabel = "SECTOR ALPHA",
         rankedMode = RankedGameMode.SECTOR_CONVERGENCE,
         customConfig = null,
@@ -289,7 +289,7 @@ class RiftViewportSmokeTest {
             syndicateName = "SOLAR NOVA",
             activeShipId = 1,
             bestShipId = 1,
-            riftShards = 999999L,
+            riftShards = 999L,
             currentUserId = "pilot_1",
             totalOnlinePilots = 3,
             syndicateOnlineCount = 2,
@@ -326,37 +326,53 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
       assertTrue(
-        "Tester Shard treasury invariant must render 999,999 on Rift Hub",
+        "Tester Shard treasury invariant must render 999 on Rift Hub",
         composeTestRule
-          .onAllNodesWithText("999,999", substring = true, useUnmergedTree = true)
+          .onAllNodesWithText("999", substring = true, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty(),
       )
     }
 
-    // 1. Hangar Deck -> Rift Frame Drydock -> Return to Hub
+    // 1. Hangar Deck -> Ship 10 Customize -> Rift Frame Drydock -> Return to Hub
     clickFirstTag("nexus_node_hangar_deck")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub", "hangar_bay_open_studio"))
-    assertNoBannedCopyOrEmojis()
-    clickFirstTag("hangar_bay_open_studio")
     assertAllVisibleTagsInsideRoot(
-      listOf("nexus_btn_back_to_hub", "rift_frame_left_loadout_bay", "overwatch_rift_frame_drydock"),
+      listOf(
+        "nexus_scoop_window_identifier",
+        "hangar_bay_ship_1",
+        "hangar_bay_ship_10",
+        "overwatch_ship_charge_button",
+        "rift_frame_right_cosmetics_bay",
+      ),
     )
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("hangar_bay_ship_10")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_customize_rift_frame_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_customize_rift_frame_btn")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_scoop_window_identifier",
+        "rift_frame_left_loadout_bay",
+        "rift_frame_right_cosmetics_bay",
+        "overwatch_rift_frame_drydock",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
 
     // 2. Resonance Bay -> Return to Hub
     clickFirstTag("nexus_node_resonance")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 3. Active Rifts Bay -> Return to Hub
     clickFirstTag("nexus_node_convergence_gate")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 4. Full-Screen Subspace Comms -> Return to Hub
     clickFirstTag("nexus_node_subspace_comms")
@@ -368,33 +384,33 @@ class RiftViewportSmokeTest {
 
     // 5. Squadron Bay -> Return to Hub
     clickFirstTag("nexus_top_wing")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 6. Syndicates Bay -> Return to Hub
     clickFirstTag("nexus_top_syn")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 7. Pilot Dossier Bay -> Return to Hub
     clickFirstTag("nexus_top_callsign")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 8. Rift Shards Store Bay -> Return to Hub
     clickFirstTag("nexus_top_shards")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_btn_back_to_hub"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
 
     // 9. Helm Systems (Controls / Audio / System), Patch Log, Star Forge, Codex tabs -> Return to Hub
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
-        "nexus_btn_back_to_hub",
+        "nexus_scoop_window_identifier",
         "helm_left_systems_bay",
         "helm_systems_tab_0",
         "helm_systems_tab_1",
@@ -421,7 +437,7 @@ class RiftViewportSmokeTest {
       assertNoBannedCopyOrEmojis()
     }
 
-    clickFirstTag("nexus_btn_back_to_hub")
+    clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
   }
 
