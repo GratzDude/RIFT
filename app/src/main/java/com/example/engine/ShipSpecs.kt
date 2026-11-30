@@ -656,7 +656,7 @@ data class SpecialBuffRegistryEntry(
       val isCustom = obj.optBoolean("isCustomForged", true)
       return SpecialBuffRegistryEntry(
         id = obj.optString("id", "FORGED_BUFF_${System.currentTimeMillis()}"),
-        buffTypeIndex = obj.optInt("buffTypeIndex", 16).coerceAtLeast(if (isCustom) 16 else 0),
+        buffTypeIndex = obj.optInt("buffTypeIndex", 20).coerceAtLeast(if (isCustom) 20 else 0),
         officialName = obj.optString("officialName", "GRAVITY WELL").take(20),
         shortLabel = obj.optString("shortLabel", "GRAVITY").take(8),
         chargesPerPickup = obj.optInt("chargesPerPickup", 2).coerceIn(1, 8),
@@ -1398,6 +1398,22 @@ data class CustomShipLoadoutSlot(
           "340 Flux • 2.2s CD",
           "Triggers a 250px 360° gravimetric Repel shockwave on demand using Flux instead of charges.",
         ),
+        SecondaryAbilityOption(
+          "PLASMA_SHIELD",
+          "Toggleable Plasma Shield Aura",
+          "PLASMA",
+          22,
+          "Toggle • 115 Flux/s",
+          "Ignites a superheated 210px crimson-orange corona around your hull that burns nearby enemies every 0.25s while draining Flux.",
+        ),
+        SecondaryAbilityOption(
+          "FLUX_REGEN_AOE",
+          "Flux Conduit Field (240px • 10s)",
+          "CONDUIT",
+          21,
+          "340 Flux • 9.0s CD",
+          "Deploys a 240px emerald-cyan conduit field that rapidly restores +160 Flux/s to you and allied ships inside.",
+        ),
       )
 
     fun getAllAvailableSecondaryOptions(): List<SecondaryAbilityOption> {
@@ -1952,6 +1968,78 @@ object RiftCodex {
           blastRadius = 140f,
           wallBounces = 4,
         ),
+      "PLASMA_SHIELD" to
+        SpecialBuffRegistryEntry(
+          id = "PLASMA_SHIELD",
+          buffTypeIndex = 16,
+          officialName = "PLASMA SHIELD",
+          shortLabel = "PLASMA",
+          chargesPerPickup = 1,
+          aimMode = BuffAimMode.TAP_INSTANT,
+          strokeColorHex = "#FB7185",
+          fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#FB7185"),
+          summary = "Toggleable superheated crimson-orange corona around your hull that burns nearby enemies every 0.25s while draining Flux (stacks up to 3x radius & damage).",
+          isCustomForged = false,
+          projectileSpeed = 0f,
+          flightDuration = 12.0f,
+          damage = 190f,
+          blastRadius = 210f,
+          specialEffect = CustomBuffEffect.NONE,
+        ),
+      "FLUX_REGEN_AOE" to
+        SpecialBuffRegistryEntry(
+          id = "FLUX_REGEN_AOE",
+          buffTypeIndex = 17,
+          officialName = "FLUX CONDUIT",
+          shortLabel = "CONDUIT",
+          chargesPerPickup = 1,
+          aimMode = BuffAimMode.AIM_DIRECTIONAL,
+          strokeColorHex = "#34D399",
+          fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#34D399"),
+          summary = "Projects a 240px allied Flux recharge field (+160 Flux/s for 10.0s, +2.5s per stack up to 3x) with Keep-Caster-Inside aiming.",
+          isCustomForged = false,
+          projectileSpeed = 0f,
+          flightDuration = 10.0f,
+          damage = 0f,
+          blastRadius = 240f,
+          specialEffect = CustomBuffEffect.NONE,
+        ),
+      "PICKUP_MAGNET" to
+        SpecialBuffRegistryEntry(
+          id = "PICKUP_MAGNET",
+          buffTypeIndex = 18,
+          officialName = "MAGNET FIELD",
+          shortLabel = "MAGNET",
+          chargesPerPickup = 1,
+          aimMode = BuffAimMode.TAP_INSTANT,
+          strokeColorHex = "#38BDF8",
+          fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#38BDF8"),
+          summary = "Passive tractor magnet until death (stacks 1..3) that expands Supply Crate pickup reach and gently pulls nearby crates into your hull.",
+          isCustomForged = false,
+          projectileSpeed = 0f,
+          flightDuration = 0f,
+          damage = 0f,
+          blastRadius = 260f,
+          specialEffect = CustomBuffEffect.PULL,
+        ),
+      "DAMAGE_SHIELD" to
+        SpecialBuffRegistryEntry(
+          id = "DAMAGE_SHIELD",
+          buffTypeIndex = 19,
+          officialName = "AEGIS PLATING",
+          shortLabel = "AEGIS",
+          chargesPerPickup = 1,
+          aimMode = BuffAimMode.TAP_INSTANT,
+          strokeColorHex = "#FACC15",
+          fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#FACC15"),
+          summary = "Passive ablative hull plating until death (stacks 1..3) reducing incoming combat damage by 10% / 18% / 25%.",
+          isCustomForged = false,
+          projectileSpeed = 0f,
+          flightDuration = 0f,
+          damage = 0f,
+          blastRadius = 0f,
+          specialEffect = CustomBuffEffect.BARRIER,
+        ),
     )
 
   val BUFF_REGISTRY: MutableMap<String, SpecialBuffRegistryEntry> = createCoreBuffRegistry()
@@ -1970,6 +2058,10 @@ object RiftCodex {
       "PROX_MISSILE", "PROX_SEEKER", "PROX_LOCK", "INFINITE_MISSILE" -> "PROX_SEEKER"
       "LANCE", "LANCE_BEAM", "CONTINUOUS_LANCE" -> "LANCE_BEAM"
       "CHAKRAM", "DISC", "SAW_DISC", "PIZZA_DISC" -> "CHAKRAM"
+      "PLASMA", "PLASMA_SHIELD", "CORONA" -> "PLASMA_SHIELD"
+      "CONDUIT", "FLUX_CONDUIT", "FLUX_REGEN", "FLUX_REGEN_AOE" -> "FLUX_REGEN_AOE"
+      "MAGNET", "MAGNET_FIELD", "PICKUP_MAGNET" -> "PICKUP_MAGNET"
+      "AEGIS", "AEGIS_PLATING", "DAMAGE_SHIELD" -> "DAMAGE_SHIELD"
       else -> clean
     }
   }
@@ -1988,13 +2080,13 @@ object RiftCodex {
   }
 
   fun nextCustomBuffTypeIndex(): Int {
-    val maxExisting = BUFF_REGISTRY.values.maxOfOrNull { it.buffTypeIndex } ?: 15
-    return max(16, maxExisting + 1)
+    val maxExisting = BUFF_REGISTRY.values.maxOfOrNull { it.buffTypeIndex } ?: 19
+    return max(20, maxExisting + 1)
   }
 
   fun registerCustomBuff(entry: SpecialBuffRegistryEntry) {
     val safeEntry =
-      if (entry.isCustomForged && entry.buffTypeIndex <= 15) {
+      if (entry.isCustomForged && entry.buffTypeIndex <= 19) {
         entry.copy(buffTypeIndex = nextCustomBuffTypeIndex())
       } else {
         entry
@@ -2108,6 +2200,10 @@ object RiftCodex {
           SecondaryTuple("Heavy Siege Bomb (Air-Burst)", "SIEGE BOMB", 650f, 1.20f, 1350f, 1, 360f)
         "INTERDICTOR_DOME" ->
           SecondaryTuple("Stasis (320 Flux • 6.0s)", "STASIS", 320f, 8.5f, 0f, 0, 0f)
+        "PLASMA_SHIELD" ->
+          SecondaryTuple("Toggleable Plasma Shield (115/s)", "PLASMA", 0f, 0.35f, 190f, 0, 0f)
+        "FLUX_REGEN_AOE" ->
+          SecondaryTuple("Flux Conduit Field (340 Flux • 10s)", "CONDUIT", 340f, 9.0f, 0f, 0, 0f)
         else -> {
           val customForged = getBuffRegistryEntry(slot.secondaryType)?.takeIf { it.isCustomForged }
           if (customForged != null) {
@@ -2216,10 +2312,10 @@ object RiftCodex {
         id = "unstable_rift",
         title = "UNSTABLE RIFT",
         classification = "SPACETIME CONVERGENCE",
-        specBadge = "10.0s • INSTA-KILL OUTSIDE SAFE ZONE",
+        specBadge = "10.0s • 1X CORE INSTA-KILL / 3X SHOCKWAVE",
         accentHex = "#FACC15",
-        effectSummary = "Formed when ANY two overlapping active Playfield Rifts (including Paired Phase Rifts) touch or expand into contact, fusing into a calm-spinning 10.0s spacetime tear ('UNSTABLE RIFT CONVERGENCE // RETURN TO SAFE ZONE'). At 0.0s it insta-kills all ships outside the Safe Zone (-25 Live Resonance, floored at 0) and shatters nearby Crystal Asteroids.",
-        tacticalNote = "Burn Afterburners or Phase Dash into the central Safe-Zone Harbor before the 10.0s convergence countdown reaches 0.0s!",
+        effectSummary = "Formed when ANY two overlapping active Playfield Rifts touch or expand into contact, fusing into a 10.0s unstable spacetime tear. At 0.0s the core (1x Rift radius) insta-kills ships inside it (-25 Live Resonance, floored at 0), while a diminishing shockwave out to 3x Rift radius deals heavy falloff Flux damage and outward knockback, shattering Crystal Asteroids inside the blast.",
+        tacticalNote = "Boost clear of the 1x lethal core immediately and angle outside the 3x shockwave ring before the 10.0s countdown hits 0.0s.",
       ),
     )
 
@@ -2681,7 +2777,7 @@ object RiftCodex {
         id = "special_nova_ring",
         buffTypeIndex = 0,
         title = "NOVA RING (STACKABLE • N WAVES)",
-        dropRatePercent = 7,
+        dropRatePercent = 5,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Stacks Nova Ring crates in your Special Buff Slot. Triggering unleashes N staggered 16-bolt 360° plasma waves at 0 Flux cost!",
         tacticalNote = "Stack multiple Nova crates before firing to sweep corridors with consecutive 360° shockwaves!",
@@ -2690,7 +2786,7 @@ object RiftCodex {
         id = "special_shatter_cone",
         buffTypeIndex = 1,
         title = "SHATTER CONE (+2 CHARGES • 0 FLUX)",
-        dropRatePercent = 7,
+        dropRatePercent = 5,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Loads +2 Shatter Cone charges (up to 4) into your Special Buff Button. Unleashes a close-quarters kinetic fan blast!",
         tacticalNote = "Devastating point-blank ambush tool—melts heavy hulls in two zero-Flux pulls!",
@@ -2699,7 +2795,7 @@ object RiftCodex {
         id = "special_seeker_torpedo",
         buffTypeIndex = 2,
         title = "SEEKER TORPEDO (+1 CHARGE • 0 FLUX)",
-        dropRatePercent = 7,
+        dropRatePercent = 5,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Loads +1 Predictive Homing Seeker Torpedo into your Special Buff Button. Leads enemy velocity vectors at high speed!",
         tacticalNote = "Forces evasive hulls to burn a Repel or duck behind sector stations!",
@@ -2708,34 +2804,34 @@ object RiftCodex {
         id = "special_holo_decoy",
         buffTypeIndex = 3,
         title = "HOLO PHANTOM (+1 CHARGE • 0 FLUX)",
-        dropRatePercent = 6,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Launches a mirrored holographic clone flying forward while cloaking your real hull!",
-        tacticalNote = "Enemy Seekers and bots lock onto your Holo Phantom—detonate it for EMP Flux drain!",
+        effectSummary = "Launches a mirrored holographic clone flying along your aim vector while diverting enemy locks!",
+        tacticalNote = "Enemy Seekers and bots lock onto your Holo Phantom—aim it into enemy sightlines to break locks!",
       ),
       PowerUpCodexEntry(
         id = "special_stasis_barrier",
         buffTypeIndex = 4,
         title = "STASIS BARRIER (STACKABLE • N SEGMENTS)",
-        dropRatePercent = 6,
+        dropRatePercent = 5,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Deploys 45.0s tethered cyan hard-light forcefields ahead of your ship; N stacked crates deploy N distinct wall segments (or reinforce N× on the same spot)!",
-        tacticalNote = "Stack Barrier crates to span wide sector lanes with multi-segment hard-light walls!",
+        effectSummary = "Deploys 45.0s tethered cyan hard-light forcefields along your aim direction; N stacked crates deploy N distinct wall segments (or reinforce N× on the same spot)!",
+        tacticalNote = "Drag to aim standoff distance and span wide sector lanes with multi-segment hard-light walls!",
       ),
       PowerUpCodexEntry(
         id = "special_hyper_surge",
         buffTypeIndex = 5,
         title = "HYPER SURGE (+1 CHARGE • 0 FLUX)",
-        dropRatePercent = 6,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Ignites hyper-thrusters for supersonic intercept velocity at 0 Flux cost!",
+        effectSummary = "Ignites hyper-thrusters for supersonic intercept velocity along your aim vector at 0 Flux cost!",
         tacticalNote = "Escape gravity wells or chase down fleeing High-Resonance Targets!",
       ),
       PowerUpCodexEntry(
         id = "special_swarm_drones",
         buffTypeIndex = 11,
         title = "SWARM (+1 CHARGE • 0 FLUX)",
-        dropRatePercent = 6,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Loads +1 Swarm charge (up to 3) into your Special Buff Button. Launches 5 zig-zagging hunter micro-drones (210 Flux each) at 0 Flux cost!",
         tacticalNote = "Unleash all 5 weaving micro-drones down corridors to overwhelm evasive interceptors!",
@@ -2744,7 +2840,7 @@ object RiftCodex {
         id = "special_tractor_beam",
         buffTypeIndex = 12,
         title = "TRACTOR BEAM (TOGGLE • FLUX DRAIN)",
-        dropRatePercent = 5,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (ACTIVE TOGGLE)",
         effectSummary = "Projects a gravimetric laser web that slows and pulls a caught hostile hull toward your ship while continually draining Flux. Tap again to turn off and clear.",
         tacticalNote = "Snare fleeing Flux Core carriers or drag targets into close-quarters shatter volleys!",
@@ -2753,7 +2849,7 @@ object RiftCodex {
         id = "special_prox_seeker",
         buffTypeIndex = 13,
         title = "PROXIMITY MISSILE (INFINITE • RE-LOCK)",
-        dropRatePercent = 5,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Launches an infinite-duration, infinite-bounce warhead surrounded by a visible proximity ring; locks onto entering pilots and switches lock if another hull enters!",
         tacticalNote = "Patrols sector corridors indefinitely—bait enemies across its influence ring to transfer the lock!",
@@ -2762,7 +2858,7 @@ object RiftCodex {
         id = "special_lance_beam",
         buffTypeIndex = 14,
         title = "LANCE BEAM (TOGGLE • STACKS WIDTH/RANGE)",
-        dropRatePercent = 5,
+        dropRatePercent = 4,
         category = "BUCKET A: SPECIAL BUFF SLOT (ACTIVE TOGGLE)",
         effectSummary = "Fires a continuous non-penetrating plasma lance that drains Flux, stops on first ship or obstacle hit, deals tick damage every 0.5s, scales wider/longer per stack, and clears on toggle off.",
         tacticalNote = "Stack Lance crates before activating for a wide, long-reach thermal cutting beam!",
@@ -2771,16 +2867,34 @@ object RiftCodex {
         id = "special_chakram",
         buffTypeIndex = 15,
         title = "CHAKRAM (+2 CHARGES • 4 BOUNCES)",
-        dropRatePercent = 6,
+        dropRatePercent = 5,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
         effectSummary = "Loads +2 Chakram charges (up to 4) into your Special Buff Button. Hurls an 8-slice pizza-colored spiked saw-disc (560 Flux damage) that bounces up to 4 times off walls and barriers!",
         tacticalNote = "Bank the spinning Chakram off corridor walls or hard-light barriers to cleave targets twice on the rebound!",
       ),
       PowerUpCodexEntry(
+        id = "special_plasma_shield",
+        buffTypeIndex = 16,
+        title = "PLASMA SHIELD (TOGGLE • DAMAGE CORONA)",
+        dropRatePercent = 5,
+        category = "BUCKET A: SPECIAL BUFF SLOT (ACTIVE TOGGLE)",
+        effectSummary = "Ignites a pulsing crimson-orange plasma corona (210px..270px) around your hull that burns nearby enemies every 0.25s while draining 115 Flux/s (auto-disables at 150 Flux).",
+        tacticalNote = "Dive into close-quarters dogfights with up to 3 stacks to punish interceptors hugging your flanks!",
+      ),
+      PowerUpCodexEntry(
+        id = "special_flux_conduit",
+        buffTypeIndex = 17,
+        title = "FLUX CONDUIT (240px ALLIED RECHARGE)",
+        dropRatePercent = 5,
+        category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
+        effectSummary = "Deploys a 240px emerald-cyan conduit field (10.0s base, +2.5s per stack up to 3x) that restores +160 Flux/s to you and allied hulls inside while keeping you inside its rim on drag.",
+        tacticalNote = "Project the field forward along your strafe path to sustain prolonged skirmishes with teammates!",
+      ),
+      PowerUpCodexEntry(
         id = "flux_restore",
         buffTypeIndex = 6,
         title = "FLUX SURGE (+750 FLUX)",
-        dropRatePercent = 9,
+        dropRatePercent = 7,
         category = "BUCKET B: INSTANT SHIP ENHANCER",
         effectSummary = "Instantly restores +750 Flux to your ship's health/ammo capacitor.",
         tacticalNote = "Grab mid-dogfight to survive lethal volleys without retreating to Safe Zone.",
@@ -2789,7 +2903,7 @@ object RiftCodex {
         id = "repel_charge",
         buffTypeIndex = 7,
         title = "REPEL CHARGE (+1 CHARGE)",
-        dropRatePercent = 7,
+        dropRatePercent = 6,
         category = "BUCKET B: INSTANT SHIP ENHANCER",
         effectSummary = "Adds +1 Repel Shockwave charge (up to 4 max).",
         tacticalNote = "Deflects enemy bombs, mines, seekers, and ships within 250px!",
@@ -2798,7 +2912,7 @@ object RiftCodex {
         id = "multi_fire_unlock",
         buffTypeIndex = 8,
         title = "MULTI-SHOT (+25 SHOTS)",
-        dropRatePercent = 6,
+        dropRatePercent = 5,
         category = "BUCKET B: INSTANT SHIP ENHANCER",
         effectSummary = "Unlocks angled multi-shot side barrels on ANY ship!",
         tacticalNote = "Turns Viper into a 3-beam rail prism or Goliath into a 4-stream siege wall!",
@@ -2807,7 +2921,7 @@ object RiftCodex {
         id = "bounce_bullets",
         buffTypeIndex = 9,
         title = "RICOCHET ROUNDS (+30 SHOTS)",
-        dropRatePercent = 6,
+        dropRatePercent = 5,
         category = "BUCKET B: INSTANT SHIP ENHANCER",
         effectSummary = "Grants wall-bounce capability to primary weapons for +30 shots.",
         tacticalNote = "Bank shots around orbital stations and hard-light barriers!",
@@ -2816,10 +2930,28 @@ object RiftCodex {
         id = "hull_stat_tuning",
         buffTypeIndex = 10,
         title = "5-STAT HULL TUNING (+1..+3 STACKS)",
-        dropRatePercent = 14,
+        dropRatePercent = 8,
         category = "BUCKET B: ALL-5-STAT HULL UPGRADES",
         effectSummary = "Awards +1 stack (up to +3 max per life) to Speed, Thrust, Turn Rate, Max Flux, or Flux Recharge!",
         tacticalNote = "Each of the 5 hull stats drops as its own color-coded tuning icon on the HUD buff bar!",
+      ),
+      PowerUpCodexEntry(
+        id = "pickup_magnet",
+        buffTypeIndex = 18,
+        title = "MAGNET FIELD (PASSIVE • 1..3 STACKS)",
+        dropRatePercent = 5,
+        category = "BUCKET B: INSTANT SHIP ENHANCER",
+        effectSummary = "Expands Supply Crate pickup reach by +55% / +110% / +170% until death and gently tethers nearby crates toward your hull.",
+        tacticalNote = "Scoop contested crates mid-boost without breaking combat positioning!",
+      ),
+      PowerUpCodexEntry(
+        id = "damage_shield",
+        buffTypeIndex = 19,
+        title = "AEGIS PLATING (PASSIVE • 10/18/25% DR)",
+        dropRatePercent = 5,
+        category = "BUCKET B: INSTANT SHIP ENHANCER",
+        effectSummary = "Reinforces your hull with ablative armor arcs until death, reducing incoming combat damage by 10% / 18% / 25% (does not block Unstable Rift Core insta-kills).",
+        tacticalNote = "Stack up to 3 plates to dramatically extend survival in high-Resonance brawls!",
       ),
     )
 

@@ -582,19 +582,21 @@ class RiftAuditConsistencyTest {
     assertTrue("Swarm drone speed must scale with custom speedMult", hypot(drone.vx, drone.vy) > 560f * 1.35f)
     assertEquals(210f * 1.5f, drone.damage, 1.0f)
 
-    // Verify 16-buff crate pool drop weights sum to 108%
-    assertEquals(16, RiftCodex.POWERUP_CODEX.size)
-    assertEquals(108, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
+    // Verify 20-buff crate pool drop weights sum to 100%
+    assertEquals(20, RiftCodex.POWERUP_CODEX.size)
+    assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
   }
 
   @Test
   fun `stage5 overlapping rifts merge into 10s unstable rift and eliminate exposed ships plus shatter asteroids`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
     val player = engine.localPlayer
-    val victim = engine.ships.first { !it.isLocalPlayer }
-    engine.ships.retainAll { it === player || it === victim }
-    player.x = 900f
-    player.y = 900f
+    val bots = engine.ships.filter { !it.isLocalPlayer }
+    assertTrue("Expected at least 2 bots for 3-band Unstable Rift test", bots.size >= 2)
+    val coreVictim = bots[0]
+    val shockVictim = bots[1]
+    val safeDistShip = player
+    engine.ships.retainAll { it === player || it === coreVictim || it === shockVictim }
 
     engine.walls.clear()
     engine.pendingAsteroidRespawns.clear()
@@ -642,22 +644,54 @@ class RiftAuditConsistencyTest {
     assertEquals(10.0f, unstable.maxLife, 0.1f)
     assertTrue(unstable.life in 9.5f..10.0f)
 
-    // Place victim outside Safe Zone at full Flux and trigger 0.0s Unstable Rift convergence
-    victim.respawnTimer = 0f
-    victim.phaseShieldTimer = 0f
-    victim.x = unstable.x + 120f
-    victim.y = unstable.y
-    victim.flux = victim.maxFlux
+    val coreR = unstable.physicalRadius
+    // Band 1: <= 1.0x core radius -> insta-kill
+    coreVictim.respawnTimer = 0f
+    coreVictim.phaseShieldTimer = 0f
+    coreVictim.gunTimer = 5f
+    coreVictim.bombTimer = 5f
+    coreVictim.x = unstable.x + coreR * 0.45f
+    coreVictim.y = unstable.y
+    coreVictim.flux = coreVictim.maxFlux
+
+    // Band 2: 2.0x radius -> diminishing shockwave damage & survives at full Flux
+    shockVictim.respawnTimer = 0f
+    shockVictim.phaseShieldTimer = 0f
+    shockVictim.gunTimer = 5f
+    shockVictim.bombTimer = 5f
+    shockVictim.x = unstable.x + coreR * 2.0f
+    shockVictim.y = unstable.y
+    shockVictim.flux = shockVictim.maxFlux
+    val shockStartFlux = shockVictim.flux
+
+    // Band 3: 3.5x radius -> zero damage (localPlayer with idle controls, outside Safe Zone)
+    safeDistShip.respawnTimer = 0f
+    safeDistShip.phaseShieldTimer = 0f
+    safeDistShip.inSafeZone = false
+    safeDistShip.x = unstable.x + coreR * 3.5f
+    safeDistShip.y = unstable.y
+    safeDistShip.vx = 0f
+    safeDistShip.vy = 0f
+    safeDistShip.flux = safeDistShip.maxFlux
+    val safeDistStartFlux = safeDistShip.flux
 
     unstable.life = 0.02f
     engine.stepSimulation(0.05f)
 
     assertTrue(
-      "Unstable Rift convergence must eliminate ships outside Safe Zone",
-      victim.respawnTimer > 0f && victim.flux <= 0f,
+      "Band 1 (<= 1.0x core) must insta-kill exposed ship",
+      coreVictim.respawnTimer > 0f && coreVictim.flux <= 0f,
     )
     assertTrue(
-      "Unstable Rift convergence must shatter nearby Crystal Asteroids and queue 20s respawn",
+      "Band 2 (2.0x shockwave) must deal diminishing partial damage while allowing full-Flux survival",
+      shockVictim.respawnTimer <= 0f && shockVictim.flux < shockStartFlux && shockVictim.flux > 0f,
+    )
+    assertTrue(
+      "Band 3 (3.5x outside shockwave) must take zero damage",
+      safeDistShip.respawnTimer <= 0f && safeDistShip.flux >= safeDistStartFlux - 1f,
+    )
+    assertTrue(
+      "Unstable Rift detonation must shatter Crystal Asteroids within 3x shockwave and queue 20s respawn",
       engine.walls.none { it.style == com.example.engine.SpaceObstacleStyle.CRYSTAL_ASTEROID } &&
         engine.pendingAsteroidRespawns.isNotEmpty(),
     )
@@ -1031,7 +1065,183 @@ class RiftAuditConsistencyTest {
     assertTrue("RESONANCE Hub badge must have positive dimensions", resBadge.width > 0 && resBadge.height > 0)
     assertTrue("OVERWATCH_OUTER ring must have positive dimensions", overwatchOuter.width > 0 && overwatchOuter.height > 0)
 
-    assertEquals(163, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Build version must be at least 163", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 163)
+  }
+
+  @Test
+  fun `build165_fourNewCrates_andUniversalAimableSecondaries`() {
+    assertEquals(20, RiftCodex.POWERUP_CODEX.size)
+    assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
+    assertEquals(165, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue(RiftCodex.nextCustomBuffTypeIndex() >= 20)
+
+    engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    val p = engine.localPlayer
+    val enemy = engine.ships.first { !it.isLocalPlayer }
+    engine.ships.retainAll { it === p || it === enemy }
+    engine.walls.clear()
+    engine.anomalies.clear()
+    engine.greens.clear()
+    engine.fluxRegenZones.clear()
+    engine.interdictorBubbles.clear()
+    engine.brickWalls.clear()
+
+    // Position both ships in open sector outside Safe Zone
+    p.x = 2200f
+    p.y = 2200f
+    p.vx = 0f
+    p.vy = 0f
+    p.angle = 0f
+    p.canFire = true
+    p.inSafeZone = false
+    p.phaseShieldTimer = 0f
+    p.flux = p.maxFlux
+    enemy.x = 2320f
+    enemy.y = 2200f
+    enemy.vx = 0f
+    enemy.vy = 0f
+    enemy.respawnTimer = 0f
+    enemy.phaseShieldTimer = 0f
+    enemy.phaseDashTimer = 0f
+    enemy.inSafeZone = false
+    enemy.gunTimer = 5f
+    enemy.bombTimer = 5f
+    enemy.flux = enemy.maxFlux
+    engine.hitStopTimer = 0f
+
+    // 1. PLASMA_SHIELD: drains Flux, burns nearby enemy, and auto-disables at 150 Flux safety floor
+    engine.grantSpecialBuffWeapon(p, "PLASMA_SHIELD", 1)
+    engine.activateShipSpecialBuff(p)
+    assertTrue("Plasma Shield must activate", p.plasmaShieldActive)
+    val enemyPrePlasmaFlux = enemy.flux
+    val playerPrePlasmaFlux = p.flux
+    engine.stepSimulation(0.05f)
+    assertTrue("Plasma Shield must drain caster Flux", p.flux < playerPrePlasmaFlux)
+    assertTrue("Plasma Shield must damage nearby enemy", enemy.flux < enemyPrePlasmaFlux)
+    engine.hitStopTimer = 0f
+    p.flux = 152f
+    engine.stepSimulation(0.10f)
+    assertFalse(
+      "Plasma Shield must auto-disable at 150 Flux safety floor (flux=${p.flux}, hitStop=${engine.hitStopTimer})",
+      p.plasmaShieldActive,
+    )
+
+    // 2. PICKUP_MAGNET: expands crate pickup radius across stacks 1..3
+    p.flux = p.maxFlux
+    p.vx = 0f
+    p.vy = 0f
+    p.pickupMagnetStacks = 3
+    val basePickup = p.radius + 60f
+    val magnetTestCrate =
+      com.example.engine.GreenCrate(
+        x = p.x + basePickup * 2.2f,
+        y = p.y,
+        spinPhase = 0f,
+        buffType = 6,
+      )
+    engine.greens.add(magnetTestCrate)
+    engine.stepSimulation(0.05f)
+    assertFalse("Magnet Field x3 must collect crate well beyond base pickup radius", engine.greens.contains(magnetTestCrate))
+
+    // 3. DAMAGE_SHIELD (Aegis Plating): 10% / 18% / 25% DR and does NOT block Unstable Rift Core insta-kill
+    enemy.x = 2600f
+    enemy.y = 2200f
+    enemy.phaseShieldTimer = 0f
+    enemy.damageShieldStacks = 1
+    enemy.flux = enemy.maxFlux
+    val before1 = enemy.flux
+    engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
+    assertEquals(90f, before1 - enemy.flux, 0.5f)
+
+    enemy.damageShieldStacks = 2
+    enemy.flux = enemy.maxFlux
+    val before2 = enemy.flux
+    engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
+    assertEquals(82f, before2 - enemy.flux, 0.5f)
+
+    enemy.damageShieldStacks = 3
+    enemy.flux = enemy.maxFlux
+    val before3 = enemy.flux
+    engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
+    assertEquals(75f, before3 - enemy.flux, 0.5f)
+
+    // Unstable Rift Core insta-kill bypasses Aegis Plating
+    enemy.flux = enemy.maxFlux
+    engine.applyProjectileDamage(
+      target = enemy,
+      attackerId = "unstable_rift",
+      attackerIsHuman = false,
+      rawDamage = enemy.maxFlux * 2.5f,
+      impactAngle = 0f,
+      isHeavyImpact = true,
+      isEmp = false,
+      forceUnstableRiftInstaKill = true,
+    )
+    assertTrue("Aegis Plating must not block Unstable Rift Core insta-kill", enemy.respawnTimer > 0f && enemy.flux <= 0f)
+
+    // 4. FLUX_REGEN_AOE: Keep-Caster-Inside projection + allied Flux heal + zero enemy heal
+    engine.hitStopTimer = 0f
+    p.vx = 0f
+    p.vy = 0f
+    enemy.respawnTimer = 0f
+    enemy.x = p.x + 60f
+    enemy.y = p.y
+    enemy.vx = 0f
+    enemy.vy = 0f
+    enemy.gunTimer = 5f
+    enemy.bombTimer = 5f
+    enemy.flux = 400f
+    p.flux = 400f
+    engine.grantSpecialBuffWeapon(p, "FLUX_REGEN_AOE", 1)
+    engine.activateShipSpecialBuff(p, explicitAimAngle = 0f, dragFrac = 1.0f)
+    assertEquals(1, engine.fluxRegenZones.size)
+    val conduit = engine.fluxRegenZones.first()
+    val distCasterToConduit = hypot(conduit.x - p.x, conduit.y - p.y)
+    assertTrue(
+      "Keep-Caster-Inside must project Flux Conduit forward while keeping caster inside rim",
+      distCasterToConduit > 100f && distCasterToConduit <= conduit.radius - p.radius,
+    )
+    val enemyBeforeConduit = enemy.flux
+    val playerBeforeConduit = p.flux
+    val enemyBaseRegen = enemy.spec.rechargeRate * 0.20f
+    engine.stepSimulation(0.20f)
+    assertTrue(
+      "Flux Conduit must boost caster Flux significantly faster than normal passive regen",
+      (p.flux - playerBeforeConduit) > (p.spec.rechargeRate * 0.20f + 20f),
+    )
+    assertTrue(
+      "Flux Conduit must grant zero bonus Flux to enemy ships",
+      (enemy.flux - enemyBeforeConduit) <= enemyBaseRegen + 5f,
+    )
+
+    // 5. STASIS_BARRIER aimed at PI/2 deploys along PI/2 (+Y)
+    p.angle = 0f
+    engine.brickWalls.clear()
+    engine.grantSpecialBuffWeapon(p, "STASIS_BARRIER", 1)
+    engine.activateShipSpecialBuff(p, explicitAimAngle = (Math.PI * 0.5).toFloat(), dragFrac = 1.0f)
+    assertEquals(1, engine.brickWalls.size)
+    val wall = engine.brickWalls.first()
+    val wallCy = wall.y + wall.h * 0.5f
+    assertTrue("Aimed Stasis Barrier at PI/2 must deploy south (+Y) of ship", wallCy > p.y + 100f)
+
+    // 6. INTERDICTOR_DOME aimed with dragFrac = 1.0f projects center outward along aim angle while keeping caster inside
+    p.spec = RiftCodex.SHIPS.first { it.bombType == "INTERDICTOR_DOME" }
+    p.maxFlux = p.spec.maxFlux
+    p.x = 2200f
+    p.y = 2200f
+    p.flux = p.maxFlux
+    p.bombTimer = 0f
+    p.canFire = true
+    p.inSafeZone = false
+    engine.interdictorBubbles.clear()
+    engine.fireSecondaryBomb(p, aimAngle = 0f, dragFrac = 1.0f)
+    assertEquals(1, engine.interdictorBubbles.size)
+    val dome = engine.interdictorBubbles.first()
+    val distCasterToDome = hypot(dome.x - p.x, dome.y - p.y)
+    assertTrue(
+      "Aimed Interdictor Dome at dragFrac=1.0 must shift center east (+X) while keeping caster inside rim",
+      dome.x > p.x + 150f && distCasterToDome <= dome.radius - p.radius,
+    )
   }
 }
 

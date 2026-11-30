@@ -1077,7 +1077,7 @@ fun RiftHudOverlay(
    when {
     hasUnstableRift -> {
      promptTitle = String.format(Locale.US, "UNSTABLE RIFT CONVERGENCE • DETONATION IN %.1fs", activeUnstableRift!!.life.coerceAtLeast(0f))
-     promptSubtitle = if (safeZoneActive) "RETURN TO SAFE HARBOR IMMEDIATELY (LETHAL OUTSIDE SAFE HARBOR)" else "CLEAR BLAST ZONE IMMEDIATELY (LETHAL CONVERGENCE)"
+     promptSubtitle = "CLEAR RIFT CORE • 3X SHOCKWAVE RADIUS"
      promptBg = Color(0xF0280714); promptBorder = Color(0xFFFACC15).copy(alpha = pulseWave); promptTextColor = Color(0xFFFEF08A)
     }
     hasShutdown -> {

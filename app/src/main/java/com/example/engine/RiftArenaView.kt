@@ -244,10 +244,15 @@ class RiftArenaView(
       leftPointerId = MotionEvent.INVALID_POINTER_ID
       firePointerId = MotionEvent.INVALID_POINTER_ID
       bombPointerId = MotionEvent.INVALID_POINTER_ID
+      specialPointerId = MotionEvent.INVALID_POINTER_ID
       engine.leftStickActive = false
       engine.leftStickMag = 0f
       engine.fireStickActive = false
       engine.bombStickActive = false
+      engine.bombStickDragFrac = 0f
+      engine.specialStickActive = false
+      engine.specialStickDragFrac = 0f
+      engine.isSpecialCancelActive = false
     } else if (
       RiftSoundSynthesizer.isAppCurrentlyForeground() &&
         (!isModalOverlayOpen || isHubOverwatchMode || RiftCalibrationState.isUiUnlockedForDragging)
@@ -262,10 +267,15 @@ class RiftArenaView(
       leftPointerId = MotionEvent.INVALID_POINTER_ID
       firePointerId = MotionEvent.INVALID_POINTER_ID
       bombPointerId = MotionEvent.INVALID_POINTER_ID
+      specialPointerId = MotionEvent.INVALID_POINTER_ID
       engine.leftStickActive = false
       engine.leftStickMag = 0f
       engine.fireStickActive = false
       engine.bombStickActive = false
+      engine.bombStickDragFrac = 0f
+      engine.specialStickActive = false
+      engine.specialStickDragFrac = 0f
+      engine.isSpecialCancelActive = false
     } else if (
       isWindowVisibleForRender &&
         (!isModalOverlayOpen || isHubOverwatchMode || RiftCalibrationState.isUiUnlockedForDragging)
@@ -382,6 +392,12 @@ class RiftArenaView(
   private var bombCurY: Float = 0f
   private var bombHasExitedDeadzone: Boolean = false
 
+  private var specialPointerId: Int = MotionEvent.INVALID_POINTER_ID
+  private var specialAnchorX: Float = 0f
+  private var specialAnchorY: Float = 0f
+  private var specialAnchorR: Float = 0f
+  private var specialHasExitedDeadzone: Boolean = false
+
   // Hardware Gamepad / Controller tracking state
   private var gamepadLeftStickActive: Boolean = false
   private var gamepadRightStickActive: Boolean = false
@@ -398,6 +414,34 @@ class RiftArenaView(
   private var cachedBackdropTopCol: Int = Int.MIN_VALUE
   private var cachedBackdropBotCol: Int = Int.MIN_VALUE
   private val nebulaDstRect = RectF()
+  private val aimGhostStrokePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 2.8f
+      pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
+    }
+  private val aimGhostFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+  private val plasmaCoronaFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+  private val plasmaCoronaRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+  private val conduitFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+  private val conduitStrokePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val aegisArcPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val magnetTetherPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 2.0f
+      pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
+    }
+  private val conduitArcRect = RectF()
+  private val aegisArcRect = RectF()
 
   private val safeFillPaint =
     Paint().apply {
@@ -912,37 +956,41 @@ class RiftArenaView(
     val scaledDist = arcDistUtil * arcScale
     val scaledR = utilBtnRadius * arcScale
 
-    // Slot 1: Permanently locked at 227.0° -> SPECIAL CRATE ATTACK (or Active Toggle Off for Tractor / Lance)
+    // Slot 1: Permanently locked at 227.0° -> SPECIAL CRATE ATTACK (or Active Toggle Off for Tractor / Lance / Plasma Shield)
     val radSpecial = (227.0 * PI / 180.0).toFloat()
     val specCos = if (swapped) -cos(radSpecial) else cos(radSpecial)
-    val isToggleActive = p.tractorBeamActive || p.lanceBeamActive
+    val isToggleActive = p.tractorBeamActive || p.lanceBeamActive || p.plasmaShieldActive
     val hasSpecialCharges = p.specialWeaponCharges > 0 || isToggleActive
     val specialCount = if (p.specialWeaponCharges > 0) p.specialWeaponCharges else if (showAll) 1 else 0
     val activeType =
       when {
         p.tractorBeamActive -> "TRACTOR_BEAM"
         p.lanceBeamActive -> "LANCE_BEAM"
+        p.plasmaShieldActive -> "PLASMA_SHIELD"
         p.specialWeaponType != "NONE" -> p.specialWeaponType
         else -> "NOVA_RING"
       }
     val reg = RiftCodex.getBuffRegistryEntry(activeType) ?: RiftCodex.BUFF_REGISTRY.getValue("NOVA_RING")
     val stackBadge =
-      if (p.specialWeaponStacks > 1 && activeType in setOf("STASIS_BARRIER", "NOVA_RING", "LANCE_BEAM")) {
+      if (p.specialWeaponStacks > 1 && activeType in setOf("STASIS_BARRIER", "NOVA_RING", "LANCE_BEAM", "PLASMA_SHIELD", "FLUX_REGEN_AOE")) {
         "x${p.specialWeaponStacks}"
       } else {
         "[$specialCount]"
       }
     val specialTitle =
       when {
+        engine.isSpecialCancelActive -> "X"
         p.tractorBeamActive -> "TRACTOR ON"
         p.lanceBeamActive -> if (p.specialWeaponStacks > 1) "LANCE x${p.specialWeaponStacks}" else "LANCE ON"
+        p.plasmaShieldActive -> if (p.plasmaShieldStacks > 1) "PLASMA x${p.plasmaShieldStacks}" else "PLASMA ON"
         hasSpecialCharges || showAll -> "${reg.shortLabel} $stackBadge"
         else -> "CRATE [0]"
       }
     val specialSub =
       when {
+        engine.isSpecialCancelActive -> "CANCEL"
         isToggleActive -> "TAP OFF"
-        activeType in setOf("TRACTOR_BEAM", "LANCE_BEAM") && hasSpecialCharges -> "TOGGLE"
+        activeType in setOf("TRACTOR_BEAM", "LANCE_BEAM", "PLASMA_SHIELD") && hasSpecialCharges -> "TOGGLE"
         hasSpecialCharges || showAll -> "0"
         else -> "EMPTY"
       }
@@ -956,12 +1004,14 @@ class RiftArenaView(
         r = scaledR,
         strokeColor =
           when {
+            engine.isSpecialCancelActive -> Color.parseColor("#EF4444")
             isToggleActive -> Color.parseColor("#00F5D4")
             hasSpecialCharges || showAll -> reg.strokeColorInt
             else -> Color.parseColor("#475569")
           },
         fillColor =
           when {
+            engine.isSpecialCancelActive -> Color.argb(200, 127, 29, 29)
             isToggleActive -> Color.argb(195, 6, 78, 59)
             hasSpecialCharges || showAll -> reg.fillColorArgb
             else -> Color.argb(120, 15, 23, 42)
@@ -1660,20 +1710,28 @@ class RiftArenaView(
         }
       }
 
-      val isProjectileBomb =
-        p.spec.hasBomb &&
-          p.spec.bombType != "PHASE_DASH" &&
-          p.spec.bombType != "CLOAK_EMP" &&
-          p.spec.bombType != "INTERDICTOR_DOME"
-      if (engine.bombStickActive && !engine.isBombCancelActive && engine.bombStickMag > 0.12f && isProjectileBomb) {
-        val pts =
-          engine.computeBounceTrajectory(
-            p,
-            engine.bombStickAngle,
-            maxBounces = max(1, p.spec.bombBounces),
-            segmentMaxLen = 600f * telegraphScale,
-          )
-        drawRaycastTrajectory(canvas, pts, Color.parseColor("#F59E0B"))
+      if (engine.bombStickActive && !engine.isBombCancelActive && p.spec.hasBomb) {
+        drawAbilityAimGhost(
+          canvas = canvas,
+          p = p,
+          abilityType = p.spec.bombType,
+          aimAngle = engine.bombStickAngle,
+          dragFrac = if (bombHasExitedDeadzone) engine.bombStickDragFrac else 0f,
+          telegraphScale = telegraphScale,
+          bounces = max(1, p.spec.bombBounces),
+        )
+      }
+      if (engine.specialStickActive && !engine.isSpecialCancelActive && p.specialWeaponCharges > 0) {
+        val specType = RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+        drawAbilityAimGhost(
+          canvas = canvas,
+          p = p,
+          abilityType = specType,
+          aimAngle = engine.specialStickAngle,
+          dragFrac = if (specialHasExitedDeadzone) engine.specialStickDragFrac else 0f,
+          telegraphScale = telegraphScale,
+          bounces = 2,
+        )
       }
     }
 
@@ -1773,6 +1831,62 @@ class RiftArenaView(
         worldScale = worldScale,
         sizeMultiplier = 1.20f,
         alpha = (240 * fadeAlpha).toInt().coerceIn(0, 255),
+      )
+    }
+
+    // 7d. Flux Conduit Zones (240px allied Flux recharge fields; emerald-cyan for allies, amber-red for hostiles)
+    for (zone in engine.fluxRegenZones) {
+      val r = zone.radius
+      if (zone.x + r < viewLeft - 40f || zone.x - r > viewRight + 40f ||
+        zone.y + r < viewTop - 40f || zone.y - r > viewBottom + 40f
+      ) {
+        continue
+      }
+      val ownerShip = engine.ships.firstOrNull { it.id == zone.ownerId }
+      val isAlliedZone =
+        zone.ownerId == p.id ||
+          (ownerShip != null && engine.areAllied(p, ownerShip)) ||
+          (engine.isTeamBasedRankedMode() && zone.ownerFreq == p.freq)
+      val fade = (zone.life / 1.4f).coerceIn(0.25f, 1f)
+      val rCol = if (isAlliedZone) 52 else 249
+      val gCol = if (isAlliedZone) 211 else 115
+      val bCol = if (isAlliedZone) 153 else 22
+      val rimCol = if (isAlliedZone) Color.parseColor("#00F5D4") else Color.parseColor("#FB7185")
+
+      conduitFillPaint.color = Color.argb((38 * fade).roundToInt().coerceIn(0, 120), rCol, gCol, bCol)
+      canvas.drawCircle(zone.x, zone.y, r, conduitFillPaint)
+
+      conduitStrokePaint.strokeWidth = 3.2f
+      conduitStrokePaint.color = Color.argb((210 * fade).roundToInt().coerceIn(0, 255), rCol, gCol, bCol)
+      canvas.drawCircle(zone.x, zone.y, r, conduitStrokePaint)
+
+      // Pulsing inward concentric recharge ripples
+      for (wave in 0 until 2) {
+        val phase = ((monoTimeSec * 0.72f + wave * 0.5f) % 1.0f)
+        val rippleR = r * (1.0f - phase * 0.82f)
+        val rippleAlpha = ((1f - kotlin.math.abs(phase - 0.5f) * 2f) * 145f * fade).roundToInt().coerceIn(0, 180)
+        conduitStrokePaint.strokeWidth = 2.0f
+        conduitStrokePaint.color = Color.argb(rippleAlpha, Color.red(rimCol), Color.green(rimCol), Color.blue(rimCol))
+        canvas.drawCircle(zone.x, zone.y, rippleR, conduitStrokePaint)
+      }
+
+      // Remaining-duration perimeter sweep arc
+      val lifeFrac = (zone.life / zone.maxLife.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+      conduitArcRect.set(zone.x - r - 6f, zone.y - r - 6f, zone.x + r + 6f, zone.y + r + 6f)
+      conduitStrokePaint.strokeWidth = 4.2f
+      conduitStrokePaint.color = Color.argb((235 * fade).roundToInt().coerceIn(0, 255), Color.red(rimCol), Color.green(rimCol), Color.blue(rimCol))
+      canvas.drawArc(conduitArcRect, -90f, 360f * lifeFrac, false, conduitStrokePaint)
+
+      val safeScale = worldScale.coerceAtLeast(0.15f)
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = "CONDUIT • ${String.format(java.util.Locale.US, "%.1fs", zone.life)}",
+        worldX = zone.x,
+        worldY = zone.y - r - (16f / safeScale),
+        fillColor = rimCol,
+        worldScale = worldScale,
+        sizeMultiplier = 1.15f,
+        alpha = (235 * fade).roundToInt().coerceIn(0, 255),
       )
     }
 
@@ -2647,6 +2761,54 @@ class RiftArenaView(
           bombRingPaint.strokeWidth = 2.2f
         }
         canvas.restore()
+      }
+
+      // 10a-1. Plasma Shield Corona, Aegis Plating Orbital Armor Arcs & Magnet Field Crate Tethers
+      if (s.plasmaShieldActive) {
+        val stacks = s.plasmaShieldStacks.coerceIn(1, 3)
+        val auraR = 210f + 30f * (stacks - 1)
+        val pulse = 0.94f + 0.06f * sin(tSec * 11f)
+        val drawnR = auraR * pulse
+        plasmaCoronaFillPaint.color = Color.argb(34 + stacks * 8, 251, 113, 133)
+        canvas.drawCircle(s.x, s.y, drawnR, plasmaCoronaFillPaint)
+        plasmaCoronaRingPaint.strokeWidth = 3.2f + stacks * 0.6f
+        plasmaCoronaRingPaint.color = Color.argb(225, 251, 113, 133)
+        canvas.drawCircle(s.x, s.y, drawnR, plasmaCoronaRingPaint)
+        plasmaCoronaRingPaint.strokeWidth = 2.0f
+        plasmaCoronaRingPaint.color = Color.argb(175, 249, 115, 22)
+        canvas.drawCircle(s.x, s.y, drawnR * (0.76f + 0.05f * cos(tSec * 14f)), plasmaCoronaRingPaint)
+      }
+
+      if (s.damageShieldStacks > 0) {
+        val stacks = s.damageShieldStacks.coerceIn(1, 3)
+        val plateR = 52f * RiftCalibrationState.shipScale
+        aegisArcRect.set(s.x - plateR, s.y - plateR, s.x + plateR, s.y + plateR)
+        val segCount = stacks * 2
+        val stepDeg = 360f / segCount
+        val sweepDeg = stepDeg * 0.58f
+        val spinDeg = (tSec * 34f) % 360f
+        aegisArcPaint.strokeWidth = 3.0f + stacks * 0.45f
+        for (seg in 0 until segCount) {
+          aegisArcPaint.color = if (seg % 2 == 0) Color.argb(220, 250, 204, 21) else Color.argb(205, 56, 189, 248)
+          canvas.drawArc(aegisArcRect, spinDeg + seg * stepDeg, sweepDeg, false, aegisArcPaint)
+        }
+      }
+
+      if (s.pickupMagnetStacks > 0) {
+        val basePickupDist = if (s.isLocalPlayer) s.radius + 60f else s.radius + 20f
+        val magnetMult =
+          when (s.pickupMagnetStacks) {
+            1 -> 1.55f
+            2 -> 2.10f
+            else -> 2.70f
+          }
+        val pullRange = basePickupDist * magnetMult * 2.1f
+        magnetTetherPaint.color = Color.argb(125, 56, 189, 248)
+        for (gr in engine.greens) {
+          if (hypot(gr.x - s.x, gr.y - s.y) <= pullRange) {
+            canvas.drawLine(s.x, s.y, gr.x, gr.y, magnetTetherPaint)
+          }
+        }
       }
 
       // 10a. Offset 3D Silhouette Drop-Shadow beneath the banking/rolling ship
@@ -5160,19 +5322,22 @@ class RiftArenaView(
       val isTractorSecReady = (p.spec.bombType == "TRACTOR_BEAM" && !p.tractorBeamActive)
       val isLanceSecActive = (p.spec.bombType == "LANCE_BEAM" && p.lanceBeamActive)
       val isLanceSecReady = (p.spec.bombType == "LANCE_BEAM" && !p.lanceBeamActive)
+      val isPlasmaSecActive = (p.spec.bombType == "PLASMA_SHIELD" && p.plasmaShieldActive)
+      val isPlasmaSecReady = (p.spec.bombType == "PLASMA_SHIELD" && !p.plasmaShieldActive)
       val bombCost =
         when {
-          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive -> 0f
+          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> 0f
           !p.spec.hasBomb -> 300f
           isCloakToggleReady -> RiftCalibrationState.cloakDrainPerSec
           isTractorSecReady -> 112f
           isLanceSecReady -> 145f
+          isPlasmaSecReady -> 115f
           else -> p.spec.bombCost
         }
       val hasEnoughFluxForSecondary =
         when {
-          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive -> true
-          isCloakToggleReady || isTractorSecReady || isLanceSecReady -> p.flux > 180f
+          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> true
+          isCloakToggleReady || isTractorSecReady || isLanceSecReady || isPlasmaSecReady -> p.flux > 180f
           else -> (p.flux - bombCost) >= 1f
         }
       val bombAvailable =
@@ -5185,9 +5350,10 @@ class RiftArenaView(
           p.spec.bombType == "PHASE_DASH" || p.spec.bombType == "STASIS_BARRIER" -> Color.parseColor("#38BDF8")
           p.spec.bombType == "CLOAK_EMP" || p.spec.bombType == "LANCE_BEAM" -> Color.parseColor("#B388FF")
           p.spec.bombType == "INTERDICTOR_DOME" || p.spec.bombType == "HYPER_SURGE" -> Color.parseColor("#EC4899")
+          p.spec.bombType == "PLASMA_SHIELD" -> Color.parseColor("#FB7185")
           p.spec.bombType == "SWARM_DRONES" || p.spec.bombType == "HOLO_PHANTOM" || p.spec.bombType == "REPEL_PULSE" ->
             Color.parseColor("#00F5D4")
-          p.spec.bombType == "TRACTOR_BEAM" -> Color.parseColor("#34D399")
+          p.spec.bombType == "TRACTOR_BEAM" || p.spec.bombType == "FLUX_REGEN_AOE" -> Color.parseColor("#34D399")
           else -> Color.parseColor("#F59E0B")
         }
       val fillCol =
@@ -5198,6 +5364,8 @@ class RiftArenaView(
           p.spec.bombType == "PHASE_DASH" -> Color.rgb(12, 74, 110)
           p.spec.bombType == "CLOAK_EMP" -> Color.rgb(76, 29, 149)
           p.spec.bombType == "INTERDICTOR_DOME" -> Color.rgb(131, 24, 67)
+          p.spec.bombType == "PLASMA_SHIELD" -> Color.rgb(136, 19, 55)
+          p.spec.bombType == "FLUX_REGEN_AOE" -> Color.rgb(6, 78, 59)
           else -> Color.rgb(113, 63, 18)
         }
       val sR = Color.red(strokeCol)
@@ -5263,6 +5431,8 @@ class RiftArenaView(
           p.spec.bombType == "CLOAK_EMP" -> if (p.isCloaked) "EMP PULSE" else "CLOAK"
           p.spec.bombType == "TRACTOR_BEAM" -> if (p.tractorBeamActive) "WEB OFF" else "TRACTOR"
           p.spec.bombType == "LANCE_BEAM" -> if (p.lanceBeamActive) "LANCE OFF" else "LANCE"
+          p.spec.bombType == "PLASMA_SHIELD" -> if (p.plasmaShieldActive) "PLASMA OFF" else "PLASMA"
+          p.spec.bombType == "FLUX_REGEN_AOE" -> "CONDUIT"
           p.spec.bombType == "INTERDICTOR_DOME" -> "STASIS"
           p.spec.bombType == "MINE" -> "PROX MINE"
           p.spec.bombType == "EMP" -> "EMP BOMB"
@@ -5288,9 +5458,11 @@ class RiftArenaView(
           p.bombTimer > 0.1f -> String.format(java.util.Locale.US, "%.1fs", p.bombTimer)
           isCloakToggleReady -> "${RiftCalibrationState.cloakDrainPerSec.toInt()}/S"
           isCloakEmpPulseReady -> "0 EMP"
-          isTractorSecActive || isLanceSecActive -> "ACTIVE"
+          isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> "ACTIVE"
           isTractorSecReady -> "112/S"
           isLanceSecReady -> "145/S"
+          isPlasmaSecReady -> "115/S"
+          p.spec.bombType == "FLUX_REGEN_AOE" -> "${bombCost.toInt()} • 10s"
           p.spec.bombType == "INTERDICTOR_DOME" -> "${bombCost.toInt()} • ${RiftCalibrationState.interdictorBubbleDuration.toInt()}s"
           p.spec.bombType == "MINE" -> "${bombCost.toInt()} • $activeMineCount/6"
           p.spec.bombType == "PROX_SEEKER" -> "${bombCost.toInt()} • $activeProxMissileCount/2"
@@ -5603,9 +5775,33 @@ class RiftArenaView(
     when (action) {
       MotionEvent.ACTION_DOWN,
       MotionEvent.ACTION_POINTER_DOWN -> {
-        // 1. Check Active Upper-Arc Utility Buttons (SPECIAL BUFF SLOT & REPEL — only present when count > 0 or showAll)
+        // 1. Check Active Upper-Arc Utility Buttons (SPECIAL BUFF SLOT with drag-to-aim & REPEL)
         for (slot in activeUtilitySlots) {
           if (hypot(x - slot.cx, y - slot.cy) <= slot.r * 1.16f) {
+            if (slot.type == "SPECIAL") {
+              val normSpec = RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+              val isInstantSpecial =
+                !p.canFire ||
+                  p.tractorBeamActive ||
+                  p.lanceBeamActive ||
+                  p.plasmaShieldActive ||
+                  p.specialWeaponCharges <= 0 ||
+                  normSpec in setOf("NOVA_RING", "PLASMA_SHIELD", "TRACTOR_BEAM", "LANCE_BEAM")
+              if (isInstantSpecial) {
+                engine.activateUtility("SPECIAL")
+                return true
+              }
+              specialPointerId = pointerId
+              specialAnchorX = slot.cx
+              specialAnchorY = slot.cy
+              specialAnchorR = slot.r
+              specialHasExitedDeadzone = false
+              engine.isSpecialCancelActive = false
+              engine.specialStickActive = true
+              engine.specialStickAngle = p.angle
+              engine.specialStickDragFrac = 0f
+              return true
+            }
             engine.activateUtility(slot.type)
             return true
           }
@@ -5622,7 +5818,8 @@ class RiftArenaView(
           engine.isBombCancelActive = false
           engine.bombStickActive = false
           engine.bombStickMag = 0f
-          engine.fireSecondaryBomb(p, p.angle)
+          engine.bombStickDragFrac = 0f
+          engine.fireSecondaryBomb(p, p.angle, 0f)
           performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
           invalidate()
           return true
@@ -5632,11 +5829,15 @@ class RiftArenaView(
         ) {
           val isInstantSelfAbility =
             !p.canFire ||
-              p.spec.bombType == "PHASE_DASH" ||
               p.spec.bombType == "CLOAK_EMP" ||
-              p.spec.bombType == "INTERDICTOR_DOME"
+              p.spec.bombType == "PLASMA_SHIELD" ||
+              p.spec.bombType == "REPEL_PULSE" ||
+              p.spec.bombType == "NOVA_RING" ||
+              p.spec.bombType == "BURST" ||
+              (p.spec.bombType == "TRACTOR_BEAM" && p.tractorBeamActive) ||
+              (p.spec.bombType == "LANCE_BEAM" && p.lanceBeamActive)
           if (isInstantSelfAbility) {
-            engine.fireSecondaryBomb(p, p.angle)
+            engine.fireSecondaryBomb(p, p.angle, 0f)
             return true
           }
           bombPointerId = pointerId
@@ -5647,6 +5848,7 @@ class RiftArenaView(
           engine.bombStickActive = true
           engine.bombStickAngle = p.angle
           engine.bombStickMag = 0.2f
+          engine.bombStickDragFrac = 0f
           return true
         }
 
@@ -5788,14 +5990,38 @@ class RiftArenaView(
               bombHasExitedDeadzone = true
               engine.isBombCancelActive = false
               engine.bombStickAngle = atan2(dy, dx)
+              engine.bombStickDragFrac = ((dist - cancelDeadzonePx) / (bR * 0.9f).coerceAtLeast(1f)).coerceIn(0f, 1f)
               p.weaponAngle = engine.bombStickAngle
             } else if (bombHasExitedDeadzone) {
+              engine.bombStickDragFrac = 0f
               if (!engine.isBombCancelActive) {
                 engine.isBombCancelActive = true
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
               }
+            } else {
+              engine.bombStickDragFrac = 0f
             }
             engine.bombStickMag = (dist / bR).coerceIn(0.15f, 1f)
+          } else if (pid == specialPointerId) {
+            val dx = px - specialAnchorX
+            val dy = py - specialAnchorY
+            val dist = hypot(dx, dy)
+            if (dist >= cancelDeadzonePx) {
+              specialHasExitedDeadzone = true
+              engine.isSpecialCancelActive = false
+              engine.specialStickAngle = atan2(dy, dx)
+              engine.specialStickDragFrac =
+                ((dist - cancelDeadzonePx) / (specialAnchorR * 0.9f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+              p.weaponAngle = engine.specialStickAngle
+            } else if (specialHasExitedDeadzone) {
+              engine.specialStickDragFrac = 0f
+              if (!engine.isSpecialCancelActive) {
+                engine.isSpecialCancelActive = true
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+              }
+            } else {
+              engine.specialStickDragFrac = 0f
+            }
           }
         }
       }
@@ -5823,17 +6049,123 @@ class RiftArenaView(
         }
         if (pointerId == bombPointerId || action == MotionEvent.ACTION_CANCEL) {
           if (action != MotionEvent.ACTION_CANCEL && !engine.isBombCancelActive) {
-            engine.fireSecondaryBomb(p, engine.bombStickAngle)
+            val releasedDrag = if (bombHasExitedDeadzone) engine.bombStickDragFrac else 0f
+            engine.fireSecondaryBomb(p, engine.bombStickAngle, releasedDrag)
           }
           bombPointerId = MotionEvent.INVALID_POINTER_ID
           bombHasExitedDeadzone = false
           engine.isBombCancelActive = false
           engine.bombStickActive = false
           engine.bombStickMag = 0f
+          engine.bombStickDragFrac = 0f
+        }
+        if (pointerId == specialPointerId || action == MotionEvent.ACTION_CANCEL) {
+          if (action != MotionEvent.ACTION_CANCEL && !engine.isSpecialCancelActive) {
+            val releasedAngle = if (specialHasExitedDeadzone) engine.specialStickAngle else null
+            val releasedDrag = if (specialHasExitedDeadzone) engine.specialStickDragFrac else 0f
+            engine.activateUtility("SPECIAL", releasedAngle, releasedDrag)
+          }
+          specialPointerId = MotionEvent.INVALID_POINTER_ID
+          specialHasExitedDeadzone = false
+          engine.isSpecialCancelActive = false
+          engine.specialStickActive = false
+          engine.specialStickDragFrac = 0f
         }
       }
     }
     return true
+  }
+
+  private fun drawAbilityAimGhost(
+    canvas: Canvas,
+    p: ShipEntity,
+    abilityType: String,
+    aimAngle: Float,
+    dragFrac: Float,
+    telegraphScale: Float,
+    bounces: Int,
+  ) {
+    when (abilityType) {
+      "INTERDICTOR_DOME" -> {
+        val r = RiftCalibrationState.interdictorBubbleRadius
+        val (gx, gy) = engine.computeKeepCasterInsidePoint(p, aimAngle, dragFrac, r)
+        aimGhostFillPaint.color = Color.argb(30, 236, 72, 153)
+        canvas.drawCircle(gx, gy, r, aimGhostFillPaint)
+        aimGhostStrokePaint.color = Color.argb(215, 244, 114, 182)
+        aimGhostStrokePaint.strokeWidth = 3.0f
+        canvas.drawCircle(gx, gy, r, aimGhostStrokePaint)
+        aimGhostStrokePaint.color = Color.argb(150, 0, 245, 212)
+        aimGhostStrokePaint.strokeWidth = 2.0f
+        canvas.drawLine(p.x, p.y, gx, gy, aimGhostStrokePaint)
+      }
+      "FLUX_REGEN_AOE" -> {
+        val r = 240f
+        val (gx, gy) = engine.computeKeepCasterInsidePoint(p, aimAngle, dragFrac, r)
+        aimGhostFillPaint.color = Color.argb(30, 52, 211, 153)
+        canvas.drawCircle(gx, gy, r, aimGhostFillPaint)
+        aimGhostStrokePaint.color = Color.argb(220, 52, 211, 153)
+        aimGhostStrokePaint.strokeWidth = 3.0f
+        canvas.drawCircle(gx, gy, r, aimGhostStrokePaint)
+        aimGhostStrokePaint.color = Color.argb(155, 0, 245, 212)
+        aimGhostStrokePaint.strokeWidth = 2.0f
+        canvas.drawLine(p.x, p.y, gx, gy, aimGhostStrokePaint)
+      }
+      "STASIS_BARRIER" -> {
+        val dist = 85f + 60f * dragFrac.coerceIn(0f, 1f)
+        val cx = p.x + cos(aimAngle) * dist
+        val cy = p.y + sin(aimAngle) * dist
+        val span = RiftCalibrationState.stasisBarrierLength
+        val horizPerp = kotlin.math.abs(sin(aimAngle)) >= kotlin.math.abs(cos(aimAngle))
+        val w = if (horizPerp) span else 48f
+        val h = if (horizPerp) 48f else span
+        arcRect.set(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f)
+        aimGhostFillPaint.color = Color.argb(42, 0, 245, 212)
+        canvas.drawRect(arcRect, aimGhostFillPaint)
+        aimGhostStrokePaint.color = Color.argb(225, 56, 189, 248)
+        aimGhostStrokePaint.strokeWidth = 2.8f
+        canvas.drawRect(arcRect, aimGhostStrokePaint)
+      }
+      "MINE" -> {
+        val (mx, my) =
+          if (dragFrac > 0.05f) {
+            val dist = 44f + 136f * dragFrac.coerceIn(0f, 1f)
+            (p.x + cos(aimAngle) * dist) to (p.y + sin(aimAngle) * dist)
+          } else {
+            (p.x - cos(p.angle) * 44f) to (p.y - sin(p.angle) * 44f)
+          }
+        aimGhostStrokePaint.color = Color.argb(180, 245, 158, 11)
+        aimGhostStrokePaint.strokeWidth = 2.2f
+        canvas.drawLine(p.x, p.y, mx, my, aimGhostStrokePaint)
+        aimGhostFillPaint.color = Color.argb(48, 245, 158, 11)
+        canvas.drawCircle(mx, my, 24f, aimGhostFillPaint)
+        aimGhostStrokePaint.color = Color.argb(230, 250, 204, 21)
+        canvas.drawCircle(mx, my, 24f, aimGhostStrokePaint)
+      }
+      "PHASE_DASH", "HYPER_SURGE" -> {
+        val len = if (abilityType == "PHASE_DASH") 135f else 260f
+        val ex = p.x + cos(aimAngle) * len
+        val ey = p.y + sin(aimAngle) * len
+        val col = if (abilityType == "PHASE_DASH") Color.parseColor("#00F5D4") else Color.parseColor("#F43F5E")
+        aimGhostStrokePaint.color = col
+        aimGhostStrokePaint.strokeWidth = 3.0f
+        canvas.drawLine(p.x, p.y, ex, ey, aimGhostStrokePaint)
+        aimGhostFillPaint.color = Color.argb(46, Color.red(col), Color.green(col), Color.blue(col))
+        canvas.drawCircle(ex, ey, 28f, aimGhostFillPaint)
+        canvas.drawCircle(ex, ey, 28f, aimGhostStrokePaint)
+      }
+      else -> {
+        if (dragFrac > 0.04f || engine.bombStickMag > 0.12f) {
+          val pts =
+            engine.computeBounceTrajectory(
+              p,
+              aimAngle,
+              maxBounces = bounces,
+              segmentMaxLen = 600f * telegraphScale,
+            )
+          drawRaycastTrajectory(canvas, pts, Color.parseColor("#F59E0B"))
+        }
+      }
+    }
   }
 
   private fun getCenteredAxis(event: MotionEvent, axis: Int): Float {

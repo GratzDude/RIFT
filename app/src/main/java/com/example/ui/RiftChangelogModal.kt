@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 163
+const val CURRENT_RIFT_BUILD_VERSION = 165
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 165,
+      versionTag = "v1.0.165 // BUILD #165",
+      releaseDate = "Nov 29, 2026",
+      headline = "4 New Supply Crates (Plasma Shield, Magnet Field, Aegis Plating, Flux Conduit) & Universal Aimable Secondaries",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Four New Tactical Supply Crates (20-Crate Pool Rebalanced to 100%): Added Plasma Shield (toggleable crimson-orange damage corona), Flux Conduit (240px allied Flux recharge field), Magnet Field (up to 3x crate pickup reach and pull tethers), and Aegis Plating (10% / 18% / 25% incoming damage reduction until death).",
+          "Universal Drag-to-Aim Secondaries & Special Crates: Every directional Secondary and Special Crate — including Phase Dash, Stasis Dome, Flux Conduit, Proximity Mine, Stasis Barrier, Holo Phantom, and Hyper Surge — now supports touch drag aiming and live world-space dashed projection ghosts.",
+          "Keep-Caster-Inside Field Projection: Dragging Stasis Dome or Flux Conduit projects the field center outward while keeping your ship safely inside its rim, with zero per-frame render allocations and full regression test coverage.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 164,
+      versionTag = "v1.0.164 // BUILD #164",
+      releaseDate = "Nov 29, 2026",
+      headline = "Localized Unstable Rift Detonation (1x Core Insta-Kill + 3x Shockwave) & Safe Harbor Message Removal",
+      badgeLabel = "LOCALIZED RIFTS",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Localized Unstable Rift Blast Bands: Replaced arena-wide elimination with a 1x Rift-radius lethal core insta-kill and a 3x diminishing shockwave that deals distance-scaled Flux damage and outward knockback while shattering nearby Crystal Asteroids.",
+          "Clearer Convergence HUD & Alerts: Removed Safe Harbor shelter instructions from the Unstable Rift HUD banner, merge broadcast, local elimination toast, and Codex entry so pilots focus on clearing the local core and shockwave.",
+          "Three-Band Detonation Verification: Updated automated engine tests to verify lethal 1x core kills, survivable diminishing 2x shockwave hits, zero damage beyond 3x radius, and 20-second Crystal Asteroid respawns.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 163,
       versionTag = "v1.0.163 // BUILD #163",
       releaseDate = "Nov 29, 2026",
       headline = "Clean Resonance Crystal Replacement & Exact 6-Sided Hex-Clipped Overwatch Ring Gems",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CRYSTAL & HEX FIT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

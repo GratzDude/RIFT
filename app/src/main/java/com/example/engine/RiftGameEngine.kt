@@ -249,6 +249,12 @@ data class ShipEntity(
   var lanceRenderEndY: Float = 0f,
   var lanceRenderWidthPx: Float = 14f,
   var lanceHitSparkActive: Boolean = false,
+  var plasmaShieldActive: Boolean = false,
+  var plasmaShieldFromSecondary: Boolean = false,
+  var plasmaShieldStacks: Int = 1,
+  var plasmaShieldTickTimer: Float = 0f,
+  var pickupMagnetStacks: Int = 0, // Passive Magnet Field stacks (0..3 until death)
+  var damageShieldStacks: Int = 0, // Passive Aegis Plating stacks (0..3 -> 10%/18%/25% DR until death)
   var multiShotCharges: Int = 0, // Shot-limited Multi-Shot (+25 per pickup, stackable)
   var hasBouncingBulletsUpgrade: Boolean = false, // Permanent-until-death +1 primary wall bounce upgrade
   var speedOverchargeStacks: Int = 0, // Stacks up to 3x (+8% Top Speed per stack until death)
@@ -614,6 +620,18 @@ data class InterdictorBubbleEntity(
   }
 }
 
+data class FluxRegenZoneEntity(
+  val id: String,
+  val ownerId: String,
+  val ownerFreq: Int,
+  val x: Float,
+  val y: Float,
+  val radius: Float = 240f,
+  var life: Float = 10.0f,
+  val maxLife: Float = 10.0f,
+  val regenPerSec: Float = 160f,
+)
+
 data class ReactivePrecipitateCluster(
   var x: Float,
   var y: Float,
@@ -763,6 +781,7 @@ class RiftGameEngine(
   val brickWalls = mutableListOf<BrickWallEntity>()
   val decoys = mutableListOf<DecoyEntity>()
   val swarmDrones = mutableListOf<SwarmDroneEntity>()
+  val fluxRegenZones = mutableListOf<FluxRegenZoneEntity>()
   val pendingAsteroidRespawns = mutableListOf<PendingAsteroidRespawn>()
   private var nextDecoyBrickId: Long = 1L
   private var nextSwarmDroneId: Long = 1L
@@ -825,7 +844,8 @@ class RiftGameEngine(
   private fun clearShipToggleBuffs(ship: ShipEntity, clearSlotIfActive: Boolean = false) {
     val hadCrateToggleActive =
       (ship.tractorBeamActive && !ship.tractorFromSecondary) ||
-        (ship.lanceBeamActive && !ship.lanceFromSecondary)
+        (ship.lanceBeamActive && !ship.lanceFromSecondary) ||
+        (ship.plasmaShieldActive && !ship.plasmaShieldFromSecondary)
     ship.tractorBeamActive = false
     ship.tractorFromSecondary = false
     ship.tractorTargetShipId = ""
@@ -833,6 +853,9 @@ class RiftGameEngine(
     ship.lanceFromSecondary = false
     ship.lanceHitSparkActive = false
     ship.lanceTickTimer = 0f
+    ship.plasmaShieldActive = false
+    ship.plasmaShieldFromSecondary = false
+    ship.plasmaShieldTickTimer = 0f
     ship.novaWavesRemaining = 0
     ship.novaWaveTimer = 0f
     if (clearSlotIfActive && hadCrateToggleActive) {
@@ -1072,7 +1095,44 @@ class RiftGameEngine(
   var bombStickActive: Boolean = false
   var bombStickMag: Float = 0f
   var bombStickAngle: Float = 0f
+  var bombStickDragFrac: Float = 0f
   var isBombCancelActive: Boolean = false
+
+  var specialStickActive: Boolean = false
+  var specialStickAngle: Float = 0f
+  var specialStickDragFrac: Float = 0f
+  var isSpecialCancelActive: Boolean = false
+
+  /**
+   * Projects an AoE field center along [aimAngle] scaled by [dragFrac] while keeping the caster's hull
+   * safely inside the field's inner rim (radius - ship.radius - 12px margin).
+   */
+  fun computeKeepCasterInsidePoint(
+    ship: ShipEntity,
+    aimAngle: Float,
+    dragFrac: Float,
+    fieldRadius: Float,
+  ): Pair<Float, Float> {
+    val maxOffset = (fieldRadius - ship.radius - 12f).coerceAtLeast(0f)
+    val clampedDrag = dragFrac.coerceIn(0f, 1f)
+    val offset = maxOffset * clampedDrag
+    var cx = ship.x + cos(aimAngle) * offset
+    var cy = ship.y + sin(aimAngle) * offset
+    val dArena = hypot(cx - arenaCenterX, cy - arenaCenterY)
+    val maxArenaCenterDist = (arenaRadius - fieldRadius * 0.40f).coerceAtLeast(620f)
+    if (dArena > maxArenaCenterDist && dArena > 0.001f) {
+      val s = maxArenaCenterDist / dArena
+      cx = arenaCenterX + (cx - arenaCenterX) * s
+      cy = arenaCenterY + (cy - arenaCenterY) * s
+      val dShip = hypot(cx - ship.x, cy - ship.y)
+      if (dShip > maxOffset && dShip > 0.001f) {
+        val k = maxOffset / dShip
+        cx = ship.x + (cx - ship.x) * k
+        cy = ship.y + (cy - ship.y) * k
+      }
+    }
+    return cx to cy
+  }
 
   // Phase 3.4 Hit-Stop Freeze & Non-Linear Camera Trauma Shake + Requirement 5 Real-Time Camera Zoom (0.5x..1.5x)
   var hitStopTimer: Float = 0f
@@ -1453,6 +1513,7 @@ class RiftGameEngine(
     finisherBursts.clear()
       shipDebrisChunks.clear()
       interdictorBubbles.clear()
+      fluxRegenZones.clear()
       reactivePrecipitates.clear()
       reactiveFilaments.clear()
       killFeed.clear()
@@ -1522,6 +1583,7 @@ class RiftGameEngine(
     finisherBursts.clear()
     shipDebrisChunks.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     killFeed.clear()
@@ -1626,6 +1688,7 @@ class RiftGameEngine(
     greens.clear()
     anomalies.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     remotePilots.clear()
@@ -2099,6 +2162,7 @@ class RiftGameEngine(
       shieldRipples.clear()
       phaseAfterimages.clear()
       interdictorBubbles.clear()
+      fluxRegenZones.clear()
       generateSectorArena(seed = newSeed)
       publicMatchDurationSec = 0f
       for (s in ships) {
@@ -2219,6 +2283,7 @@ class RiftGameEngine(
     shieldRipples.clear()
     phaseAfterimages.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     generateSectorArena(seed = newSeed)
 
     publicMatchDurationSec = 0f
@@ -2238,6 +2303,9 @@ class RiftGameEngine(
       s.rechargeOverchargeStacks = 0
       s.turnOverchargeStacks = 0
       s.maxFluxOverchargeStacks = 0
+      s.pickupMagnetStacks = 0
+      s.damageShieldStacks = 0
+      clearShipToggleBuffs(s, clearSlotIfActive = false)
       s.maxFlux = s.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
       s.flux = s.maxFlux
       s.multiShotCharges = 0
@@ -2716,6 +2784,7 @@ class RiftGameEngine(
     brickWalls.clear()
     shipDebrisChunks.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     RiftCalibrationState.botsEnabled = cfg.botsEnabled
@@ -2897,6 +2966,7 @@ class RiftGameEngine(
     swarmDrones.clear()
     brickWalls.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     killFeed.clear()
@@ -3032,6 +3102,7 @@ class RiftGameEngine(
     brickWalls.clear()
     shipDebrisChunks.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
 
@@ -3289,6 +3360,7 @@ class RiftGameEngine(
     pendingBuffSpawns.clear()
     recentBuffSpawnLocations.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     spawnInitialSpatialAnomalies()
@@ -3539,7 +3611,7 @@ class RiftGameEngine(
     return if (customIndices.isNotEmpty() && Random.nextFloat() < 0.16f) {
       customIndices[Random.nextInt(customIndices.size)]
     } else {
-      when (val baseRoll = Random.nextInt(16)) {
+      when (val baseRoll = Random.nextInt(20)) {
         10 ->
           when (Random.nextInt(5)) {
             0 -> -10 // Speed Overcharge (+8% Top Speed)
@@ -5143,7 +5215,7 @@ class RiftGameEngine(
   /**
    * Handles the Contextual Class / Secondary Ability Button for all ships.
    */
-  fun fireSecondaryBomb(ship: ShipEntity, aimAngle: Float? = null) {
+  fun fireSecondaryBomb(ship: ShipEntity, aimAngle: Float? = null, dragFrac: Float = 0f) {
     if (ship.respawnTimer > 0f) return
     if (ship.isLocalPlayer && isBombCancelActive) return
 
@@ -5176,7 +5248,7 @@ class RiftGameEngine(
     ship.weaponAngle = fireAngle
     val shipLbl = formatShipLabel(ship)
 
-    // Toggle OFF continuous Secondary Tractor Beam / Lance Beam at 0 extra Flux
+    // Toggle OFF continuous Secondary Tractor Beam / Lance Beam / Plasma Shield at 0 extra Flux
     if (spec.bombType == "TRACTOR_BEAM" && ship.tractorBeamActive) {
       val wasSecondary = ship.tractorFromSecondary
       clearShipToggleBuffs(ship, clearSlotIfActive = !wasSecondary)
@@ -5196,6 +5268,17 @@ class RiftGameEngine(
         localSecondaryFireSeq++
         sfx.playMutedClick()
         spawnPooledFct("LANCE BEAM OFF", ship.x, ship.y - 26f, Color.parseColor("#A855F7"))
+      }
+      return
+    }
+    if (spec.bombType == "PLASMA_SHIELD" && ship.plasmaShieldActive) {
+      val wasSecondary = ship.plasmaShieldFromSecondary
+      clearShipToggleBuffs(ship, clearSlotIfActive = !wasSecondary)
+      ship.bombTimer = spec.bombCooldown.coerceAtLeast(0.45f)
+      if (ship.isLocalPlayer) {
+        localSecondaryFireSeq++
+        sfx.playMutedClick()
+        spawnPooledFct("PLASMA SHIELD OFF", ship.x, ship.y - 26f, Color.parseColor("#FB7185"))
       }
       return
     }
@@ -5253,7 +5336,8 @@ class RiftGameEngine(
     // 1b. Eclipse Stasis (Two-Way Containment Field: 275px radius, 6.0s duration, 320 Flux cost, 8.5s CD)
     if (spec.bombType == "INTERDICTOR_DOME") {
       val bubbleR = RiftCalibrationState.interdictorBubbleRadius
-      val safeDist = hypot(ship.x - arenaCenterX, ship.y - arenaCenterY)
+      val (anchorX, anchorY) = computeKeepCasterInsidePoint(ship, fireAngle, dragFrac, bubbleR)
+      val safeDist = hypot(anchorX - arenaCenterX, anchorY - arenaCenterY)
       if (hasActiveSafeZone() && safeDist < (getSafeZoneRadius() + bubbleR + 30f)) {
         if (ship.isLocalPlayer) {
           sfx.playMutedClick()
@@ -5271,16 +5355,16 @@ class RiftGameEngine(
           ownerId = ship.id,
           ownerFreq = ship.freq,
           ownerShipLabel = shipLbl,
-          x = ship.x,
-          y = ship.y,
+          x = anchorX,
+          y = anchorY,
           radius = bubbleR,
           life = dur,
           maxLife = dur,
         )
       )
-      shockwaves.add(ShockwaveEntity(ship.x, ship.y, 24f, bubbleR, Color.parseColor("#EC4899")))
-      shockwaves.add(ShockwaveEntity(ship.x, ship.y, 16f, bubbleR * 0.85f, Color.parseColor("#00F5D4")))
-      if (ship.isLocalPlayer || hypot(ship.x - localPlayer.x, ship.y - localPlayer.y) < 1200f) {
+      shockwaves.add(ShockwaveEntity(anchorX, anchorY, 24f, bubbleR, Color.parseColor("#EC4899")))
+      shockwaves.add(ShockwaveEntity(anchorX, anchorY, 16f, bubbleR * 0.85f, Color.parseColor("#00F5D4")))
+      if (ship.isLocalPlayer || hypot(anchorX - localPlayer.x, anchorY - localPlayer.y) < 1200f) {
         sfx.playWarp()
       }
       if (ship.isLocalPlayer) {
@@ -5290,8 +5374,8 @@ class RiftGameEngine(
         addTrauma(0.28f)
         spawnPooledFct(
           text = "STASIS (${dur.toInt()}s)",
-          x = ship.x,
-          y = ship.y - 30f,
+          x = anchorX,
+          y = anchorY - 30f,
           color = Color.parseColor("#EC4899"),
           maxLife = 1.25f,
         )
@@ -5345,6 +5429,67 @@ class RiftGameEngine(
       return
     }
 
+    if (spec.bombType == "PLASMA_SHIELD") {
+      val shieldGate = 180f * wCostMult
+      if (ship.flux <= 0f || (shieldGate > 0.5f && ship.flux <= shieldGate)) {
+        if (ship.isLocalPlayer) onPrizeToast("INSUFFICIENT FLUX FOR PLASMA SHIELD (MIN ${shieldGate.toInt()} FLUX)")
+        return
+      }
+      clearShipToggleBuffs(ship, clearSlotIfActive = false)
+      if (cost > 0f) selfDrainFlux(ship, cost)
+      ship.bombTimer = 0.25f
+      ship.plasmaShieldActive = true
+      ship.plasmaShieldFromSecondary = true
+      ship.plasmaShieldStacks = 1
+      ship.plasmaShieldTickTimer = 0.05f
+      if (ship.isLocalPlayer) {
+        localSecondaryFireSeq++
+        currentLifeStats.shotsFired++
+        buffVersion++
+        sfx.playWarp()
+        spawnPooledFct("PLASMA SHIELD ENGAGED", ship.x, ship.y - 28f, Color.parseColor("#FB7185"))
+      }
+      return
+    }
+
+    if (spec.bombType == "FLUX_REGEN_AOE") {
+      val conduitR = 240f
+      val (zx, zy) = computeKeepCasterInsidePoint(ship, fireAngle, dragFrac, conduitR)
+      val safeDist = hypot(zx - arenaCenterX, zy - arenaCenterY)
+      if (hasActiveSafeZone() && safeDist < (getSafeZoneRadius() + conduitR + 20f)) {
+        if (ship.isLocalPlayer) {
+          sfx.playMutedClick()
+          onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER SAFE ZONE PERIMETER")
+        }
+        return
+      }
+      if (cost > 0f) selfDrainFlux(ship, cost)
+      ship.bombTimer = spec.bombCooldown
+      fluxRegenZones.removeAll { it.ownerId == ship.id }
+      fluxRegenZones.add(
+        FluxRegenZoneEntity(
+          id = "conduit_${ship.id}_${nextDecoyBrickId++}",
+          ownerId = ship.id,
+          ownerFreq = ship.freq,
+          x = zx,
+          y = zy,
+          radius = conduitR,
+          life = 10.0f,
+          maxLife = 10.0f,
+          regenPerSec = 160f,
+        )
+      )
+      shockwaves.add(ShockwaveEntity(zx, zy, 20f, conduitR, Color.parseColor("#34D399")))
+      if (ship.isLocalPlayer) {
+        localSecondaryFireSeq++
+        buffVersion++
+        currentLifeStats.shotsFired++
+        sfx.playWarp()
+        spawnPooledFct("FLUX CONDUIT (10s)", zx, zy - 30f, Color.parseColor("#34D399"))
+      }
+      return
+    }
+
     if (cost > 0f) selfDrainFlux(ship, cost)
     ship.bombTimer = spec.bombCooldown
     if (ship.isLocalPlayer) {
@@ -5357,7 +5502,9 @@ class RiftGameEngine(
         autoBraking = false
       }
       val dashHeading =
-        if (ship.isLocalPlayer && leftStickActive && leftStickMag > 0.1f) {
+        if (dragFrac > 0.05f) {
+          fireAngle
+        } else if (ship.isLocalPlayer && leftStickActive && leftStickMag > 0.1f) {
           leftStickAngle
         } else if (ship.isLocalPlayer && fireStickActive && fireStickHasAimVector) {
           fireStickAimAngle
@@ -5503,10 +5650,15 @@ class RiftGameEngine(
     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
 
-    // 3. 8-Manta Proximity Mines
+    // 3. 8-Manta Proximity Mines (supports aimed drag placement up to 180px along fireAngle, or rear 44px on quick-tap)
     if (spec.bombType == "MINE") {
-      val mx = ship.x - cos(ship.angle) * 44f
-      val my = ship.y - sin(ship.angle) * 44f
+      val (mx, my) =
+        if (dragFrac > 0.05f) {
+          val placeDist = 44f + 136f * dragFrac.coerceIn(0f, 1f)
+          (ship.x + cos(fireAngle) * placeDist) to (ship.y + sin(fireAngle) * placeDist)
+        } else {
+          (ship.x - cos(ship.angle) * 44f) to (ship.y - sin(ship.angle) * 44f)
+        }
       if (isInsideSafeZone(mx, my)) return
       val existingMines = bombs.filter { it.ownerId == ship.id && it.type == "MINE" }
       val maxMines = RiftCalibrationState.maxMinesPerShip.coerceAtLeast(1)
@@ -5648,11 +5800,12 @@ class RiftGameEngine(
     if (spec.bombType == "STASIS_BARRIER") {
       deployOrStackStasisBarrier(
         ship = ship,
-        deployAngle = ship.angle,
+        deployAngle = fireAngle,
         span = RiftCalibrationState.stasisBarrierLength,
         barDur = RiftCalibrationState.stasisBarrierDuration.coerceAtLeast(5.0f),
         accent = Color.parseColor("#00F5D4"),
         labelTitle = "STASIS BARRIER",
+        deployDistPx = 85f + 60f * dragFrac.coerceIn(0f, 1f),
       )
       return
     }
@@ -5660,8 +5813,11 @@ class RiftGameEngine(
       val surgeDur = RiftCalibrationState.hyperSurgeDuration.coerceAtLeast(1.5f)
       ship.rocketBoostTimer = surgeDur
       val boostSpd = ship.spec.afterburnerSpeed * RiftCalibrationState.hyperSurgeSpeedMult * customSpdMult
-      ship.vx = cos(ship.angle) * boostSpd
-      ship.vy = sin(ship.angle) * boostSpd
+      ship.vx = cos(fireAngle) * boostSpd
+      ship.vy = sin(fireAngle) * boostSpd
+      if (dragFrac > 0.05f) {
+        ship.angle = fireAngle
+      }
       shockwaves.add(ShockwaveEntity(ship.x, ship.y, 18f, 160f, Color.parseColor("#F43F5E")))
       if (ship.isLocalPlayer) {
         sfx.playWarp()
@@ -5844,15 +6000,20 @@ class RiftGameEngine(
   fun grantSpecialBuffWeapon(ship: ShipEntity, newType: String, baseGrant: Int) {
     val canonicalType = RiftCodex.normalizeSpecialBuffId(newType)
     val currentCanonical = RiftCodex.normalizeSpecialBuffId(ship.specialWeaponType)
+    val stackCap =
+      if (canonicalType == "PLASMA_SHIELD" || canonicalType == "FLUX_REGEN_AOE") 3 else 6
     if (
       currentCanonical == canonicalType &&
-        (ship.specialWeaponCharges > 0 || ship.tractorBeamActive || ship.lanceBeamActive)
+        (ship.specialWeaponCharges > 0 || ship.tractorBeamActive || ship.lanceBeamActive || ship.plasmaShieldActive)
     ) {
       ship.specialWeaponCharges = min(12, ship.specialWeaponCharges + baseGrant)
-      ship.specialWeaponStacks = min(6, max(1, ship.specialWeaponStacks) + 1)
+      ship.specialWeaponStacks = min(stackCap, max(1, ship.specialWeaponStacks) + 1)
       ship.specialWeaponType = canonicalType
       if (ship.lanceBeamActive && canonicalType == "LANCE_BEAM") {
         ship.lanceActiveStacks = ship.specialWeaponStacks
+      }
+      if (ship.plasmaShieldActive && canonicalType == "PLASMA_SHIELD") {
+        ship.plasmaShieldStacks = ship.specialWeaponStacks.coerceIn(1, 3)
       }
     } else {
       clearShipToggleBuffs(ship, clearSlotIfActive = false)
@@ -6100,9 +6261,10 @@ class RiftGameEngine(
     perpOffsetPx: Float = 0f,
     allowSameSpotStack: Boolean = true,
     emitFeedback: Boolean = true,
+    deployDistPx: Float = 98f,
   ) {
     val thickness = 48f
-    val deployDist = 98f
+    val deployDist = deployDistPx
     val perpX = -sin(deployAngle)
     val perpY = cos(deployAngle)
     var cx = ship.x + cos(deployAngle) * deployDist + perpX * perpOffsetPx
@@ -6300,7 +6462,11 @@ class RiftGameEngine(
    * Activates or toggles a Bucket A Special Buff Slot item for any ship (Local Player or AI Bot),
    * including N-stacked Nova/Barrier/Lance scaling and toggleable Tractor & Lance beams.
    */
-  fun activateShipSpecialBuff(ship: ShipEntity) {
+  fun activateShipSpecialBuff(
+    ship: ShipEntity,
+    explicitAimAngle: Float? = null,
+    dragFrac: Float = 0f,
+  ) {
     if (
       ship.respawnTimer > 0f ||
         (isInLobbyStaging && ship.isLocalPlayer) ||
@@ -6309,7 +6475,7 @@ class RiftGameEngine(
       return
     }
 
-    // Toggle OFF if Tractor Beam or Lance Beam is already active (clears the buff immediately)
+    // Toggle OFF if Tractor Beam, Lance Beam, or Plasma Shield is already active (clears the buff immediately)
     if (ship.tractorBeamActive) {
       clearShipToggleBuffs(ship, clearSlotIfActive = true)
       if (ship.isLocalPlayer) {
@@ -6326,6 +6492,14 @@ class RiftGameEngine(
       }
       return
     }
+    if (ship.plasmaShieldActive) {
+      clearShipToggleBuffs(ship, clearSlotIfActive = true)
+      if (ship.isLocalPlayer) {
+        sfx.playMutedClick()
+        spawnPooledFct("PLASMA SHIELD OFF", ship.x, ship.y - 26f, Color.parseColor("#FB7185"))
+      }
+      return
+    }
 
     if (ship.specialWeaponCharges <= 0 || ship.specialWeaponType == "NONE") return
     if (isInsideSafeZone(ship.x, ship.y)) {
@@ -6338,15 +6512,16 @@ class RiftGameEngine(
 
     val activeType = RiftCodex.normalizeSpecialBuffId(ship.specialWeaponType)
     val aimAngle =
-      if (ship.independentAimActive) {
-        ship.weaponAngle
-      } else if (ship.isLocalPlayer && RiftCalibrationState.gamepadConnected) {
-        ship.angle
-      } else if (ship.isLocalPlayer) {
-        findQuickTapAutoAimAngle(ship)
-      } else {
-        ship.angle
-      }
+      explicitAimAngle
+        ?: if (ship.independentAimActive) {
+          ship.weaponAngle
+        } else if (ship.isLocalPlayer && RiftCalibrationState.gamepadConnected) {
+          ship.angle
+        } else if (ship.isLocalPlayer) {
+          findQuickTapAutoAimAngle(ship)
+        } else {
+          ship.angle
+        }
 
     val wCostMult = customWeaponFluxCostScaleMultiplier()
     if (activeType == "TRACTOR_BEAM") {
@@ -6402,6 +6577,81 @@ class RiftGameEngine(
       return
     }
 
+    if (activeType == "PLASMA_SHIELD") {
+      val gate = 180f * wCostMult
+      if (ship.flux <= 0f || (gate > 0.5f && ship.flux <= gate)) {
+        if (ship.isLocalPlayer) {
+          onPrizeToast("INSUFFICIENT FLUX FOR PLASMA SHIELD (MIN ${gate.toInt()} FLUX)")
+        }
+        return
+      }
+      val stacks = max(1, max(ship.specialWeaponStacks, ship.specialWeaponCharges)).coerceIn(1, 3)
+      ship.plasmaShieldActive = true
+      ship.plasmaShieldFromSecondary = false
+      ship.plasmaShieldStacks = stacks
+      ship.plasmaShieldTickTimer = 0.05f
+      ship.specialWeaponType = "PLASMA_SHIELD"
+      ship.specialWeaponCharges = 1
+      ship.specialWeaponStacks = stacks
+      if (ship.isLocalPlayer) {
+        currentLifeStats.shotsFired++
+        buffVersion++
+        sfx.playWarp()
+        spawnPooledFct(
+          if (stacks > 1) "PLASMA SHIELD x$stacks ENGAGED" else "PLASMA SHIELD ENGAGED",
+          ship.x,
+          ship.y - 28f,
+          Color.parseColor("#FB7185"),
+        )
+      }
+      return
+    }
+
+    if (activeType == "FLUX_REGEN_AOE") {
+      val conduitR = 240f
+      val (zx, zy) = computeKeepCasterInsidePoint(ship, aimAngle, dragFrac, conduitR)
+      val safeDist = hypot(zx - arenaCenterX, zy - arenaCenterY)
+      if (hasActiveSafeZone() && safeDist < (getSafeZoneRadius() + conduitR + 20f)) {
+        if (ship.isLocalPlayer) {
+          sfx.playMutedClick()
+          onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER SAFE ZONE PERIMETER")
+        }
+        return
+      }
+      val stacks = max(1, max(ship.specialWeaponStacks, ship.specialWeaponCharges)).coerceIn(1, 3)
+      val dur = 10.0f + 2.5f * (stacks - 1)
+      ship.specialWeaponCharges = 0
+      ship.specialWeaponStacks = 0
+      ship.specialWeaponType = "NONE"
+      fluxRegenZones.removeAll { it.ownerId == ship.id }
+      fluxRegenZones.add(
+        FluxRegenZoneEntity(
+          id = "conduit_${ship.id}_${nextDecoyBrickId++}",
+          ownerId = ship.id,
+          ownerFreq = ship.freq,
+          x = zx,
+          y = zy,
+          radius = conduitR,
+          life = dur,
+          maxLife = dur,
+          regenPerSec = 160f,
+        )
+      )
+      shockwaves.add(ShockwaveEntity(zx, zy, 20f, conduitR, Color.parseColor("#34D399")))
+      if (ship.isLocalPlayer) {
+        currentLifeStats.shotsFired++
+        buffVersion++
+        sfx.playWarp()
+        spawnPooledFct(
+          "FLUX CONDUIT (${String.format(java.util.Locale.US, "%.1fs", dur)})",
+          zx,
+          zy - 30f,
+          Color.parseColor("#34D399"),
+        )
+      }
+      return
+    }
+
     if (activeType == "NOVA_RING") {
       val novaWaves = max(1, max(ship.specialWeaponStacks, ship.specialWeaponCharges)).coerceIn(1, 6)
       ship.specialWeaponCharges = 0
@@ -6432,10 +6682,11 @@ class RiftGameEngine(
       val span = RiftCalibrationState.stasisBarrierLength
       val barDur = RiftCalibrationState.stasisBarrierDuration.coerceAtLeast(5.0f)
       val accent = Color.parseColor("#00F5D4")
+      val barrierDist = 85f + 60f * dragFrac.coerceIn(0f, 1f)
       if (segCount <= 1) {
         deployOrStackStasisBarrier(
           ship = ship,
-          deployAngle = ship.angle,
+          deployAngle = aimAngle,
           span = span,
           barDur = barDur,
           accent = accent,
@@ -6443,6 +6694,7 @@ class RiftGameEngine(
           perpOffsetPx = 0f,
           allowSameSpotStack = true,
           emitFeedback = true,
+          deployDistPx = barrierDist,
         )
       } else {
         val segStride = span + 16f
@@ -6450,7 +6702,7 @@ class RiftGameEngine(
           val offset = (idx - (segCount - 1) * 0.5f) * segStride
           deployOrStackStasisBarrier(
             ship = ship,
-            deployAngle = ship.angle,
+            deployAngle = aimAngle,
             span = span,
             barDur = barDur,
             accent = accent,
@@ -6458,14 +6710,15 @@ class RiftGameEngine(
             perpOffsetPx = offset,
             allowSameSpotStack = false,
             emitFeedback = false,
+            deployDistPx = barrierDist,
           )
         }
         if (ship.isLocalPlayer) {
           sfx.playBounce()
           spawnPooledFct(
             "BARRIER WALL ($segCount SEGMENTS)",
-            ship.x + cos(ship.angle) * 98f,
-            ship.y + sin(ship.angle) * 98f - 26f,
+            ship.x + cos(aimAngle) * barrierDist,
+            ship.y + sin(aimAngle) * barrierDist - 26f,
             accent,
           )
         }
@@ -6551,8 +6804,7 @@ class RiftGameEngine(
       }
       "HOLO_PHANTOM" -> {
         val dur = RiftCalibrationState.holoPhantomDuration
-        val divSign = if (Random.nextBoolean()) 1f else -1f
-        val decoyAngle = ship.angle + divSign * 0.48f
+        val decoyAngle = aimAngle
         val speed = max(ship.spec.topSpeed * 0.92f, hypot(ship.vx, ship.vy))
         val decoyId = "decoy_${nextDecoyBrickId++}"
         decoys.add(
@@ -6595,8 +6847,11 @@ class RiftGameEngine(
         val mult = RiftCalibrationState.hyperSurgeSpeedMult
         ship.rocketBoostTimer = dur
         val boostSpd = ship.spec.topSpeed * mult * (currentCustomGame?.speedMult ?: 1.0f)
-        ship.vx = cos(ship.angle) * boostSpd
-        ship.vy = sin(ship.angle) * boostSpd
+        ship.vx = cos(aimAngle) * boostSpd
+        ship.vy = sin(aimAngle) * boostSpd
+        if (explicitAimAngle != null && dragFrac > 0.05f) {
+          ship.angle = aimAngle
+        }
         shockwaves.add(ShockwaveEntity(ship.x, ship.y, 18f, 180f, Color.parseColor("#F43F5E")))
         if (ship.isLocalPlayer) {
           buffVersion++
@@ -6708,7 +6963,11 @@ class RiftGameEngine(
     }
   }
 
-  fun activateUtility(type: String) {
+  fun activateUtility(
+    type: String,
+    explicitAimAngle: Float? = null,
+    dragFrac: Float = 0f,
+  ) {
     if (
       localPlayer.respawnTimer > 0f ||
         isInLobbyStaging ||
@@ -6718,9 +6977,9 @@ class RiftGameEngine(
     }
     if (
       (type == "SPECIAL" || RiftCodex.getBuffRegistryEntry(type) != null) &&
-        (localPlayer.tractorBeamActive || localPlayer.lanceBeamActive)
+        (localPlayer.tractorBeamActive || localPlayer.lanceBeamActive || localPlayer.plasmaShieldActive)
     ) {
-      activateShipSpecialBuff(localPlayer)
+      activateShipSpecialBuff(localPlayer, explicitAimAngle, dragFrac)
       return
     }
     if (isInsideSafeZone(localPlayer.x, localPlayer.y)) {
@@ -6734,7 +6993,7 @@ class RiftGameEngine(
       type == "SPECIAL" ||
         RiftCodex.getBuffRegistryEntry(type) != null
     ) {
-      activateShipSpecialBuff(localPlayer)
+      activateShipSpecialBuff(localPlayer, explicitAimAngle, dragFrac)
       return
     }
     if (type == "REPEL") {
@@ -7702,7 +7961,7 @@ class RiftGameEngine(
     }
   }
 
-  private fun applyProjectileDamage(
+  internal fun applyProjectileDamage(
     target: ShipEntity,
     attackerId: String,
     attackerIsHuman: Boolean,
@@ -7737,7 +7996,7 @@ class RiftGameEngine(
     val empFluxDrain = if (isEmp) min(850f, target.maxFlux * RiftCalibrationState.empFluxDrainPct) else 0f
     val customIncomingScale = customDamageTakenScaleMultiplier()
     val baseCombined = max(rawDamage, empFluxDrain) * customIncomingScale
-    val effectiveDamage =
+    val rawEffectiveDamage =
       when {
         forceUnstableRiftInstaKill ->
           if (currentCustomGame != null && customIncomingScale < 1.0f) {
@@ -7749,6 +8008,18 @@ class RiftGameEngine(
         shieldAbsorbed -> baseCombined * 0.25f
         else -> baseCombined
       }
+    val aegisMult =
+      if (!forceUnstableRiftInstaKill && !phaseDodged && target.damageShieldStacks > 0) {
+        1f -
+          when (target.damageShieldStacks) {
+            1 -> 0.10f
+            2 -> 0.18f
+            else -> 0.25f
+          }
+      } else {
+        1f
+      }
+    val effectiveDamage = rawEffectiveDamage * aegisMult
 
     if (phaseDodged) {
       shieldRipples.add(
@@ -7887,6 +8158,9 @@ class RiftGameEngine(
       target.rechargeOverchargeStacks = 0
       target.turnOverchargeStacks = 0
       target.maxFluxOverchargeStacks = 0
+      target.pickupMagnetStacks = 0
+      target.damageShieldStacks = 0
+      clearShipToggleBuffs(target, clearSlotIfActive = false)
       target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
       target.hasBouncingBulletsUpgrade = false
 
@@ -8119,7 +8393,7 @@ class RiftGameEngine(
             } else {
               liveResonance = (liveResonance - 25).coerceAtLeast(0)
             }
-            onPrizeToast("KILLED OUTSIDE SAFE ZONE BY UNSTABLE RIFT // -25 LIVE RESONANCE")
+            onPrizeToast("ELIMINATED BY UNSTABLE RIFT // -25 LIVE RESONANCE")
           }
           isSelfStationTriggerDeath -> {
             if (currentCustomGame == null) {
@@ -8394,6 +8668,7 @@ class RiftGameEngine(
     brickWalls.clear()
     shipDebrisChunks.clear()
     interdictorBubbles.clear()
+    fluxRegenZones.clear()
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     bakeStaticRadarBitmap()
@@ -8753,6 +9028,9 @@ class RiftGameEngine(
     target.rechargeOverchargeStacks = 0
     target.turnOverchargeStacks = 0
     target.maxFluxOverchargeStacks = 0
+    target.pickupMagnetStacks = 0
+    target.damageShieldStacks = 0
+    clearShipToggleBuffs(target, clearSlotIfActive = false)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
 
@@ -8833,6 +9111,9 @@ class RiftGameEngine(
     target.rechargeOverchargeStacks = 0
     target.turnOverchargeStacks = 0
     target.maxFluxOverchargeStacks = 0
+    target.pickupMagnetStacks = 0
+    target.damageShieldStacks = 0
+    clearShipToggleBuffs(target, clearSlotIfActive = false)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
 
@@ -9878,7 +10159,7 @@ class RiftGameEngine(
 
   private fun stepContinuousToggleBuffs(ship: ShipEntity, dt: Float) {
     if (ship.respawnTimer > 0f || !ship.canFire || isInsideSafeZone(ship.x, ship.y) || ship.empTimer > 0f) {
-      if (ship.tractorBeamActive || ship.lanceBeamActive) {
+      if (ship.tractorBeamActive || ship.lanceBeamActive || ship.plasmaShieldActive) {
         clearShipToggleBuffs(ship, clearSlotIfActive = true)
       }
       return
@@ -10151,6 +10432,58 @@ class RiftGameEngine(
                 rawDamage = tickDmg,
               )
             }
+          }
+        }
+      }
+    }
+
+    // 3. Toggleable Plasma Shield Corona (115 Flux/s drain, auto-disables at 150 Flux, burns enemies every 0.25s)
+    if (ship.plasmaShieldActive) {
+      val drain = 115f * wCostMult * dt
+      if (drain > 0f) {
+        selfDrainFlux(ship, drain)
+      }
+      val shieldFloor = 150f * wCostMult
+      if (shieldFloor > 0.5f && ship.flux <= shieldFloor) {
+        clearShipToggleBuffs(ship, clearSlotIfActive = true)
+        if (ship.isLocalPlayer) {
+          sfx.playMutedClick()
+          onPrizeToast("PLASMA SHIELD DEPLETED (FLUX FLOOR)")
+        }
+        return
+      }
+      ship.plasmaShieldTickTimer -= dt
+      if (ship.plasmaShieldTickTimer <= 0f) {
+        ship.plasmaShieldTickTimer = 0.25f
+        val stacks = ship.plasmaShieldStacks.coerceIn(1, 3)
+        val auraR = 210f + 30f * (stacks - 1)
+        val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+        val tickDmg = (190f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
+        val targetsSnapshot = ships.toList()
+        for (cand in targetsSnapshot) {
+          if (
+            cand.id == ship.id ||
+              cand.respawnTimer > 0f ||
+              (isInLobbyStaging && cand.isLocalPlayer) ||
+              areAllied(ship, cand) ||
+              isInsideSafeZone(cand.x, cand.y)
+          ) {
+            continue
+          }
+          val dx = cand.x - ship.x
+          val dy = cand.y - ship.y
+          if (hypot(dx, dy) <= auraR + cand.radius) {
+            applyProjectileDamage(
+              target = cand,
+              attackerId = ship.id,
+              attackerIsHuman = ship.isHuman,
+              rawDamage = tickDmg,
+              impactAngle = atan2(dy, dx),
+              isHeavyImpact = false,
+              isEmp = false,
+              attackerShipLabel = formatShipLabel(ship),
+              weaponLabel = if (stacks > 1) "Plasma Shield x$stacks" else "Plasma Shield",
+            )
           }
         }
       }
@@ -10476,6 +10809,29 @@ class RiftGameEngine(
       }
     }
 
+    // Step Flux Conduit Zones (240px allied Flux recharge fields; +160 Flux/s to caster & allies, 0 to enemies)
+    for (fzIdx in fluxRegenZones.indices.reversed()) {
+      val zone = fluxRegenZones[fzIdx]
+      zone.life -= rawDt
+      if (zone.life <= 0f) {
+        shockwaves.add(ShockwaveEntity(zone.x, zone.y, zone.radius * 0.22f, zone.radius, Color.parseColor("#34D399")))
+        fluxRegenZones.removeAt(fzIdx)
+        continue
+      }
+      val ownerShip = ships.firstOrNull { it.id == zone.ownerId }
+      for (s in ships) {
+        if (s.respawnTimer > 0f || (isInLobbyStaging && s.isLocalPlayer) || s.empTimer > 0f) continue
+        val isAlliedToZone =
+          s.id == zone.ownerId ||
+            (ownerShip != null && areAllied(ownerShip, s)) ||
+            (isTeamBasedRankedMode() && s.freq == zone.ownerFreq)
+        if (!isAlliedToZone) continue
+        if (hypot(s.x - zone.x, s.y - zone.y) <= zone.radius) {
+          s.flux = min(s.maxFlux, s.flux + zone.regenPerSec * dt)
+        }
+      }
+    }
+
     // Step Decoy Hologram Clones (8s lifespan, wall bounce)
     for (dIdx in decoys.indices.reversed()) {
       val dec = decoys[dIdx]
@@ -10655,6 +11011,8 @@ class RiftGameEngine(
           s.rechargeOverchargeStacks = 0
           s.turnOverchargeStacks = 0
           s.maxFluxOverchargeStacks = 0
+          s.pickupMagnetStacks = 0
+          s.damageShieldStacks = 0
           s.maxFlux = s.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
           s.flux = s.maxFlux
           s.multiShotCharges = 0
@@ -10678,6 +11036,10 @@ class RiftGameEngine(
           s.lanceBeamActive = false
           s.lanceFromSecondary = false
           s.lanceHitSparkActive = false
+          s.plasmaShieldActive = false
+          s.plasmaShieldFromSecondary = false
+          s.plasmaShieldStacks = 1
+          s.plasmaShieldTickTimer = 0f
           s.missileLockWarningTimer = 0f
           s.plasmaRiftTickTimer = 0f
           s.visualBankRoll = 0f
@@ -10805,8 +11167,8 @@ class RiftGameEngine(
         }
       }
 
-      // Step active Toggleable Tractor Beam & Continuous Lance Beam
-      if (s.tractorBeamActive || s.lanceBeamActive) {
+      // Step active Toggleable Tractor Beam, Continuous Lance Beam & Plasma Shield Corona
+      if (s.tractorBeamActive || s.lanceBeamActive || s.plasmaShieldActive) {
         stepContinuousToggleBuffs(s, dt)
       }
 
@@ -10905,7 +11267,7 @@ class RiftGameEngine(
           (currentCustomGame?.rechargeMult ?: 1.0f)
       if (s.empTimer > 0f) {
         s.empTimer = max(0f, s.empTimer - dt)
-      } else if (!s.isIdleDraining && !s.isCloaked && !s.tractorBeamActive && !s.lanceBeamActive) {
+      } else if (!s.isIdleDraining && !s.isCloaked && !s.tractorBeamActive && !s.lanceBeamActive && !s.plasmaShieldActive) {
         val safeBonus = if (currentlyInSafe) RiftCalibrationState.safeZoneRechargeMult else 1.0f
         s.flux = min(s.maxFlux, s.flux + s.spec.rechargeRate * rechargeSurgeMult * safeBonus * dt)
       }
@@ -11225,11 +11587,28 @@ class RiftGameEngine(
       val bankLerp = (1f - 0.0008.pow(safeBankDt.toDouble()).toFloat()).coerceIn(0.08f, 0.45f)
       s.visualBankRoll += (targetBank - s.visualBankRoll) * bankLerp
 
-      // Collect 89%-Ship-Size Glowing Buff Pickups (Core 11-Buff Pool 0..10 + Custom AI-Forged Buffs 11+)
+      // Collect 89%-Ship-Size Glowing Buff Pickups (Core 20-Crate Pool 0..19 + Custom AI-Forged Buffs 20+)
+      val basePickupDist = if (s.isLocalPlayer) s.radius + 60f else s.radius + 20f
+      val magnetMult =
+        when (s.pickupMagnetStacks) {
+          1 -> 1.55f
+          2 -> 2.10f
+          3 -> 2.70f
+          else -> 1.0f
+        }
+      val effectivePickupDist = basePickupDist * magnetMult
+      val magnetPullRange = effectivePickupDist * 2.1f
       for (gIdx in greens.indices.reversed()) {
         val gr = greens[gIdx]
-        val pickupDist = if (s.isLocalPlayer) s.radius + 60f else s.radius + 20f
-        if (hypot(s.x - gr.x, s.y - gr.y) < pickupDist) {
+        val dxCrate = s.x - gr.x
+        val dyCrate = s.y - gr.y
+        val distCrate = hypot(dxCrate, dyCrate)
+        if (s.pickupMagnetStacks > 0 && distCrate >= effectivePickupDist && distCrate < magnetPullRange && distCrate > 1f) {
+          val pullSpeed = (140f + 70f * s.pickupMagnetStacks) * dt
+          gr.x += (dxCrate / distCrate) * pullSpeed
+          gr.y += (dyCrate / distCrate) * pullSpeed
+        }
+        if (hypot(s.x - gr.x, s.y - gr.y) < effectivePickupDist) {
           greens.removeAt(gIdx)
           if (RiftCalibrationState.buffRespawnFrequency > 0.001f) {
             val jitter = (Random.nextFloat() * 1.5f - 0.75f)
@@ -11237,7 +11616,7 @@ class RiftGameEngine(
             val effectiveDelay = baseDelay / RiftCalibrationState.buffRespawnFrequency
             pendingBuffSpawns.add(effectiveDelay)
           }
-          val customForgedEntry = if (gr.buffType >= 16) RiftCodex.getBuffRegistryByIndex(gr.buffType) else null
+          val customForgedEntry = if (gr.buffType >= 20) RiftCodex.getBuffRegistryByIndex(gr.buffType) else null
           val pickupBty =
             if (gr.buffType == 6) RiftCalibrationState.fullChargeCrateBounty else RiftCalibrationState.cratePickupBounty
           s.bounty += pickupBty
@@ -11255,6 +11634,14 @@ class RiftGameEngine(
             gr.buffType == 13 -> grantSpecialBuffWeapon(s, "PROX_SEEKER", RiftCodex.BUFF_REGISTRY["PROX_SEEKER"]?.chargesPerPickup ?: 1)
             gr.buffType == 14 -> grantSpecialBuffWeapon(s, "LANCE_BEAM", RiftCodex.BUFF_REGISTRY["LANCE_BEAM"]?.chargesPerPickup ?: 1)
             gr.buffType == 15 -> grantSpecialBuffWeapon(s, "CHAKRAM", RiftCodex.BUFF_REGISTRY["CHAKRAM"]?.chargesPerPickup ?: 2)
+            gr.buffType == 16 -> grantSpecialBuffWeapon(s, "PLASMA_SHIELD", RiftCodex.BUFF_REGISTRY["PLASMA_SHIELD"]?.chargesPerPickup ?: 1)
+            gr.buffType == 17 -> grantSpecialBuffWeapon(s, "FLUX_REGEN_AOE", RiftCodex.BUFF_REGISTRY["FLUX_REGEN_AOE"]?.chargesPerPickup ?: 1)
+            gr.buffType == 18 -> {
+              s.pickupMagnetStacks = min(3, s.pickupMagnetStacks + 1)
+            }
+            gr.buffType == 19 -> {
+              s.damageShieldStacks = min(3, s.damageShieldStacks + 1)
+            }
             gr.buffType == 6 -> s.flux = s.maxFlux
             gr.buffType == 7 -> s.repels = min(6, s.repels + 1)
             gr.buffType == 8 -> {
@@ -11350,6 +11737,28 @@ class RiftGameEngine(
                 gr.buffType == 15 -> {
                   spawnPooledFct("CHAKRAM [${s.specialWeaponCharges}] (0 FLUX)", s.x, s.y - 24f, Color.parseColor("#F59E0B"))
                   "SPECIAL BUFF: CHAKRAM (+2 CHARGES • ${s.specialWeaponCharges} TOTAL • 8-SLICE BOUNCING SAW DISC)"
+                }
+                gr.buffType == 16 -> {
+                  spawnPooledFct("PLASMA SHIELD x${s.specialWeaponStacks}", s.x, s.y - 24f, Color.parseColor("#FB7185"))
+                  "SPECIAL BUFF: PLASMA SHIELD (x${s.specialWeaponStacks} CORONA • TOGGLE • 115 FLUX/S)"
+                }
+                gr.buffType == 17 -> {
+                  spawnPooledFct("FLUX CONDUIT x${s.specialWeaponStacks}", s.x, s.y - 24f, Color.parseColor("#34D399"))
+                  "SPECIAL BUFF: FLUX CONDUIT (240px ALLIED +160 FLUX/S • 0 FLUX)"
+                }
+                gr.buffType == 18 -> {
+                  spawnPooledFct("MAGNET FIELD x${s.pickupMagnetStacks}", s.x, s.y - 24f, Color.parseColor("#38BDF8"))
+                  "PASSIVE UPGRADE: MAGNET FIELD (${s.pickupMagnetStacks}/3 • EXPANDED CRATE REACH)"
+                }
+                gr.buffType == 19 -> {
+                  val pct =
+                    when (s.damageShieldStacks) {
+                      1 -> 10
+                      2 -> 18
+                      else -> 25
+                    }
+                  spawnPooledFct("AEGIS PLATING ($pct%)", s.x, s.y - 24f, Color.parseColor("#FACC15"))
+                  "PASSIVE UPGRADE: AEGIS PLATING (${s.damageShieldStacks}/3 • -$pct% INCOMING DAMAGE)"
                 }
                 gr.buffType == 6 -> {
                   spawnPooledFct("FULL FLUX +$pickupBty Resonance", s.x, s.y - 24f, Color.parseColor("#10B981"))
@@ -13174,12 +13583,11 @@ class RiftGameEngine(
             shockwaves.add(ShockwaveEntity(mx, my, 18f, mergedRadius * 1.35f, Color.parseColor("#EC4899")))
             shockwaves.add(ShockwaveEntity(mx, my, 12f, mergedRadius * 0.95f, Color.parseColor("#00F5D4")))
             if (!isHubOverwatchActive || hasJoinedMatch) {
-              val shelterHint = if (hasActiveSafeZone()) "RETURN TO SAFE ZONE" else "EVACUATE BLAST ZONE"
-              highBountyShutdownBanner = "UNSTABLE RIFT CONVERGENCE // $shelterHint"
+              highBountyShutdownBanner = "UNSTABLE RIFT CONVERGENCE // CLEAR BLAST RADIUS"
               highBountyShutdownTimer = 10.0f
               sfx.playWarp()
               addTrauma(0.35f)
-              onPrizeToast("UNSTABLE RIFT CONVERGENCE // 10.0s DETONATION — $shelterHint")
+              onPrizeToast("UNSTABLE RIFT CONVERGENCE // 10.0s — CLEAR RIFT CORE & 3X SHOCKWAVE")
             }
             mergedPairFound = true
             break@outer
@@ -13227,12 +13635,13 @@ class RiftGameEngine(
           )
         }
 
-        // 0.0s Convergence Detonation: insta-kill ships outside the Safe Zone (-25 Live Resonance, floored at 0) + shatter nearby Crystal Asteroids!
+        // 0.0s Localized Convergence Detonation: 1x Core insta-kill + 3x diminishing shockwave + shatter Crystal Asteroids!
         if (anom.life <= 0f) {
-          val blastR = anom.physicalRadius * 2.15f
-          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 42f, max(blastR, arenaRadius * 1.15f), Color.parseColor("#FACC15")))
-          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 26f, blastR, Color.parseColor("#EC4899")))
-          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 16f, blastR * 0.62f, Color.parseColor("#00F5D4")))
+          val coreR = anom.physicalRadius
+          val shockwaveR = coreR * 3.0f
+          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 42f, shockwaveR, Color.parseColor("#FACC15")))
+          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 26f, coreR * 2.0f, Color.parseColor("#EC4899")))
+          shockwaves.add(ShockwaveEntity(anom.x, anom.y, 16f, coreR, Color.parseColor("#00F5D4")))
           spawnExplosion(anom.x, anom.y, Color.parseColor("#FACC15"))
           spawnExplosion(anom.x + 48f, anom.y - 36f, Color.parseColor("#EC4899"))
           spawnExplosion(anom.x - 48f, anom.y + 36f, Color.parseColor("#00F5D4"))
@@ -13240,21 +13649,42 @@ class RiftGameEngine(
           val livingTargetsSnapshot = ships.toList()
           for (s in livingTargetsSnapshot) {
             if ((isInLobbyStaging && s.isLocalPlayer) || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
-            s.phaseDashTimer = 0f
-            s.phaseShieldTimer = 0f
-            val instaKillDamage = s.flux + s.maxFlux + 99999f
-            applyProjectileDamage(
-              target = s,
-              attackerId = "unstable_rift",
-              attackerIsHuman = false,
-              rawDamage = instaKillDamage,
-              impactAngle = atan2(anom.y - s.y, anom.x - s.x),
-              isHeavyImpact = true,
-              isEmp = false,
-              attackerShipLabel = "Unstable Rift",
-              weaponLabel = "Unstable Rift Convergence",
-              forceUnstableRiftInstaKill = true,
-            )
+            val dist = hypot(s.x - anom.x, s.y - anom.y)
+            if (dist > shockwaveR) continue
+            if (dist <= coreR) {
+              s.phaseDashTimer = 0f
+              s.phaseShieldTimer = 0f
+              applyProjectileDamage(
+                target = s,
+                attackerId = "unstable_rift",
+                attackerIsHuman = false,
+                rawDamage = s.maxFlux * 2.5f,
+                impactAngle = atan2(anom.y - s.y, anom.x - s.x),
+                isHeavyImpact = true,
+                isEmp = false,
+                attackerShipLabel = "Unstable Rift",
+                weaponLabel = "Unstable Rift Core",
+                forceUnstableRiftInstaKill = true,
+              )
+            } else {
+              val falloff = (1f - (dist - coreR) / (shockwaveR - coreR).coerceAtLeast(1f)).coerceIn(0f, 1f)
+              val shockDamage = s.maxFlux * 0.85f * falloff
+              val pushAng = atan2(s.y - anom.y, s.x - anom.x)
+              s.vx += cos(pushAng) * 780f * falloff
+              s.vy += sin(pushAng) * 780f * falloff
+              applyProjectileDamage(
+                target = s,
+                attackerId = "unstable_rift",
+                attackerIsHuman = false,
+                rawDamage = shockDamage,
+                impactAngle = pushAng,
+                isHeavyImpact = falloff >= 0.4f,
+                isEmp = false,
+                attackerShipLabel = "Unstable Rift",
+                weaponLabel = "Unstable Rift Shockwave",
+                forceUnstableRiftInstaKill = false,
+              )
+            }
           }
 
           // Remove the detonated Unstable Rift first so dropped asteroid crates resolve clear positions cleanly
@@ -13262,14 +13692,14 @@ class RiftGameEngine(
           val detY = anom.y
           anomalies.removeAt(aIdx)
 
-          // Shatter all destructible Crystal Asteroids inside blast radius
+          // Shatter all destructible Crystal Asteroids inside the 3x shockwave radius
           var shatteredAnyRock = false
           for (wIdx in walls.indices.reversed()) {
             val w = walls[wIdx]
             if (w.style != SpaceObstacleStyle.CRYSTAL_ASTEROID) continue
             val wCx = w.x + w.w * 0.5f
             val wCy = w.y + w.h * 0.5f
-            if (hypot(wCx - detX, wCy - detY) <= blastR + 120f) {
+            if (hypot(wCx - detX, wCy - detY) <= shockwaveR) {
               pendingAsteroidRespawns.add(
                 PendingAsteroidRespawn(
                   x = w.x,
@@ -13301,7 +13731,7 @@ class RiftGameEngine(
             sfx.playExplosion()
             addTrauma(0.65f)
             spawnPooledFct(
-              text = "UNSTABLE RIFT CONVERGENCE // SAFE ZONE ONLY",
+              text = "UNSTABLE RIFT DETONATED",
               x = detX,
               y = detY - 36f,
               color = Color.parseColor("#FACC15"),
