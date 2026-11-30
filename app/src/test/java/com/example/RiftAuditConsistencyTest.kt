@@ -1350,7 +1350,14 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.getSecondaryAbilityIconBitmap("FLUX_REGEN_AOE") === RiftSpriteBaker.getBuffIconBitmap(17),
     )
 
-    assertEquals(168, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Build version must be at least 168", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 168)
+  }
+
+  @Test
+  fun `build169_versionLockstep`() {
+    assertEquals(169, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(169, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
 }
 

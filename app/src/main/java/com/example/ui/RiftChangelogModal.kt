@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 168
+const val CURRENT_RIFT_BUILD_VERSION = 169
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 169,
+      versionTag = "v1.0.169 // BUILD #169",
+      releaseDate = "Nov 29, 2026",
+      headline = "Chord-Safe Zero-Clip Overwatch Telemetry, Right-Side Live-Preview Cosmetics Lists & 1:1 Authentic In-Game Weapons in Mini-Rift",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Chord-Safe Zero-Clip Overwatch Telemetry: Tapered the bottom stat grid inside the circular Overwatch lens (90% width on the upper row, 76% width on the lower row) with extra bottom clearance on Ships 1 through 9 so MAX SPD, THRUST, and TURN never clip against the circular bezel on phones or tablets.",
+          "Right-Side Live-Preview Cosmetics Bay: Replaced the center-hijacking cosmetics carousel with a 3-tab right-side list (Skins, Finishers, Halos) featuring live animated mini-previews in every row, instant equip and Shard unlock controls, and live full-scale previewing inside the Overwatch Mini-Rift without ever hiding ship stats.",
+          "1:1 Authentic In-Game Ordnance & Finisher Preview in Mini-Rift: Upgraded the Overwatch Mini-Rift to fire every hull's authentic primary weapon geometry plus true Siege, Proximity, Cluster, Bouncer, Mine, Phase Dash, Cloak EMP, Stasis Dome, Stasis Barrier, Chakram, Hunter Drone, Tractor Beam, Lance Beam, Plasma Shield, and Flux Conduit effects, with instant Kill Finisher detonation previews when browsing Finishers.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 168,
       versionTag = "v1.0.168 // BUILD #168",
       releaseDate = "Nov 29, 2026",
       headline = "Bespoke Supply Crate & Rift Frame Secondary Icons, In-Arena HUD 999 / MAG / AEG / Flux Conduit Radar Parity & Version-Test Hardening",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ICONS & HUD PARITY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

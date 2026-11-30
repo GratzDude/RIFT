@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -91,6 +92,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
@@ -1593,6 +1595,280 @@ internal fun RiftFrameLoadoutSideBay(
 }
 
 @Composable
+private fun CosmeticLiveMiniPreview(
+  item: CosmeticCatalogItem,
+  shipId: Int,
+  animPhaseRad: Float,
+  sizeDp: Dp = 52.dp,
+) {
+  val clampedSid = shipId.coerceIn(1, 10)
+  val shipBmp =
+    remember(
+      clampedSid,
+      RiftSpriteBaker.spriteVisualRevision,
+      RiftSpriteBaker.customShip9Version,
+      RiftVisualForgeState.visualRevision,
+    ) {
+      if (item.category == "HVT_HALO") {
+        RiftSpriteBaker.getShipSprite(shipId = clampedSid, isAllied = true, isHitFlashing = false, trimStyleOverride = 0)
+          .asImageBitmap()
+      } else {
+        null
+      }
+    }
+  val accent = Color(item.accentColorHex)
+
+  Canvas(modifier = Modifier.size(sizeDp)) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val r = min(size.width, size.height) * 0.45f
+    val cycle = ((animPhaseRad / (2f * PI.toFloat())) % 1f + 1f) % 1f
+
+    // Subtle dark circular backdrop feather so VFX pop cleanly
+    drawCircle(
+      brush =
+        Brush.radialGradient(
+          colors = listOf(accent.copy(alpha = 0.22f), Color(0x88040B18), Color.Transparent),
+          center = Offset(cx, cy),
+          radius = r * 1.10f,
+        ),
+      radius = r * 1.10f,
+      center = Offset(cx, cy),
+    )
+
+    if (item.category == "KILL_FINISHER") {
+      val prog = cycle
+      val inv = (1f - prog).coerceIn(0.10f, 1f)
+      when (item.id.coerceIn(0, 5)) {
+        0 -> {
+          // 0: Plasma Supernova cyan-amber dual rings
+          val outerR = (r * (0.28f + prog * 0.72f)).coerceAtLeast(3f)
+          val innerR = (r * (0.16f + prog * 0.52f)).coerceAtLeast(2f)
+          drawCircle(Color(0xFF00E5FF).copy(alpha = inv * 0.92f), outerR, Offset(cx, cy), style = Stroke(2.2.dp.toPx()))
+          drawCircle(Color(0xFFF59E0B).copy(alpha = inv * 0.88f), innerR, Offset(cx, cy), style = Stroke(1.8.dp.toPx()))
+          drawCircle(Color.White.copy(alpha = inv * 0.85f), r * (0.22f * inv + 0.08f), Offset(cx, cy))
+        }
+        1 -> {
+          // 1: Gravity Implosion inward violet collapse
+          val collapseR = (r * (1.0f - prog * 0.78f)).coerceAtLeast(3f)
+          drawCircle(Color(0xFF818CF8).copy(alpha = 0.35f + prog * 0.60f), collapseR, Offset(cx, cy), style = Stroke(2.0.dp.toPx()))
+          drawCircle(Color(0xFFA855F7).copy(alpha = 0.45f + prog * 0.45f), collapseR * 0.62f, Offset(cx, cy), style = Stroke(1.4.dp.toPx()))
+          for (i in 0 until 6) {
+            val a = animPhaseRad * 1.6f + i * (PI.toFloat() / 3f)
+            val sR = collapseR * 1.05f
+            val eR = (collapseR * 0.36f).coerceAtLeast(2f)
+            drawLine(
+              color = Color(0xFFC084FC).copy(alpha = 0.85f),
+              start = Offset(cx + cos(a) * sR, cy + sin(a) * sR),
+              end = Offset(cx + cos(a) * eR, cy + sin(a) * eR),
+              strokeWidth = 1.6.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+          drawCircle(Color(0xFF1E1B4B), r * 0.24f, Offset(cx, cy))
+          drawCircle(Color.White.copy(alpha = 0.75f + prog * 0.25f), r * 0.14f, Offset(cx, cy), style = Stroke(1.2.dp.toPx()))
+        }
+        2 -> {
+          // 2: Solar Crown golden flare rays
+          val crownR = (r * (0.26f + prog * 0.70f)).coerceAtLeast(3f)
+          drawCircle(Color(0xFFFFD700).copy(alpha = inv * 0.90f), crownR * 0.78f, Offset(cx, cy), style = Stroke(2.0.dp.toPx()))
+          for (i in 0 until 10) {
+            val a = animPhaseRad * 0.8f + i * (PI.toFloat() * 0.2f)
+            val tipR = if (i % 2 == 0) crownR * 1.08f else crownR * 0.66f
+            drawLine(
+              color = if (i % 2 == 0) Color(0xFFFFD700).copy(alpha = inv) else Color(0xFFF59E0B).copy(alpha = inv * 0.85f),
+              start = Offset(cx + cos(a) * (r * 0.16f), cy + sin(a) * (r * 0.16f)),
+              end = Offset(cx + cos(a) * tipR, cy + sin(a) * tipR),
+              strokeWidth = if (i % 2 == 0) 2.2.dp.toPx() else 1.4.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+          drawCircle(Color(0xFFFEF08A).copy(alpha = inv), r * 0.22f, Offset(cx, cy))
+        }
+        3 -> {
+          // 3: Void Rift amethyst crystalline shards
+          val shardR = (r * (0.28f + prog * 0.72f)).coerceAtLeast(3f)
+          drawCircle(Color(0xFFC084FC).copy(alpha = inv * 0.72f), shardR * 0.74f, Offset(cx, cy), style = Stroke(1.6.dp.toPx()))
+          for (i in 0 until 6) {
+            val a = -animPhaseRad * 0.9f + i * (PI.toFloat() / 3f)
+            val sx = cx + cos(a) * shardR
+            val sy = cy + sin(a) * shardR
+            val px = -sin(a) * (r * 0.14f)
+            val py = cos(a) * (r * 0.14f)
+            val crystal =
+              Path().apply {
+                moveTo(sx, sy)
+                lineTo(cx + cos(a) * (shardR * 0.42f) + px, cy + sin(a) * (shardR * 0.42f) + py)
+                lineTo(cx + cos(a) * (shardR * 0.22f), cy + sin(a) * (shardR * 0.22f))
+                lineTo(cx + cos(a) * (shardR * 0.42f) - px, cy + sin(a) * (shardR * 0.42f) - py)
+                close()
+              }
+            drawPath(crystal, Color(0xFFE879F9).copy(alpha = inv * 0.88f))
+          }
+          drawCircle(Color.White.copy(alpha = inv), r * 0.16f, Offset(cx, cy))
+        }
+        4 -> {
+          // 4: Apex Singularity crimson-cyan collapse
+          val outerR = (r * (0.30f + prog * 0.68f)).coerceAtLeast(3f)
+          val innerR = (r * (0.95f - prog * 0.68f)).coerceAtLeast(3f)
+          drawCircle(Color(0xFFF43F5E).copy(alpha = inv * 0.92f), outerR, Offset(cx, cy), style = Stroke(2.2.dp.toPx()))
+          drawCircle(Color(0xFF00F5D4).copy(alpha = 0.40f + prog * 0.55f), innerR, Offset(cx, cy), style = Stroke(1.7.dp.toPx()))
+          for (i in 0 until 4) {
+            val a = animPhaseRad * 1.8f + i * (PI.toFloat() * 0.5f)
+            drawLine(
+              color = if (i % 2 == 0) Color(0xFFF43F5E).copy(alpha = inv) else Color(0xFF00F5D4).copy(alpha = 0.85f),
+              start = Offset(cx + cos(a) * (r * 0.20f), cy + sin(a) * (r * 0.20f)),
+              end = Offset(cx + cos(a) * outerR, cy + sin(a) * outerR),
+              strokeWidth = 1.8.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+          drawCircle(Color(0xFF090D18), r * 0.22f, Offset(cx, cy))
+          drawCircle(Color(0xFF00F5D4), r * 0.12f, Offset(cx, cy))
+        }
+        else -> {
+          // 5: Quantum Prism prismatic starburst
+          val burstR = (r * (0.28f + prog * 0.72f)).coerceAtLeast(3f)
+          val prismColors = listOf(Color(0xFF00F5D4), Color(0xFF38BDF8), Color(0xFFC084FC), Color(0xFFF43F5E), Color(0xFFFACC15), Color(0xFF34D399))
+          for (i in 0 until 12) {
+            val a = animPhaseRad * 1.2f + i * (PI.toFloat() / 6f)
+            val col = prismColors[i % prismColors.size]
+            drawLine(
+              color = col.copy(alpha = inv * 0.92f),
+              start = Offset(cx + cos(a) * (r * 0.14f), cy + sin(a) * (r * 0.14f)),
+              end = Offset(cx + cos(a) * burstR, cy + sin(a) * burstR),
+              strokeWidth = 1.9.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+          drawCircle(Color.White.copy(alpha = inv), r * 0.22f, Offset(cx, cy))
+        }
+      }
+    } else {
+      // HVT_HALO: Miniature ship sprite centered inside exact animated Leader Halo (0..4)
+      val haloR = r * 0.88f
+      when (item.id.coerceIn(0, 4)) {
+        0 -> {
+          // 0: Amber reticle
+          drawCircle(Color(0xFFF59E0B).copy(alpha = 0.75f), haloR, Offset(cx, cy), style = Stroke(1.5.dp.toPx()))
+          for (i in 0 until 4) {
+            val a = animPhaseRad * 0.6f + i * (PI.toFloat() * 0.5f)
+            drawLine(
+              color = Color(0xFFFACC15),
+              start = Offset(cx + cos(a) * (haloR * 0.76f), cy + sin(a) * (haloR * 0.76f)),
+              end = Offset(cx + cos(a) * (haloR * 1.06f), cy + sin(a) * (haloR * 1.06f)),
+              strokeWidth = 1.7.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+        }
+        1 -> {
+          // 1: Twin rotating gold crown rings
+          val deg = Math.toDegrees(animPhaseRad.toDouble()).toFloat()
+          drawArc(
+            color = Color(0xFFFFD700),
+            startAngle = deg,
+            sweepAngle = 125f,
+            useCenter = false,
+            topLeft = Offset(cx - haloR, cy - haloR),
+            size = Size(haloR * 2f, haloR * 2f),
+            style = Stroke(2.0.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawArc(
+            color = Color(0xFFFFD700),
+            startAngle = deg + 180f,
+            sweepAngle = 125f,
+            useCenter = false,
+            topLeft = Offset(cx - haloR, cy - haloR),
+            size = Size(haloR * 2f, haloR * 2f),
+            style = Stroke(2.0.dp.toPx(), cap = StrokeCap.Round),
+          )
+          val innerR = haloR * 0.78f
+          drawArc(
+            color = Color(0xFFFEF08A).copy(alpha = 0.88f),
+            startAngle = -deg + 35f,
+            sweepAngle = 115f,
+            useCenter = false,
+            topLeft = Offset(cx - innerR, cy - innerR),
+            size = Size(innerR * 2f, innerR * 2f),
+            style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawArc(
+            color = Color(0xFFFEF08A).copy(alpha = 0.88f),
+            startAngle = -deg + 215f,
+            sweepAngle = 115f,
+            useCenter = false,
+            topLeft = Offset(cx - innerR, cy - innerR),
+            size = Size(innerR * 2f, innerR * 2f),
+            style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round),
+          )
+        }
+        2 -> {
+          // 2: Orbiting violet singularity nodes
+          drawCircle(Color(0xFFA855F7).copy(alpha = 0.72f), haloR * 0.90f, Offset(cx, cy), style = Stroke(1.5.dp.toPx()))
+          for (i in 0 until 4) {
+            val a = animPhaseRad * 1.4f + i * (PI.toFloat() * 0.5f)
+            drawCircle(Color(0xFFE879F9), 2.8.dp.toPx(), Offset(cx + cos(a) * haloR * 0.90f, cy + sin(a) * haloR * 0.90f))
+            drawCircle(Color.White, 1.3.dp.toPx(), Offset(cx + cos(a) * haloR * 0.90f, cy + sin(a) * haloR * 0.90f))
+          }
+        }
+        3 -> {
+          // 3: Cyan-crimson apex aegis
+          val deg = Math.toDegrees(animPhaseRad.toDouble()).toFloat() * 1.15f
+          drawArc(
+            color = Color(0xFF00F5D4),
+            startAngle = deg,
+            sweepAngle = 145f,
+            useCenter = false,
+            topLeft = Offset(cx - haloR, cy - haloR),
+            size = Size(haloR * 2f, haloR * 2f),
+            style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawArc(
+            color = Color(0xFFF43F5E),
+            startAngle = deg + 180f,
+            sweepAngle = 145f,
+            useCenter = false,
+            topLeft = Offset(cx - haloR, cy - haloR),
+            size = Size(haloR * 2f, haloR * 2f),
+            style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawCircle(Color(0x5538BDF8), haloR * 0.74f, Offset(cx, cy), style = Stroke(1.1.dp.toPx()))
+        }
+        else -> {
+          // 4: Obsidian-cyan vanguard crown
+          drawCircle(Color(0xFF0F172A), haloR * 0.96f, Offset(cx, cy), style = Stroke(3.2.dp.toPx()))
+          drawCircle(Color(0xFF38BDF8).copy(alpha = 0.92f), haloR * 0.92f, Offset(cx, cy), style = Stroke(1.6.dp.toPx()))
+          for (i in 0 until 6) {
+            val a = -animPhaseRad * 0.9f + i * (PI.toFloat() / 3f)
+            drawLine(
+              color = Color(0xFF00F5D4),
+              start = Offset(cx + cos(a) * (haloR * 0.80f), cy + sin(a) * (haloR * 0.80f)),
+              end = Offset(cx + cos(a) * (haloR * 1.08f), cy + sin(a) * (haloR * 1.08f)),
+              strokeWidth = 1.9.dp.toPx(),
+              cap = StrokeCap.Round,
+            )
+          }
+        }
+      }
+
+      if (shipBmp != null) {
+        val shipPx = (min(size.width, size.height) * 0.56f).roundToInt().coerceAtLeast(16)
+        val half = shipPx / 2
+        rotate(degrees = -35f, pivot = Offset(cx, cy)) {
+          drawImage(
+            image = shipBmp,
+            dstOffset = IntOffset(cx.roundToInt() - half, cy.roundToInt() - half),
+            dstSize = IntSize(shipPx, shipPx),
+            filterQuality = FilterQuality.High,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
 internal fun HangarRightCosmeticsBay(
   isTabletDeck: Boolean,
   headerHeight: Dp,
@@ -1608,18 +1884,19 @@ internal fun HangarRightCosmeticsBay(
   previewSkinId: Int? = null,
   previewFinisherId: Int? = null,
   previewHaloStyleId: Int? = null,
-  activeCosmeticCategory: String? = null,
   localPrefs: LocalPilotPrefs,
   currentUserId: String,
   statusBanner: String? = null,
   showShareBuildAction: Boolean = false,
   onShareBuild: () -> Unit = {},
-  onOpenCosmeticSlot: (String) -> Unit = {},
+  onPreviewCosmetic: (CosmeticCatalogItem) -> Unit = {},
+  onEquipOrBuyCosmetic: (Int, CosmeticCatalogItem) -> Unit = { _, _ -> },
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val uidOrNull = currentUserId.ifBlank { null }
   val clampedSid = targetShipId.coerceIn(1, 10)
   val cleanShipTitle = remember(targetShipName) { targetShipName.trim().uppercase(Locale.US) }
+  var selectedCategory by remember { mutableStateOf("HULL_TRIM") }
 
   fun resolveEffectiveEquippedId(category: String): Int {
     val saved = localPrefs.getEquippedShipCosmeticId(category, clampedSid, uidOrNull)
@@ -1631,36 +1908,28 @@ internal fun HangarRightCosmeticsBay(
     }
   }
 
-  val activeSkinId =
-    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewSkinId, liveResonance) {
-      (previewSkinId ?: resolveEffectiveEquippedId("HULL_TRIM")).coerceIn(0, 5)
+  val equippedForCategory =
+    remember(clampedSid, selectedCategory, uidOrNull, cosmeticRefreshNonce, liveResonance) {
+      resolveEffectiveEquippedId(selectedCategory)
     }
-  val activeFinisherId =
-    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewFinisherId, liveResonance) {
-      previewFinisherId ?: resolveEffectiveEquippedId("KILL_FINISHER")
+  val previewedIdForCategory =
+    when (selectedCategory) {
+      "HULL_TRIM" -> previewSkinId
+      "KILL_FINISHER" -> previewFinisherId
+      else -> previewHaloStyleId
     }
-  val activeHaloId =
-    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewHaloStyleId, liveResonance) {
-      previewHaloStyleId ?: resolveEffectiveEquippedId("HVT_HALO")
-    }
-
-  val skinItem =
-    remember(activeSkinId) {
-      RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", activeSkinId) ?: RiftProgressionCatalog.hullTrims.first()
-    }
-  val finisherItem =
-    remember(activeFinisherId) {
-      RiftProgressionCatalog.getCosmeticItem("KILL_FINISHER", activeFinisherId)
-        ?: RiftProgressionCatalog.killFinishers.first()
-    }
-  val haloItem =
-    remember(activeHaloId) {
-      RiftProgressionCatalog.getCosmeticItem("HVT_HALO", activeHaloId) ?: RiftProgressionCatalog.hvtHalos.first()
+  val itemsForTab =
+    remember(selectedCategory) {
+      when (selectedCategory) {
+        "HULL_TRIM" -> RiftProgressionCatalog.hullTrims
+        "KILL_FINISHER" -> RiftProgressionCatalog.killFinishers
+        else -> RiftProgressionCatalog.hvtHalos
+      }
     }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("rift_frame_right_cosmetics_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(8.dp)),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
@@ -1673,28 +1942,28 @@ internal fun HangarRightCosmeticsBay(
       onTrailingClick = if (showShareBuildAction) onShareBuild else null,
     )
 
-    // Compact Live Resonance & Rift Shards Telemetry Strip
+    // Slim Single-Line Live Resonance & Rift Shards Readout
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .padding(start = 16.dp)
+          .padding(start = 14.dp)
           .chamferedSciFiPodSurface(
             isRightSide = true,
             primaryBorder = Color(0xFFC084FC),
             secondaryBorder = Color(0xFF00F5D4),
           )
-          .padding(horizontal = 10.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+          .padding(horizontal = 8.dp, vertical = 3.dp),
+      verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        ResonanceCrestIcon(sizeDp = 12.dp)
+        ResonanceCrestIcon(sizeDp = 11.dp)
         Text(
           text = "LIVE ${formatOverwatchResonance(liveResonance)}",
           color = Color(0xFFFFD700),
-          fontSize = 10.5.sp,
+          fontSize = 10.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -1704,15 +1973,15 @@ internal fun HangarRightCosmeticsBay(
         Text(
           text = "•",
           color = Color(0xFF64748B),
-          fontSize = 10.5.sp,
+          fontSize = 10.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
         )
-        RiftShardGemIcon(sizeDp = 12.dp)
+        RiftShardGemIcon(sizeDp = 11.dp)
         Text(
           text = shardText,
           color = Color(0xFF00F5D4),
-          fontSize = 10.5.sp,
+          fontSize = 10.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -1724,7 +1993,7 @@ internal fun HangarRightCosmeticsBay(
         Text(
           text = statusBanner,
           color = Color(0xFF00F5D4),
-          fontSize = 9.2.sp,
+          fontSize = 8.8.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -1734,82 +2003,128 @@ internal fun HangarRightCosmeticsBay(
       }
     }
 
-    // 3 Large Zero-Scroll Cosmetic Loadout Slot Cards (Option A -> Launches Overwatch Carousel)
-    val slotEntries =
+    // 3 Crisp Category Tabs (SKINS / FINISH / HALOS, height = 48.dp, zero ALL tab)
+    val tabs =
       listOf(
-        Triple("HULL_TRIM", "HULL SKIN", skinItem),
-        Triple("KILL_FINISHER", "KILL FINISHER", finisherItem),
-        Triple("HVT_HALO", "LEADER HALO", haloItem),
+        Triple("HULL_TRIM", "SKINS", "hangar_cosmetic_tab_skins"),
+        Triple("KILL_FINISHER", "FINISH", "hangar_cosmetic_tab_finish"),
+        Triple("HVT_HALO", "HALOS", "hangar_cosmetic_tab_halos"),
       )
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = 14.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      tabs.forEach { (cat, label, tag) ->
+        val isActiveTab = selectedCategory == cat
+        val tabAccent =
+          when (cat) {
+            "HULL_TRIM" -> Color(0xFF00F5D4)
+            "KILL_FINISHER" -> Color(0xFFFB7185)
+            else -> Color(0xFFFFD700)
+          }
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .height(48.dp)
+              .minimumInteractiveComponentSize()
+              .cockpitReticleSurface(
+                accent = if (isActiveTab) tabAccent else Color(0xFF64748B),
+                isSelected = isActiveTab,
+                drawCornerTicks = isActiveTab,
+                featherAlpha = if (isActiveTab) 0.46f else 0.20f,
+              )
+              .clickable { selectedCategory = cat }
+              .testTag(tag),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            color = if (isActiveTab) tabAccent else Color(0xFFCBD5E1),
+            fontSize = 10.2.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
+    }
+
+    // Scrollable Cosmetic Rows with 52.dp Live Animated Mini-Preview + Row Tap Preview + Right Action Pill
     Column(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 16.dp, bottom = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+          .padding(start = 14.dp, bottom = 4.dp)
+          .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      slotEntries.forEach { (category, slotHeader, item) ->
-        val isOpenInOverwatch = activeCosmeticCategory == category
-        val slotAccent = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(item.accentColorHex)
-        val slotTag =
-          when (category) {
-            "HULL_TRIM" -> "hangar_cosmetic_slot_hull_trim"
-            "KILL_FINISHER" -> "hangar_cosmetic_slot_kill_finisher"
-            else -> "hangar_cosmetic_slot_hvt_halo"
+      itemsForTab.forEach { item ->
+        val isPaidPerShip = RiftProgressionCatalog.isPaidPerShipCosmetic(item)
+        val isRanked = RiftProgressionCatalog.isRankedCosmeticItem(item)
+        val unlocked =
+          if (isRanked) {
+            RiftProgressionCatalog.isRankedCosmeticActive(item, liveResonance)
+          } else {
+            localPrefs.isShipCosmeticUnlocked(item.category, item.id, clampedSid, uidOrNull)
           }
+        val equipped = unlocked && equippedForCategory == item.id
+        val isPreviewing = previewedIdForCategory == item.id
+        val rowAccent =
+          when {
+            isPreviewing -> Color(0xFF00F5D4)
+            equipped -> Color(0xFF00F5D4)
+            else -> Color(item.accentColorHex)
+          }
+        val itemSlug = "${item.category.lowercase(Locale.US)}_${item.id}"
 
         Row(
           modifier =
-            Modifier.weight(1f)
-              .fillMaxWidth()
-              .heightIn(min = 64.dp)
+            Modifier.fillMaxWidth()
+              .heightIn(min = 58.dp)
               .minimumInteractiveComponentSize()
               .cockpitReticleSurface(
-                accent = slotAccent,
-                isSelected = isOpenInOverwatch,
-                drawCornerTicks = true,
-                featherAlpha = if (isOpenInOverwatch) 0.50f else 0.28f,
+                accent = rowAccent,
+                isSelected = isPreviewing || equipped,
+                drawCornerTicks = isPreviewing || equipped,
+                featherAlpha = if (isPreviewing) 0.48f else if (equipped) 0.38f else 0.22f,
               )
-              .clickable { onOpenCosmeticSlot(category) }
-              .padding(horizontal = 10.dp, vertical = 8.dp)
-              .testTag(slotTag),
+              .clickable { onPreviewCosmetic(item) }
+              .padding(horizontal = 6.dp, vertical = 4.dp)
+              .testTag("hangar_cosmetic_item_$itemSlug"),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-          if (category == "HULL_TRIM") {
+          if (item.category == "HULL_TRIM") {
             Spinning25dShipWithOrbitingFlux(
               shipId = clampedSid,
               shipSpinDeg = shipSpinDeg,
               fluxOrbitRad = fluxOrbitRad,
               isCharged = isTargetShipCharged,
               isBestShip = false,
-              isSelected = isOpenInOverwatch,
+              isSelected = isPreviewing || equipped,
               sizeDp = 52.dp,
-              trimStyleOverride = activeSkinId,
+              trimStyleOverride = item.id.coerceIn(0, 5),
             )
           } else {
-            CosmeticSwatchEmblem(item = item, sizeDp = 48.dp)
+            CosmeticLiveMiniPreview(
+              item = item,
+              shipId = clampedSid,
+              animPhaseRad = fluxOrbitRad,
+              sizeDp = 52.dp,
+            )
           }
 
           Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
-            Text(
-              text = slotHeader,
-              color = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-              fontSize = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.8.sp,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
             Text(
               text = item.name.uppercase(Locale.US),
               color = Color.White,
-              fontSize = 12.2.sp,
+              fontSize = 10.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -1817,15 +2132,117 @@ internal fun HangarRightCosmeticsBay(
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
             Text(
-              text = if (isOpenInOverwatch) "OPEN IN OVERWATCH" else "TAP TO SELECT >",
-              color = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(0xFFFACC15),
-              fontSize = 9.8.sp,
+              text =
+                when {
+                  isPreviewing -> "PREVIEWING"
+                  isPaidPerShip -> "FOR $cleanShipTitle"
+                  isRanked && item.freeAtResonance > 0 -> "ALL SHIPS • RANKED"
+                  else -> "STANDARD ISSUE"
+                },
+              color =
+                when {
+                  isPreviewing -> Color(0xFF00F5D4)
+                  isPaidPerShip -> Color(0xFF38BDF8)
+                  else -> Color(0xFF94A3B8)
+                },
+              fontSize = 8.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
-              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
+          }
+
+          // Right >= 48dp Action Pill (ACTIVE / EQUIP / BUY [Shard] X / [Crest] X+)
+          val actionEnabled = !equipped && (unlocked || isPaidPerShip)
+          val pillAccent =
+            when {
+              equipped -> Color(0xFF00F5D4)
+              unlocked -> Color(0xFF00F5D4)
+              isPaidPerShip -> Color(0xFFFACC15)
+              else -> Color(0xFF94A3B8)
+            }
+          Row(
+            modifier =
+              Modifier.heightIn(min = 48.dp)
+                .minimumInteractiveComponentSize()
+                .cockpitReticleSurface(
+                  accent = pillAccent,
+                  isSelected = equipped || actionEnabled,
+                  drawCornerTicks = false,
+                  featherAlpha = if (actionEnabled) 0.44f else 0.24f,
+                )
+                .clickable(enabled = actionEnabled) {
+                  onEquipOrBuyCosmetic(clampedSid, item)
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag("hangar_cosmetic_action_$itemSlug"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            when {
+              equipped -> {
+                Text(
+                  text = "ACTIVE",
+                  color = Color(0xFF00F5D4),
+                  fontSize = 9.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+              unlocked -> {
+                Text(
+                  text = "EQUIP",
+                  color = Color.White,
+                  fontSize = 9.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+              isPaidPerShip -> {
+                Text(
+                  text = "BUY",
+                  color = Color(0xFFFACC15),
+                  fontSize = 9.2.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+                RiftShardGemIcon(sizeDp = 10.dp)
+                Text(
+                  text = "${item.shardCost}",
+                  color = Color(0xFFFACC15),
+                  fontSize = 9.2.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+              else -> {
+                ResonanceCrestIcon(sizeDp = 10.dp)
+                Text(
+                  text = "${formatOverwatchResonance(item.freeAtResonance)}+",
+                  color = Color(0xFFFFD700),
+                  fontSize = 9.0.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+            }
           }
         }
       }

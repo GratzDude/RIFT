@@ -334,7 +334,16 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // 1. Hangar Deck -> Compare / Single-Stat / Cosmetics Carousel -> Ship 10 Customize -> Rift Frame Drydock & Radial Dial -> < HANGAR -> < RIFT HUB
+    // 1. Hangar Deck -> All 6 stat tiles zero-clip (Ship 1 & Ship 10) -> Right-Side Tabbed Cosmetics Live Preview -> Compare -> Rift Frame -> < HANGAR -> < RIFT HUB
+    val allSixStatTags =
+      listOf(
+        "hangar_stat_btn_max_flux",
+        "hangar_stat_btn_regen",
+        "hangar_stat_btn_burn",
+        "hangar_stat_btn_max_spd",
+        "hangar_stat_btn_thrust",
+        "hangar_stat_btn_turn",
+      )
     clickFirstTag("nexus_node_hangar_deck")
     assertAllVisibleTagsInsideRoot(
       listOf(
@@ -343,11 +352,12 @@ class RiftViewportSmokeTest {
         "hangar_bay_ship_10",
         "hangar_compare_button",
         "overwatch_compare_checkbox",
-        "hangar_stat_btn_max_flux",
         "overwatch_ship_charge_button",
         "rift_frame_right_cosmetics_bay",
-        "hangar_cosmetic_slot_hull_trim",
-      ),
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+      ) + allSixStatTags,
     )
     assertNoBannedCopyOrEmojis()
 
@@ -357,11 +367,25 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
-    // 1b. Cosmetics Carousel via Slot Card -> Bottom-Scoop DONE
-    clickFirstTag("hangar_cosmetic_slot_hull_trim")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    // 1b. Right-Side Tabbed Cosmetics Live Preview (never replaces Overwatch ShipInspect)
+    clickFirstTag("hangar_cosmetic_item_hull_trim_1")
+    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("overwatch_bottom_scoop_done_btn")
+
+    clickFirstTag("hangar_cosmetic_tab_finish")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_1") + allSixStatTags)
+    clickFirstTag("hangar_cosmetic_item_kill_finisher_1")
+    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
+    assertNoBannedCopyOrEmojis()
+
+    clickFirstTag("hangar_cosmetic_tab_halos")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_1") + allSixStatTags)
+    clickFirstTag("hangar_cosmetic_item_hvt_halo_1")
+    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
+    assertNoBannedCopyOrEmojis()
+
+    // Switch back to Skins tab so default state is clean
+    clickFirstTag("hangar_cosmetic_tab_skins")
 
     // 1c. Toggle Compare Checkbox + COMPARE button -> Bottom-Scoop DONE
     clickFirstTag("overwatch_compare_checkbox")
@@ -370,9 +394,9 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
-    // 1d. Ship 10 -> Rift Frame Drydock -> Radial Stat Dial -> Bottom-Scoop DONE -> Top-Scoop < HANGAR -> < RIFT HUB
+    // 1d. Ship 10 (all 6 stat tiles + CUSTOMIZE button inside bounds) -> Rift Frame Drydock -> Radial Stat Dial -> Bottom-Scoop DONE -> Top-Scoop < HANGAR -> < RIFT HUB
     clickFirstTag("hangar_bay_ship_10")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_customize_rift_frame_btn"))
+    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_customize_rift_frame_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_customize_rift_frame_btn")
     assertAllVisibleTagsInsideRoot(
