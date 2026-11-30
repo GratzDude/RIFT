@@ -6,6 +6,7 @@ import com.example.data.LocalPilotPrefs
 import com.example.data.RiftRepository
 import com.example.data.UgcModeration
 import com.example.engine.AnomalyType
+import com.example.engine.RiftArenaView
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftCodex
 import com.example.engine.RiftGameEngine
@@ -1355,8 +1356,20 @@ class RiftAuditConsistencyTest {
 
   @Test
   fun `build169_versionLockstep`() {
-    assertEquals(169, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
-    assertEquals(169, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Build version must be at least 169", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 169)
+  }
+
+  @Test
+  fun `build170_overwatchFlushStormWallScale_andVersionLockstep`() {
+    val effectiveR = 200f
+    val arenaR = 3800f
+    val renderedStormWallRadius = RiftArenaView.computeOverwatchBaseScale(effectiveR, arenaR) * arenaR
+    assertTrue(
+      "Rift Storm Wall radius at 1.0x Overwatch zoom ($renderedStormWallRadius) must reach flush to rim ($effectiveR)",
+      renderedStormWallRadius >= effectiveR,
+    )
+    assertEquals(170, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(170, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
     assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
 }

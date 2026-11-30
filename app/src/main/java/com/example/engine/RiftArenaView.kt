@@ -77,6 +77,11 @@ class RiftArenaView(
   val onGamepadOpenNexus: () -> Unit = {},
 ) : View(context) {
 
+  companion object {
+    internal fun computeOverwatchBaseScale(effectiveOverwatchR: Float, arenaRadius: Float): Float =
+      ((effectiveOverwatchR * 1.005f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
+  }
+
   init {
     isFocusable = true
     isFocusableInTouchMode = true
@@ -307,9 +312,7 @@ class RiftArenaView(
       if (overwatchRadiusPx > 24f) overwatchRadiusPx else (min(vw, vh) * 0.36f).coerceAtLeast(120f)
     val pivotX = if (overwatchCenterX > 1f) overwatchCenterX else vw * 0.5f
     val pivotY = if (overwatchCenterY > 1f) overwatchCenterY else vh * 0.5f
-    val baseScale =
-      ((effectiveOverwatchR * 0.93f) / (engine.arenaRadius + 190f).coerceAtLeast(1200f))
-        .coerceAtLeast(0.0001f)
+    val baseScale = computeOverwatchBaseScale(effectiveOverwatchR, engine.arenaRadius)
 
     val oldZoom = overwatchZoom.coerceIn(1.0f, 6.0f)
     val safeZoomFactor = if (zoomChange.isFinite() && zoomChange > 0.01f) zoomChange else 1.0f
@@ -340,7 +343,7 @@ class RiftArenaView(
       if (newZoom <= 1.005f) {
         0f
       } else {
-        engine.arenaRadius * (1f - 1f / newZoom).coerceAtLeast(0f) + 180f * zoomProgress
+        engine.arenaRadius * (1f - 1f / newZoom).coerceAtLeast(0f) + 32f * zoomProgress
       }
     val panDist = hypot(candidatePanX, candidatePanY)
     if (panDist > maxPanWorldRadius && panDist > 0.001f) {
@@ -1132,8 +1135,7 @@ class RiftArenaView(
     val activeOverwatchZoom = overwatchZoom.coerceIn(1.0f, 6.0f)
     val worldScale =
       if (isHubOverwatchMode) {
-        val baseOverwatchScale =
-          (effectiveOverwatchR * 0.93f) / (engine.arenaRadius + 190f).coerceAtLeast(1200f)
+        val baseOverwatchScale = computeOverwatchBaseScale(effectiveOverwatchR, engine.arenaRadius)
         baseOverwatchScale * activeOverwatchZoom
       } else {
         engine.effectiveCameraScale()
@@ -1497,8 +1499,7 @@ class RiftArenaView(
         anomalyRingPaint.color = if (anom.life <= 3.0f) Color.parseColor("#EF4444") else Color.parseColor("#FACC15")
         canvas.drawArc(arcRect, -90f, lifeFrac * 360f, false, anomalyRingPaint)
 
-        val unstableHint =
-          if (engine.hasActiveSafeZone()) "SAFE HARBOR SHELTER" else "EVACUATE BLAST ZONE"
+        val unstableHint = "CLEAR RIFT CORE • 3X SHOCKWAVE"
         drawWorldOverheadBanner(
           canvas = canvas,
           text = String.format(java.util.Locale.US, "UNSTABLE RIFT • %.1fs // %s", max(0f, anom.life), unstableHint),

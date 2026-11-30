@@ -7505,7 +7505,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
 @Composable
 private fun RoundRipplingOverwatchAperture(
   modifier: Modifier,
-  isFocused: Boolean,
+  @Suppress("UNUSED_PARAMETER") isFocused: Boolean,
   isTabletDeck: Boolean = false,
   drawHeadlessSafeZoneFallback: Boolean,
   activeInstance: OverwatchRiftInstance,
@@ -7588,11 +7588,9 @@ private fun RoundRipplingOverwatchAperture(
     }
   }
 
-  val sectorResonanceNorm = (activeInstance.combinedResonance / 1600f).coerceIn(0.24f, 1.0f)
-
   var lensBoxSize by remember { mutableStateOf(IntSize.Zero) }
   var gestureSurfaceRootOrigin by remember { mutableStateOf(Offset.Zero) }
-  val lensRadiusFraction = 0.438f
+  val lensRadiusFraction = 0.446f
   val gestureCircleDiameterDp =
     with(density) {
       val minDim = min(lensBoxSize.width, lensBoxSize.height).toFloat()
@@ -7899,37 +7897,6 @@ private fun RoundRipplingOverwatchAperture(
           drawConduitLightningArc(135f, 0.928f, 225f, 0.928f, 136f, 224f, seed = 23, intensity = surgeNorm * 0.88f, isGoldSurge = false)
           drawConduitLightningArc(-45f, 0.928f, 45f, 0.928f, -44f, 44f, seed = 29, intensity = surgeNorm * 0.88f, isGoldSurge = true)
         }
-
-        // Subtle pulsing sapphire-cyan optical inner meniscus highlight arc along 0.955r scaled by sector resonance
-        val meniscusShiftDeg = if (headless) 0f else sin(bezelTimeSec * 1.2f) * 6f
-        val meniscusLightDeg = -134f + meniscusShiftDeg
-        val meniscusR = apertureR * 0.955f
-        val meniscusPulse = (0.36f + 0.34f * sectorResonanceNorm + if (isFocused) 0.14f else 0f).coerceIn(0.24f, 0.88f)
-        drawArc(
-          brush =
-            Brush.sweepGradient(
-              0.00f to Color(0xFF00F5D4).copy(alpha = meniscusPulse),
-              0.28f to Color(0xFF38BDF8).copy(alpha = meniscusPulse * 0.72f),
-              0.62f to Color(0xFF00F5D4).copy(alpha = meniscusPulse * 0.40f),
-              1.00f to Color(0xFF00F5D4).copy(alpha = meniscusPulse),
-              center = center,
-            ),
-          startAngle = meniscusLightDeg - 44f,
-          sweepAngle = 88f,
-          useCenter = false,
-          topLeft = Offset(cx - meniscusR, cy - meniscusR),
-          size = Size(meniscusR * 2f, meniscusR * 2f),
-          style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
-        )
-        drawArc(
-          color = Color(0xFF38BDF8).copy(alpha = (0.22f + 0.24f * sectorResonanceNorm).coerceIn(0.18f, 0.56f)),
-          startAngle = meniscusLightDeg + 148f,
-          sweepAngle = 56f,
-          useCenter = false,
-          topLeft = Offset(cx - meniscusR, cy - meniscusR),
-          size = Size(meniscusR * 2f, meniscusR * 2f),
-          style = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round),
-        )
       }
 
       // Interactive Circular Overwatch Touch Surface + Confined Circular Glass Prompts

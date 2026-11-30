@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 169
+const val CURRENT_RIFT_BUILD_VERSION = 170
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 170,
+      versionTag = "v1.0.170 // BUILD #170",
+      releaseDate = "Nov 30, 2026",
+      headline = "Clean Overwatch Lens Without Floating Inner Arcs, Flush 360-Degree Rift Storm Wall Rim & Localized Unstable Rift World Label",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Overwatch Optical Aperture: Removed the two floating cyan-blue inner meniscus highlight lines inside the Overwatch window and widened the circular clip aperture cleanly right behind the inner gold rim without intruding into the top or bottom scoops.",
+          "Flush 360-Degree Rift Storm Wall & Tighter Zoom Panning: Updated the 1.0x Overwatch base scale so the volumetric Rift Storm Wall extends all the way to the circular Overwatch frame with zero dark border gap, and tightened zoomed pan overshoot so space never drags awkwardly past the storm rim.",
+          "Consistent Unstable Rift World Banner: Updated the in-arena Unstable Rift overhead warning to clearly read CLEAR RIFT CORE • 3X SHOCKWAVE, matching the localized core detonation and diminishing outer shockwave rules.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 169,
       versionTag = "v1.0.169 // BUILD #169",
       releaseDate = "Nov 29, 2026",
       headline = "Chord-Safe Zero-Clip Overwatch Telemetry, Right-Side Live-Preview Cosmetics Lists & 1:1 Authentic In-Game Weapons in Mini-Rift",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR & COSMETICS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
