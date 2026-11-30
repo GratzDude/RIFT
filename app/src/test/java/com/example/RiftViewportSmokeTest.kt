@@ -334,18 +334,43 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // 1. Hangar Deck -> Ship 10 Customize -> Rift Frame Drydock -> Return to Hub
+    // 1. Hangar Deck -> Compare / Single-Stat / Cosmetics Carousel -> Ship 10 Customize -> Rift Frame Drydock & Radial Dial -> < HANGAR -> < RIFT HUB
     clickFirstTag("nexus_node_hangar_deck")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
         "hangar_bay_ship_1",
         "hangar_bay_ship_10",
+        "hangar_compare_button",
+        "overwatch_compare_checkbox",
+        "hangar_stat_btn_max_flux",
         "overwatch_ship_charge_button",
         "rift_frame_right_cosmetics_bay",
+        "hangar_cosmetic_slot_hull_trim",
       ),
     )
     assertNoBannedCopyOrEmojis()
+
+    // 1a. Single-Stat Compare -> Bottom-Scoop DONE
+    clickFirstTag("hangar_stat_btn_max_flux")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+
+    // 1b. Cosmetics Carousel via Slot Card -> Bottom-Scoop DONE
+    clickFirstTag("hangar_cosmetic_slot_hull_trim")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+
+    // 1c. Toggle Compare Checkbox + COMPARE button -> Bottom-Scoop DONE
+    clickFirstTag("overwatch_compare_checkbox")
+    clickFirstTag("hangar_compare_button")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+
+    // 1d. Ship 10 -> Rift Frame Drydock -> Radial Stat Dial -> Bottom-Scoop DONE -> Top-Scoop < HANGAR -> < RIFT HUB
     clickFirstTag("hangar_bay_ship_10")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_customize_rift_frame_btn"))
     assertNoBannedCopyOrEmojis()
@@ -356,9 +381,24 @@ class RiftViewportSmokeTest {
         "rift_frame_left_loadout_bay",
         "rift_frame_right_cosmetics_bay",
         "overwatch_rift_frame_drydock",
+        "drydock_stat_btn_flux",
       ),
     )
     assertNoBannedCopyOrEmojis()
+    clickFirstTag("drydock_stat_btn_flux")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_slider_workbench",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
+
+    // Top scoop in Rift Frame returns to Hangar Deck, then second tap returns to Rift Hub
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_bay_ship_1", "hangar_compare_button"))
     clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
 

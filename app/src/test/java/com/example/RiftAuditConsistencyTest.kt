@@ -1072,7 +1072,7 @@ class RiftAuditConsistencyTest {
   fun `build165_fourNewCrates_andUniversalAimableSecondaries`() {
     assertEquals(20, RiftCodex.POWERUP_CODEX.size)
     assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
-    assertEquals(165, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Build version must be at least 165", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 165)
     assertTrue(RiftCodex.nextCustomBuffTypeIndex() >= 20)
 
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
@@ -1243,6 +1243,116 @@ class RiftAuditConsistencyTest {
       dome.x > p.x + 150f && distCasterToDome <= dome.radius - p.radius,
     )
   }
+
+  @Test
+  fun `build167_targetHullSprite_andSafeZoneBotRespawnEmergenceBuffer`() {
+    val targetHull = RiftSpriteBaker.getTacticalTargetHullSprite()
+    assertEquals(128, targetHull.width)
+    assertEquals(128, targetHull.height)
+    val tight = RiftSpriteBaker.computeOpaqueBoundsRect(targetHull, alphaThreshold = 24)
+    assertTrue("Tactical target hull sprite must have non-empty opaque pixels", tight.width() > 24 && tight.height() > 24)
+
+    for (mode in listOf(
+      com.example.engine.RankedGameMode.SECTOR_CONVERGENCE,
+      com.example.engine.RankedGameMode.FLUX_CORE,
+    )) {
+      engine.deployToRankedMode(mode)
+      val safeR = (engine.safeZone.width() * 0.5f) * RiftCalibrationState.safeZoneScale
+      assertTrue(
+        "Point at safeR * 1.45f must be inside half-Safe-Zone-width ban perimeter ($mode)",
+        engine.isWithinBotBanPerimeter(4000f + safeR * 1.45f, 4000f),
+      )
+      assertFalse(
+        "Point at safeR * 2.15f must be outside half-Safe-Zone-width ban perimeter ($mode)",
+        engine.isWithinBotBanPerimeter(4000f + safeR * 2.15f, 4000f),
+      )
+
+      // Eliminated bot respawns inside Safe Zone and steers radially outward without firing
+      val bot = engine.ships.first { !it.isLocalPlayer }
+      val target = engine.ships.first { it !== bot && !it.isLocalPlayer }
+      engine.ships.retainAll { it === engine.localPlayer || it === bot || it === target }
+      engine.walls.clear()
+      engine.anomalies.clear()
+      engine.bullets.clear()
+      engine.bombs.clear()
+      engine.hitStopTimer = 0f
+
+      bot.x = 2200f
+      bot.y = 2200f
+      bot.vx = 0f
+      bot.vy = 0f
+      bot.respawnTimer = 0.02f
+      bot.flux = 0f
+      engine.stepSimulation(0.05f)
+      val respawnDist = hypot(bot.x - 4000f, bot.y - 4000f)
+      assertTrue(
+        "Respawned bot in $mode must spawn inside Safe Zone (dist=$respawnDist, safeR=$safeR)",
+        respawnDist <= safeR,
+      )
+      val startDist = hypot(bot.x - 4000f, bot.y - 4000f)
+      repeat(4) { engine.stepSimulation(0.05f) }
+      val radialDot = (bot.x - 4000f) * bot.vx + (bot.y - 4000f) * bot.vy
+      val endDist = hypot(bot.x - 4000f, bot.y - 4000f)
+      assertTrue(
+        "Bot exiting Safe Zone in $mode must accelerate radially outward (radialDot=$radialDot, startDist=$startDist, endDist=$endDist)",
+        radialDot > 0f || endDist > startDist + 1f,
+      )
+
+      // Armed bot outside ban perimeter must NOT fire at a target inside the emergence buffer (safeR * 1.45f)
+      engine.bullets.clear()
+      engine.bombs.clear()
+      engine.localPlayer.x = 1200f
+      engine.localPlayer.y = 1200f
+      engine.localPlayer.respawnTimer = 5f
+      bot.respawnTimer = 0f
+      bot.inSafeZone = false
+      bot.canFire = true
+      bot.x = 4000f + safeR * 2.25f
+      bot.y = 4000f
+      bot.vx = 0f
+      bot.vy = 0f
+      bot.angle = Math.PI.toFloat()
+      bot.gunTimer = 0f
+      bot.bombTimer = 0f
+      bot.flux = bot.maxFlux
+
+      target.respawnTimer = 0f
+      target.inSafeZone = false
+      target.x = 4000f + safeR * 1.45f
+      target.y = 4000f
+      target.vx = 0f
+      target.vy = 0f
+      target.flux = target.maxFlux
+      target.freq = bot.freq + 1
+
+      repeat(3) { engine.stepSimulation(0.05f) }
+      val botShotsFired = engine.bullets.count { it.ownerId == bot.id } + engine.bombs.count { it.ownerId == bot.id }
+      assertEquals("Armed bot outside ban perimeter must not fire at target inside emergence buffer ($mode)", 0, botShotsFired)
+    }
+  }
+
+  @Test
+  fun `build168_newCrateIcons_secondaryIconParity_andVersionLockstep`() {
+    for (buffType in 16..19) {
+      val bmp = RiftSpriteBaker.getBuffIconBitmap(buffType)
+      assertEquals("Crate buff icon $buffType width must be 68", 68, bmp.width)
+      assertEquals("Crate buff icon $buffType height must be 68", 68, bmp.height)
+      val bounds = RiftSpriteBaker.computeOpaqueBoundsRect(bmp, alphaThreshold = 24)
+      assertTrue("Crate buff icon $buffType must contain non-empty opaque pixels", bounds.width() > 16 && bounds.height() > 16)
+    }
+
+    assertTrue(
+      "Rift Frame PLASMA_SHIELD icon must resolve identically to Crate #16 bitmap",
+      RiftSpriteBaker.getSecondaryAbilityIconBitmap("PLASMA_SHIELD") === RiftSpriteBaker.getBuffIconBitmap(16),
+    )
+    assertTrue(
+      "Rift Frame FLUX_REGEN_AOE icon must resolve identically to Crate #17 bitmap",
+      RiftSpriteBaker.getSecondaryAbilityIconBitmap("FLUX_REGEN_AOE") === RiftSpriteBaker.getBuffIconBitmap(17),
+    )
+
+    assertEquals(168, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+  }
 }
+
 
 

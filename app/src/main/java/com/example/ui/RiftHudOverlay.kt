@@ -1921,7 +1921,7 @@ private fun SymmetricBottomConsoleLayout(
 
  @Composable
  fun RightWingInner(fillEqualSpace: Boolean) {
-  val shardDisplay = if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) "999K" else engine.riftShards.toString()
+  val shardDisplay = if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE.toString() else engine.riftShards.toString()
   val resonanceIcon =
    remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
     RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
@@ -2187,6 +2187,18 @@ private fun CircularRadarMinimap(
      val aPt = worldToRadar(if (bw.w >= bw.h) bw.x else bw.x + bw.w * 0.5f, if (bw.w >= bw.h) bw.y + bw.h * 0.5f else bw.y)
      val bPt = worldToRadar(if (bw.w >= bw.h) bw.x + bw.w else bw.x + bw.w * 0.5f, if (bw.w >= bw.h) bw.y + bw.h * 0.5f else bw.y + bw.h)
      drawLine(Color(0xFF00F5D4), aPt, bPt, strokeWidth = 2.2f)
+    }
+
+    for (zone in engine.fluxRegenZones) {
+     val isAlliedZone =
+      zone.ownerId == p.id ||
+       (engine.isTeamBasedRankedMode() && zone.ownerFreq == p.freq) ||
+       (engine.ships.firstOrNull { it.id == zone.ownerId }?.let { engine.areAllied(p, it) } == true)
+     val zPt = worldToRadar(zone.x, zone.y)
+     val zRad = (zone.radius * radarScale).coerceIn(3.2f, 14f)
+     val zColor = if (isAlliedZone) Color(0xFF34D399) else Color(0xFFFB7185)
+     drawCircle(zColor.copy(alpha = if (isAlliedZone) 0.24f else 0.20f), zRad, zPt)
+     drawCircle(zColor.copy(alpha = 0.88f), zRad, zPt, style = Stroke(width = 1.2f))
     }
 
     for (dc in engine.decoys) {
@@ -2462,6 +2474,7 @@ private fun ActivePowerupsDock(
   when {
    player.tractorBeamActive -> RiftCodex.BUFF_REGISTRY["TRACTOR_BEAM"]
    player.lanceBeamActive -> RiftCodex.BUFF_REGISTRY["LANCE_BEAM"]
+   player.plasmaShieldActive -> RiftCodex.BUFF_REGISTRY["PLASMA_SHIELD"]
    player.specialWeaponCharges > 0 && player.specialWeaponType != "NONE" -> RiftCodex.getBuffRegistryEntry(player.specialWeaponType)
    else -> null
   }
@@ -2469,7 +2482,7 @@ private fun ActivePowerupsDock(
   if (activeSpecialReg != null) {
    val specVal =
     when {
-     player.tractorBeamActive || player.lanceBeamActive -> "ON"
+     player.tractorBeamActive || player.lanceBeamActive || player.plasmaShieldActive -> "ON"
      player.specialWeaponStacks > 1 -> "x${player.specialWeaponStacks}"
      else -> "[${player.specialWeaponCharges}]"
     }
@@ -2484,6 +2497,9 @@ private fun ActivePowerupsDock(
    )
   }
   add(PermanentUpgradeSlot(9, "BNC", when { player.hasBouncingBulletsUpgrade -> "ON"; player.spec.primaryBounces > 0 -> "NAT"; else -> "OFF" }, player.hasBouncingBulletsUpgrade || player.spec.primaryBounces > 0, Color(0xFFA855F7)))
+  add(PermanentUpgradeSlot(18, "MAG", if (player.pickupMagnetStacks > 0) "x${player.pickupMagnetStacks}" else "OFF", player.pickupMagnetStacks > 0, Color(0xFF38BDF8)))
+  val aegLabel = when (player.damageShieldStacks) { 1 -> "-10%"; 2 -> "-18%"; 3 -> "-25%"; else -> "OFF" }
+  add(PermanentUpgradeSlot(19, "AEG", aegLabel, player.damageShieldStacks > 0, Color(0xFFFACC15)))
   add(PermanentUpgradeSlot(-10, "SPD", "+$spdPct%", player.speedOverchargeStacks > 0, Color(0xFF38BDF8)))
   add(PermanentUpgradeSlot(-11, "THR", "+$thrPct%", player.thrustOverchargeStacks > 0, Color(0xFFF59E0B)))
   add(PermanentUpgradeSlot(-13, "TURN", "+$turnPct%", player.turnOverchargeStacks > 0, Color(0xFFEC4899)))

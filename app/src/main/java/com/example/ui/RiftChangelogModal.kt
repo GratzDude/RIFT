@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 165
+const val CURRENT_RIFT_BUILD_VERSION = 168
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 168,
+      versionTag = "v1.0.168 // BUILD #168",
+      releaseDate = "Nov 29, 2026",
+      headline = "Bespoke Supply Crate & Rift Frame Secondary Icons, In-Arena HUD 999 / MAG / AEG / Flux Conduit Radar Parity & Version-Test Hardening",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Bespoke Pre-Baked Icons for Crates 16..19 & Rift Frame Secondary Parity: Added dedicated vector emblems for Plasma Shield, Flux Conduit, Magnet Field, and Aegis Plating across Supply Crates, Codex cards, HUD badges, and the Rift Frame Secondary picker.",
+          "In-Arena HUD & Radar Parity: Aligned the bottom-right in-arena Rift Shards display to 999 in tester mode, surfaced live Plasma Shield ON plus Magnet Field (MAG) and Aegis Plating (AEG) badges in the powerup dock, and rendered allied and hostile Flux Conduit fields directly on the circular radar minimap.",
+          "Rift Frame Secondary Copy & Regression Hardening: Added crisp four-word Rift Frame secondary descriptions for Plasma Shield and Flux Conduit, relaxed historical build-number assertions to forward-compatible bounds, and added automated verification for Builds #166 through #168.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 167,
+      versionTag = "v1.0.167 // BUILD #167",
+      releaseDate = "Nov 29, 2026",
+      headline = "1:1 Live Bot-vs-Bot Bounded Mini-Rift in Overwatch, Dark Gunmetal Target Hull & Safe-Zone Bot Respawn Buffer",
+      badgeLabel = "MINI-RIFT & SAFE EXIT",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "1:1 Live Bot-vs-Bot Bounded Mini-Rift in Overwatch: Replaced the old split animation with a full-circle deep-space mini-Rift inside Ship Inspect and Cosmetics Picker where the selected fighter battles a live training bot at true playfield scale with real Newtonian drift, bouncing shots, class abilities, active Hull Skins, Leader Halos, and Kill Finisher detonations.",
+          "Dark Gunmetal Tactical Target Hull Sprite: Added a distinct 128x128 brushed-gunmetal stock training hull with amber calibration chevrons and twin thrusters so players can clearly read how each fighter's primary and secondary weapons land and bounce.",
+          "Safe-Zone Bot Respawn & Emergence Non-Aggression Buffer: Bots eliminated in Convergence and Flux Core now respawn inside the Safe Zone, steer cleanly outward without firing, and respect a half-Safe-Zone-width emergence buffer where bots never target or shoot ships exiting safety.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 166,
+      versionTag = "v1.0.166 // BUILD #166",
+      releaseDate = "Nov 29, 2026",
+      headline = "Phone-Readable Hangar & Rift Frame Scale, 3-Slot Cosmetics Carousel, Ship & Stat Compare, and Radial Stat Dials",
+      badgeLabel = "HANGAR & RADIAL STATS",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Phone-Readable Hangar Deck & 2-Ship / Single-Stat Compare: Flipped the top Charged Ship hero card with enlarged text on the left and a larger hull preview on the right, packed the 2x5 ship roster cleanly with zero selection jump, and added a bottom-left COMPARE button plus tappable 2-line stat tiles that rank all 10 ships or compare any two hulls side-by-side.",
+          "3-Slot Cosmetics Loadout Bay & Overwatch Carousel: Simplified the right cosmetics wing into three zero-scroll loadout slot cards (Hull Skin, Kill Finisher, Leader Halo) that open a live Overwatch carousel with instant preview, equip, and Rift Shard unlock controls.",
+          "Rift Frame < HANGAR Top Scoop, Bottom DONE Scoop & 270-Degree Radial Stat Dials: Replaced Rift Frame's tiny horizontal sliders with five large 2-line stat buttons wired directly to the 270-degree radial dial, added contextual bottom-scoop DONE controls, and routed Rift Frame's top scoop straight back to Hangar Deck.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 165,
       versionTag = "v1.0.165 // BUILD #165",
       releaseDate = "Nov 29, 2026",
       headline = "4 New Supply Crates (Plasma Shield, Magnet Field, Aegis Plating, Flux Conduit) & Universal Aimable Secondaries",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "4 CRATES & AIMING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

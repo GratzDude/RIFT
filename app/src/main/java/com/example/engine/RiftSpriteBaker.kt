@@ -438,6 +438,7 @@ object RiftSpriteBaker {
   var customShip9HostileBitmap: Bitmap
     private set
   private var lastCustomShip9Recipe: CustomHullVisualRecipe? = null
+  @Volatile private var tacticalTargetHullBitmap: Bitmap? = null
 
   init {
     // Pre-warm fixed Rift palette cloud-puff shaders before baking Rift icons
@@ -485,7 +486,7 @@ object RiftSpriteBaker {
     customShip9HostileBitmap = bakeCustomShip9Bitmap(initialRecipe, 256, isAllied = false, hullTrimStyle = 0)
 
     val buffs = mutableMapOf<Int, Bitmap>()
-    for (buffType in 0..15) {
+    for (buffType in 0..19) {
       buffs[buffType] = bakeBuffIconBitmap(buffType, 68)
     }
     buffs[-10] = bakeBuffIconBitmap(-10, 68) // Speed Overcharge
@@ -623,12 +624,245 @@ object RiftSpriteBaker {
       riftAnomalyIconBitmaps = buildRiftAnomalyIconMap()
       trimmedShipSpriteCache.clear()
       shipRelightBundleCache.clear()
+      tacticalTargetHullBitmap = null
       prebakeWeaponEmblemCachesLocked()
       spriteVisualRevision++
     }
   }
 
   fun rebuildAllForgeSprites() = invalidateAllVisualTargets()
+
+  fun getTacticalTargetHullSprite(): Bitmap {
+    tacticalTargetHullBitmap?.let { if (!it.isRecycled) return it }
+    return synchronized(cacheLock) {
+      tacticalTargetHullBitmap?.let { if (!it.isRecycled) return@synchronized it }
+      val baked = bakeTacticalTargetHullBitmap(128)
+      tacticalTargetHullBitmap = baked
+      baked
+    }
+  }
+
+  private fun bakeTacticalTargetHullBitmap(sizePx: Int = 128): Bitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val s = sizePx / 128f
+    val cy = sizePx * 0.5f
+
+    // Soft dark drop contact shadow for 2.5D depth
+    val shadowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(120, 2, 6, 17)
+      }
+    c.drawOval(RectF(14f * s, 26f * s, 114f * s, 102f * s), shadowPaint)
+
+    // Recessed twin rear thrusters with warm amber exhaust ports
+    val thrusterHousingPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#0F172A")
+      }
+    val thrusterRimPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f * s
+        color = Color.parseColor("#475569")
+      }
+    val exhaustPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            12f * s,
+            cy,
+            28f * s,
+            cy,
+            intArrayOf(
+              Color.parseColor("#FDE68A"),
+              Color.parseColor("#F59E0B"),
+              Color.parseColor("#92400E"),
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    val topNozzle = RectF(16f * s, 41f * s, 32f * s, 56f * s)
+    val botNozzle = RectF(16f * s, 72f * s, 32f * s, 87f * s)
+    c.drawRoundRect(topNozzle, 3f * s, 3f * s, thrusterHousingPaint)
+    c.drawRoundRect(botNozzle, 3f * s, 3f * s, thrusterHousingPaint)
+    c.drawRoundRect(RectF(14f * s, 44f * s, 25f * s, 53f * s), 2.5f * s, 2.5f * s, exhaustPaint)
+    c.drawRoundRect(RectF(14f * s, 75f * s, 25f * s, 84f * s), 2.5f * s, 2.5f * s, exhaustPaint)
+    c.drawRoundRect(topNozzle, 3f * s, 3f * s, thrusterRimPaint)
+    c.drawRoundRect(botNozzle, 3f * s, 3f * s, thrusterRimPaint)
+
+    // Swept trapezoidal wing strakes (dark brushed gunmetal 5-stop metallic bevel)
+    val wingPath =
+      Path().apply {
+        moveTo(26f * s, 34f * s)
+        lineTo(52f * s, 14f * s)
+        lineTo(80f * s, 20f * s)
+        lineTo(94f * s, 44f * s)
+        lineTo(94f * s, 84f * s)
+        lineTo(80f * s, 108f * s)
+        lineTo(52f * s, 114f * s)
+        lineTo(26f * s, 94f * s)
+        close()
+      }
+    val wingPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            26f * s,
+            14f * s,
+            94f * s,
+            114f * s,
+            intArrayOf(
+              Color.parseColor("#0F172A"),
+              Color.parseColor("#1E293B"),
+              Color.parseColor("#334155"),
+              Color.parseColor("#475569"),
+              Color.parseColor("#1E293B"),
+            ),
+            floatArrayOf(0f, 0.25f, 0.50f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(wingPath, wingPaint)
+
+    // Main angular stock-fighter fuselage + blunt armored nose cone facing right (+X)
+    val hullPath =
+      Path().apply {
+        moveTo(24f * s, 44f * s)
+        lineTo(44f * s, 34f * s)
+        lineTo(88f * s, 37f * s)
+        lineTo(114f * s, 48f * s)
+        lineTo(117f * s, 56f * s)
+        lineTo(117f * s, 72f * s)
+        lineTo(114f * s, 80f * s)
+        lineTo(88f * s, 91f * s)
+        lineTo(44f * s, 94f * s)
+        lineTo(24f * s, 84f * s)
+        close()
+      }
+    val hullPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            24f * s,
+            34f * s,
+            117f * s,
+            94f * s,
+            intArrayOf(
+              Color.parseColor("#0F172A"),
+              Color.parseColor("#1E293B"),
+              Color.parseColor("#475569"),
+              Color.parseColor("#334155"),
+              Color.parseColor("#0F172A"),
+            ),
+            floatArrayOf(0f, 0.24f, 0.48f, 0.74f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(hullPath, hullPaint)
+
+    // Dorsal spine bevel plate
+    val dorsalPath =
+      Path().apply {
+        moveTo(34f * s, 50f * s)
+        lineTo(96f * s, 48f * s)
+        lineTo(108f * s, 56f * s)
+        lineTo(108f * s, 72f * s)
+        lineTo(96f * s, 80f * s)
+        lineTo(34f * s, 78f * s)
+        close()
+      }
+    val dorsalPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader =
+          LinearGradient(
+            34f * s,
+            48f * s,
+            34f * s,
+            80f * s,
+            intArrayOf(
+              Color.parseColor("#475569"),
+              Color.parseColor("#334155"),
+              Color.parseColor("#1E293B"),
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP,
+          )
+      }
+    c.drawPath(dorsalPath, dorsalPaint)
+
+    // High-contrast tactical amber-gold dorsal target stripe & calibration chevrons
+    val amberFillPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#F59E0B")
+      }
+    val goldAccentPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.8f * s
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.MITER
+        color = Color.parseColor("#FACC15")
+      }
+    // Center dorsal target stripe
+    c.drawRect(RectF(40f * s, 60.5f * s, 102f * s, 67.5f * s), amberFillPaint)
+    // Wing tactical calibration stripes
+    c.drawLine(52f * s, 24f * s, 74f * s, 28f * s, goldAccentPaint)
+    c.drawLine(52f * s, 104f * s, 74f * s, 100f * s, goldAccentPaint)
+    // Forward calibration chevrons pointing +X
+    val chevron1 =
+      Path().apply {
+        moveTo(76f * s, 50f * s)
+        lineTo(86f * s, cy)
+        lineTo(76f * s, 78f * s)
+      }
+    val chevron2 =
+      Path().apply {
+        moveTo(88f * s, 52f * s)
+        lineTo(97f * s, cy)
+        lineTo(88f * s, 76f * s)
+      }
+    c.drawPath(chevron1, goldAccentPaint)
+    c.drawPath(chevron2, goldAccentPaint)
+
+    // Dark recessed canopy slit & crisp panel seam lines
+    val seamPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * s
+        color = Color.parseColor("#090D16")
+      }
+    val edgeHighlightPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * s
+        color = Color.argb(180, 148, 163, 184)
+      }
+    c.drawPath(wingPath, seamPaint)
+    c.drawPath(hullPath, edgeHighlightPaint)
+    c.drawPath(dorsalPath, seamPaint)
+    c.drawLine(56f * s, 35f * s, 56f * s, 93f * s, seamPaint)
+    c.drawLine(86f * s, 38f * s, 86f * s, 90f * s, seamPaint)
+
+    // Armored nose sensor visor
+    val visorPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FACC15")
+      }
+    c.drawRoundRect(RectF(103f * s, 56f * s, 113f * s, 72f * s), 2f * s, 2f * s, thrusterHousingPaint)
+    c.drawRoundRect(RectF(106f * s, 59f * s, 112f * s, 69f * s), 1.5f * s, 1.5f * s, visorPaint)
+
+    return bmp
+  }
 
   /**
    * Prewarms heavy procedural sprites (all 224x224 Space Obstacle variants + normal maps, active hull
@@ -3605,7 +3839,7 @@ object RiftSpriteBaker {
         }
       }
     }
-    if (buffType in 0..15 || buffType in -14..-10) {
+    if (buffType in 0..19 || buffType in -14..-10) {
       val fallback = buffIconBitmaps[buffType] ?: buffIconBitmaps[10]!!
       if (hubAssetContext != null) {
         synchronized(cacheLock) {
@@ -3623,7 +3857,7 @@ object RiftSpriteBaker {
         return baked
       }
     }
-    return buffIconBitmaps[buffType.mod(16)] ?: buffIconBitmaps[0]!!
+    return buffIconBitmaps[buffType.mod(20)] ?: buffIconBitmaps[0]!!
   }
 
   fun getPrimaryWeaponIconBitmap(primaryId: String): Bitmap {
@@ -3652,6 +3886,8 @@ object RiftSpriteBaker {
       clean.equals("SH" + "OTGUN", ignoreCase = true) -> "SHATTER_CONE"
       clean.equals("MI" + "SSILE", ignoreCase = true) -> "SEEKER_TORPEDO"
       clean.equals("DISC", ignoreCase = true) -> "CHAKRAM"
+      clean == "PLASMA" || clean == "CORONA" -> "PLASMA_SHIELD"
+      clean == "CONDUIT" || clean == "FLUX_CONDUIT" || clean == "FLUX_REGEN" -> "FLUX_REGEN_AOE"
       else -> clean
     }
   }
@@ -3687,6 +3923,8 @@ object RiftSpriteBaker {
         "PROX_SEEKER" -> 13
         "LANCE_BEAM" -> 14
         "CHAKRAM" -> 15
+        "PLASMA_SHIELD" -> 16
+        "FLUX_REGEN_AOE" -> 17
         else -> Int.MIN_VALUE
       }
     if (crateBuffIndex != Int.MIN_VALUE) {
@@ -4404,6 +4642,10 @@ object RiftSpriteBaker {
         13 -> Color.parseColor("#FACC15") // Proximity-Lock Infinite Missile
         14 -> Color.parseColor("#A855F7") // Continuous Lance Beam
         15 -> Color.parseColor("#F59E0B") // Chakram (8-Slice Pizza-Colored Spiked Saw-Disc)
+        16 -> Color.parseColor("#FB7185") // Plasma Shield (Toggleable Crimson-Orange Plasma Corona)
+        17 -> Color.parseColor("#34D399") // Flux Conduit (Allied Emerald-Cyan Flux Recharge Field)
+        18 -> Color.parseColor("#38BDF8") // Magnet Field (Sky-Blue Horseshoe Pickup Magnet)
+        19 -> Color.parseColor("#FACC15") // Aegis Plating (Solar-Gold Layered Hex Armor Shield)
         -10 -> Color.parseColor("#38BDF8") // Speed Overcharge (+8% x3)
         -11 -> Color.parseColor("#F59E0B") // Thrust Overcharge (+8% x3)
         -12 -> Color.parseColor("#10B981") // Reactor Overcharge (+8% x3)
@@ -4687,6 +4929,128 @@ object RiftSpriteBaker {
       15 -> {
         // CHAKRAM: 8-slice pizza-colored spiked saw-disc
         drawChakramDiscOnCanvas(c, cx, cy, r * 0.62f, spinAngleRad = 0.22f)
+      }
+      16 -> {
+        // PLASMA SHIELD: Crimson-orange double corona ring + 8 radial flare arcs + bright diamond core
+        val flarePaint =
+          Paint(glyphStrokePaint).apply {
+            color = Color.parseColor("#F97316")
+            strokeWidth = 2.3f
+          }
+        c.drawCircle(cx, cy, r * 0.50f, glyphStrokePaint)
+        c.drawCircle(cx, cy, r * 0.30f, flarePaint)
+        c.drawCircle(cx, cy, r * 0.30f, innerRimPaint)
+        for (i in 0 until 8) {
+          val a = (Math.PI * 0.25 * i).toFloat()
+          val x0 = cx + kotlin.math.cos(a) * r * 0.36f
+          val y0 = cy + kotlin.math.sin(a) * r * 0.36f
+          val x1 = cx + kotlin.math.cos(a) * r * 0.62f
+          val y1 = cy + kotlin.math.sin(a) * r * 0.62f
+          c.drawLine(x0, y0, x1, y1, if (i % 2 == 0) glyphStrokePaint else flarePaint)
+        }
+        val coreDiamond =
+          Path().apply {
+            moveTo(cx, cy - r * 0.20f)
+            lineTo(cx + r * 0.16f, cy)
+            lineTo(cx, cy + r * 0.20f)
+            lineTo(cx - r * 0.16f, cy)
+            close()
+          }
+        c.drawPath(coreDiamond, glyphFillPaint)
+      }
+      17 -> {
+        // FLUX CONDUIT: Emerald-cyan concentric recharge ring + bold center '+' + 4 inward conduit ticks
+        val conduitOuter =
+          Paint(glyphStrokePaint).apply {
+            color = Color.parseColor("#00F5D4")
+            strokeWidth = 2.3f
+          }
+        c.drawCircle(cx, cy, r * 0.56f, conduitOuter)
+        c.drawCircle(cx, cy, r * 0.34f, glyphStrokePaint)
+        val tickPairs =
+          listOf(
+            Pair(cx - r * 0.64f to cy, cx - r * 0.42f to cy),
+            Pair(cx + r * 0.64f to cy, cx + r * 0.42f to cy),
+            Pair(cx to cy - r * 0.64f, cx to cy - r * 0.42f),
+            Pair(cx to cy + r * 0.64f, cx to cy + r * 0.42f),
+          )
+        for ((start, end) in tickPairs) {
+          c.drawLine(start.first, start.second, end.first, end.second, glyphCoreStroke)
+        }
+        val plusPaint =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.WHITE
+          }
+        c.drawLine(cx - r * 0.20f, cy, cx + r * 0.20f, cy, plusPaint)
+        c.drawLine(cx, cy - r * 0.20f, cx, cy + r * 0.20f, plusPaint)
+      }
+      18 -> {
+        // MAGNET FIELD: Sky-blue horseshoe U-magnet + metallic silver pole tips + 2 inward pull arcs
+        val magnetArcRect = RectF(cx - r * 0.34f, cy - r * 0.18f, cx + r * 0.34f, cy + r * 0.50f)
+        val bodyPaint =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5.0f
+            strokeCap = Paint.Cap.BUTT
+            color = Color.parseColor("#38BDF8")
+          }
+        val polePaint =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5.0f
+            strokeCap = Paint.Cap.BUTT
+            color = Color.parseColor("#E0F2FE")
+          }
+        c.drawArc(magnetArcRect, 0f, 180f, false, bodyPaint)
+        c.drawLine(cx - r * 0.34f, cy + r * 0.16f, cx - r * 0.34f, cy - r * 0.14f, bodyPaint)
+        c.drawLine(cx + r * 0.34f, cy + r * 0.16f, cx + r * 0.34f, cy - r * 0.14f, bodyPaint)
+        c.drawLine(cx - r * 0.34f, cy - r * 0.14f, cx - r * 0.34f, cy - r * 0.32f, polePaint)
+        c.drawLine(cx + r * 0.34f, cy - r * 0.14f, cx + r * 0.34f, cy - r * 0.32f, polePaint)
+        val pullRect1 = RectF(cx - r * 0.38f, cy - r * 0.58f, cx + r * 0.38f, cy - r * 0.22f)
+        val pullRect2 = RectF(cx - r * 0.22f, cy - r * 0.48f, cx + r * 0.22f, cy - r * 0.24f)
+        c.drawArc(pullRect1, 200f, 140f, false, glyphCoreStroke)
+        c.drawArc(pullRect2, 205f, 130f, false, glyphCoreStroke)
+      }
+      19 -> {
+        // AEGIS PLATING: Solar-gold & cyan layered hex armor shield + 3 stacked chevron armor bands
+        val shieldPath =
+          Path().apply {
+            moveTo(cx, cy - r * 0.54f)
+            lineTo(cx + r * 0.46f, cy - r * 0.26f)
+            lineTo(cx + r * 0.40f, cy + r * 0.22f)
+            lineTo(cx, cy + r * 0.56f)
+            lineTo(cx - r * 0.40f, cy + r * 0.22f)
+            lineTo(cx - r * 0.46f, cy - r * 0.26f)
+            close()
+          }
+        val shieldFill =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(85, 250, 204, 21)
+          }
+        val cyanBandPaint =
+          Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = Color.parseColor("#38BDF8")
+          }
+        c.drawPath(shieldPath, shieldFill)
+        c.drawPath(shieldPath, glyphStrokePaint)
+        for ((idx, yOff) in listOf(-r * 0.18f, 0.02f * r, r * 0.22f).withIndex()) {
+          val halfW = r * (0.28f - idx * 0.04f)
+          val chev =
+            Path().apply {
+              moveTo(cx - halfW, cy + yOff - r * 0.08f)
+              lineTo(cx, cy + yOff + r * 0.10f)
+              lineTo(cx + halfW, cy + yOff - r * 0.08f)
+            }
+          c.drawPath(chev, if (idx == 1) glyphCoreStroke else cyanBandPaint)
+        }
       }
       -11 -> {
         // THRUST OVERCHARGE (+8% x3): Twin vector thruster nozzles with high-impulse flare

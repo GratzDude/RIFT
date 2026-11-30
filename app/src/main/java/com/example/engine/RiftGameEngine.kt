@@ -3450,8 +3450,9 @@ class RiftGameEngine(
 
   fun isWithinBotBanPerimeter(x: Float, y: Float): Boolean {
     if (!hasActiveSafeZone()) return false
-    val margin = RiftCalibrationState.botSafeZoneBanMargin
-    return hypot(x - arenaCenterX, y - arenaCenterY) <= getSafeZoneRadius() + margin
+    val safeR = getSafeZoneRadius()
+    val halfSafeZoneWidth = safeR // Safe Zone diameter = 2 * safeR -> half width = safeR -> outer ring = safeR * 2.0f
+    return hypot(x - arenaCenterX, y - arenaCenterY) <= safeR + halfSafeZoneWidth
   }
 
   fun circleIntersectsWalls(cx: Float, cy: Float, r: Float): Boolean {
@@ -3947,12 +3948,16 @@ class RiftGameEngine(
         (customBotCap == null || customBotCap > 0)
     val maxBotsAllowed = customBotCap ?: 24
     var botIdx = 0
+    val botsSpawnInSafeZone =
+      hasActiveSafeZone() && !isStasisBreachRulesActive() && !isEphemeralPracticeRift
     if (botsAllowed) {
       if (isTeamMode) {
         while (friendlyCount < perTeamTarget && botIdx < maxBotsAllowed) {
           val shipId = ((botIdx * 3) % 9) + 1
           val spec = RiftCodex.getShipById(shipId)
-          val pos = getSkirmishGateSpawnPosition(0)
+          val pos =
+            if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getSkirmishGateSpawnPosition(0)
+          val inSafe = botsSpawnInSafeZone && isInsideSafeZone(pos.first, pos.second)
           val bot =
             ShipEntity(
               id = "bot_ally_$botIdx",
@@ -3971,6 +3976,11 @@ class RiftGameEngine(
               bounty = 100,
               phaseShieldTimer = 3.0f,
               warpInAnimTimer = 0.65f,
+              inSafeZone = inSafe,
+              wasInSafeZone = inSafe,
+              weaponsLocked = inSafe,
+              canFire = !inSafe,
+              weaponState = if (inSafe) "DISARMED" else "ARMED",
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -3981,7 +3991,9 @@ class RiftGameEngine(
         while (rivalCount < perTeamTarget && botIdx < maxBotsAllowed) {
           val shipId = ((botIdx * 5 + 1) % 9) + 1
           val spec = RiftCodex.getShipById(shipId)
-          val pos = getSkirmishGateSpawnPosition(1)
+          val pos =
+            if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getSkirmishGateSpawnPosition(1)
+          val inSafe = botsSpawnInSafeZone && isInsideSafeZone(pos.first, pos.second)
           val bot =
             ShipEntity(
               id = "bot_rival_$botIdx",
@@ -4000,6 +4012,11 @@ class RiftGameEngine(
               bounty = 100,
               phaseShieldTimer = 3.0f,
               warpInAnimTimer = 0.65f,
+              inSafeZone = inSafe,
+              wasInSafeZone = inSafe,
+              weaponsLocked = inSafe,
+              canFire = !inSafe,
+              weaponState = if (inSafe) "DISARMED" else "ARMED",
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -4016,7 +4033,9 @@ class RiftGameEngine(
         while (updated.size < maxTotalPlayers && botIdx < maxBotsAllowed) {
           val shipId = ((botIdx * 5 + 1) % 9) + 1
           val spec = RiftCodex.getShipById(shipId)
-          val pos = getOuterGateSpawnPosition(1)
+          val pos =
+            if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getOuterGateSpawnPosition(1)
+          val inSafe = botsSpawnInSafeZone && isInsideSafeZone(pos.first, pos.second)
           val bot =
             ShipEntity(
               id = "bot_rival_$botIdx",
@@ -4034,6 +4053,11 @@ class RiftGameEngine(
               weaponAngle = PI.toFloat(),
               bounty = 100,
               warpInAnimTimer = 0.65f,
+              inSafeZone = inSafe,
+              wasInSafeZone = inSafe,
+              weaponsLocked = inSafe,
+              canFire = !inSafe,
+              weaponState = if (inSafe) "DISARMED" else "ARMED",
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -9341,6 +9365,14 @@ class RiftGameEngine(
     dist: Float,
     minFluxRatio: Float = 0.26f,
   ) {
+    if (
+      isInsideSafeZone(bot.x, bot.y) ||
+        isWithinBotBanPerimeter(bot.x, bot.y) ||
+        isInsideSafeZone(target.x, target.y) ||
+        isWithinBotBanPerimeter(target.x, target.y)
+    ) {
+      return
+    }
     val botSkill = currentCustomGame?.botSkillLevel?.coerceIn(0, 3) ?: 1
     val leadScale =
       when (botSkill) {
@@ -9444,7 +9476,7 @@ class RiftGameEngine(
     isBotFluxCoreCarrier: Boolean,
     lowFluxRetreat: Boolean,
   ) {
-    if (isInsideSafeZone(bot.x, bot.y)) return
+    if (isInsideSafeZone(bot.x, bot.y) || isWithinBotBanPerimeter(bot.x, bot.y)) return
 
     if (bot.tractorBeamActive) {
       if (fluxRatio < 0.30f || primaryTarget == null || primaryTargetDist > 610f) {
@@ -9509,7 +9541,7 @@ class RiftGameEngine(
   }
 
   private fun updateAiBot(bot: ShipEntity, dt: Float) {
-    if (bot.respawnTimer > 0f || !bot.canFire) return
+    if (bot.respawnTimer > 0f) return
     bot.afterburning = false
 
     val isFluxCoreMode = isFluxCoreRulesActive()
@@ -9562,6 +9594,27 @@ class RiftGameEngine(
       return
     }
 
+    // Safe-Zone Emergence Exit: bots spawned inside Safe Zone steer smoothly radially outward without firing
+    if (hasActiveSafeZone() && (bot.inSafeZone || isInsideSafeZone(bot.x, bot.y))) {
+      val dxOut = bot.x - arenaCenterX
+      val dyOut = bot.y - arenaCenterY
+      val outAng =
+        if (hypot(dxOut, dyOut) > 12f) {
+          atan2(dyOut, dxOut)
+        } else {
+          (bot.aiSeed % (2f * PI.toFloat()))
+        }
+      val damp = 0.30.pow(dt.toDouble()).toFloat()
+      bot.vx = bot.vx * damp + cos(outAng) * bot.spec.thrust * 0.96f * dt
+      bot.vy = bot.vy * damp + sin(outAng) * bot.spec.thrust * 0.96f * dt
+      bot.angle = outAng
+      bot.weaponAngle = outAng
+      bot.independentAimActive = false
+      return
+    }
+
+    if (!bot.canFire) return
+
     val fluxRatio = bot.flux / bot.maxFlux
     val lowFluxRetreat = fluxRatio < RiftCalibrationState.botRetreatFluxRatio
     val insideSafeBanZone = isWithinBotBanPerimeter(bot.x, bot.y)
@@ -9602,9 +9655,9 @@ class RiftGameEngine(
         hasActiveSafeZone() &&
         hypot(bot.x - arenaCenterX, bot.y - arenaCenterY) <= getSafeZoneRadius() + 300f
 
-    if (nearSafeForCarrier || (!lowFluxRetreat && insideSafeBanZone)) {
-      val cx = WORLD_SIZE / 2f
-      val cy = WORLD_SIZE / 2f
+    if (nearSafeForCarrier || insideSafeBanZone) {
+      val cx = arenaCenterX
+      val cy = arenaCenterY
       val radialAway = atan2(bot.y - cy, bot.x - cx)
       val tangSign = if ((bot.aiSeed.toInt() and 1) == 0) 0.44f else -0.44f
       val awayAngle = if (nearSafeForCarrier) (radialAway + tangSign) else radialAway
@@ -9614,10 +9667,11 @@ class RiftGameEngine(
       if (hypot(bot.vx, bot.vy) > 2f) {
         bot.angle = atan2(bot.vy, bot.vx)
       }
-      if (isBotFluxCoreCarrier) {
+      if (isBotFluxCoreCarrier && !insideSafeBanZone) {
         triggerBotDefensiveRepel(bot, triggerRadius = 210f)
       } else {
         bot.weaponAngle = bot.angle
+        bot.independentAimActive = false
       }
       return
     }
@@ -9647,7 +9701,7 @@ class RiftGameEngine(
           !other.isCloaked &&
           !other.isInStasisBrig &&
           !isInsideSafeZone(other.x, other.y) &&
-          (isFluxCoreMode || !isWithinBotBanPerimeter(other.x, other.y))
+          !isWithinBotBanPerimeter(other.x, other.y)
       ) {
         val d = hypot(other.x - bot.x, other.y - bot.y)
         if (d < nearestDist) {
@@ -10988,6 +11042,8 @@ class RiftGameEngine(
           val pos =
             when {
               isStasisBreachRulesActive() && s.isInStasisBrig -> getStasisBrigPrisonerSpawnPosition(s.freq)
+              hasActiveSafeZone() && !isStasisBreachRulesActive() && !isEphemeralPracticeRift && !s.isHuman ->
+                getSafeZoneSpawnPosition()
               isTeamBasedRankedMode() || !hasActiveSafeZone() -> getSkirmishGateSpawnPosition(s.freq)
               s.isLocalPlayer && isEphemeralPracticeRift -> getPracticeRiftOpenSpawnPosition()
               s.isLocalPlayer -> getSafeZoneSpawnPosition()

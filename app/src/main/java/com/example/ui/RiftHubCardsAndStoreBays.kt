@@ -718,6 +718,8 @@ internal fun HangarLeftRosterBay(
   shipResonanceFor: (Int) -> Int,
   skinForShip: (Int) -> Int,
   onTapShip: (Int) -> Unit,
+  compareShipIds: List<Int> = emptyList(),
+  onOpenCompare: () -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val heroShipId =
@@ -746,235 +748,266 @@ internal fun HangarLeftRosterBay(
     modifier =
       Modifier.fillMaxSize()
         .padding(end = 14.dp)
-        .verticalScroll(rememberScrollState())
         .testTag("hangar_left_roster_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(4.dp)),
   ) {
-    // Hero Charged Ship Pod (104dp fixed height so all 10 roster cells fit cleanly on 960x540 without scrolling)
-    Row(
+    Column(
       modifier =
-        Modifier.fillMaxWidth()
-          .height(104.dp)
-          .minimumInteractiveComponentSize()
-          .cockpitReticleSurface(
-            accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-            isSelected = heroIsSelected || heroIsCharged,
-            drawCornerTicks = true,
-            featherAlpha = if (heroIsSelected) 0.50f else 0.36f,
-          )
-          .clickable { onTapShip(heroShip.id) }
-          .padding(horizontal = 8.dp, vertical = 6.dp)
-          .testTag("hangar_hero_charged_ship_card"),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Spinning25dShipWithOrbitingFlux(
-        shipId = heroShip.id,
-        shipSpinDeg = shipSpinDeg,
-        fluxOrbitRad = fluxOrbitRad,
-        isCharged = heroIsCharged,
-        isBestShip = heroIsBest,
-        isSelected = heroIsSelected,
-        sizeDp = 70.dp,
-        trimStyleOverride = heroSkin,
-      )
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+      // Flipped Hero Charged Ship Pod: ALL text on LEFT, larger Charged Ship sprite on RIGHT
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(98.dp)
+            .minimumInteractiveComponentSize()
+            .cockpitReticleSurface(
+              accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+              isSelected = heroIsSelected || heroIsCharged,
+              drawCornerTicks = true,
+              featherAlpha = if (heroIsSelected) 0.50f else 0.36f,
+            )
+            .clickable { onTapShip(heroShip.id) }
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .testTag("hangar_hero_charged_ship_card"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-          text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
-          color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
-          fontSize = 8.4.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.8.sp,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Text(
-          text = heroDisplayName,
-          color = Color.White,
-          fontSize = 13.0.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Text(
-          text = cleanShipRoleSummary(heroShip.id),
-          color = Color(0xFFCBD5E1),
-          fontSize = 8.6.sp,
-          fontWeight = FontWeight.SemiBold,
-          fontFamily = FontFamily.SansSerif,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          ResonanceCrestIcon(sizeDp = 11.dp)
           Text(
-            text = formatOverwatchResonance(heroRes),
-            color = Color(0xFFFFD700),
-            fontSize = 10.2.sp,
+            text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
+            color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
+            fontSize = 9.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.8.sp,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
-          if (heroIsBest) {
+          Text(
+            text = heroDisplayName,
+            color = Color.White,
+            fontSize = 14.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+          Text(
+            text = cleanShipRoleSummary(heroShip.id),
+            color = Color(0xFFCBD5E1),
+            fontSize = 10.0.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.SansSerif,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            ResonanceCrestIcon(sizeDp = 12.dp)
             Text(
-              text = "• BEST",
-              color = Color(0xFFFACC15),
-              fontSize = 8.4.sp,
+              text = formatOverwatchResonance(heroRes),
+              color = Color(0xFFFFD700),
+              fontSize = 11.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
+            if (heroIsBest) {
+              Text(
+                text = "• BEST",
+                color = Color(0xFFFACC15),
+                fontSize = 9.2.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            }
+          }
+        }
+        Spinning25dShipWithOrbitingFlux(
+          shipId = heroShip.id,
+          shipSpinDeg = shipSpinDeg,
+          fluxOrbitRad = fluxOrbitRad,
+          isCharged = heroIsCharged,
+          isBestShip = heroIsBest,
+          isSelected = heroIsSelected,
+          sizeDp = 76.dp,
+          trimStyleOverride = heroSkin,
+        )
+      }
+
+      // Phone-Readable 2-Column x 5-Row All-10 Ship Roster (zero hover-scale animation, tight 2.5dp gaps, 44dp sprites)
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.5.dp),
+      ) {
+        shipPairs.forEach { pair ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+          ) {
+            pair.forEach { ship ->
+              val isCharged = chargedShipId == ship.id
+              val isBest = bestShipId in 1..10 && bestShipId == ship.id
+              val isSelected = selectedShipId == ship.id
+              val isInCompare = ship.id in compareShipIds
+              val shipRes = shipResonanceFor(ship.id)
+              val shipSkin = skinForShip(ship.id)
+              val cellName =
+                remember(ship.id, ship.name, activeCustomSlotName) {
+                  if (ship.id == 10) {
+                    activeCustomSlotName.trim().takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "RIFT FRAME"
+                  } else {
+                    ship.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
+                  }
+                }
+              val accent =
+                when {
+                  isSelected -> Color(0xFF00F5D4)
+                  isInCompare -> Color(0xFF38BDF8)
+                  isCharged -> Color(0xFF38BDF8)
+                  isBest -> Color(0xFFFACC15)
+                  else -> Color(0xFF64748B)
+                }
+
+              Column(
+                modifier =
+                  Modifier.weight(1f)
+                    .height(74.dp)
+                    .minimumInteractiveComponentSize()
+                    .cockpitReticleSurface(
+                      accent = accent,
+                      isSelected = isSelected || isCharged || isInCompare,
+                      drawCornerTicks = isSelected || isInCompare,
+                      featherAlpha = if (isSelected) 0.48f else if (isCharged || isInCompare) 0.30f else 0.16f,
+                    )
+                    .clickable { onTapShip(ship.id) }
+                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                    .testTag("hangar_bay_ship_${ship.id}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+              ) {
+                Box(
+                  modifier = Modifier.size(44.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Spinning25dShipWithOrbitingFlux(
+                    shipId = ship.id,
+                    shipSpinDeg = shipSpinDeg,
+                    fluxOrbitRad = fluxOrbitRad,
+                    isCharged = isCharged,
+                    isBestShip = isBest,
+                    isSelected = isSelected,
+                    sizeDp = 44.dp,
+                    trimStyleOverride = shipSkin,
+                  )
+                }
+                Text(
+                  text = if (isInCompare) "[X] $cellName" else cellName,
+                  color = if (isSelected) Color.White else if (isInCompare) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
+                  fontSize = 10.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  textAlign = TextAlign.Center,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  ResonanceCrestIcon(sizeDp = 9.5.dp)
+                  Text(
+                    text = formatOverwatchResonance(shipRes),
+                    color = Color(0xFFFFD700),
+                    fontSize = 9.4.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  if (isCharged) {
+                    Text(
+                      text = "• CHG",
+                      color = Color(0xFF00F5D4),
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  } else if (isBest) {
+                    Text(
+                      text = "• BEST",
+                      color = Color(0xFFFACC15),
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  }
+                }
+              }
+            }
+            if (pair.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }
     }
 
-    // Compact 2-Column x 5-Row All-10 Ship Roster (74dp cells >= 48dp touch targets; smooth 1.14x spotlight sprite scale)
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+    // Pinned Bottom-Left COMPARE (N/2) Button (>= 48dp touch target, never clipped by roster scroll)
+    val hasCompareSelection = compareShipIds.isNotEmpty()
+    val compareAccent = if (compareShipIds.size >= 2) Color(0xFFFFD700) else Color(0xFF00F5D4)
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(48.dp)
+          .minimumInteractiveComponentSize()
+          .cockpitReticleSurface(
+            accent = if (hasCompareSelection) compareAccent else Color(0xFF38BDF8),
+            isSelected = hasCompareSelection,
+            drawCornerTicks = true,
+            featherAlpha = if (hasCompareSelection) 0.46f else 0.24f,
+          )
+          .clickable { onOpenCompare() }
+          .padding(horizontal = 10.dp)
+          .testTag("hangar_compare_button"),
+      contentAlignment = Alignment.Center,
     ) {
-      shipPairs.forEach { pair ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-          pair.forEach { ship ->
-            val isCharged = chargedShipId == ship.id
-            val isBest = bestShipId in 1..10 && bestShipId == ship.id
-            val isSelected = selectedShipId == ship.id
-            val shipRes = shipResonanceFor(ship.id)
-            val shipSkin = skinForShip(ship.id)
-            val cellName =
-              remember(ship.id, ship.name, activeCustomSlotName) {
-                if (ship.id == 10) {
-                  activeCustomSlotName.trim().takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "RIFT FRAME"
-                } else {
-                  ship.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
-                }
-              }
-            val accent =
-              when {
-                isSelected -> Color(0xFF00F5D4)
-                isCharged -> Color(0xFF38BDF8)
-                isBest -> Color(0xFFFACC15)
-                else -> Color(0xFF64748B)
-              }
-            val spriteScale by
-              animateFloatAsState(
-                targetValue = if (isSelected) 1.14f else 1.0f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                label = "hangar_cell_scale_${ship.id}",
-              )
-
-            Column(
-              modifier =
-                Modifier.weight(1f)
-                  .height(74.dp)
-                  .minimumInteractiveComponentSize()
-                  .cockpitReticleSurface(
-                    accent = accent,
-                    isSelected = isSelected || isCharged,
-                    drawCornerTicks = isSelected,
-                    featherAlpha = if (isSelected) 0.48f else if (isCharged) 0.30f else 0.16f,
-                  )
-                  .clickable { onTapShip(ship.id) }
-                  .padding(horizontal = 4.dp, vertical = 3.dp)
-                  .testTag("hangar_bay_ship_${ship.id}"),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(34.dp).graphicsLayer {
-                    scaleX = spriteScale
-                    scaleY = spriteScale
-                  },
-                contentAlignment = Alignment.Center,
-              ) {
-                Spinning25dShipWithOrbitingFlux(
-                  shipId = ship.id,
-                  shipSpinDeg = shipSpinDeg,
-                  fluxOrbitRad = fluxOrbitRad,
-                  isCharged = isCharged,
-                  isBestShip = isBest,
-                  isSelected = isSelected,
-                  sizeDp = 34.dp,
-                  trimStyleOverride = shipSkin,
-                )
-              }
-              Text(
-                text = cellName,
-                color = if (isSelected) Color.White else Color(0xFFE2E8F0),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-              ) {
-                ResonanceCrestIcon(sizeDp = 8.5.dp)
-                Text(
-                  text = formatOverwatchResonance(shipRes),
-                  color = Color(0xFFFFD700),
-                  fontSize = 7.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                if (isCharged) {
-                  Text(
-                    text = "• CHG",
-                    color = Color(0xFF00F5D4),
-                    fontSize = 7.2.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                } else if (isBest) {
-                  Text(
-                    text = "• BEST",
-                    color = Color(0xFFFACC15),
-                    fontSize = 7.2.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                }
-              }
-            }
-          }
-          if (pair.size == 1) {
-            Spacer(modifier = Modifier.weight(1f))
-          }
-        }
-      }
+      Text(
+        text = "COMPARE (${compareShipIds.size}/2)",
+        color = if (hasCompareSelection) compareAccent else Color.White,
+        fontSize = 11.2.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.8.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
     }
   }
 }
@@ -1032,6 +1065,8 @@ private fun conciseSecondaryAbilitySubtitle(sec: SecondaryAbilityOption): String
     "LANCE_BEAM" -> "Toggleable thermal cutting beam"
     "NATIVE_RICOCHET" -> "Adds one primary wall bounce"
     "REPEL_PULSE" -> "Flux-powered radial Repel pulse"
+    "PLASMA_SHIELD" -> "Toggleable damage plasma corona"
+    "FLUX_REGEN_AOE" -> "Allied Flux recharge field"
     else ->
       sec.summary
         .replace(Regex("\\([^)]*\\)?"), "")
@@ -1059,13 +1094,13 @@ internal fun RiftFrameLoadoutSideBay(
   onSelectFrameSlot: (String) -> Unit,
   onSaveCustomSlot: (CustomShipLoadoutSlot) -> Unit,
   onPreviewWeaponStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit,
-  onPreviewInOverwatch: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") onPreviewInOverwatch: () -> Unit,
   @Suppress("UNUSED_PARAMETER") onChargeRiftFrame: () -> Unit,
   onStartDragItem: (DraggedRiftFrameItem, Offset) -> Unit = { _, _ -> },
   onUpdateDragRootOffset: (Offset) -> Unit = {},
   onEndDragItem: () -> Unit = {},
   onOpenFrameRenamePrompt: (() -> Unit)? = null,
-  onReturnToShips: (() -> Unit)? = null,
+  @Suppress("UNUSED_PARAMETER") onReturnToShips: (() -> Unit)? = null,
 ) {
   val keyboardController = LocalSoftwareKeyboardController.current
   val uidOrNull = currentUserId.ifBlank { null }
@@ -1125,9 +1160,9 @@ internal fun RiftFrameLoadoutSideBay(
       isTabletDeck = isTabletDeck,
       sectionTitle = "RIFT FRAME • $usedPoints/$effectiveBudget PTS",
       accent = Color(0xFFC084FC),
-      trailingLabel = if (onReturnToShips != null) "< SHIPS" else "DRYDOCK",
-      trailingTag = if (onReturnToShips != null) "rift_frame_back_to_ships" else "rift_frame_preview_overwatch",
-      onTrailingClick = onReturnToShips ?: onPreviewInOverwatch,
+      trailingLabel = null,
+      trailingTag = null,
+      onTrailingClick = null,
       onBackToHub = onBackToHub,
     )
 
@@ -1573,41 +1608,59 @@ internal fun HangarRightCosmeticsBay(
   previewSkinId: Int? = null,
   previewFinisherId: Int? = null,
   previewHaloStyleId: Int? = null,
+  activeCosmeticCategory: String? = null,
   localPrefs: LocalPilotPrefs,
   currentUserId: String,
   statusBanner: String? = null,
   showShareBuildAction: Boolean = false,
   onShareBuild: () -> Unit = {},
-  onPreviewCosmetic: (CosmeticCatalogItem) -> Unit,
-  onEquipOrBuyCosmetic: (CosmeticCatalogItem) -> Unit,
+  onOpenCosmeticSlot: (String) -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val uidOrNull = currentUserId.ifBlank { null }
   val clampedSid = targetShipId.coerceIn(1, 10)
   val cleanShipTitle = remember(targetShipName) { targetShipName.trim().uppercase(Locale.US) }
-  var categoryFilter by remember { mutableStateOf("ALL") }
-  val allCosmetics = remember {
-    RiftProgressionCatalog.hullTrims +
-      RiftProgressionCatalog.killFinishers +
-      RiftProgressionCatalog.hvtHalos
-  }
-  val filteredCosmetics =
-    remember(categoryFilter, allCosmetics) {
-      when (categoryFilter) {
-        "SKINS" -> RiftProgressionCatalog.hullTrims
-        "FINISH" -> RiftProgressionCatalog.killFinishers
-        "HALOS" -> RiftProgressionCatalog.hvtHalos
-        else -> allCosmetics
-      }
+
+  fun resolveEffectiveEquippedId(category: String): Int {
+    val saved = localPrefs.getEquippedShipCosmeticId(category, clampedSid, uidOrNull)
+    val savedItem = RiftProgressionCatalog.getCosmeticItem(category, saved)
+    return if (saved > 0 && savedItem != null && RiftProgressionCatalog.isRankedCosmeticItem(savedItem)) {
+      if (RiftProgressionCatalog.isRankedCosmeticActive(savedItem, liveResonance)) saved else 0
+    } else {
+      saved
     }
-  val activeSkinForHeader =
-    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewSkinId) {
-      (previewSkinId ?: localPrefs.getEquippedShipCosmeticId("HULL_TRIM", clampedSid, uidOrNull)).coerceIn(0, 5)
+  }
+
+  val activeSkinId =
+    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewSkinId, liveResonance) {
+      (previewSkinId ?: resolveEffectiveEquippedId("HULL_TRIM")).coerceIn(0, 5)
+    }
+  val activeFinisherId =
+    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewFinisherId, liveResonance) {
+      previewFinisherId ?: resolveEffectiveEquippedId("KILL_FINISHER")
+    }
+  val activeHaloId =
+    remember(clampedSid, uidOrNull, cosmeticRefreshNonce, previewHaloStyleId, liveResonance) {
+      previewHaloStyleId ?: resolveEffectiveEquippedId("HVT_HALO")
+    }
+
+  val skinItem =
+    remember(activeSkinId) {
+      RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", activeSkinId) ?: RiftProgressionCatalog.hullTrims.first()
+    }
+  val finisherItem =
+    remember(activeFinisherId) {
+      RiftProgressionCatalog.getCosmeticItem("KILL_FINISHER", activeFinisherId)
+        ?: RiftProgressionCatalog.killFinishers.first()
+    }
+  val haloItem =
+    remember(activeHaloId) {
+      RiftProgressionCatalog.getCosmeticItem("HVT_HALO", activeHaloId) ?: RiftProgressionCatalog.hvtHalos.first()
     }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("rift_frame_right_cosmetics_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(6.dp)),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(8.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
@@ -1620,8 +1673,8 @@ internal fun HangarRightCosmeticsBay(
       onTrailingClick = if (showShareBuildAction) onShareBuild else null,
     )
 
-    // Target Ship Live Telemetry + Resonance & Shards Strip
-    Row(
+    // Compact Live Resonance & Rift Shards Telemetry Strip
+    Column(
       modifier =
         Modifier.fillMaxWidth()
           .padding(start = 16.dp)
@@ -1630,198 +1683,133 @@ internal fun HangarRightCosmeticsBay(
             primaryBorder = Color(0xFFC084FC),
             secondaryBorder = Color(0xFF00F5D4),
           )
-          .padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+          .padding(horizontal = 10.dp, vertical = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      Spinning25dShipWithOrbitingFlux(
-        shipId = clampedSid,
-        shipSpinDeg = shipSpinDeg,
-        fluxOrbitRad = fluxOrbitRad,
-        isCharged = isTargetShipCharged,
-        isBestShip = false,
-        isSelected = true,
-        sizeDp = 40.dp,
-        trimStyleOverride = activeSkinForHeader,
-      )
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        ResonanceCrestIcon(sizeDp = 12.dp)
         Text(
-          text = statusBanner?.takeIf { it.isNotBlank() } ?: "TAP TO PREVIEW • EQUIP FOR $cleanShipTitle",
-          color = if (!statusBanner.isNullOrBlank()) Color(0xFF00F5D4) else Color.White,
-          fontSize = 8.6.sp,
+          text = "LIVE ${formatOverwatchResonance(liveResonance)}",
+          color = Color(0xFFFFD700),
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+        Text(
+          text = "•",
+          color = Color(0xFF64748B),
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+        )
+        RiftShardGemIcon(sizeDp = 12.dp)
+        Text(
+          text = shardText,
+          color = Color(0xFF00F5D4),
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+      if (!statusBanner.isNullOrBlank()) {
+        Text(
+          text = statusBanner,
+          color = Color(0xFF00F5D4),
+          fontSize = 9.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          ResonanceCrestIcon(sizeDp = 11.dp)
-          Text(
-            text = "LIVE ${formatOverwatchResonance(liveResonance)}",
-            color = Color(0xFFFFD700),
-            fontSize = 9.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-          )
-          RiftShardGemIcon(sizeDp = 11.dp)
-          Text(
-            text = shardText,
-            color = Color(0xFF00F5D4),
-            fontSize = 9.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-          )
-        }
       }
     }
 
-    // Borderless Laser-Underlined 4-Tab Selector (ALL, SKINS, FINISH, HALOS — Warp removed)
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .padding(start = 16.dp)
-          .height(48.dp)
-          .chamferedSciFiPodSurface(
-            isRightSide = true,
-            primaryBorder = Color(0xFF38BDF8),
-            secondaryBorder = Color(0xFFC084FC),
-          )
-          .padding(horizontal = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(3.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      listOf("ALL", "SKINS", "FINISH", "HALOS").forEach { tab ->
-        val sel = categoryFilter == tab
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .minimumInteractiveComponentSize()
-              .fillMaxHeight()
-              .cockpitReticleSurface(
-                accent = Color(0xFFC084FC),
-                isSelected = sel,
-                drawCornerTicks = false,
-                featherAlpha = if (sel) 0.42f else 0.14f,
-              )
-              .clickable { categoryFilter = tab }
-              .padding(horizontal = 4.dp)
-              .testTag("rift_frame_cosmetic_tab_${tab.lowercase(Locale.US)}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = tab,
-            color = if (sel) Color.White else Color(0xFF7C93B0),
-            fontSize = 9.4.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-          )
-        }
-      }
-    }
-
+    // 3 Large Zero-Scroll Cosmetic Loadout Slot Cards (Option A -> Launches Overwatch Carousel)
+    val slotEntries =
+      listOf(
+        Triple("HULL_TRIM", "HULL SKIN", skinItem),
+        Triple("KILL_FINISHER", "KILL FINISHER", finisherItem),
+        Triple("HVT_HALO", "LEADER HALO", haloItem),
+      )
     Column(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 16.dp, bottom = 6.dp)
-          .verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
+          .padding(start = 16.dp, bottom = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      filteredCosmetics.forEach { item ->
-        val isPaidPerShip = RiftProgressionCatalog.isPaidPerShipCosmetic(item)
-        val isUniversalEarned = RiftProgressionCatalog.isRankedCosmeticItem(item)
-        val unlocked =
-          remember(item.category, item.id, clampedSid, liveResonance, uidOrNull, cosmeticRefreshNonce) {
-            if (isUniversalEarned) {
-              RiftProgressionCatalog.isRankedCosmeticActive(item, liveResonance)
-            } else {
-              localPrefs.isShipCosmeticUnlocked(item.category, item.id, clampedSid, uidOrNull)
-            }
-          }
-        val equippedId =
-          remember(item.category, clampedSid, uidOrNull, liveResonance, cosmeticRefreshNonce) {
-            val saved = localPrefs.getEquippedShipCosmeticId(item.category, clampedSid, uidOrNull)
-            val savedItem = RiftProgressionCatalog.getCosmeticItem(item.category, saved)
-            if (saved > 0 && savedItem != null && RiftProgressionCatalog.isRankedCosmeticItem(savedItem)) {
-              if (RiftProgressionCatalog.isRankedCosmeticActive(savedItem, liveResonance)) saved else 0
-            } else {
-              saved
-            }
-          }
-        val equipped = unlocked && equippedId == item.id
-        val isPreviewed =
-          when (item.category) {
-            "HULL_TRIM" -> previewSkinId == item.id
-            "KILL_FINISHER" -> previewFinisherId == item.id
-            "HVT_HALO" -> previewHaloStyleId == item.id
-            else -> false
-          }
-        val itemAccent = Color(item.accentColorHex)
-        val scopeLabel =
-          when {
-            isPaidPerShip -> "FOR $cleanShipTitle"
-            isUniversalEarned && item.freeAtResonance > 0 ->
-              "ALL SHIPS • LIVE ${formatOverwatchResonance(item.freeAtResonance)}+"
-            isUniversalEarned -> "ALL SHIPS • DEFAULT"
-            else -> "STANDARD ISSUE"
+      slotEntries.forEach { (category, slotHeader, item) ->
+        val isOpenInOverwatch = activeCosmeticCategory == category
+        val slotAccent = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(item.accentColorHex)
+        val slotTag =
+          when (category) {
+            "HULL_TRIM" -> "hangar_cosmetic_slot_hull_trim"
+            "KILL_FINISHER" -> "hangar_cosmetic_slot_kill_finisher"
+            else -> "hangar_cosmetic_slot_hvt_halo"
           }
 
         Row(
           modifier =
-            Modifier.fillMaxWidth()
-              .heightIn(min = 58.dp)
+            Modifier.weight(1f)
+              .fillMaxWidth()
+              .heightIn(min = 64.dp)
+              .minimumInteractiveComponentSize()
               .cockpitReticleSurface(
-                accent = if (equipped) Color(0xFF00F5D4) else if (isPreviewed) Color.White else itemAccent,
-                isSelected = equipped || isPreviewed,
-                drawCornerTicks = equipped || isPreviewed,
-                featherAlpha = if (equipped || isPreviewed) 0.44f else 0.20f,
+                accent = slotAccent,
+                isSelected = isOpenInOverwatch,
+                drawCornerTicks = true,
+                featherAlpha = if (isOpenInOverwatch) 0.50f else 0.28f,
               )
-              .clickable { onPreviewCosmetic(item) }
-              .padding(horizontal = 6.dp, vertical = 5.dp)
-              .testTag("rift_frame_cosmetic_${item.category.lowercase(Locale.US)}_${item.id}"),
+              .clickable { onOpenCosmeticSlot(category) }
+              .padding(horizontal = 10.dp, vertical = 8.dp)
+              .testTag(slotTag),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(7.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          if (item.category == "HULL_TRIM") {
+          if (category == "HULL_TRIM") {
             Spinning25dShipWithOrbitingFlux(
               shipId = clampedSid,
               shipSpinDeg = shipSpinDeg,
               fluxOrbitRad = fluxOrbitRad,
-              isCharged = false,
+              isCharged = isTargetShipCharged,
               isBestShip = false,
-              isSelected = equipped || isPreviewed,
-              sizeDp = 42.dp,
-              trimStyleOverride = item.id.coerceIn(0, 5),
+              isSelected = isOpenInOverwatch,
+              sizeDp = 52.dp,
+              trimStyleOverride = activeSkinId,
             )
           } else {
-            CosmeticSwatchEmblem(item = item, sizeDp = 40.dp)
+            CosmeticSwatchEmblem(item = item, sizeDp = 48.dp)
           }
 
           Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
             Text(
-              text = item.name.uppercase(Locale.US),
-              color = Color.White,
+              text = slotHeader,
+              color = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(0xFF94A3B8),
               fontSize = 9.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.8.sp,
               maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
+              softWrap = false,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
             Text(
-              text = scopeLabel,
-              color = if (isPaidPerShip) Color(0xFF38BDF8) else Color(0xFFFACC15),
-              fontSize = 7.8.sp,
+              text = item.name.uppercase(Locale.US),
+              color = Color.White,
+              fontSize = 12.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -1829,116 +1817,15 @@ internal fun HangarRightCosmeticsBay(
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
             Text(
-              text = item.summary,
-              color = Color(0xFFCBD5E1),
-              fontSize = 7.8.sp,
-              fontFamily = FontFamily.SansSerif,
+              text = if (isOpenInOverwatch) "OPEN IN OVERWATCH" else "TAP TO SELECT >",
+              color = if (isOpenInOverwatch) Color(0xFF00F5D4) else Color(0xFFFACC15),
+              fontSize = 9.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
               maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
+              softWrap = false,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
-          }
-
-          // Inline >= 48dp Equip / Buy / Locked Resonance Action
-          when {
-            equipped -> {
-              Box(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 6.dp)
-                    .testTag("hangar_cosmetic_action_${item.category.lowercase(Locale.US)}_${item.id}"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "ACTIVE",
-                  color = Color(0xFF00F5D4),
-                  fontSize = 8.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-              }
-            }
-            unlocked -> {
-              Box(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .cockpitReticleSurface(
-                      accent = Color(0xFF00F5D4),
-                      isSelected = true,
-                      drawCornerTicks = false,
-                      featherAlpha = 0.36f,
-                    )
-                    .clickable { onEquipOrBuyCosmetic(item) }
-                    .padding(horizontal = 8.dp)
-                    .testTag("hangar_cosmetic_action_${item.category.lowercase(Locale.US)}_${item.id}"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "EQUIP",
-                  color = Color(0xFF00F5D4),
-                  fontSize = 8.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-              }
-            }
-            isPaidPerShip -> {
-              Row(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .cockpitReticleSurface(
-                      accent = Color(0xFFFACC15),
-                      isSelected = true,
-                      drawCornerTicks = false,
-                      featherAlpha = 0.38f,
-                    )
-                    .clickable { onEquipOrBuyCosmetic(item) }
-                    .padding(horizontal = 7.dp)
-                    .testTag("hangar_cosmetic_action_${item.category.lowercase(Locale.US)}_${item.id}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-              ) {
-                RiftShardGemIcon(sizeDp = 11.dp)
-                Text(
-                  text = "BUY ${item.shardCost}",
-                  color = Color(0xFFFACC15),
-                  fontSize = 8.6.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-              }
-            }
-            else -> {
-              Row(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 6.dp)
-                    .testTag("hangar_cosmetic_action_${item.category.lowercase(Locale.US)}_${item.id}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-              ) {
-                ResonanceCrestIcon(sizeDp = 10.dp)
-                Text(
-                  text = "${formatOverwatchResonance(item.freeAtResonance)}+",
-                  color = Color(0xFFFFD700),
-                  fontSize = 8.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-              }
-            }
           }
         }
       }
