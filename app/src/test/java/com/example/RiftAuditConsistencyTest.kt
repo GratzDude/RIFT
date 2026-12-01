@@ -1365,11 +1365,24 @@ class RiftAuditConsistencyTest {
     val arenaR = 3800f
     val renderedStormWallRadius = RiftArenaView.computeOverwatchBaseScale(effectiveR, arenaR) * arenaR
     assertTrue(
-      "Rift Storm Wall radius at 1.0x Overwatch zoom ($renderedStormWallRadius) must reach flush to rim ($effectiveR)",
-      renderedStormWallRadius >= effectiveR,
+      "Rift Storm Wall radius at 1.0x Overwatch zoom ($renderedStormWallRadius) must sit in calibrated bezel band",
+      renderedStormWallRadius in (effectiveR * 0.89f)..(effectiveR * 0.93f),
     )
-    assertEquals(170, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
-    assertEquals(170, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Build version must be at least 170", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 170)
+    assertTrue("Changelog must retain Build #170", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 170 })
+  }
+
+  @Test
+  fun `build171_overwatchCalibratedStormWallSweetSpot_andVersionLockstep`() {
+    val renderedStormWallRadius = RiftArenaView.computeOverwatchBaseScale(200f, 3800f) * 3800f
+    assertEquals(
+      "Rift Storm Wall radius at 1.0x Overwatch zoom must match 0.910f * 200f (182f)",
+      182f,
+      renderedStormWallRadius,
+      0.5f,
+    )
+    assertEquals(171, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(171, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
     assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
 }

@@ -79,7 +79,7 @@ class RiftArenaView(
 
   companion object {
     internal fun computeOverwatchBaseScale(effectiveOverwatchR: Float, arenaRadius: Float): Float =
-      ((effectiveOverwatchR * 1.005f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
+      ((effectiveOverwatchR * 0.910f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
   }
 
   init {

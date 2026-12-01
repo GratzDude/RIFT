@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 170
+const val CURRENT_RIFT_BUILD_VERSION = 171
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 171,
+      versionTag = "v1.0.171 // BUILD #171",
+      releaseDate = "Nov 30, 2026",
+      headline = "Calibrated 1.0x Overwatch Rift Storm Wall Framing (0.910 Sweet Spot Inside Bezel With Zero Dark Gap)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Calibrated 1.0x Overwatch Storm Wall Framing: Tuned the circular Overwatch base scale to the 0.910 sweet spot so the full bright cyan volumetric Rift Storm Wall core and sheet lightning remain 100% visible inside the metal bezel opening while its outer glow meets the inner gold rim with zero dark border gap.",
+          "Top & Bottom Scoop Clearance: Kept the storm centerline cleanly clear of both the 12 o'clock and 6 o'clock Overwatch scoops while preserving the tightened zoomed pan clamp and clean inner lens from Build #170.",
+          "Automated Scale Verification: Added unit test assertions locking the calibrated 0.910 Overwatch storm-wall scale alongside forward-compatible Build #170/#171 version lockstep checks.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 170,
       versionTag = "v1.0.170 // BUILD #170",
       releaseDate = "Nov 30, 2026",
       headline = "Clean Overwatch Lens Without Floating Inner Arcs, Flush 360-Degree Rift Storm Wall Rim & Localized Unstable Rift World Label",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH LENS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
