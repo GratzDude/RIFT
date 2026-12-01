@@ -18,20 +18,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.CloudSyncHealth
 import com.example.data.LeaderboardEntry
 import com.example.data.LivePilotState
-import com.example.data.LocalPilotPrefs
 import com.example.data.RiftBillingManager
 import com.example.data.SyndicateInfo
-import com.example.engine.CustomShipLoadoutSlot
 import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
-import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
 import com.example.ui.NexusCoreNode
-import com.example.ui.NexusForgeModal
-import com.example.ui.NexusForgeTab
 import com.example.ui.NexusStreamState
 import com.example.ui.OverwatchRiftInstance
 import com.example.ui.RiftChangelogModal
@@ -258,7 +253,6 @@ class RiftViewportSmokeTest {
     var showWelcome by mutableStateOf(true)
     var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
     var enterPracticeRiftCount by mutableIntStateOf(0)
-    var openForgeCount by mutableIntStateOf(0)
     var openChangelogCount by mutableIntStateOf(0)
   }
 
@@ -301,7 +295,6 @@ class RiftViewportSmokeTest {
             activeNode = state.activeNode,
             onSelectNode = { state.activeNode = it },
             onSelectNexusLobby = { state.activeNode = NexusCoreNode.ORBITAL_HUB },
-            onOpenForge = { state.openForgeCount++ },
             onOpenChangelogModal = { state.openChangelogCount++ },
             liveResonance = 320,
             isGoogleAuthenticated = true,
@@ -540,7 +533,7 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 9. Helm Systems (Controls / Audio / System), Patch Log, Star Forge, Codex tabs -> Return to Hub
+    // 9. Helm Systems (Controls / Audio Synth Deck / System), Patch Log, Codex tabs -> Return to Hub
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
@@ -559,12 +552,35 @@ class RiftViewportSmokeTest {
     assertEquals(changelogBefore + 1, state.openChangelogCount)
 
     clickFirstTag("helm_systems_tab_1")
+    // Verify embedded 3-Track Procedural Synth Deck, Combat SFX Prompt Forge, Reset Synth & Graphics Mode
+    val synthDeckNodes =
+      composeTestRule.onAllNodesWithTag("helm_procedural_synth_deck", useUnmergedTree = true).fetchSemanticsNodes()
+    assertTrue("Expected helm_procedural_synth_deck in Helm Audio tab", synthDeckNodes.isNotEmpty())
+    val rootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val rootTolerancePx = 2f * rootNode.layoutInfo.density.density
+    val deckNode = synthDeckNodes.first()
+    assertTrue("helm_procedural_synth_deck must have positive bounds", deckNode.size.width > 0 && deckNode.size.height > 0)
+    assertTrue(
+      "helm_procedural_synth_deck clipped horizontally",
+      deckNode.positionInRoot.x >= rootNode.positionInRoot.x - rootTolerancePx &&
+        deckNode.positionInRoot.x + deckNode.size.width <= rootNode.positionInRoot.x + rootNode.size.width + rootTolerancePx,
+    )
+    listOf(
+      "helm_sfx_prompt_input",
+      "helm_sfx_forge_btn",
+      "helm_synth_reset_btn",
+      "helm_low_graphics_toggle",
+    ).forEach { audioTag ->
+      runCatching {
+        composeTestRule.onAllNodesWithTag(audioTag, useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      assertAllVisibleTagsInsideRoot(listOf(audioTag))
+    }
     assertNoBannedCopyOrEmojis()
+
     clickFirstTag("helm_systems_tab_2")
-    assertAllVisibleTagsInsideRoot(listOf("helm_open_star_forge"))
-    val forgeBefore = state.openForgeCount
-    clickFirstTag("helm_open_star_forge", scrollFirst = true)
-    assertEquals(forgeBefore + 1, state.openForgeCount)
+    assertAllVisibleTagsInsideRoot(listOf("helm_start_tutorial"))
+    assertNoBannedCopyOrEmojis()
 
     for (codexIdx in 0..4) {
       clickFirstTag("helm_codex_tab_$codexIdx")
@@ -616,17 +632,9 @@ class RiftViewportSmokeTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w800dp-h500dp-land-xhdpi")
-  fun starForge1to1Bypass_preservesNativeDensityAndExitsCleanly() {
-    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    val sfx = RiftSoundSynthesizer(context.cacheDir)
-    val engine = RiftGameEngine(sfx = sfx)
-    val localPrefs = LocalPilotPrefs(context)
-
+  fun virtualViewportScalerAndChangelog_verifyDensityAndDismissal() {
     var nativeDensity = 0f
-    var bypassCapturedDensity = 0f
     var scaledCapturedDensity = 0f
-    var showChangelog by mutableStateOf(false)
-    var exitedToHub by mutableStateOf(false)
     var changelogAcknowledged by mutableStateOf(false)
 
     composeTestRule.mainClock.autoAdvance = false
@@ -634,45 +642,12 @@ class RiftViewportSmokeTest {
       composeTestRule.setContent {
         MyApplicationTheme {
           nativeDensity = LocalDensity.current.density
-          if (!showChangelog) {
-            DeviceAwareModalAutoScaler(bypassScaling = false) {
-              scaledCapturedDensity = LocalDensity.current.density
-            }
-            DeviceAwareModalAutoScaler(bypassScaling = true) {
-              bypassCapturedDensity = LocalDensity.current.density
-              NexusForgeModal(
-                engine = engine,
-                sfx = sfx,
-                localPrefs = localPrefs,
-                currentUserId = "pilot_1",
-                callsign = "TESTPILOT",
-                syndicateTag = "NOVA",
-                pilotLevel = 1,
-                riftShards = 999999L,
-                selectedShipId = 1,
-                activeCustomSlot = CustomShipLoadoutSlot(),
-                slot9BUnlocked = true,
-                slot9CUnlocked = false,
-                slot9DUnlocked = false,
-                slot9EUnlocked = false,
-                unlockFullNinthShipOverride = false,
-                sfxEnabled = false,
-                musicEnabled = false,
-                musicBpm = 120,
-                musicVolume = 0.5f,
-                sfxVolume = 0.5f,
-                initialTab = NexusForgeTab.DEV_STUDIO_STAGE,
-                isFullScreenStage = true,
-                onExitToNexusHub = { exitedToHub = true },
-              )
-            }
-          } else {
-            DeviceAwareModalAutoScaler(bypassScaling = false) {
-              RiftChangelogModal(
-                lastSeenBuild = CURRENT_RIFT_BUILD_VERSION - 1,
-                onAcknowledgeAndContinue = { changelogAcknowledged = true },
-              )
-            }
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            scaledCapturedDensity = LocalDensity.current.density
+            RiftChangelogModal(
+              lastSeenBuild = CURRENT_RIFT_BUILD_VERSION - 1,
+              onAcknowledgeAndContinue = { changelogAcknowledged = true },
+            )
           }
         }
       }
@@ -680,34 +655,23 @@ class RiftViewportSmokeTest {
       composeTestRule.mainClock.advanceTimeByFrame()
 
       assertTrue("Native density must be positive", nativeDensity > 0f)
-      assertEquals(
-        "bypassScaling = true must preserve exact native density",
-        nativeDensity,
-        bypassCapturedDensity,
-        0.001f,
-      )
       assertTrue(
-        "bypassScaling = false should compute virtual viewport density distinct from xhdpi native when viewport scales",
+        "bypassScaling = false must compute 960x540 virtual viewport density cleanly",
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
-      assertAllVisibleTagsInsideRoot(
-        listOf("nexus_forge_modal", "dev_forge_interactive_stage_canvas", "forge_btn_back_to_tabs"),
-      )
-
-      clickFirstTag("forge_btn_back_to_tabs")
-      assertTrue("Star Forge exit button must invoke onExitToNexusHub", exitedToHub)
-      assertFalse("Slider drag state must be cleared on exit", RiftCalibrationState.isDraggingAnySlider)
-
-      // Verify RiftChangelogModal mounts cleanly and dismisses via changelog_btn_continue
-      composeTestRule.runOnUiThread { showChangelog = true }
-      settleUi()
       assertAllVisibleTagsInsideRoot(listOf("rift_changelog_modal", "changelog_btn_continue"))
+      assertTrue(
+        "Changelog modal must display current build version $CURRENT_RIFT_BUILD_VERSION",
+        composeTestRule.onAllNodesWithText(
+          "BUILD #$CURRENT_RIFT_BUILD_VERSION",
+          substring = true,
+          useUnmergedTree = true,
+        ).fetchSemanticsNodes().isNotEmpty(),
+      )
       clickFirstTag("changelog_btn_continue")
       assertTrue("Changelog acknowledge button must invoke dismissal callback", changelogAcknowledged)
     } finally {
       composeTestRule.mainClock.autoAdvance = true
-      sfx.release()
-      RiftSoundSynthesizer.activeInstance = null
     }
   }
 

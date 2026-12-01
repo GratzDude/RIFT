@@ -4079,8 +4079,8 @@ internal fun HelmLeftSystemsBay(
   onChangeCameraZoom: (Float) -> Unit,
   onChangePlayfieldTextScale: (Float) -> Unit,
   onOpenChangelogModal: () -> Unit,
-  onOpenAudioSynthForge: () -> Unit,
-  onOpenStarForge: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") onOpenAudioSynthForge: () -> Unit = {},
+  @Suppress("UNUSED_PARAMETER") onOpenStarForge: () -> Unit = {},
   onStartTutorial: () -> Unit,
   isNetworkOnline: Boolean,
   isGoogleAuthenticated: Boolean,
@@ -4109,6 +4109,7 @@ internal fun HelmLeftSystemsBay(
   var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
   var selectedBindSlotId by remember { mutableStateOf<String?>(null) }
   var synthPromptDraft by remember { mutableStateOf("") }
+  var sfxPromptDraft by remember { mutableStateOf("") }
   var synthStatusNotice by remember { mutableStateOf<String?>(null) }
   val activeSynth = RiftSoundSynthesizer.activeInstance
   val activeTrackIdx = RiftSoundSynthesizer.activeTrackSlotIndex.coerceIn(0, 2)
@@ -4990,6 +4991,121 @@ internal fun HelmLeftSystemsBay(
               )
             }
 
+            // Inline Combat SFX Prompt Forge
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Box(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .cockpitLaserInputSurface(Color(0xFFFB7185))
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+              ) {
+                if (sfxPromptDraft.isEmpty()) {
+                  Text(
+                    text = "Describe SFX tone (e.g. heavy cannon, crystal)...",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 7.2.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                BasicTextField(
+                  value = sfxPromptDraft,
+                  onValueChange = { sfxPromptDraft = it.take(48) },
+                  singleLine = true,
+                  cursorBrush = SolidColor(Color(0xFFFB7185)),
+                  textStyle =
+                    TextStyle(
+                      color = Color.White,
+                      fontSize = 8.0.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                    ),
+                  modifier = Modifier.fillMaxWidth().testTag("helm_sfx_prompt_input"),
+                )
+              }
+              Box(
+                modifier =
+                  Modifier.minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .clickable {
+                      val forged =
+                        activeSynth?.synthesizeSfxFromPrompt(
+                          sfxPromptDraft.ifBlank { "heavy plasma cannon" },
+                        )
+                      activeSynth?.previewForgedLaser()
+                      if (forged != null) {
+                        synthStatusNotice = "SFX FORGED: ${forged.promptUsed.uppercase(Locale.US)}"
+                      }
+                    }
+                    .padding(vertical = 4.dp)
+                    .testTag("helm_sfx_forge_btn"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Box(
+                  modifier =
+                    Modifier.cockpitReticleSurface(
+                        accent = Color(0xFFFB7185),
+                        isSelected = true,
+                        drawCornerTicks = true,
+                        featherAlpha = 0.42f,
+                      )
+                      .padding(horizontal = 7.dp, vertical = 7.dp),
+                ) {
+                  Text(
+                    text = "FORGE SFX",
+                    color = Color(0xFFFB7185),
+                    fontSize = 7.6.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                  )
+                }
+              }
+            }
+
+            // One-Tap Reset Synth to Tactical Defaults
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .height(48.dp)
+                  .clickable {
+                    RiftSoundSynthesizer.resetAudioForgeToDefaults()
+                    onChangeMusicBpm(RiftSoundSynthesizer.activeInstance?.musicBpm ?: 128)
+                    synthStatusNotice = "SYNTH RESET TO TACTICAL DEFAULTS"
+                  }
+                  .padding(vertical = 4.dp)
+                  .testTag("helm_synth_reset_btn"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(
+                modifier =
+                  Modifier.fillMaxSize()
+                    .cockpitReticleSurface(
+                      accent = Color(0xFF94A3B8),
+                      isSelected = false,
+                      drawCornerTicks = true,
+                      featherAlpha = 0.30f,
+                    ),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "RESET SYNTH",
+                  color = Color(0xFFCBD5E1),
+                  fontSize = 7.6.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                )
+              }
+            }
+
             // 4 Instant Weapon & Combat SFX Audition Pads
             Text(
               text = "AUDITION LIVE COMBAT SFX",
@@ -5233,108 +5349,39 @@ internal fun HelmLeftSystemsBay(
             },
           )
 
+        }
+        else -> {
+          // SYSTEM: Tutorial, Cloud Sync Health, Check Update, Switch Account
           Box(
             modifier =
               Modifier.fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .height(48.dp)
-                .clickable { onOpenAudioSynthForge() }
+                .clickable { onStartTutorial() }
                 .padding(vertical = 2.dp)
-                .testTag("helm_open_audio_synth_forge"),
+                .testTag("helm_start_tutorial"),
             contentAlignment = Alignment.Center,
           ) {
             Box(
               modifier =
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxSize()
                   .cockpitReticleSurface(
-                    accent = Color(0xFFFFD700),
+                    accent = Color(0xFFFACC15),
                     isSelected = true,
                     drawCornerTicks = true,
-                    featherAlpha = 0.44f,
+                    featherAlpha = 0.46f,
                   )
-                  .padding(vertical = 6.dp),
+                  .padding(horizontal = 6.dp),
               contentAlignment = Alignment.Center,
             ) {
               Text(
-                text = "FULL AUDIO SYNTH STUDIO >>",
-                color = Color(0xFFFFD700),
-                fontSize = 8.4.sp,
+                text = "TUTORIAL >>",
+                color = Color(0xFFFACC15),
+                fontSize = 8.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
               )
-            }
-          }
-        }
-        else -> {
-          // SYSTEM: Tutorial, Star Forge (1:1 Studio), Cloud Sync Health, Check Update, Switch Account
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Box(
-              modifier =
-                Modifier.weight(0.95f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .clickable { onStartTutorial() }
-                  .padding(vertical = 2.dp)
-                  .testTag("helm_start_tutorial"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier.fillMaxSize()
-                    .cockpitReticleSurface(
-                      accent = Color(0xFFFACC15),
-                      isSelected = true,
-                      drawCornerTicks = true,
-                      featherAlpha = 0.46f,
-                    )
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "TUTORIAL >>",
-                  color = Color(0xFFFACC15),
-                  fontSize = 8.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                )
-              }
-            }
-            Box(
-              modifier =
-                Modifier.weight(1.25f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .clickable { onOpenStarForge() }
-                  .padding(vertical = 2.dp)
-                  .testTag("helm_open_star_forge"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier.fillMaxSize()
-                    .cockpitReticleSurface(
-                      accent = Color(0xFFC084FC),
-                      isSelected = true,
-                      drawCornerTicks = true,
-                      featherAlpha = 0.48f,
-                    )
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "STAR FORGE 1:1 >>",
-                  color = Color(0xFFF3E8FF),
-                  fontSize = 8.6.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
             }
           }
 

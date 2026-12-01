@@ -102,7 +102,6 @@ import com.example.data.SyndicateChatMessage
 import com.example.data.UgcModeration
 import com.example.engine.BrickWallEntity
 import com.example.engine.CustomGameConfig
-import com.example.engine.CustomHullVisualRecipe
 import com.example.engine.CustomShipLoadoutSlot
 import com.example.engine.FluxCoreOrbState
 import com.example.engine.GreenCrate
@@ -131,8 +130,6 @@ import com.example.ui.MatchmakingQueueViewModel
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusAiViewModel
 import com.example.ui.NexusCoreNode
-import com.example.ui.NexusForgeModal
-import com.example.ui.NexusForgeTab
 import com.example.ui.NexusHubLayoutMode
 import com.example.ui.NexusStreamState
 import com.example.ui.OverwatchRiftInstance
@@ -1204,9 +1201,6 @@ fun RiftArenaScreen(
   var musicBpm by remember { mutableIntStateOf(sfx.musicBpm) }
   var musicVolume by remember { mutableFloatStateOf(sfx.musicVolume) }
   var sfxVolume by remember { mutableFloatStateOf(sfx.sfxVolume) }
-  var activeMusicArchetypeId by remember { mutableStateOf(sfx.currentMusicRecipe.archetype.id) }
-  var activeMusicSummary by remember { mutableStateOf(sfx.currentMusicRecipe.customPromptSummary) }
-  var musicForgePrompt by remember { mutableStateOf(localPrefs.getMusicForgePrompt()) }
 
   var showStartupWelcomePrompt by remember(currentUserId, isGoogleAuthenticated) {
     val isDrifter = !isGoogleAuthenticated || localPrefs.isGuestBypassEnabled()
@@ -1242,8 +1236,6 @@ fun RiftArenaScreen(
   var archiveSubDeck by remember { mutableStateOf(ArchiveCodexSubDeck.PILOT_DOSSIER) }
   var helmInitialSubDeck by remember { mutableIntStateOf(0) }
   var nexusInitialLayoutMode by remember { mutableStateOf(NexusHubLayoutMode.DECK_ONLY) }
-  var forgeInitialTab by remember { mutableStateOf(NexusForgeTab.DEV_STUDIO_STAGE) }
-  var isForgeFullScreenStage by remember { mutableStateOf(false) }
   var showFullChangelogModal by remember { mutableStateOf(false) }
   var showExitTutorialConfirmModal by remember { mutableStateOf(false) }
   var pendingStagedLaunch by remember { mutableStateOf<StagedRiftLaunch?>(null) }
@@ -1513,40 +1505,36 @@ fun RiftArenaScreen(
     when (resolvedNode) {
       NexusCoreNode.SUBSPACE_COMMS -> {
         unreadCommsCount = 0
-        isForgeFullScreenStage = false
         viewModel.setActiveSector(engine.activeMatchSectorTag())
         activeNexusNode = NexusCoreNode.SUBSPACE_COMMS
       }
-      NexusCoreNode.STAR_FORGE -> {
-        isForgeFullScreenStage = (forgeInitialTab == NexusForgeTab.DEV_STUDIO_STAGE)
-        activeNexusNode = NexusCoreNode.STAR_FORGE
+      NexusCoreNode.STAR_FORGE,
+      NexusCoreNode.HELM_SYSTEMS -> {
+        hubRequestedSideBay = "HELM_CODEX_BAY"
+        hubSideBayRequestNonce++
+        activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.ORBITAL_HUB -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay = sideBayOverride ?: "HUB_MAIN"
         hubSideBayRequestNonce++
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.HANGAR_DECK -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay = sideBayOverride ?: "HANGAR_BAY"
         hubSideBayRequestNonce++
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.CONVERGENCE_GATE -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay = "GAME_MODES_BAY"
         hubSideBayRequestNonce++
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.RIFT_CONDUIT -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay = "CONDUIT_BAY"
         hubSideBayRequestNonce++
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.SYNDICATE_CITADEL -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay =
           if (syndicateSubDeck == SyndicateCitadelSubDeck.STRIKE_WING) "SQUADRON_BAY"
           else "SYNDICATE_BAY"
@@ -1554,14 +1542,7 @@ fun RiftArenaScreen(
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
       NexusCoreNode.ARCHIVE_CODEX -> {
-        isForgeFullScreenStage = false
         hubRequestedSideBay = "DOSSIER_BAY"
-        hubSideBayRequestNonce++
-        activeNexusNode = NexusCoreNode.ORBITAL_HUB
-      }
-      NexusCoreNode.HELM_SYSTEMS -> {
-        isForgeFullScreenStage = false
-        hubRequestedSideBay = "HELM_CODEX_BAY"
         hubSideBayRequestNonce++
         activeNexusNode = NexusCoreNode.ORBITAL_HUB
       }
@@ -1734,15 +1715,7 @@ fun RiftArenaScreen(
       }
     }
     musicBpm = sfx.musicBpm
-    activeMusicArchetypeId = sfx.currentMusicRecipe.archetype.id
-    activeMusicSummary = sfx.currentMusicRecipe.customPromptSummary
     runCatching { RiftCalibrationState.applyCalibrationChangesLive(engine, null) }
-  }
-
-  LaunchedEffect(isNexusShellOpen, activeNexusNode) {
-    if (!isNexusShellOpen || activeNexusNode != NexusCoreNode.STAR_FORGE) {
-      isForgeFullScreenStage = false
-    }
   }
 
   LaunchedEffect(toastVersion) {
@@ -2393,7 +2366,6 @@ fun RiftArenaScreen(
       NexusCoreNode.SYNDICATE_CITADEL,
       NexusCoreNode.ARCHIVE_CODEX,
       NexusCoreNode.HELM_SYSTEMS,
-      NexusCoreNode.STAR_FORGE,
     )
   }
 
@@ -2448,24 +2420,14 @@ fun RiftArenaScreen(
     if (RiftCalibrationState.isUiUnlockedForDragging && RiftCalibrationState.isCalibrationModalOpen) {
       RiftCalibrationState.isUiUnlockedForDragging = false
       RiftCalibrationState.isCalibrationModalOpen = false
-      if (hudDragOpenedFromHelm) {
-        hudDragOpenedFromHelm = false
-        openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
-      } else {
-        forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-        openNexusNode(NexusCoreNode.STAR_FORGE)
-      }
+      hudDragOpenedFromHelm = false
+      openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
     } else if (RiftCalibrationState.isCalibrationModalOpen) {
       RiftCalibrationState.isCalibrationModalOpen = false
     } else if (showFullChangelogModal) {
       showFullChangelogModal = false
     } else if (showExitTutorialConfirmModal) {
       showExitTutorialConfirmModal = false
-    } else if (isNexusShellOpen && activeNexusNode == NexusCoreNode.STAR_FORGE) {
-      RiftCalibrationState.isDraggingAnySlider = false
-      isForgeFullScreenStage = false
-      forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-      activeNexusNode = NexusCoreNode.ORBITAL_HUB
     } else if (!isNexusShellOpen && engine.isEphemeralPracticeRift) {
       showExitTutorialConfirmModal = true
     } else if (isNexusShellOpen && activeNexusNode != NexusCoreNode.ORBITAL_HUB) {
@@ -2739,14 +2701,18 @@ fun RiftArenaScreen(
                 if (RiftCalibrationState.isUiUnlockedForDragging) {
                   RiftCalibrationState.isUiUnlockedForDragging = false
                   RiftCalibrationState.isCalibrationModalOpen = false
-                  forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-                  openNexusNode(NexusCoreNode.STAR_FORGE)
+                  hudDragOpenedFromHelm = false
+                  openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
                 } else {
                   RiftCalibrationState.isCalibrationModalOpen = false
-                  if (isNexusShellOpen && activeNexusNode == NexusCoreNode.STAR_FORGE) {
+                  val isHelmOpen =
+                    isNexusShellOpen &&
+                      activeNexusNode == NexusCoreNode.ORBITAL_HUB &&
+                      hubRequestedSideBay == "HELM_CODEX_BAY"
+                  if (isHelmOpen) {
                     isNexusShellOpen = false
                   } else {
-                    openNexusNode(NexusCoreNode.STAR_FORGE)
+                    openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
                   }
                 }
                 sfx.playMutedClick()
@@ -2832,14 +2798,18 @@ fun RiftArenaScreen(
             if (RiftCalibrationState.isUiUnlockedForDragging) {
               RiftCalibrationState.isUiUnlockedForDragging = false
               RiftCalibrationState.isCalibrationModalOpen = false
-              forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-              openNexusNode(NexusCoreNode.STAR_FORGE)
+              hudDragOpenedFromHelm = false
+              openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
             } else {
               RiftCalibrationState.isCalibrationModalOpen = false
-              if (isNexusShellOpen && activeNexusNode == NexusCoreNode.STAR_FORGE) {
+              val isHelmOpen =
+                isNexusShellOpen &&
+                  activeNexusNode == NexusCoreNode.ORBITAL_HUB &&
+                  hubRequestedSideBay == "HELM_CODEX_BAY"
+              if (isHelmOpen) {
                 isNexusShellOpen = false
               } else {
-                openNexusNode(NexusCoreNode.STAR_FORGE)
+                openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
               }
             }
             sfx.playMutedClick()
@@ -2951,12 +2921,7 @@ fun RiftArenaScreen(
         matchmakingQueueState.noticeMessage != null
 
     if (hasAnyModalVisible) {
-      DeviceAwareModalAutoScaler(
-        bypassScaling =
-          isNexusShellOpen &&
-            activeNexusNode == NexusCoreNode.STAR_FORGE &&
-            isForgeFullScreenStage
-      ) {
+      DeviceAwareModalAutoScaler(bypassScaling = false) {
         Box(modifier = Modifier.fillMaxSize()) {
           if (isNexusShellOpen) {
             val rawCloudLeaderboard =
@@ -3283,12 +3248,12 @@ fun RiftArenaScreen(
                 NexusCoreNode.SUBSPACE_COMMS,
                 NexusCoreNode.CONVERGENCE_GATE -> "NEXUS"
                 NexusCoreNode.HANGAR_DECK -> "HANGAR"
-                NexusCoreNode.STAR_FORGE -> "FORGE"
                 NexusCoreNode.RIFT_CONDUIT -> "PROGRESSION"
                 NexusCoreNode.SYNDICATE_CITADEL ->
                   if (syndicateSubDeck == SyndicateCitadelSubDeck.STRIKE_WING) "ARMADA"
                   else "SYNDICATES"
                 NexusCoreNode.ARCHIVE_CODEX -> "DOSSIER"
+                NexusCoreNode.STAR_FORGE,
                 NexusCoreNode.HELM_SYSTEMS ->
                   if (helmInitialSubDeck == 3) "CODEX" else "SETTINGS"
               }
@@ -3348,48 +3313,6 @@ fun RiftArenaScreen(
                 false
               }
             }
-            val forgeAiHullShared: (String, String) -> Pair<Boolean, String> = { promptText, hullTitle ->
-              val isFirstFree = activeCustomSlot.aiGenerationsCount == 0
-              val canAfford =
-                isFirstFree ||
-                  engine.aiShipDesignTokens > 0 ||
-                  RiftBillingManager.canAffordShardSpend(engine.riftShards, 30L)
-              if (!canAfford) {
-                Pair(false, "NEED 30 RIFT SHARDS FOR HULL RE-DESIGN (OPEN RIFT CONDUIT).")
-              } else {
-                if (!isFirstFree) {
-                  if (engine.aiShipDesignTokens > 0) {
-                    engine.aiShipDesignTokens--
-                  } else {
-                    engine.riftShards = RiftBillingManager.computeBalanceAfterSpend(engine.riftShards, 30L)
-                    localPrefs.setRiftShards(engine.riftShards, currentUserId)
-                  }
-                }
-                val nextGenCount = activeCustomSlot.aiGenerationsCount + 1
-                val baseRecipe = CustomHullVisualRecipe.synthesizeFromPrompt(promptText, nextGenCount)
-                val finalTitle = hullTitle.trim().uppercase(Locale.US).take(18).ifEmpty { baseRecipe.hullName }
-                val finalRecipe = baseRecipe.copy(hullName = finalTitle)
-                val updatedSlot =
-                  activeCustomSlot.copy(
-                    customName = finalTitle,
-                    visualRecipe = finalRecipe,
-                    aiGenerationsCount = nextGenCount,
-                  )
-                activeCustomSlot = updatedSlot
-                localPrefs.saveCustomShipSlot(updatedSlot, currentUserId)
-                RiftCodex.updateActiveCustomShipSlot(updatedSlot)
-                engine.syncLocalPlayerCustomShipSpec()
-                engine.onStatsUpdated()
-                sfx.playPrize()
-                val costNote =
-                  when {
-                    isFirstFree -> "FREE 1ST DESIGN"
-                    RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE -> "TESTER 0 SHARDS DEPLETED"
-                    else -> "-30 SHARDS"
-                  }
-                Pair(true, "HULL FORGED ($costNote): [$finalTitle] (${finalRecipe.silhouette})")
-              }
-            }
             val toggleSfxShared: () -> Unit = {
               sfxEnabled = !sfxEnabled; sfx.enabled = sfxEnabled; localPrefs.setSfxEnabled(sfxEnabled)
             }
@@ -3399,7 +3322,6 @@ fun RiftArenaScreen(
             val changeMusicBpmShared: (Int) -> Unit = { newBpm ->
               val clamped = newBpm.coerceIn(60, 180)
               musicBpm = clamped; sfx.setMusicBpmLive(clamped)
-              activeMusicSummary = sfx.currentMusicRecipe.customPromptSummary
               localPrefs.setMusicBpm(clamped)
             }
             val changeMusicVolShared: (Float) -> Unit = { newVol ->
@@ -3409,33 +3331,6 @@ fun RiftArenaScreen(
             val changeSfxVolShared: (Float) -> Unit = { newVol ->
               val clamped = newVol.coerceIn(0f, 1f)
               sfxVolume = clamped; sfx.setSfxVolumeLive(clamped); localPrefs.setSfxVolume(clamped)
-            }
-            val selectMusicArchetypeShared: (MusicSynthArchetype) -> Unit = { archetype ->
-              sfx.applyMusicArchetype(archetype)
-              musicBpm = sfx.musicBpm
-              activeMusicArchetypeId = archetype.id
-              activeMusicSummary = sfx.currentMusicRecipe.customPromptSummary
-              musicForgePrompt = ""
-              localPrefs.setMusicArchetypeId(archetype.id)
-              localPrefs.setMusicForgePrompt("")
-              localPrefs.setMusicBpm(sfx.musicBpm)
-              if (!musicEnabled) { musicEnabled = true; localPrefs.setMusicEnabled(true); sfx.setMusicEnabled(true) }
-            }
-            val forgeMusicPromptShared: (String, Boolean) -> Unit = { rawPrompt, showToast ->
-              val forged = sfx.forgeMusicFromPrompt(rawPrompt)
-              musicBpm = forged.bpm
-              activeMusicArchetypeId = forged.archetype.id
-              activeMusicSummary = forged.customPromptSummary
-              musicForgePrompt = rawPrompt.trim()
-              localPrefs.setMusicArchetypeId(forged.archetype.id)
-              localPrefs.setMusicForgePrompt(musicForgePrompt)
-              localPrefs.setMusicBpm(forged.bpm)
-              if (!musicEnabled) { musicEnabled = true; localPrefs.setMusicEnabled(true); sfx.setMusicEnabled(true) }
-              sfx.playPrize()
-              if (showToast) {
-                toastMessage = "FORGED TRACK: ${forged.customPromptSummary}"
-                toastVersion++
-              }
             }
 
             val deployDirectlyWithHangarShip: (RankedGameMode, Int, String?) -> Unit =
@@ -3590,111 +3485,16 @@ fun RiftArenaScreen(
                   }
                 }
 
-                NexusCoreNode.SUBSPACE_COMMS -> Unit
-
                 NexusCoreNode.STAR_FORGE -> {
-                  NexusForgeModal(
-                    engine = engine,
-                    sfx = sfx,
-                    localPrefs = localPrefs,
-                    currentUserId = currentUserId,
-                    callsign = callsign,
-                    syndicateTag = syndicateTag,
-                    pilotLevel = engine.pilotLevel,
-                    riftShards = RiftBillingManager.effectiveShardBalance(engine.riftShards),
-                    selectedShipId = selectedShipId,
-                    activeCustomSlot = activeCustomSlot,
-                    slot9BUnlocked = slot9BUnlocked,
-                    slot9CUnlocked = slot9CUnlocked,
-                    slot9DUnlocked = slot9DUnlocked,
-                    slot9EUnlocked = slot9EUnlocked,
-                    unlockFullNinthShipOverride = RiftCalibrationState.unlockFullNinthShipOverride,
-                    sfxEnabled = sfxEnabled,
-                    musicEnabled = musicEnabled,
-                    musicBpm = musicBpm,
-                    musicVolume = musicVolume,
-                    sfxVolume = sfxVolume,
-                    initialTab = forgeInitialTab,
-                    isFullScreenStage = isForgeFullScreenStage,
-                    onToggleFullScreenStage = { expanded -> isForgeFullScreenStage = expanded },
-                    onExitToNexusHub = {
-                      RiftCalibrationState.isDraggingAnySlider = false
-                      isForgeFullScreenStage = false
-                      forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-                      openNexusNode(NexusCoreNode.ORBITAL_HUB)
-                    },
-                    onSelectShipForDeploy = { targetShipId ->
-                      val clamped = targetShipId.coerceIn(1, 10)
-                      selectedShipId = clamped
-                      hasExplicitHangarLock = true
-                      localPrefs.setPreferredShipId(clamped, currentUserId)
-                      if (engine.hasJoinedMatch && !engine.isHubOverwatchActive) {
-                        engine.switchLocalPlayerShip(clamped, forceFromHangar = true)
-                      } else {
-                        val chosenSpec = RiftCodex.getShipById(clamped)
-                        engine.localPlayer.shipId = clamped
-                        engine.localPlayer.spec = chosenSpec
-                        engine.localPlayer.liveResonanceRating = engine.getShipResonance(clamped)
-                        engine.syncLocalArmadaSelfSlot()
-                      }
-                      syncEquippedCosmeticsToEngine(engine)
-                      engine.onStatsUpdated()
-                      sfx.playPrize()
-                    },
-                    onSaveCustomSlot = saveCustomSlotShared,
-                    onSwitchCustomSlot = switchCustomSlotShared,
-                    onUnlockCustomSlot = unlockCustomSlotShared,
-                    onForgeAiHullDesign = forgeAiHullShared,
-                    onSpendRiftShards = { cost ->
-                      if (RiftBillingManager.canAffordShardSpend(engine.riftShards, cost)) {
-                        engine.riftShards =
-                          RiftBillingManager.computeBalanceAfterSpend(engine.riftShards, cost)
-                        localPrefs.setRiftShards(engine.riftShards, currentUserId)
-                        sfx.playPrize()
-                        engine.onStatsUpdated()
-                        true
-                      } else false
-                    },
-                    onToggleSfx = toggleSfxShared,
-                    onToggleMusic = toggleMusicShared,
-                    onChangeMusicBpm = changeMusicBpmShared,
-                    onChangeMusicVolume = changeMusicVolShared,
-                    onChangeSfxVolume = changeSfxVolShared,
-                    onSelectMusicArchetype = selectMusicArchetypeShared,
-                    onForgeCustomMusicPrompt = { forgeMusicPromptShared(it, false) },
-                    onEnterHudDragArenaMode = {
-                      RiftCalibrationState.isUiUnlockedForDragging = true
-                      RiftCalibrationState.isCalibrationModalOpen = true
-                      isNexusShellOpen = false
-                    },
-                    onSyncCalibrationToTesters = {
-                      val customGameId = engine.currentCustomGame?.instanceId ?: "global_custom"
-                      val json = RiftCalibrationState.exportGameplaySyncPayloadJson(engine)
-                      viewModel.broadcastCalibrationToCustomGame(customGameId, callsign, json)
-                      toastMessage = "CUSTOM GAME CALIBRATION SYNCED TO ALL TESTERS"
-                      toastVersion++
-                    },
-                    onSyncCloudProgression = { pushCloudProgressionNow() },
-                    onShowToast = { msg -> toastMessage = msg; toastVersion++ },
-                  )
+                  LaunchedEffect(targetNode) {
+                    openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
+                  }
                 }
+
+                NexusCoreNode.SUBSPACE_COMMS -> Unit
               }
             }
-            val embeddedModuleContent: (@Composable () -> Unit)? =
-              when (activeNexusNode) {
-                NexusCoreNode.ORBITAL_HUB,
-                NexusCoreNode.SUBSPACE_COMMS,
-                NexusCoreNode.CONVERGENCE_GATE,
-                NexusCoreNode.HANGAR_DECK,
-                NexusCoreNode.RIFT_CONDUIT,
-                NexusCoreNode.SYNDICATE_CITADEL,
-                NexusCoreNode.ARCHIVE_CODEX,
-                NexusCoreNode.HELM_SYSTEMS -> null
-
-                NexusCoreNode.STAR_FORGE -> {
-                  { renderModuleForNode(NexusCoreNode.STAR_FORGE) }
-                }
-              }
+            val embeddedModuleContent: (@Composable () -> Unit)? = null
 
             NexusAiConsoleModal(
               messages = nexusMessages,
@@ -3865,16 +3665,12 @@ fun RiftArenaScreen(
               onOpenForge = {
                 RiftCalibrationState.isUiUnlockedForDragging = false
                 RiftCalibrationState.isCalibrationModalOpen = false
-                forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-                isForgeFullScreenStage = true
-                openNexusNode(NexusCoreNode.STAR_FORGE)
+                openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
               },
               onOpenCalibration = {
                 RiftCalibrationState.isUiUnlockedForDragging = false
                 RiftCalibrationState.isCalibrationModalOpen = false
-                forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-                isForgeFullScreenStage = true
-                openNexusNode(NexusCoreNode.STAR_FORGE)
+                openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
               },
               onOpenHangarForShip = { targetShipId ->
                 val clamped = targetShipId.coerceIn(1, 10)
@@ -4292,9 +4088,8 @@ fun RiftArenaScreen(
                 }
               },
               onSelectNexusLobby = { openNexusNode(NexusCoreNode.ORBITAL_HUB) },
-              isCalibrationLivePeeking =
-                activeNexusNode == NexusCoreNode.STAR_FORGE && RiftCalibrationState.isDraggingAnySlider,
-              hideTopHeaderForFullScreenStage = isForgeFullScreenStage,
+              isCalibrationLivePeeking = false,
+              hideTopHeaderForFullScreenStage = false,
               liveResonance = engine.liveResonance,
               overwatchInstances = overwatchInstances,
               selectedOverwatchKey = effectiveOverwatchInstance.key,
@@ -4875,9 +4670,7 @@ fun RiftArenaScreen(
               },
               onOpenChangelogModal = { showFullChangelogModal = true },
               onOpenAudioSynthForge = {
-                forgeInitialTab = NexusForgeTab.AUDIO_SFX
-                isForgeFullScreenStage = false
-                openNexusNode(NexusCoreNode.STAR_FORGE)
+                openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 1)
               },
               showStartupWelcomePrompt =
                 showStartupWelcomePrompt && !needsInitialSwornCallsign && !showFullChangelogModal,
@@ -4928,13 +4721,8 @@ fun RiftArenaScreen(
                 onReturnToNexusCalibration = {
                   RiftCalibrationState.isUiUnlockedForDragging = false
                   RiftCalibrationState.isCalibrationModalOpen = false
-                  if (hudDragOpenedFromHelm) {
-                    hudDragOpenedFromHelm = false
-                    openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
-                  } else {
-                    forgeInitialTab = NexusForgeTab.DEV_STUDIO_STAGE
-                    openNexusNode(NexusCoreNode.STAR_FORGE)
-                  }
+                  hudDragOpenedFromHelm = false
+                  openNexusNode(NexusCoreNode.HELM_SYSTEMS, helmSubDeckOverride = 0)
                 },
               )
             }

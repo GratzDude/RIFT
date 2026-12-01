@@ -205,11 +205,11 @@ import kotlinx.coroutines.withContext
 
 private val NEXUS_STARTER_CHIPS =
   listOf(
-    "How many pixels are Suppressor's lasers?",
+    "How does Pulsar's 1-Bounce Rail-Laser work?",
     "Who holds the highest Peak Resonance record?",
     "Theorycraft a 100-pt Rift Frame sniper build",
     "Analyze my Peak Resonance Run & Top-Resonance Takedowns",
-    "Compare Eclipse Stasis vs Disruptor EMP",
+    "Compare Eclipse Stasis vs Umbra EMP",
     "Explain Flux Core, Stasis Breach & Rift Control",
   )
 
@@ -16002,7 +16002,7 @@ private fun NexusWelcomeTelemetryCard() {
   ) {
     Text("RIFT AI TELEMETRY LINK ESTABLISHED", color = Color(0xFF00F5D4), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
     Text(
-      "Ask RIFT AI anything — exact weapon dimensions, Newtonian drift & bounce raycasts, 100-point Rift Frame theorycrafting, Eclipse Stasis vs Disruptor EMP, Paired Phase Rifts, or Peak Resonance records.",
+      "Ask RIFT AI anything — exact weapon dimensions, Newtonian drift & bounce raycasts, 100-point Rift Frame theorycrafting, Eclipse Stasis vs Umbra EMP, Paired Phase Rifts, or Peak Resonance records.",
       color = Color(0xFFF8FAFC),
       fontSize = 10.sp,
       lineHeight = 14.5.sp,

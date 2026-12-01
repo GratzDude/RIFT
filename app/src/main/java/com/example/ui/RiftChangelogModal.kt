@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 185
+const val CURRENT_RIFT_BUILD_VERSION = 187
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 187,
+      versionTag = "v1.0.187 // BUILD #187",
+      releaseDate = "Dec 1, 2026",
+      headline = "Remove Star Forge Buttons from Helm Systems, Add Inline Combat SFX Prompt Forge & Scrub #rift-ai Starter Chips",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Inline Combat SFX Prompt Forge & Synth Reset in Helm Systems: Removed the legacy FULL AUDIO SYNTH STUDIO and STAR FORGE 1:1 buttons from Helm Systems, expanded TUTORIAL to full width, and added an inline Combat SFX Prompt Forge row plus one-tap RESET SYNTH directly inside the 3-Track Procedural Synth Deck.",
+          "#rift-ai Starter Chips & Welcome Scrub: Replaced legacy Suppressor and Disruptor references in #rift-ai starter chips and telemetry banner with Pulsar's 1-Bounce Rail-Laser and Umbra EMP.",
+          "Viewport Smoke Test Verification: Added full root-bounds and zero-clipping assertions for the inline SFX prompt input, Forge SFX button, and Reset Synth control in Helm Systems -> Audio.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 186,
+      versionTag = "v1.0.186 // BUILD #186",
+      releaseDate = "Dec 1, 2026",
+      headline = "Unblock Green CI (128px Authored Icon Test Parity), Retire NexusForgeModal & Unmount Star Forge Routing",
+      badgeLabel = "STAR FORGE RETIRED",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "128px Authored Icon CI Parity: Updated Build #168 unit test assertions to accept both authored 128x128 WebP icons and procedural 68x68 fallback icons, validated Solaris's dedicated authored Flux Conduit secondary icon, and ensured historical build-version assertions remain forward-compatible.",
+          "Retired NexusForgeModal & Unmounted Star Forge Routing: Retired NexusForgeModal.kt cleanly, removed Star Forge state variables, modal scaling bypass, and gamepad shortcuts from MainActivity, and routed any legacy Forge or Audio Synth callbacks cleanly into Helm Systems.",
+          "Updated Viewport Smoke Harness: Replaced the retired Star Forge bypass smoke test with virtualViewportScalerAndChangelog_verifyDensityAndDismissal and verified Helm Systems -> Audio Synth Deck and Graphics Mode controls inside root bounds.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 185,
       versionTag = "v1.0.185 // BUILD #185",
       releaseDate = "Nov 30, 2026",
       headline = "#rift-ai Ground-Truth Factual Sync, 8-Ship / Sanctuary Copy Scrub & Live Sprite-Revision Composable Keys",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "GROUND-TRUTH SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
