@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 171
+const val CURRENT_RIFT_BUILD_VERSION = 173
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 173,
+      versionTag = "v1.0.173 // BUILD #173",
+      releaseDate = "Nov 30, 2026",
+      headline = "Click-Only 2-Column Rift Frame Sidebar, Overwatch Install & Top-Scoop Reset, and 2-Primary / 2-Secondary Side-by-Side Weapon Compare",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Click-Only 2-Column Rift Frame Weapon Grid: Replaced long-press drag-and-drop and oversized single-column cards with a crisp 2-column icon grid showing 6 to 8 Primary or Secondary weapons at once, paired with a pinned bottom-left COMPARE (N/2) button.",
+          "Overwatch INSTALL Bottom Scoop & < RIFT FRAME Top-Scoop Cancel: Tapping any Rift Frame weapon now opens its full Weapon Intel view in Overwatch with an INSTALL button in the bottom scoop and a < RIFT FRAME reset control in the top scoop that returns to the Drydock without installing.",
+          "Side-by-Side 2-Primary & 2-Secondary Weapon Comparison: Added head-to-head Primary and Secondary weapon comparison inside Overwatch with green winner highlights across points, DPS, volley damage, speed, cooldown, Flux cost, bounces, and tactical specs.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 172,
+      versionTag = "v1.0.172 // BUILD #172",
+      releaseDate = "Nov 30, 2026",
+      headline = "Unified Rift-Frame-Style Overwatch for All 10 Hulls, True 1:1 Scaled Mini-Rift (Zero Tail Line), Tap-to-Toggle Cosmetic Close-Up & Weapon Intel Popover",
+      badgeLabel = "OVERWATCH PARITY",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "True 1:1 World-Scaled Mini-Rift & Static Cosmetic Close-Up: Removed the artificial tail rod behind ships in the Overwatch Mini-Rift, unified all hulls, domes, dashes, mines, and projectiles to one real arena world scale, and added tap-to-toggle static non-spinning hull close-up inspection for skins and halos.",
+          "Unified Socket & 100-Point Telemetry Across All 10 Hulls: Matched all 10 ships in Hangar Overwatch to Rift Frame's tappable Primary and Secondary weapon sockets plus 5 chord-safe hull stat tiles with point costs displayed right under every value.",
+          "Tappable Weapon & Ability Intel View: Tapping any Primary or Secondary weapon socket now opens live Overwatch Weapon Intel showing real DPS, volley damage, cooldown, shot speed, Flux cost and drain, wall bounces, and tactical descriptions.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 171,
       versionTag = "v1.0.171 // BUILD #171",
       releaseDate = "Nov 30, 2026",
       headline = "Calibrated 1.0x Overwatch Rift Storm Wall Framing (0.910 Sweet Spot Inside Bezel With Zero Dark Gap)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STORM WALL FIT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

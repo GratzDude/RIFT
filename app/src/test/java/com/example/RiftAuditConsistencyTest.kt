@@ -1381,8 +1381,20 @@ class RiftAuditConsistencyTest {
       renderedStormWallRadius,
       0.5f,
     )
-    assertEquals(171, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
-    assertEquals(171, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Build version must be at least 171", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 171)
+    assertTrue("Changelog must retain Build #171", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 171 })
+  }
+
+  @Test
+  fun `build172_versionLockstep`() {
+    assertTrue("Build version must be at least 172", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 172)
+    assertTrue("Changelog must retain Build #172", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 172 })
+  }
+
+  @Test
+  fun `build173_versionLockstep`() {
+    assertEquals(173, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(173, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
     assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
 }

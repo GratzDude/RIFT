@@ -334,15 +334,20 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // 1. Hangar Deck -> All 6 stat tiles zero-clip (Ship 1 & Ship 10) -> Right-Side Tabbed Cosmetics Live Preview -> Compare -> Rift Frame -> < HANGAR -> < RIFT HUB
-    val allSixStatTags =
+    // 1. Hangar Deck -> Unified 5 stat tiles + Primary/Secondary sockets + Closeup toggle -> Cosmetics -> Weapon Intel -> Compare -> Rift Frame click-only inspect/install/compare
+    val allFiveStatTags =
       listOf(
         "hangar_stat_btn_max_flux",
         "hangar_stat_btn_regen",
-        "hangar_stat_btn_burn",
         "hangar_stat_btn_max_spd",
         "hangar_stat_btn_thrust",
         "hangar_stat_btn_turn",
+      )
+    val hangarSocketAndPreviewTags =
+      listOf(
+        "overwatch_ship_primary_socket",
+        "overwatch_ship_secondary_socket",
+        "overwatch_preview_toggle_closeup",
       )
     clickFirstTag("nexus_node_hangar_deck")
     assertAllVisibleTagsInsideRoot(
@@ -357,46 +362,66 @@ class RiftViewportSmokeTest {
         "hangar_cosmetic_tab_skins",
         "hangar_cosmetic_tab_finish",
         "hangar_cosmetic_tab_halos",
-      ) + allSixStatTags,
+      ) + allFiveStatTags + hangarSocketAndPreviewTags,
     )
     assertNoBannedCopyOrEmojis()
 
-    // 1a. Single-Stat Compare -> Bottom-Scoop DONE
+    // 1a. Toggle Static Cosmetic Close-Up and resume Live Duel
+    clickFirstTag("overwatch_preview_toggle_closeup")
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + hangarSocketAndPreviewTags)
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_preview_toggle_closeup")
+
+    // 1b. Tap Primary Weapon Socket -> Weapon Inspect -> Bottom-Scoop DONE
+    clickFirstTag("overwatch_ship_primary_socket")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_weapon_inspect",
+        "overwatch_weapon_compare_checkbox",
+        "overwatch_weapon_open_compare_btn",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + hangarSocketAndPreviewTags)
+
+    // 1c. Single-Stat Compare -> Bottom-Scoop DONE
     clickFirstTag("hangar_stat_btn_max_flux")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
-    // 1b. Right-Side Tabbed Cosmetics Live Preview (never replaces Overwatch ShipInspect)
+    // 1d. Right-Side Tabbed Cosmetics Live Preview (never replaces Overwatch ShipInspect)
     clickFirstTag("hangar_cosmetic_item_hull_trim_1")
-    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
 
     clickFirstTag("hangar_cosmetic_tab_finish")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_1") + allSixStatTags)
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_1") + allFiveStatTags)
     clickFirstTag("hangar_cosmetic_item_kill_finisher_1")
-    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
 
     clickFirstTag("hangar_cosmetic_tab_halos")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_1") + allSixStatTags)
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_1") + allFiveStatTags)
     clickFirstTag("hangar_cosmetic_item_hvt_halo_1")
-    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_ship_charge_button"))
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
 
     // Switch back to Skins tab so default state is clean
     clickFirstTag("hangar_cosmetic_tab_skins")
 
-    // 1c. Toggle Compare Checkbox + COMPARE button -> Bottom-Scoop DONE
+    // 1e. Toggle Compare Checkbox + COMPARE button -> Bottom-Scoop DONE
     clickFirstTag("overwatch_compare_checkbox")
     clickFirstTag("hangar_compare_button")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
-    // 1d. Ship 10 (all 6 stat tiles + CUSTOMIZE button inside bounds) -> Rift Frame Drydock -> Radial Stat Dial -> Bottom-Scoop DONE -> Top-Scoop < HANGAR -> < RIFT HUB
+    // 1f. Ship 10 (unified 5 stat tiles + sockets + CUSTOMIZE button inside bounds) -> Rift Frame Drydock
     clickFirstTag("hangar_bay_ship_10")
-    assertAllVisibleTagsInsideRoot(allSixStatTags + listOf("overwatch_customize_rift_frame_btn"))
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + hangarSocketAndPreviewTags + listOf("overwatch_customize_rift_frame_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_customize_rift_frame_btn")
     assertAllVisibleTagsInsideRoot(
@@ -404,6 +429,9 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "rift_frame_left_loadout_bay",
         "rift_frame_right_cosmetics_bay",
+        "rift_frame_weapon_tab_pri",
+        "rift_frame_weapon_tab_sec",
+        "rift_frame_compare_weapon_button",
         "overwatch_rift_frame_drydock",
         "drydock_stat_btn_flux",
       ),
@@ -413,6 +441,35 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "overwatch_slider_workbench",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_bottom_scoop_done_btn")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
+
+    // 1g. Click-Only Weapon Inspect -> Top-Scoop < RIFT FRAME cancels back to Drydock -> Re-inspect + Compare + Install -> Weapon Compare -> DONE
+    clickFirstTag("rift_frame_pri_heavy_plasma", scrollFirst = true)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_weapon_inspect",
+        "overwatch_weapon_compare_checkbox",
+        "overwatch_bottom_scoop_install_btn",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
+
+    clickFirstTag("rift_frame_pri_heavy_plasma", scrollFirst = true)
+    clickFirstTag("overwatch_weapon_compare_checkbox")
+    clickFirstTag("overwatch_bottom_scoop_install_btn")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
+
+    clickFirstTag("rift_frame_compare_weapon_button")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_weapon_compare",
         "overwatch_bottom_scoop_done_btn",
       ),
     )

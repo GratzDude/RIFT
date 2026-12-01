@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,10 +53,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -1014,72 +1010,6 @@ internal fun HangarLeftRosterBay(
   }
 }
 
-internal data class DraggedRiftFrameItem(
-  val isPrimary: Boolean,
-  val itemId: String,
-  val label: String,
-  val pointCost: Int,
-  val accentColor: Color,
-)
-
-private fun concisePrimaryWeaponSubtitle(pri: PrimaryWeaponOption): String =
-  when (pri.id.uppercase(Locale.US)) {
-    "LIGHT_PULSE" -> "Fast balanced pulse repeater"
-    "ION_NEEDLER", "NEEDLER" -> "Rapid twin-stream ion bolts"
-    "TWIN_SCATTER" -> "Wide close-range twin spread"
-    "ANGLED_PULSE" -> "One-bounce bank-shot twin pulse"
-    "QUAD_PULSE" -> "Four-bolt converging flak volley"
-    "HEAVY_PLASMA" -> "High-caliber twin siege bolts"
-    "TRI_PRISM" -> "Three-stream prism splitter volley"
-    "SNIPER_RAIL" -> "One-bounce sniper rail beam"
-    "PARALLEL_AUTOCANNON" -> "Parallel dogfighter twin stream"
-    else ->
-      pri.summary
-        .replace(Regex("\\([^)]*\\)?"), "")
-        .trim()
-        .split(Regex("\\s+"))
-        .take(4)
-        .joinToString(" ")
-  }
-
-private fun conciseSecondaryAbilitySubtitle(sec: SecondaryAbilityOption): String =
-  when (sec.id.uppercase(Locale.US)) {
-    "NONE" -> "Save points for hull stats"
-    "NATIVE_MULTI" -> "Permanent four-bolt multi-toggle"
-    "PHASE_DASH" -> "Forward warp burst and shield"
-    "MINE" -> "Magnetic proximity mines plus Repel"
-    "BOUNCE" -> "Three-bounce bank plasma torpedo"
-    "PROX" -> "Eight-bolt proximity flak warhead"
-    "CLUSTER" -> "Eight-bolt cluster shrapnel bomb"
-    "NOVA_RING", "BURST" -> "Sixteen-bolt radial plasma ring"
-    "SHATTER_CONE" -> "Seven-pellet kinetic blast cone"
-    "SEEKER_TORPEDO" -> "Predictive homing heavy warhead"
-    "CLOAK_EMP" -> "Stealth cloak with decloak EMP"
-    "SIEGE" -> "Mid-air detonate heavy bomb"
-    "INTERDICTOR_DOME" -> "Two-way six-second Stasis field"
-    "CHAKRAM", "DISC" -> "Four-bounce ricochet saw-disc"
-    "HOLO_PHANTOM" -> "Mirrored clone and brief cloak"
-    "STASIS_BARRIER" -> "Deployable reflective shield wall"
-    "HYPER_SURGE" -> "Supersonic thruster speed burst"
-    "SWARM_DRONES" -> "Five hunter micro-drones"
-    "TRACTOR_BEAM" -> "Toggleable gravimetric snare beam"
-    "PROX_SEEKER" -> "Infinite-bounce patrol lock missile"
-    "LANCE_BEAM" -> "Toggleable thermal cutting beam"
-    "NATIVE_RICOCHET" -> "Adds one primary wall bounce"
-    "REPEL_PULSE" -> "Flux-powered radial Repel pulse"
-    "PLASMA_SHIELD" -> "Toggleable damage plasma corona"
-    "FLUX_REGEN_AOE" -> "Allied Flux recharge field"
-    else ->
-      sec.summary
-        .replace(Regex("\\([^)]*\\)?"), "")
-        .replace("(", "")
-        .replace(")", "")
-        .trim()
-        .split(Regex("\\s+"))
-        .take(4)
-        .joinToString(" ")
-  }
-
 @Composable
 internal fun RiftFrameLoadoutSideBay(
   isTabletDeck: Boolean,
@@ -1089,20 +1019,17 @@ internal fun RiftFrameLoadoutSideBay(
   activeCustomSlotId: String,
   liveResonance: Int,
   pointBudget: Int,
-  @Suppress("UNUSED_PARAMETER") isCharged: Boolean,
   localPrefs: LocalPilotPrefs,
   currentUserId: String,
+  comparePrimaryIds: List<String> = emptyList(),
+  compareSecondaryIds: List<String> = emptyList(),
   onBackToHub: () -> Unit,
   onSelectFrameSlot: (String) -> Unit,
   onSaveCustomSlot: (CustomShipLoadoutSlot) -> Unit,
   onPreviewWeaponStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit,
-  @Suppress("UNUSED_PARAMETER") onPreviewInOverwatch: () -> Unit,
-  @Suppress("UNUSED_PARAMETER") onChargeRiftFrame: () -> Unit,
-  onStartDragItem: (DraggedRiftFrameItem, Offset) -> Unit = { _, _ -> },
-  onUpdateDragRootOffset: (Offset) -> Unit = {},
-  onEndDragItem: () -> Unit = {},
+  onInspectWeapon: (isPrimary: Boolean, weaponId: String) -> Unit = { _, _ -> },
+  onOpenWeaponCompare: (isPrimary: Boolean) -> Unit = {},
   onOpenFrameRenamePrompt: (() -> Unit)? = null,
-  @Suppress("UNUSED_PARAMETER") onReturnToShips: (() -> Unit)? = null,
 ) {
   val keyboardController = LocalSoftwareKeyboardController.current
   val uidOrNull = currentUserId.ifBlank { null }
@@ -1129,9 +1056,9 @@ internal fun RiftFrameLoadoutSideBay(
   val secondaryOptions = remember(RiftSpriteBaker.customShip9Version) {
     CustomShipLoadoutSlot.getAllAvailableSecondaryOptions()
   }
-
   val usedPoints = draftSlot.totalAllocatedPoints()
-  val remainingPoints = (effectiveBudget - usedPoints).coerceAtLeast(0)
+  val isPriTab = weaponTab == "PRI"
+  val activeCompareCount = if (isPriTab) comparePrimaryIds.size else compareSecondaryIds.size
 
   fun commitDraftClamped(updated: CustomShipLoadoutSlot) {
     val clamped = updated.clampToPointBudget(effectiveBudget)
@@ -1168,7 +1095,7 @@ internal fun RiftFrameLoadoutSideBay(
       onBackToHub = onBackToHub,
     )
 
-    // Borderless Cockpit Reticle Frame A..E Selector (Frame B via Shard Store; Frame C..E strictly via Live Resonance)
+    // Compact Frame A..E Selector Row (height = 48.dp)
     Row(
       modifier =
         Modifier.fillMaxWidth()
@@ -1244,352 +1171,345 @@ internal fun RiftFrameLoadoutSideBay(
       }
     }
 
-    Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
-    ) {
-      // Exact 100-Point Budget Readout + Borderless Frame Rename & Reset Points Controls
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = false,
-              primaryBorder = if (remainingPoints == 0) Color(0xFF00F5D4) else Color(0xFFFFD700),
-              secondaryBorder = Color(0xFF38BDF8),
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    // Single Compact Row: Active Frame Name + Inline RENAME and RESET Buttons
+    if (isEditingName) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        BasicTextField(
+          value = renameDraft,
+          onValueChange = { renameDraft = it.take(16) },
+          singleLine = true,
+          textStyle =
+            TextStyle(
+              color = Color.White,
+              fontSize = 10.2.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+            ),
+          cursorBrush = SolidColor(Color(0xFF00F5D4)),
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { commitRename() }),
+          modifier =
+            Modifier.weight(1f)
+              .heightIn(min = 40.dp)
+              .cockpitLaserInputSurface(Color(0xFF00F5D4))
+              .padding(horizontal = 8.dp, vertical = 8.dp)
+              .testTag("rift_frame_rename_input"),
+        )
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .cockpitReticleSurface(
+                accent = Color(0xFF00F5D4),
+                isSelected = true,
+                drawCornerTicks = false,
+                featherAlpha = 0.42f,
+              )
+              .clickable { commitRename() }
+              .padding(horizontal = 10.dp)
+              .testTag("rift_frame_rename_save"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "SAVE",
+            color = Color.White,
+            fontSize = 9.2.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+          )
+        }
+      }
+    } else {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(end = 18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "USED: $usedPoints / $effectiveBudget PTS • FREE: $remainingPoints PTS",
-          color = if (remainingPoints == 0) Color(0xFF00F5D4) else Color(0xFFFACC15),
-          fontSize = 9.0.sp,
+          text = draftSlot.customName.ifBlank { normalizedActiveId }.uppercase(Locale.US),
+          color = Color.White,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 4.dp),
         )
-
-        if (isEditingName) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            BasicTextField(
-              value = renameDraft,
-              onValueChange = { renameDraft = it.take(16) },
-              singleLine = true,
-              textStyle =
-                TextStyle(
-                  color = Color.White,
-                  fontSize = 10.2.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                ),
-              cursorBrush = SolidColor(Color(0xFF00F5D4)),
-              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-              keyboardActions = KeyboardActions(onDone = { commitRename() }),
-              modifier =
-                Modifier.weight(1f)
-                  .heightIn(min = 38.dp)
-                  .cockpitLaserInputSurface(Color(0xFF00F5D4))
-                  .padding(horizontal = 8.dp, vertical = 8.dp)
-                  .testTag("rift_frame_rename_input"),
-            )
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .cockpitReticleSurface(
-                    accent = Color(0xFF00F5D4),
-                    isSelected = true,
-                    drawCornerTicks = false,
-                    featherAlpha = 0.42f,
-                  )
-                  .clickable { commitRename() }
-                  .padding(horizontal = 10.dp)
-                  .testTag("rift_frame_rename_save"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "SAVE",
-                color = Color.White,
-                fontSize = 9.2.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .cockpitReticleSurface(
+                accent = Color(0xFF38BDF8),
+                isSelected = true,
+                drawCornerTicks = false,
+                featherAlpha = 0.30f,
               )
-            }
-          }
-        } else {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = draftSlot.customName.ifBlank { normalizedActiveId }.uppercase(Locale.US),
-              color = Color.White,
-              fontSize = 10.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f).padding(end = 4.dp),
-            )
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .cockpitReticleSurface(
-                    accent = Color(0xFF38BDF8),
-                    isSelected = true,
-                    drawCornerTicks = false,
-                    featherAlpha = 0.30f,
-                  )
-                  .clickable {
-                    if (onOpenFrameRenamePrompt != null) {
-                      onOpenFrameRenamePrompt()
-                    } else {
-                      renameDraft = draftSlot.customName.ifBlank { normalizedActiveId }
-                      isEditingName = true
-                    }
-                  }
-                  .padding(horizontal = 8.dp)
-                  .testTag("rift_frame_rename_btn"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "RENAME",
-                color = Color(0xFF38BDF8),
-                fontSize = 8.8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .cockpitReticleSurface(
-                    accent = Color(0xFFFB7185),
-                    isSelected = true,
-                    drawCornerTicks = false,
-                    featherAlpha = 0.30f,
-                  )
-                  .clickable {
-                    commitDraftClamped(draftSlot.resetToZeroedFrame(resetVisuals = false))
-                  }
-                  .padding(horizontal = 8.dp)
-                  .testTag("rift_frame_reset_points_btn"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "RESET",
-                color = Color(0xFFFB7185),
-                fontSize = 8.8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
-            }
-          }
-        }
-
-        Text(
-          text = "HOLD & DRAG CARDS TO OVERWATCH SOCKETS OR TAP TO EQUIP",
-          color = Color(0xFF94A3B8),
-          fontSize = 7.4.sp,
-          fontWeight = FontWeight.Bold,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      // Borderless Primary vs Secondary / Buff Reticle Tabs
-      Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        listOf(
-          "PRI" to "PRIMARY (${draftSlot.primaryPointCost()}P)",
-          "SEC" to "BUFF / SEC (${draftSlot.secondaryPointCost()}P)",
-        ).forEach { (key, label) ->
-          val active = weaponTab == key
-          Box(
-            modifier =
-              Modifier.weight(1f)
-                .fillMaxHeight()
-                .minimumInteractiveComponentSize()
-                .cockpitReticleSurface(
-                  accent = if (key == "PRI") Color(0xFF00F5D4) else Color(0xFFC084FC),
-                  isSelected = active,
-                  drawCornerTicks = false,
-                  featherAlpha = if (active) 0.44f else 0.14f,
-                )
-                .clickable { weaponTab = key }
-                .padding(horizontal = 4.dp)
-                .testTag("rift_frame_weapon_tab_${key.lowercase(Locale.US)}"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = label,
-              color = if (active) Color.White else Color(0xFF7C93B0),
-              fontSize = 8.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
-
-      if (weaponTab == "PRI") {
-        primaryOptions.forEach { pri: PrimaryWeaponOption ->
-          val selected = draftSlot.primaryArchetype == pri.id
-          var cardRootOrigin by remember { mutableStateOf(Offset.Zero) }
-          var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
-          val iconBmp =
-            remember(pri.id, RiftSpriteBaker.spriteVisualRevision) {
-              RiftSpriteBaker.getPrimaryWeaponIconBitmap(pri.id).asImageBitmap()
-            }
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .onGloballyPositioned { coords -> cardRootOrigin = coords.positionInRoot() }
-                .pointerInput(pri.id) {
-                  detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                      val rootStart = cardRootOrigin + localOffset
-                      dragPointerRoot = rootStart
-                      onStartDragItem(
-                        DraggedRiftFrameItem(
-                          isPrimary = true,
-                          itemId = pri.id,
-                          label = pri.title.uppercase(Locale.US),
-                          pointCost = pri.pointCost,
-                          accentColor = Color(0xFF00F5D4),
-                        ),
-                        rootStart,
-                      )
-                    },
-                    onDrag = { change, dragAmount ->
-                      change.consume()
-                      dragPointerRoot += dragAmount
-                      onUpdateDragRootOffset(dragPointerRoot)
-                    },
-                    onDragEnd = { onEndDragItem() },
-                    onDragCancel = { onEndDragItem() },
-                  )
+              .clickable {
+                if (onOpenFrameRenamePrompt != null) {
+                  onOpenFrameRenamePrompt()
+                } else {
+                  renameDraft = draftSlot.customName.ifBlank { normalizedActiveId }
+                  isEditingName = true
                 }
+              }
+              .padding(horizontal = 8.dp)
+              .testTag("rift_frame_rename_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "RENAME",
+            color = Color(0xFF38BDF8),
+            fontSize = 8.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+          )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .cockpitReticleSurface(
+                accent = Color(0xFFFB7185),
+                isSelected = true,
+                drawCornerTicks = false,
+                featherAlpha = 0.30f,
+              )
+              .clickable {
+                commitDraftClamped(draftSlot.resetToZeroedFrame(resetVisuals = false))
+              }
+              .padding(horizontal = 8.dp)
+              .testTag("rift_frame_reset_points_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "RESET",
+            color = Color(0xFFFB7185),
+            fontSize = 8.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+          )
+        }
+      }
+    }
+
+    // 2-Tab Switcher: PRIMARY vs SECONDARY
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(end = 18.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      listOf(
+        "PRI" to "PRIMARY (${draftSlot.primaryPointCost()}P)",
+        "SEC" to "SECONDARY (${draftSlot.secondaryPointCost()}P)",
+      ).forEach { (key, label) ->
+        val active = weaponTab == key
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .fillMaxHeight()
+              .minimumInteractiveComponentSize()
+              .cockpitReticleSurface(
+                accent = if (key == "PRI") Color(0xFF00F5D4) else Color(0xFFC084FC),
+                isSelected = active,
+                drawCornerTicks = false,
+                featherAlpha = if (active) 0.44f else 0.14f,
+              )
+              .clickable { weaponTab = key }
+              .padding(horizontal = 4.dp)
+              .testTag("rift_frame_weapon_tab_${key.lowercase(Locale.US)}"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            color = if (active) Color.White else Color(0xFF7C93B0),
+            fontSize = 8.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+
+    // Compact Click-Only 2-Column Visual Icon Grid (6-8 weapons visible at once)
+    Column(
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      if (isPriTab) {
+        val priRows = remember(primaryOptions) { primaryOptions.chunked(2) }
+        priRows.forEach { rowItems ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            RiftVerticalCard(
-              modifier = Modifier.fillMaxWidth(),
-              title = pri.title.uppercase(Locale.US),
-              subtitle = concisePrimaryWeaponSubtitle(pri),
-              accent = if (selected) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-              secondaryAccent = if (selected) Color(0xFFFFD700) else Color(0xFF00F5D4),
-              isRightColumn = false,
-              isHighlighted = selected,
-              badgeText = if (selected) "${pri.pointCost} PTS ON" else "${pri.pointCost} PTS",
-              badgeColor = if (selected) Color(0xFF00F5D4) else Color(0xFFFACC15),
-              statusLabel = if (selected) "MOUNTED IN PRIMARY" else "DRAG OR TAP TO MOUNT",
-              statusColor = if (selected) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-              isTabletDeck = isTabletDeck,
-              minHeightDp = if (isTabletDeck) 104.dp else 94.dp,
-              titleMaxLines = 2,
-              testTag = "rift_frame_pri_${pri.id.lowercase(Locale.US)}",
-              visualContent = { visualDp ->
+            rowItems.forEach { pri ->
+              val isMounted = draftSlot.primaryArchetype.equals(pri.id, ignoreCase = true)
+              val isCompared = comparePrimaryIds.any { it.equals(pri.id, ignoreCase = true) }
+              val iconBmp =
+                remember(pri.id, RiftSpriteBaker.spriteVisualRevision) {
+                  RiftSpriteBaker.getPrimaryWeaponIconBitmap(pri.id).asImageBitmap()
+                }
+              val tileAccent =
+                when {
+                  isMounted -> Color(0xFF00F5D4)
+                  isCompared -> Color(0xFFFACC15)
+                  else -> Color(0xFF38BDF8)
+                }
+              Column(
+                modifier =
+                  Modifier.weight(1f)
+                    .height(76.dp)
+                    .minimumInteractiveComponentSize()
+                    .cockpitReticleSurface(
+                      accent = tileAccent,
+                      isSelected = isMounted || isCompared,
+                      drawCornerTicks = isMounted,
+                      featherAlpha = if (isMounted) 0.44f else if (isCompared) 0.34f else 0.22f,
+                    )
+                    .clickable { onInspectWeapon(true, pri.id) }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .testTag("rift_frame_pri_${pri.id.lowercase(Locale.US)}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly,
+              ) {
                 Image(
                   bitmap = iconBmp,
                   contentDescription = pri.title,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size((visualDp * 0.94f).coerceAtLeast(32.dp)),
+                  modifier = Modifier.size(36.dp),
                 )
-              },
-              onClick = {
-                commitDraftClamped(draftSlot.copy(primaryArchetype = pri.id))
-                onPreviewInOverwatch()
-              },
-            )
+                Text(
+                  text = (if (isCompared) "[X] " else "") + pri.shortLabel.uppercase(Locale.US),
+                  color = Color.White,
+                  fontSize = 9.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = if (isMounted) "${pri.pointCost}P • ON" else "${pri.pointCost}P",
+                  color = if (isMounted) Color(0xFF00F5D4) else Color(0xFFFACC15),
+                  fontSize = 8.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            }
+            if (rowItems.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       } else {
-        secondaryOptions.forEach { sec: SecondaryAbilityOption ->
-          val selected = draftSlot.secondaryType == sec.id
-          var cardRootOrigin by remember { mutableStateOf(Offset.Zero) }
-          var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
-          val iconBmp =
-            remember(sec.id, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
-              RiftSpriteBaker.getSecondaryAbilityIconBitmap(sec.id).asImageBitmap()
-            }
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .onGloballyPositioned { coords -> cardRootOrigin = coords.positionInRoot() }
-                .pointerInput(sec.id) {
-                  detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                      val rootStart = cardRootOrigin + localOffset
-                      dragPointerRoot = rootStart
-                      onStartDragItem(
-                        DraggedRiftFrameItem(
-                          isPrimary = false,
-                          itemId = sec.id,
-                          label = sec.title.uppercase(Locale.US),
-                          pointCost = sec.pointCost,
-                          accentColor = Color(0xFFC084FC),
-                        ),
-                        rootStart,
-                      )
-                    },
-                    onDrag = { change, dragAmount ->
-                      change.consume()
-                      dragPointerRoot += dragAmount
-                      onUpdateDragRootOffset(dragPointerRoot)
-                    },
-                    onDragEnd = { onEndDragItem() },
-                    onDragCancel = { onEndDragItem() },
-                  )
-                }
+        val secRows = remember(secondaryOptions) { secondaryOptions.chunked(2) }
+        secRows.forEach { rowItems ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            RiftVerticalCard(
-              modifier = Modifier.fillMaxWidth(),
-              title = sec.title.uppercase(Locale.US),
-              subtitle = conciseSecondaryAbilitySubtitle(sec),
-              accent = if (selected) Color(0xFFC084FC) else Color(0xFF38BDF8),
-              secondaryAccent = if (selected) Color(0xFF00F5D4) else Color(0xFFC084FC),
-              isRightColumn = false,
-              isHighlighted = selected,
-              badgeText = if (selected) "${sec.pointCost} PTS ON" else "${sec.pointCost} PTS",
-              badgeColor = if (selected) Color(0xFFC084FC) else Color(0xFFFACC15),
-              statusLabel = if (selected) "MOUNTED IN SECONDARY" else "DRAG OR TAP TO MOUNT",
-              statusColor = if (selected) Color(0xFFC084FC) else Color(0xFF94A3B8),
-              isTabletDeck = isTabletDeck,
-              minHeightDp = if (isTabletDeck) 104.dp else 94.dp,
-              titleMaxLines = 2,
-              testTag = "rift_frame_sec_${sec.id.lowercase(Locale.US)}",
-              visualContent = { visualDp ->
+            rowItems.forEach { sec ->
+              val isMounted = draftSlot.secondaryType.equals(sec.id, ignoreCase = true)
+              val isCompared = compareSecondaryIds.any { it.equals(sec.id, ignoreCase = true) }
+              val iconBmp =
+                remember(sec.id, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+                  RiftSpriteBaker.getSecondaryAbilityIconBitmap(sec.id).asImageBitmap()
+                }
+              val tileAccent =
+                when {
+                  isMounted -> Color(0xFF00F5D4)
+                  isCompared -> Color(0xFFFACC15)
+                  else -> Color(0xFFC084FC)
+                }
+              Column(
+                modifier =
+                  Modifier.weight(1f)
+                    .height(76.dp)
+                    .minimumInteractiveComponentSize()
+                    .cockpitReticleSurface(
+                      accent = tileAccent,
+                      isSelected = isMounted || isCompared,
+                      drawCornerTicks = isMounted,
+                      featherAlpha = if (isMounted) 0.44f else if (isCompared) 0.34f else 0.22f,
+                    )
+                    .clickable { onInspectWeapon(false, sec.id) }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .testTag("rift_frame_sec_${sec.id.lowercase(Locale.US)}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly,
+              ) {
                 Image(
                   bitmap = iconBmp,
                   contentDescription = sec.title,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size((visualDp * 0.94f).coerceAtLeast(32.dp)),
+                  modifier = Modifier.size(36.dp),
                 )
-              },
-              onClick = {
-                commitDraftClamped(draftSlot.copy(secondaryType = sec.id))
-                onPreviewInOverwatch()
-              },
-            )
+                Text(
+                  text = (if (isCompared) "[X] " else "") + sec.shortLabel.uppercase(Locale.US),
+                  color = Color.White,
+                  fontSize = 9.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = if (isMounted) "${sec.pointCost}P • ON" else "${sec.pointCost}P",
+                  color = if (isMounted) Color(0xFF00F5D4) else Color(0xFFFACC15),
+                  fontSize = 8.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            }
+            if (rowItems.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }
+    }
+
+    // Pinned Bottom-Left COMPARE (N/2) Button
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(end = 18.dp)
+          .height(48.dp)
+          .minimumInteractiveComponentSize()
+          .cockpitReticleSurface(
+            accent = if (activeCompareCount > 0) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+            isSelected = activeCompareCount > 0,
+            drawCornerTicks = activeCompareCount > 0,
+            featherAlpha = if (activeCompareCount > 0) 0.44f else 0.24f,
+          )
+          .clickable { onOpenWeaponCompare(isPriTab) }
+          .padding(horizontal = 10.dp)
+          .testTag("rift_frame_compare_weapon_button"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = "COMPARE ($activeCompareCount/2)",
+        color = if (activeCompareCount > 0) Color(0xFF00F5D4) else Color.White,
+        fontSize = 10.4.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.8.sp,
+        maxLines = 1,
+        softWrap = false,
+      )
     }
   }
 }
