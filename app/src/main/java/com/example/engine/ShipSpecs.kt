@@ -675,111 +675,27 @@ data class SpecialBuffRegistryEntry(
       )
     }
 
-    fun synthesizeFromPrompt(rawPrompt: String, nextBuffTypeIndex: Int): SpecialBuffRegistryEntry {
-      val clean = rawPrompt.trim().ifEmpty { "Gravity Rift slow violet orb that pulls nearby enemies inward for 3 seconds, 2 charges" }
-      val lower = clean.lowercase(Locale.US)
-      val hash = abs(clean.hashCode() + nextBuffTypeIndex * 4999)
-
-      val effect =
-        when {
-          lower.contains("pull") || lower.contains("vortex") || lower.contains("gravity") || lower.contains("black hole") ->
-            CustomBuffEffect.PULL
-          lower.contains("push") || lower.contains("knock") || lower.contains("repel") || lower.contains("shockwave") ->
-            CustomBuffEffect.PUSH
-          lower.contains("emp") || lower.contains("drain") || lower.contains("ion") || lower.contains("disable") ->
-            CustomBuffEffect.EMP
-          lower.contains("slow") || lower.contains("cryo") || lower.contains("frost") || lower.contains("snare") || lower.contains("ice") ->
-            CustomBuffEffect.SLOW
-          lower.contains("wall") || lower.contains("barrier") || lower.contains("bulkhead") || lower.contains("shield") ->
-            CustomBuffEffect.BARRIER
-          lower.contains("speed") || lower.contains("boost") || lower.contains("dash") || lower.contains("surge") || lower.contains("turbo") ->
-            CustomBuffEffect.SPEED_BOOST
-          lower.contains("clone") || lower.contains("decoy") || lower.contains("phantom") || lower.contains("holo") ->
-            CustomBuffEffect.CLONE
-          else -> CustomBuffEffect.NONE
-        }
-
-      val aim =
-        if (effect in setOf(CustomBuffEffect.SPEED_BOOST, CustomBuffEffect.CLONE) && lower.contains("instant")) {
-          BuffAimMode.TAP_INSTANT
-        } else {
-          BuffAimMode.AIM_DIRECTIONAL
-        }
-
-      val strokeHex =
-        when {
-          lower.contains("violet") || lower.contains("purple") || effect == CustomBuffEffect.PULL -> "#C084FC"
-          lower.contains("cyan") || lower.contains("frost") || lower.contains("ice") || effect == CustomBuffEffect.EMP -> "#22D3EE"
-          lower.contains("emerald") || lower.contains("green") || effect == CustomBuffEffect.CLONE -> "#34D399"
-          lower.contains("crimson") || lower.contains("red") || lower.contains("rose") -> "#FB7185"
-          lower.contains("amber") || lower.contains("solar") || lower.contains("gold") || effect == CustomBuffEffect.PUSH -> "#FACC15"
-          else -> "#FB923C"
-        }
-
-      val calledMatch = Regex("(?i)called\\s+([a-z0-9][a-z0-9 \\-]{2,18}?)(?:\\s+that|\\s+which|,|$)").find(clean)
-      val officialName =
-        (calledMatch?.groupValues?.getOrNull(1)?.trim()?.uppercase(Locale.US)
-          ?: when (effect) {
-            CustomBuffEffect.PULL -> "GRAVITY WELL"
-            CustomBuffEffect.PUSH -> "SOLAR PULSE"
-            CustomBuffEffect.EMP -> "ION LANCE"
-            CustomBuffEffect.SLOW -> "CRYO WEB"
-            CustomBuffEffect.BARRIER -> "AEGIS WALL"
-            CustomBuffEffect.SPEED_BOOST -> "HYPER DRIVE"
-            CustomBuffEffect.CLONE -> "MIRAGE CLONE"
-            CustomBuffEffect.NONE -> "PLASMA ORB"
-          }).take(20)
-
-      val shortLabel = officialName.split(" ").firstOrNull()?.take(8)?.ifEmpty { "FORGED" } ?: "FORGED"
-
-      val chargesMatch = Regex("(\\d+)\\s*charge").find(lower)
-      val charges = (chargesMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: (2 + (hash % 2))).coerceIn(1, 8)
-
-      val secMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:second|sec|s\\b)").find(lower)
-      val duration = (secMatch?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: 3.0f).coerceIn(0.8f, 10.0f)
-
-      val dmgMatch = Regex("(\\d{2,4})\\s*(?:damage|dmg|flux)").find(lower)
-      val dmg = (dmgMatch?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: if (effect == CustomBuffEffect.BARRIER) 0f else 440f).coerceIn(0f, 2000f)
-
-      val speed =
-        when {
-          lower.contains("fast") || lower.contains("lance") -> 920f
-          lower.contains("slow") -> 340f
-          else -> 580f
-        }
-      val radius =
-        when {
-          lower.contains("wide") || lower.contains("large") -> 300f
-          else -> 230f
-        }
-      val bounces = if (lower.contains("bounce")) 3 else 2
-      val idSlug =
-        "FORGED_" +
-          officialName.replace(Regex("[^A-Z0-9]"), "_").trim('_').ifEmpty { "BUFF" } +
-          "_$nextBuffTypeIndex"
-      val summary =
-        "${effect.label} • ${charges}x Charges • ${String.format(Locale.US, "%.1fs", duration)} • ${dmg.toInt()} Flux DMG (${radius.toInt()}px)."
-
-      return SpecialBuffRegistryEntry(
-        id = idSlug,
-        buffTypeIndex = nextBuffTypeIndex.coerceAtLeast(11),
-        officialName = officialName,
-        shortLabel = shortLabel,
-        chargesPerPickup = charges,
-        aimMode = aim,
-        strokeColorHex = strokeHex,
-        fillColorArgb = fillColorFromStroke(strokeHex),
-        summary = summary,
-        isCustomForged = true,
-        projectileSpeed = speed,
-        flightDuration = duration,
-        damage = dmg,
-        blastRadius = radius,
-        specialEffect = effect,
-        wallBounces = bounces,
-        promptUsed = clean.take(160),
-      )
-    }
+    /**
+     * Retired in BUILD #183: custom buff prompt synthesis has been purged.
+     * Kept as a source-safe fallback returning the canonical core Shatter Cone entry.
+     */
+    fun synthesizeFromPrompt(
+      @Suppress("UNUSED_PARAMETER") rawPrompt: String,
+      @Suppress("UNUSED_PARAMETER") nextBuffTypeIndex: Int,
+    ): SpecialBuffRegistryEntry =
+      RiftCodex.BUFF_REGISTRY["SHATTER_CONE"]
+        ?: SpecialBuffRegistryEntry(
+          id = "SHATTER_CONE",
+          buffTypeIndex = 1,
+          officialName = "SHATTER CONE",
+          shortLabel = "SHATTER",
+          chargesPerPickup = 2,
+          aimMode = BuffAimMode.AIM_DIRECTIONAL,
+          strokeColorHex = "#FB7185",
+          fillColorArgb = fillColorFromStroke("#FB7185"),
+          summary = "2 staggered waves of 7 bouncing shards.",
+          isCustomForged = false,
+        )
   }
 }
 
@@ -1429,29 +1345,14 @@ data class CustomShipLoadoutSlot(
         ),
       )
 
-    fun getAllAvailableSecondaryOptions(): List<SecondaryAbilityOption> {
-      val customOptions =
-        RiftCodex.getCustomForgedBuffs().map { entry ->
-          SecondaryAbilityOption(
-            id = entry.id,
-            title = "${entry.officialName} (Forged Crate)",
-            shortLabel = entry.shortLabel,
-            pointCost = 22,
-            fluxAndCdLabel = "420 Flux • 1.40s CD",
-            summary = entry.summary,
-          )
-        }
-      return SECONDARY_OPTIONS + customOptions
-    }
+    fun getAllAvailableSecondaryOptions(): List<SecondaryAbilityOption> = SECONDARY_OPTIONS
 
     fun getPrimaryPointCost(archetype: String): Int =
       PRIMARY_OPTIONS.firstOrNull { it.id == normalizeLegacyPrimaryCode(archetype) }?.pointCost ?: 0
 
     fun getSecondaryPointCost(secType: String): Int {
       val norm = normalizeLegacySecondaryCode(secType)
-      SECONDARY_OPTIONS.firstOrNull { it.id == norm }?.let { return it.pointCost }
-      if (RiftCodex.getBuffRegistryEntry(norm)?.isCustomForged == true) return 22
-      return 0
+      return SECONDARY_OPTIONS.firstOrNull { it.id == norm }?.pointCost ?: 0
     }
 
     fun normalizeLegacyPrimaryCode(rawCode: String): String =
@@ -1624,12 +1525,7 @@ data class CustomShipLoadoutSlot(
         val validPri = if (PRIMARY_OPTIONS.any { it.id == rawPri }) rawPri else "SNIPER_RAIL"
         val rawSec = normalizeLegacySecondaryCode(obj.optString("secondaryType", "PHASE_DASH"))
         val validSec =
-          if (
-            SECONDARY_OPTIONS.any { it.id == rawSec } ||
-              RiftCodex.getBuffRegistryEntry(rawSec)?.isCustomForged == true ||
-              rawSec.startsWith("FORGED_") ||
-              rawSec.startsWith("CUSTOM_")
-          ) {
+          if (SECONDARY_OPTIONS.any { it.id == rawSec }) {
             rawSec
           } else {
             "NONE"
@@ -2084,47 +1980,28 @@ object RiftCodex {
 
   fun getBuffRegistryEntry(idOrAlias: String): SpecialBuffRegistryEntry? {
     val norm = normalizeSpecialBuffId(idOrAlias)
-    return BUFF_REGISTRY[norm] ?: BUFF_REGISTRY[idOrAlias]
+    return (BUFF_REGISTRY[norm] ?: BUFF_REGISTRY[idOrAlias])?.takeIf { !it.isCustomForged }
   }
 
   fun getBuffRegistryByIndex(index: Int): SpecialBuffRegistryEntry? {
-    return BUFF_REGISTRY.values.firstOrNull { it.buffTypeIndex == index }
+    return BUFF_REGISTRY.values.firstOrNull { !it.isCustomForged && it.buffTypeIndex == index }
   }
 
-  fun getCustomForgedBuffs(): List<SpecialBuffRegistryEntry> {
-    return BUFF_REGISTRY.values.filter { it.isCustomForged }.sortedBy { it.buffTypeIndex }
+  fun getCustomForgedBuffs(): List<SpecialBuffRegistryEntry> = emptyList()
+
+  fun nextCustomBuffTypeIndex(): Int = 20
+
+  fun registerCustomBuff(@Suppress("UNUSED_PARAMETER") entry: SpecialBuffRegistryEntry) {
+    // Retired in BUILD #183: custom-forged buffs are no longer registered.
   }
 
-  fun nextCustomBuffTypeIndex(): Int {
-    val maxExisting = BUFF_REGISTRY.values.maxOfOrNull { it.buffTypeIndex } ?: 19
-    return max(20, maxExisting + 1)
+  fun removeCustomBuff(@Suppress("UNUSED_PARAMETER") id: String) {
+    // Retired in BUILD #183: custom-forged buffs are no longer registered.
   }
 
-  fun registerCustomBuff(entry: SpecialBuffRegistryEntry) {
-    val safeEntry =
-      if (entry.isCustomForged && entry.buffTypeIndex <= 19) {
-        entry.copy(buffTypeIndex = nextCustomBuffTypeIndex())
-      } else {
-        entry
-      }
-    BUFF_REGISTRY[safeEntry.id] = safeEntry
-    RiftSpriteBaker.invalidateCustomBuffIcon(safeEntry.buffTypeIndex)
-  }
-
-  fun removeCustomBuff(id: String) {
-    val removed = BUFF_REGISTRY.remove(id)
-    if (removed != null) {
-      RiftSpriteBaker.invalidateCustomBuffIcon(removed.buffTypeIndex)
-    }
-  }
-
-  fun resetBuffRegistryToDefaults(preserveCustomForged: Boolean = true) {
-    val preserved = if (preserveCustomForged) getCustomForgedBuffs() else emptyList()
+  fun resetBuffRegistryToDefaults(@Suppress("UNUSED_PARAMETER") preserveCustomForged: Boolean = false) {
     BUFF_REGISTRY.clear()
     BUFF_REGISTRY.putAll(createCoreBuffRegistry())
-    for (custom in preserved) {
-      BUFF_REGISTRY[custom.id] = custom
-    }
   }
 
   fun buildShipSpecFromCustomSlot(slot: CustomShipLoadoutSlot): ShipSpec {
@@ -2179,22 +2056,8 @@ object RiftCodex {
           SecondaryTuple("Toggleable Plasma Shield (85 Flux/s)", "PLASMA", 0f, 0.35f, 170f, 0, 0f)
         "FLUX_REGEN_AOE" ->
           SecondaryTuple("Flux Conduit Field (320 Flux • 8.0s)", "CONDUIT", 320f, 9.0f, 0f, 0, 0f)
-        else -> {
-          val customForged = getBuffRegistryEntry(normSec)?.takeIf { it.isCustomForged }
-          if (customForged != null) {
-            SecondaryTuple(
-              "${customForged.officialName} (Forged)",
-              customForged.shortLabel,
-              420f,
-              1.40f,
-              customForged.damage,
-              customForged.wallBounces,
-              140f,
-            )
-          } else {
-            SecondaryTuple("Pure Hull Focus (No Secondary)", "NONE", 0f, 0f, 0f, 0, 0f)
-          }
-        }
+        else ->
+          SecondaryTuple("Pure Hull Focus (No Secondary)", "NONE", 0f, 0f, 0f, 0, 0f)
       }
 
     val cleanHullTitle = slot.customName.trim().ifEmpty { "Rift Frame" }

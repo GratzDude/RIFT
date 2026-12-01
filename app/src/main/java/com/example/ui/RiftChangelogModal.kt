@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 181
+const val CURRENT_RIFT_BUILD_VERSION = 185
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,67 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 185,
+      versionTag = "v1.0.185 // BUILD #185",
+      releaseDate = "Nov 30, 2026",
+      headline = "#rift-ai Ground-Truth Factual Sync, 8-Ship / Sanctuary Copy Scrub & Live Sprite-Revision Composable Keys",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "#rift-ai Ground-Truth Factual Sync: Synchronized every ship weapon, bounce count, secondary ability, 13-crate instant enhancer, 15.0s Rift Station Sanctuary eviction/lockout timer, and Helm Systems section in RiftNexusKnowledge 1:1 with ShipSpecs and RiftCalibrationState, removing stale Solaris Proximity Flak and 25.0s Sanctuary drift.",
+          "8-Ship, Modular Rift Frame, Sanctuary & Stasis Vault Copy Scrub: Updated Auth Screen feature highlights, Pilot Dossier resonance breakdowns, Arena Modes subtitles, and Tactical Codex cards to reflect the 8-Ship Cosmic Roster, Modular Rift Frame, Rift Station Sanctuary, and Stasis Vault with zero legacy terms.",
+          "Reactive Sprite-Revision Composable Keys: Wired RiftSpriteBaker.spriteVisualRevision into BuffIconPreview and ShipSpritePreview so Codex, Hangar, and HUD icons refresh immediately when toggling HIGH / LOW GRAPHICS or finishing off-main-thread asset loading.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 184,
+      versionTag = "v1.0.184 // BUILD #184",
+      releaseDate = "Nov 30, 2026",
+      headline = "Live Asset Reactivity, 100% Authored Obstacle / Crate / Weapon Rendering, Low-Graphics Cache Fix & Multiplayer Ongoing-World Join Guard",
+      badgeLabel = "ASSET & SYNC POLISH",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Reactive Sprite Revision & Instant Asset Refresh: Converted RiftSpriteBaker.spriteVisualRevision and customShip9Version into Compose snapshot state and wired AuthScreen's radar showcase to observe live asset updates so newly decoded DS9 station, 8 cosmic ship hulls, crates, and weapons appear immediately without restart.",
+          "100% Authored 3D Obstacles, 128px Icons & Full Low-Graphics Cache Flush: Upgraded authored crate and weapon icon decoding to 128px (including Native Multi and Flux Conduit), added rotated 90-degree / 180-degree authored fallback for arena obstacle variants 2 and 3 plus matching normal/specular bundles, and flushed customBuffIconCache and drawableResIdCache on HIGH / LOW GRAPHICS toggles.",
+          "Multiplayer Ongoing-World Join Grace Guard & Bot Max-Flux Sync: Added a 2.5-second join grace window in isLocalObjectiveHost so newly joining pilots with lower UIDs listen for the active host's ongoing sector snapshot instead of overwriting live seeds, bots, or Rifts, and synced bot maxFlux whenever a host-synced bot swaps hull class.",
+          "Auth Sanctuary Polish: Updated the Auth Screen radar badge to RIFT STATION • SANCTUARY and added Build #184 regression tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 183,
+      versionTag = "v1.0.183 // BUILD #183",
+      releaseDate = "Nov 30, 2026",
+      headline = "Purge Custom Buff Creator Engine Paths, Clean Up Dead Star Forge Hooks & Sync #rift-ai Knowledge",
+      badgeLabel = "BUFF CLEANUP",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Purged Custom Buff Creator Engine Paths: Removed mutable custom-forged buff registration, prompt buff synthesis, equipAndTestCustomForgedBuff, custom Supply Crate roll overrides, and dead CUSTOM_ORB projectile/special branches so all Supply Crates roll strictly from the canonical 13-Crate Pool and Rift Frame exposes strictly the 15 official non-redundant secondaries.",
+          "Cleaned Up Dead Star Forge Hooks in Overwatch Hub: Removed remaining Star Forge navigation pills, CODEX & FORGE subtitle text, and dead full-screen forge stage branches from the Overwatch Hub while routing legacy callbacks cleanly to Helm Systems.",
+          "Synced #rift-ai Ground-Truth Knowledge: Updated the RIFT AI system prompt and live telemetry snapshot to remove all retired Star Forge and custom-forged buff references while documenting the embedded 3-Track Procedural Music & Combat SFX Synth Deck, HIGH / LOW GRAPHICS toggle, 8-Ship Cosmic Roster, 13-Crate Pool, 5 Playfield Rifts including Chrono Rift, smooth Hermite netcode, and ongoing Rift world sync.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 182,
+      versionTag = "v1.0.182 // BUILD #182",
+      releaseDate = "Nov 30, 2026",
+      headline = "Retire Star Forge UI & Routing, Expand Procedural Audio & SFX Synth Deck in Helm Systems",
+      badgeLabel = "STAR FORGE RETIRED",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Star Forge Retirement Milestone: Consolidated Rift Frame customization inside Hangar -> Rift Frame and brought procedural music and combat SFX synthesis directly into Helm Systems -> Audio.",
+          "Preserved Full Procedural Audio & Graphics Pipeline: Kept all 3-Track Procedural Music & Combat SFX Synthesizer capabilities and the HIGH / LOW GRAPHICS display toggle accessible inside Helm Systems.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 181,
       versionTag = "v1.0.181 // BUILD #181",
       releaseDate = "Nov 30, 2026",
       headline = "Cosmic Ship Asset Slugs, High / Low Graphics Toggle (Procedural Fallback Mode) & Smart Auto-Cutout CI Asset Pipeline",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ASSET PIPELINE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

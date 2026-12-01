@@ -1540,6 +1540,67 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must retain Build #180", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 180 })
     assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
+
+  @Test
+  fun `build184_lowGraphicsClearsBuffCache_andJoinGraceProtectsOngoingHost`() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    RiftSpriteBaker.initHubAssetContext(ctx)
+
+    try {
+      val revBeforeLow = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertTrue("Enabling low graphics must increment spriteVisualRevision", RiftSpriteBaker.spriteVisualRevision > revBeforeLow)
+
+      val lowBuffBmp = RiftSpriteBaker.getBuffIconBitmap(11)
+      val lowPriBmp = RiftSpriteBaker.getPrimaryWeaponIconBitmap("SNIPER_RAIL")
+      val lowSecBmp = RiftSpriteBaker.getSecondaryAbilityIconBitmap("NATIVE_MULTI")
+      assertTrue("Low-graphics buff icon must be non-empty", lowBuffBmp.width > 0 && lowBuffBmp.height > 0)
+      assertTrue("Low-graphics primary weapon icon must be non-empty", lowPriBmp.width > 0 && lowPriBmp.height > 0)
+      assertTrue("Low-graphics secondary icon must be non-empty", lowSecBmp.width > 0 && lowSecBmp.height > 0)
+      for (variant in 0..3) {
+        val obsBmp = RiftSpriteBaker.getSpaceObstacleBitmap(com.example.engine.SpaceObstacleType.CRYSTAL_ASTEROID, variant)
+        assertTrue("Low-graphics obstacle variant $variant must be non-empty", obsBmp.width > 0 && obsBmp.height > 0)
+      }
+
+      val revBeforeHigh = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      assertTrue("Disabling low graphics must increment spriteVisualRevision", RiftSpriteBaker.spriteVisualRevision > revBeforeHigh)
+
+      val highBuffBmp = RiftSpriteBaker.getBuffIconBitmap(11)
+      val highPriBmp = RiftSpriteBaker.getPrimaryWeaponIconBitmap("SNIPER_RAIL")
+      val highSecBmp = RiftSpriteBaker.getSecondaryAbilityIconBitmap("NATIVE_MULTI")
+      assertTrue("High-graphics buff icon must be non-empty", highBuffBmp.width > 0 && highBuffBmp.height > 0)
+      assertTrue("High-graphics primary weapon icon must be non-empty", highPriBmp.width > 0 && highPriBmp.height > 0)
+      assertTrue("High-graphics secondary icon must be non-empty", highSecBmp.width > 0 && highSecBmp.height > 0)
+      for (variant in 0..3) {
+        val obsBmp = RiftSpriteBaker.getSpaceObstacleBitmap(com.example.engine.SpaceObstacleType.CRYSTAL_ASTEROID, variant)
+        assertTrue("High-graphics obstacle variant $variant must be non-empty", obsBmp.width > 0 && obsBmp.height > 0)
+      }
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+    }
+
+    val joinerEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    joinerEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val remoteHost =
+      com.example.data.LivePilotState(
+        id = "zzz_host",
+        userId = "zzz_host",
+        callsign = "HOST_Z",
+        shipId = 1L,
+        sectorId = joinerEngine.activeMatchSectorTag(),
+        x = 4400.0,
+        y = 4000.0,
+      )
+    joinerEngine.updateRemotePilots(listOf(remoteHost), currentUid = "aaa_joiner")
+    assertFalse(
+      "Newly joined player with smaller UID must defer host election during 2.5s join grace window",
+      joinerEngine.isLocalObjectiveHost("aaa_joiner"),
+    )
+
+    assertTrue("Build version must be at least 184", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 184)
+    assertTrue("Changelog must retain Build #184", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 184 })
+  }
 }
 
 

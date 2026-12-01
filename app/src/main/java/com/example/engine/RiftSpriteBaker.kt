@@ -22,6 +22,9 @@ import android.graphics.Shader
 import android.graphics.Matrix
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -386,7 +389,7 @@ object RiftSpriteBaker {
     return created
   }
 
-  var spriteVisualRevision: Int = 1
+  var spriteVisualRevision: Int by mutableIntStateOf(1)
     private set
   var activeHullTrimStyle: Int = 0 // 0=Standard, 1=Obsidian Ice-Cyan, 2=Sovereign Solar Gold, 3=Rift Singularity Violet, 4=Crimson Forge, 5=Cryo-Titanium
     set(value) {
@@ -397,7 +400,7 @@ object RiftSpriteBaker {
         spriteVisualRevision++
       }
     }
-  var customShip9Version: Int = 1
+  var customShip9Version: Int by mutableIntStateOf(1)
     private set
 
   val alliedShipBitmaps: Map<Int, Bitmap>
@@ -520,10 +523,14 @@ object RiftSpriteBaker {
       )
     for (priId in primaries) {
       primaryWeaponIconCache[priId] =
-        tryDecodeAuthoredDrawable(
-          listOf("wpn_${priId.lowercase()}_3d", "wpn_${priId.lowercase()}"),
-          68,
-        ) ?: bakePrimaryWeaponIconBitmap(priId, 68)
+        (if (!lowGraphicsMode) {
+          tryDecodeAuthoredDrawable(
+            listOf("wpn_${priId.lowercase()}_3d", "wpn_${priId.lowercase()}"),
+            128,
+          )
+        } else {
+          null
+        }) ?: bakePrimaryWeaponIconBitmap(priId, 68)
     }
     val customSecondaries =
       listOf(
@@ -536,13 +543,26 @@ object RiftSpriteBaker {
         "CLOAK_EMP",
         "SIEGE",
         "INTERDICTOR_DOME",
+        "NATIVE_MULTI",
+        "FLUX_REGEN_AOE",
       )
     for (secId in customSecondaries) {
+      val authored =
+        if (!lowGraphicsMode) {
+          tryDecodeAuthoredDrawable(
+            listOf("wpn_${secId.lowercase()}_3d", "wpn_${secId.lowercase()}"),
+            128,
+          )
+        } else {
+          null
+        }
       secondaryAbilityIconCache[secId] =
-        tryDecodeAuthoredDrawable(
-          listOf("wpn_${secId.lowercase()}_3d", "wpn_${secId.lowercase()}"),
-          68,
-        ) ?: bakeSecondaryAbilityIconBitmap(secId, 68)
+        authored
+          ?: when (secId) {
+            "NATIVE_MULTI" -> buffIconBitmaps[8] ?: bakeSecondaryAbilityIconBitmap(secId, 68)
+            "FLUX_REGEN_AOE" -> buffIconBitmaps[17] ?: bakeSecondaryAbilityIconBitmap(secId, 68)
+            else -> bakeSecondaryAbilityIconBitmap(secId, 68)
+          }
     }
   }
 
@@ -644,6 +664,8 @@ object RiftSpriteBaker {
       obstacleRelightBundleCache.clear()
       hub3dAssetCache.clear()
       hubAuthoredDrawablePresent.clear()
+      drawableResIdCache.clear()
+      customBuffIconCache.clear()
       brawl3dMenuIconCache.clear()
       primaryWeaponIconCache.clear()
       secondaryAbilityIconCache.clear()
@@ -1413,8 +1435,8 @@ object RiftSpriteBaker {
         albedo = albedo,
         bevelStrength = bevel,
         baseSpec = spec,
-        normalCandidates = listOf("obs_${slug}_${v}_nrm", "obs_${slug}_nrm"),
-        specCandidates = listOf("obs_${slug}_${v}_spec", "obs_${slug}_spec"),
+        normalCandidates = listOf("obs_${slug}_${v}_nrm", "obs_${slug}_${v and 1}_nrm", "obs_${slug}_0_nrm", "obs_${slug}_nrm"),
+        specCandidates = listOf("obs_${slug}_${v}_spec", "obs_${slug}_${v and 1}_spec", "obs_${slug}_0_spec", "obs_${slug}_spec"),
       )
     synchronized(cacheLock) {
       obstacleRelightBundleCache[key]?.let { return it }
@@ -2679,10 +2701,32 @@ object RiftSpriteBaker {
       }
     val rec = runCatching { RiftVisualForgeState.getRecipe(target) }.getOrNull()
     val useCustom = rec != null && !rec.isFactoryDefault
-    if (!useCustom) {
+    if (!useCustom && !lowGraphicsMode) {
       val styleSlug = obstacleStyleSlug(type)
       tryDecodeAuthoredDrawable(
-        listOf("obs_${styleSlug}_${v}_3d", "obs_${styleSlug}_${v}", "obs_${styleSlug}_3d"),
+        listOf("obs_${styleSlug}_${v}_3d", "obs_${styleSlug}_${v}"),
+        sizePx,
+      )?.let { return it }
+      if (v >= 2) {
+        val baseAuthored =
+          tryDecodeAuthoredDrawable(
+            listOf("obs_${styleSlug}_${v and 1}_3d", "obs_${styleSlug}_${v and 1}"),
+            sizePx,
+          )
+        if (baseAuthored != null) {
+          val rotated = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+          val rc = Canvas(rotated)
+          val rotDeg = if (v == 2) 90f else 180f
+          rc.save()
+          rc.rotate(rotDeg, sizePx * 0.5f, sizePx * 0.5f)
+          rc.drawBitmap(baseAuthored, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+          rc.restore()
+          baseAuthored.recycle()
+          return rotated
+        }
+      }
+      tryDecodeAuthoredDrawable(
+        listOf("obs_${styleSlug}_0_3d", "obs_${styleSlug}_3d"),
         sizePx,
       )?.let { return it }
     }
@@ -3916,8 +3960,8 @@ object RiftSpriteBaker {
     synchronized(cacheLock) {
       customBuffIconCache[buffType]?.let { return it }
     }
-    if (buffType >= 0 && hubAssetContext != null) {
-      val authored = tryDecodeAuthoredDrawable(listOf("buff_${buffType}_3d", "buff_${buffType}"), 68)
+    if (buffType >= 0 && hubAssetContext != null && !lowGraphicsMode) {
+      val authored = tryDecodeAuthoredDrawable(listOf("buff_${buffType}_3d", "buff_${buffType}"), 128)
       if (authored != null) {
         synchronized(cacheLock) {
           customBuffIconCache[buffType]?.let { return it }
@@ -3955,10 +3999,14 @@ object RiftSpriteBaker {
       primaryWeaponIconCache[norm]?.let { return it }
     }
     val baked =
-      tryDecodeAuthoredDrawable(
-        listOf("wpn_${canonical.lowercase()}_3d", "wpn_${canonical.lowercase()}"),
-        68,
-      ) ?: bakePrimaryWeaponIconBitmap(canonical, 68)
+      (if (!lowGraphicsMode) {
+        tryDecodeAuthoredDrawable(
+          listOf("wpn_${canonical.lowercase()}_3d", "wpn_${canonical.lowercase()}"),
+          128,
+        )
+      } else {
+        null
+      }) ?: bakePrimaryWeaponIconBitmap(canonical, 68)
     synchronized(cacheLock) {
       primaryWeaponIconCache[canonical]?.let { return it }
       primaryWeaponIconCache[canonical] = baked
@@ -3984,8 +4032,8 @@ object RiftSpriteBaker {
     synchronized(cacheLock) {
       secondaryAbilityIconCache[norm]?.let { return it }
     }
-    if (hubAssetContext != null) {
-      val authored = tryDecodeAuthoredDrawable(listOf("wpn_${norm.lowercase()}_3d", "wpn_${norm.lowercase()}"), 68)
+    if (hubAssetContext != null && !lowGraphicsMode) {
+      val authored = tryDecodeAuthoredDrawable(listOf("wpn_${norm.lowercase()}_3d", "wpn_${norm.lowercase()}"), 128)
       if (authored != null) {
         synchronized(cacheLock) {
           secondaryAbilityIconCache[norm]?.let { return it }

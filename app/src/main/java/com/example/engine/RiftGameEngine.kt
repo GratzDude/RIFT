@@ -394,7 +394,7 @@ data class BombEntity(
   val ownerArmadaName: String,
   val ownerIsHuman: Boolean,
   val freq: Int,
-  val type: String, // "BOUNCE", "SIEGE", "EMP", "PROX", "MINE", "MISSILE", "PROX_MISSILE", "CUSTOM_ORB"
+  val type: String, // "BOUNCE", "SIEGE", "EMP", "PROX", "MINE", "MISSILE", "PROX_MISSILE", "CHAKRAM"
   var x: Float,
   var y: Float,
   var vx: Float,
@@ -901,6 +901,7 @@ class RiftGameEngine(
   var currentArenaSeed: Int = (System.currentTimeMillis() / 3600_000L).toInt()
   var activeWorldHostUid: String = ""
   var lastWorldSnapshotReceivedElapsedMs: Long = 0L
+  private var sectorJoinedElapsedMs: Long = 0L
   var cachedSectorWorldJsonBySector: MutableMap<String, String> = mutableMapOf()
 
   // Mode 4 (STASIS_BREACH) 10v10 Circular Stasis Bubble Jail, 3:00 Timer & Capture Counters
@@ -2108,26 +2109,6 @@ class RiftGameEngine(
     onPrizeToast("MASTER WIPE COMPLETE: ALL STATS, SQUADRONS & SYNDICATES RESET!")
   }
 
-  /**
-   * Immediately equips a newly synthesized AI-Forged Custom Buff into the local player's
-   * 4th Right-Hand Special Buff Slot for instant live arena playtesting.
-   */
-  fun equipAndTestCustomForgedBuff(entry: SpecialBuffRegistryEntry) {
-    RiftCodex.registerCustomBuff(entry)
-    localPlayer.specialWeaponType = entry.id.uppercase(java.util.Locale.US)
-    localPlayer.specialWeaponCharges = max(2, entry.chargesPerPickup)
-    buffVersion++
-    sfx.playPrize()
-    spawnPooledFct(
-      text = "FORGED: ${entry.shortLabel} [${localPlayer.specialWeaponCharges}]",
-      x = localPlayer.x,
-      y = localPlayer.y - 32f,
-      color = entry.strokeColorInt,
-      maxLife = 1.35f,
-    )
-    onPrizeToast("BUFF FORGED & EQUIPPED: ${entry.officialName} (${localPlayer.specialWeaponCharges} CHARGES)")
-  }
-
   fun getTotalXp(): Long = 0L
 
   fun isNinthShipUnlocked(): Boolean = true
@@ -2759,6 +2740,9 @@ class RiftGameEngine(
         (config.roomCode.isNotBlank() && it.roomCode.equals(config.roomCode, ignoreCase = true))
     }
     activeCustomGames.add(0, config)
+    sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    activeWorldHostUid = ""
+    lastWorldSnapshotReceivedElapsedMs = 0L
     joinCustomGame(config.instanceId)
   }
 
@@ -2821,6 +2805,9 @@ class RiftGameEngine(
     }
     spawnLocalPlayerCleanly()
     reattachRemotePilotsToRoster()
+    sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    activeWorldHostUid = ""
+    lastWorldSnapshotReceivedElapsedMs = 0L
     applyCachedOngoingSectorWorldIfPresent()
     isShipLockedForMatch = doesModeLockShipSelection()
     sfx.playWarp()
@@ -3131,6 +3118,9 @@ class RiftGameEngine(
 
     rebuildRosterForMode(mode.id)
     spawnLocalPlayerCleanly()
+    sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    activeWorldHostUid = ""
+    lastWorldSnapshotReceivedElapsedMs = 0L
     applyCachedOngoingSectorWorldIfPresent()
     isShipLockedForMatch = doesModeLockShipSelection()
     sfx.playWarp()
@@ -3632,10 +3622,6 @@ class RiftGameEngine(
   }
 
   internal fun rollRandomCrateBuffType(): Int {
-    val customIndices = RiftCodex.getCustomForgedBuffs().map { it.buffTypeIndex }
-    if (customIndices.isNotEmpty() && Random.nextFloat() < 0.16f) {
-      return customIndices[Random.nextInt(customIndices.size)]
-    }
     // Build #175 Zero-Redundancy 13-Crate Weighted Pool (exact 100% total):
     // 7 Active Tactical Weapons (50%): Swarm(8), Shatter(7), Chakram(8), TractorWeb(7), Lance(7), PlasmaShield(7), HoloPhantom(6)
     // 6 Instant & Hull Enhancers (50%): FluxSurge+750(9), Repel(9), MultiShot(8), Bounce(8), ThrusterOverclock(8), AegisPlating(8)
@@ -4676,11 +4662,19 @@ class RiftGameEngine(
 
   fun isLocalObjectiveHost(currentUid: String): Boolean {
     if (!hasJoinedMatch || isEphemeralPracticeRift || currentUid.isBlank()) return false
+    val nowElapsed = android.os.SystemClock.elapsedRealtime()
     if (
       activeWorldHostUid.isNotBlank() &&
         activeWorldHostUid != currentUid &&
         remotePilots.containsKey(activeWorldHostUid) &&
-        (android.os.SystemClock.elapsedRealtime() - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+        (nowElapsed - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+    ) {
+      return false
+    }
+    if (
+      remotePilots.isNotEmpty() &&
+        activeWorldHostUid.isBlank() &&
+        (nowElapsed - sectorJoinedElapsedMs) < 2_500L
     ) {
       return false
     }
@@ -4786,6 +4780,7 @@ class RiftGameEngine(
           if (existing.shipId != spec.id) {
             existing.shipId = spec.id
             existing.spec = spec
+            existing.maxFlux = spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
           }
           existing.callsign = botCallsign
           existing.freq = botFreq
@@ -5579,17 +5574,15 @@ class RiftGameEngine(
     if (index !in bombs.indices) return
     val b = bombs[index]
     val isMissile = b.type == "MISSILE"
-    val isCustomOrb = b.type == "CUSTOM_ORB"
     val expRadius =
       when (b.type) {
-        "CUSTOM_ORB" -> if (b.customBlastRadius > 0f) b.customBlastRadius else 190f
         "MISSILE" -> 155f
         "SIEGE" -> 235f
         "EMP" -> 240f
         "PROX", "MINE" -> (b.radius + RiftCalibrationState.proxFuseRadius) * 1.35f
         else -> b.radius * 3.8f
       }
-    val expDmg = if (b.type == "SIEGE" || isMissile || isCustomOrb) b.damage else b.damage * 0.65f
+    val expDmg = if (b.type == "SIEGE" || isMissile) b.damage else b.damage * 0.65f
     if (b.type == "PROX") {
       spawnProximityFlakShrapnel(b)
     }
@@ -5606,7 +5599,7 @@ class RiftGameEngine(
             rawDamage = expDmg * falloff * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
             impactAngle = incAngle,
             isHeavyImpact = true,
-            isEmp = b.type == "EMP" || (isCustomOrb && b.customEffect == CustomBuffEffect.EMP),
+            isEmp = b.type == "EMP",
             attackerShipLabel = b.ownerShipLabel,
             weaponLabel = if (b.type == "SIEGE") "Mid-Air Siege Detonation" else b.weaponLabel,
           )
@@ -6332,42 +6325,6 @@ class RiftGameEngine(
             ),
           )
         }
-      }
-      return
-    }
-    val customForgedSec = RiftCodex.getCustomForgedBuffs().firstOrNull { it.id == spec.bombType }
-    if (customForgedSec != null) {
-      val ox = ship.x + cos(fireAngle) * 50f
-      val oy = ship.y + sin(fireAngle) * 50f
-      if (!isInsideSafeZone(ox, oy)) {
-        val accent = runCatching { Color.parseColor(customForgedSec.strokeColorHex) }.getOrDefault(Color.parseColor("#22D3EE"))
-        spawnBombWithMuzzleCheck(
-          ship.x,
-          ship.y,
-          BombEntity(
-            ownerId = ship.id,
-            ownerCallsign = ship.callsign,
-            ownerSyndicateTag = ship.syndicateTag,
-            ownerArmadaName = ship.armadaName,
-            ownerIsHuman = ship.isHuman,
-            freq = ship.freq,
-            type = "CUSTOM_ORB",
-            x = ox,
-            y = oy,
-            vx = ship.vx * 0.2f + cos(fireAngle) * (customForgedSec.projectileSpeed * customSpdMult),
-            vy = ship.vy * 0.2f + sin(fireAngle) * (customForgedSec.projectileSpeed * customSpdMult),
-            damage = customForgedSec.damage * customDmgMult,
-            bouncesLeft = customForgedSec.wallBounces,
-            passWalls = false,
-            life = customForgedSec.flightDuration,
-            radius = 19f,
-            ownerShipLabel = shipLbl,
-            weaponLabel = customForgedSec.officialName,
-            customColor = accent,
-            customEffect = customForgedSec.specialEffect,
-            customBlastRadius = customForgedSec.blastRadius,
-          ),
-        )
       }
       return
     }
@@ -7279,105 +7236,7 @@ class RiftGameEngine(
           notifyLocalLifecycleSync()
         }
       }
-      else -> {
-        val forged = RiftCodex.getBuffRegistryEntry(activeType) ?: return
-        val accent = forged.strokeColorInt
-        val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-        val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        when (forged.specialEffect) {
-          CustomBuffEffect.BARRIER -> {
-            deployOrStackStasisBarrier(
-              ship = ship,
-              deployAngle = aimAngle,
-              span = forged.blastRadius.coerceIn(90f, 320f),
-              barDur = RiftCalibrationState.stasisBarrierDuration.coerceAtLeast(5.0f),
-              accent = accent,
-              labelTitle = forged.officialName,
-            )
-          }
-          CustomBuffEffect.SPEED_BOOST -> {
-            ship.rocketBoostTimer = forged.flightDuration
-            val boostSpd = max(ship.spec.topSpeed * 1.65f, forged.projectileSpeed) * customSpdMult
-            ship.vx = cos(aimAngle) * boostSpd
-            ship.vy = sin(aimAngle) * boostSpd
-            ship.angle = aimAngle
-            shockwaves.add(ShockwaveEntity(ship.x, ship.y, 18f, 190f, accent))
-            if (ship.isLocalPlayer) {
-              buffVersion++
-              sfx.playWarp()
-              addTrauma(0.24f)
-              spawnPooledFct(forged.officialName, ship.x, ship.y - 28f, accent)
-              notifyLocalLifecycleSync()
-            }
-          }
-          CustomBuffEffect.CLONE -> {
-            val decoyAngle = aimAngle + 0.38f
-            val speed = max(ship.spec.topSpeed * 0.95f, forged.projectileSpeed * 0.7f) * customSpdMult
-            val decoyId = "decoy_${nextDecoyBrickId++}"
-            decoys.add(
-              DecoyEntity(
-                id = decoyId,
-                ownerId = ship.id,
-                callsign = ship.callsign,
-                syndicateTag = ship.syndicateTag,
-                armadaName = ship.armadaName,
-                shipId = ship.shipId,
-                freq = ship.freq,
-                x = ship.x + cos(decoyAngle) * 42f,
-                y = ship.y + sin(decoyAngle) * 42f,
-                vx = cos(decoyAngle) * speed,
-                vy = sin(decoyAngle) * speed,
-                angle = decoyAngle,
-                bounty = ship.bounty,
-                life = forged.flightDuration,
-                maxLife = forged.flightDuration,
-              )
-            )
-            if (ship.isLocalPlayer) {
-              sfx.playWarp()
-              spawnPooledFct(forged.officialName, ship.x, ship.y - 28f, accent)
-            }
-          }
-          else -> {
-            val ox = ship.x + cos(aimAngle) * 50f
-            val oy = ship.y + sin(aimAngle) * 50f
-            if (!isInsideSafeZone(ox, oy)) {
-              spawnBombWithMuzzleCheck(
-                ship.x,
-                ship.y,
-                BombEntity(
-                  ownerId = ship.id,
-                  ownerCallsign = ship.callsign,
-                  ownerSyndicateTag = ship.syndicateTag,
-                  ownerArmadaName = ship.armadaName,
-                  ownerIsHuman = ship.isHuman,
-                  freq = ship.freq,
-                  type = "CUSTOM_ORB",
-                  x = ox,
-                  y = oy,
-                  vx = ship.vx * 0.2f + cos(aimAngle) * (forged.projectileSpeed * customSpdMult),
-                  vy = ship.vy * 0.2f + sin(aimAngle) * (forged.projectileSpeed * customSpdMult),
-                  damage = forged.damage * customDmgMult,
-                  bouncesLeft = forged.wallBounces,
-                  passWalls = false,
-                  life = forged.flightDuration,
-                  radius = 19f,
-                  ownerShipLabel = formatShipLabel(ship),
-                  weaponLabel = forged.officialName,
-                  customColor = accent,
-                  customEffect = forged.specialEffect,
-                  customBlastRadius = forged.blastRadius,
-                ),
-              )
-              if (ship.isLocalPlayer) {
-                sfx.playBomb()
-                addTrauma(0.20f)
-                spawnPooledFct(forged.officialName, ship.x, ship.y - 28f, accent)
-              }
-            }
-          }
-        }
-      }
+      else -> Unit
     }
   }
 
@@ -7852,7 +7711,7 @@ class RiftGameEngine(
     if (bomb.bouncesLeft > 0) {
       bomb.bouncesLeft--
       bomb.bouncesUsed++
-      val rest = if (bomb.type == "MISSILE" || bomb.type == "BOUNCE" || bomb.type == "CUSTOM_ORB") 1.0f else 0.85f
+      val rest = if (bomb.type == "MISSILE" || bomb.type == "BOUNCE") 1.0f else 0.85f
       bomb.x = hit.hitX + hit.normalX * 4f
       bomb.y = hit.hitY + hit.normalY * 4f
       val dot = bomb.vx * hit.normalX + bomb.vy * hit.normalY
@@ -7869,7 +7728,6 @@ class RiftGameEngine(
         bomb.x,
         bomb.y,
         when (bomb.type) {
-          "CUSTOM_ORB" -> if (bomb.customColor != 0) bomb.customColor else Color.parseColor("#22D3EE")
           "EMP" -> Color.parseColor("#B388FF")
           "MISSILE" -> Color.parseColor("#EF4444")
           else -> Color.parseColor("#F59E0B")
@@ -9933,10 +9791,7 @@ class RiftGameEngine(
             primaryTarget != null &&
             primaryTargetDist <= 580f &&
             hasClearBotLineOfSight(bot.x, bot.y, primaryTarget.x, primaryTarget.y)
-        else ->
-          RiftCodex.getBuffRegistryEntry(bot.specialWeaponType)?.isCustomForged == true &&
-            primaryTarget != null &&
-            primaryTargetDist < 780f
+        else -> false
       }
     if (shouldTrigger && Random.nextFloat() < RiftCalibrationState.botSpecialBuffChance) {
       if (primaryTarget != null) {
@@ -12082,13 +11937,10 @@ class RiftGameEngine(
             val effectiveDelay = baseDelay / RiftCalibrationState.buffRespawnFrequency
             pendingBuffSpawns.add(effectiveDelay)
           }
-          val customForgedEntry = if (gr.buffType >= 20) RiftCodex.getBuffRegistryByIndex(gr.buffType) else null
           val pickupBty =
             if (gr.buffType == 6) RiftCalibrationState.fullChargeCrateBounty else RiftCalibrationState.cratePickupBounty
           s.bounty += pickupBty
           when {
-            customForgedEntry != null ->
-              grantSpecialBuffWeapon(s, customForgedEntry.id, customForgedEntry.chargesPerPickup)
             gr.buffType == 0 -> grantSpecialBuffWeapon(s, "NOVA_RING", RiftCodex.BUFF_REGISTRY["NOVA_RING"]?.chargesPerPickup ?: 1)
             gr.buffType == 1 -> grantSpecialBuffWeapon(s, "SHATTER_CONE", RiftCodex.BUFF_REGISTRY["SHATTER_CONE"]?.chargesPerPickup ?: 2)
             gr.buffType == 2 -> grantSpecialBuffWeapon(s, "SEEKER_TORPEDO", RiftCodex.BUFF_REGISTRY["SEEKER_TORPEDO"]?.chargesPerPickup ?: 1)
@@ -12166,15 +12018,6 @@ class RiftGameEngine(
             }
             val msg =
               when {
-                customForgedEntry != null -> {
-                  spawnPooledFct(
-                    "${customForgedEntry.shortLabel} [${s.specialWeaponCharges}] (0 FLUX)",
-                    s.x,
-                    s.y - 24f,
-                    customForgedEntry.strokeColorInt,
-                  )
-                  "FORGED BUFF: ${customForgedEntry.officialName} (+${customForgedEntry.chargesPerPickup} CHARGES • ${s.specialWeaponCharges} TOTAL)"
-                }
                 gr.buffType == 0 -> {
                   spawnPooledFct("NOVA x${s.specialWeaponStacks} WAVES", s.x, s.y - 24f, Color.parseColor("#F97316"))
                   "SPECIAL BUFF: NOVA RING (x${s.specialWeaponStacks} STAGGERED 360° WAVES • 0 FLUX)"
@@ -12573,17 +12416,15 @@ class RiftGameEngine(
           continue
         }
         val isMissile = b.type == "MISSILE"
-        val isCustomOrb = b.type == "CUSTOM_ORB"
         val expRadius =
           when (b.type) {
-            "CUSTOM_ORB" -> if (b.customBlastRadius > 0f) b.customBlastRadius else 190f
             "MISSILE" -> 155f
             "SIEGE" -> 220f
             "EMP" -> 240f
             "PROX", "MINE" -> (b.radius + RiftCalibrationState.proxFuseRadius) * 1.35f
             else -> b.radius * 3.8f
           }
-        val expDmg = if (isMissile || isCustomOrb) b.damage else b.damage * 0.5f
+        val expDmg = if (isMissile) b.damage else b.damage * 0.5f
         if (b.type == "PROX") {
           spawnProximityFlakShrapnel(b)
         }
@@ -12593,25 +12434,6 @@ class RiftGameEngine(
             if (dist < s.radius + expRadius) {
               val falloff = if (isMissile) (1f - (dist / (s.radius + expRadius)) * 0.35f).coerceIn(0.55f, 1f) else 1f
               val incAngle = atan2(b.y - s.y, b.x - s.x)
-              if (isCustomOrb) {
-                when (b.customEffect) {
-                  CustomBuffEffect.PUSH -> {
-                    val pushAng = atan2(s.y - b.y, s.x - b.x)
-                    s.vx += cos(pushAng) * 620f
-                    s.vy += sin(pushAng) * 620f
-                  }
-                  CustomBuffEffect.PULL -> {
-                    val pullAng = atan2(b.y - s.y, b.x - s.x)
-                    s.vx += cos(pullAng) * 420f
-                    s.vy += sin(pullAng) * 420f
-                  }
-                  CustomBuffEffect.SLOW -> {
-                    s.vx *= 0.25f
-                    s.vy *= 0.25f
-                  }
-                  else -> {}
-                }
-              }
               applyProjectileDamage(
                 target = s,
                 attackerId = b.ownerId,
@@ -12619,7 +12441,7 @@ class RiftGameEngine(
                 rawDamage = expDmg * falloff * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
                 impactAngle = incAngle,
                 isHeavyImpact = true,
-                isEmp = b.type == "EMP" || (isCustomOrb && b.customEffect == CustomBuffEffect.EMP),
+                isEmp = b.type == "EMP",
                 attackerShipLabel = b.ownerShipLabel,
                 weaponLabel = b.weaponLabel,
               )
@@ -12633,17 +12455,13 @@ class RiftGameEngine(
           baseDamage = expDmg,
           attackerId = b.ownerId,
         )
-        if ((isMissile || isCustomOrb) && hypot(b.x - localPlayer.x, b.y - localPlayer.y) < 1100f) {
+        if (isMissile && hypot(b.x - localPlayer.x, b.y - localPlayer.y) < 1100f) {
           sfx.playExplosion()
-        }
-        if (isCustomOrb) {
-          shockwaves.add(ShockwaveEntity(b.x, b.y, 16f, expRadius, if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")))
         }
         spawnExplosion(
           b.x,
           b.y,
           when (b.type) {
-            "CUSTOM_ORB" -> if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")
             "EMP" -> Color.parseColor("#B388FF")
             "MISSILE" -> Color.parseColor("#EF4444")
             else -> Color.parseColor("#F59E0B")
@@ -12691,39 +12509,6 @@ class RiftGameEngine(
           val damp = 0.25.pow(dt.toDouble()).toFloat()
           b.vx *= damp
           b.vy *= damp
-        }
-      }
-
-      // Continuous field physics for Custom AI-Forged Orbs (Gravity Pull, Repulse Push, Cryo Slow)
-      if (b.type == "CUSTOM_ORB" && b.customEffect in setOf(CustomBuffEffect.PULL, CustomBuffEffect.PUSH, CustomBuffEffect.SLOW)) {
-        val fieldR = b.customBlastRadius.coerceAtLeast(120f)
-        for (s in ships) {
-          if (!isBombAlliedWithShip(b, s) && s.respawnTimer <= 0f && !isInsideSafeZone(s.x, s.y)) {
-            val dx = b.x - s.x
-            val dy = b.y - s.y
-            val d = hypot(dx, dy).coerceAtLeast(1f)
-            if (d < fieldR) {
-              val nx = dx / d
-              val ny = dy / d
-              val strength = (1f - d / fieldR).coerceIn(0.25f, 1f)
-              when (b.customEffect) {
-                CustomBuffEffect.PULL -> {
-                  s.vx += nx * 560f * strength * dt
-                  s.vy += ny * 560f * strength * dt
-                }
-                CustomBuffEffect.PUSH -> {
-                  s.vx -= nx * 640f * strength * dt
-                  s.vy -= ny * 640f * strength * dt
-                }
-                CustomBuffEffect.SLOW -> {
-                  val damp = 0.16.pow(dt.toDouble()).toFloat()
-                  s.vx *= damp
-                  s.vy *= damp
-                }
-                else -> {}
-              }
-            }
-          }
         }
       }
 
@@ -12933,7 +12718,7 @@ class RiftGameEngine(
             }
             b.bouncesUsed++
             val bounceRestitution =
-              if (b.isInfiniteProxMissile || b.type == "CHAKRAM" || b.type == "MISSILE" || b.type == "BOUNCE" || b.type == "CUSTOM_ORB") {
+              if (b.isInfiniteProxMissile || b.type == "CHAKRAM" || b.type == "MISSILE" || b.type == "BOUNCE") {
                 1.0f
               } else {
                 0.85f
@@ -12960,7 +12745,6 @@ class RiftGameEngine(
               bombWallHit.hitX,
               bombWallHit.hitY,
               when (b.type) {
-                "CUSTOM_ORB" -> if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")
                 "EMP" -> Color.parseColor("#B388FF")
                 "MISSILE" -> Color.parseColor("#EF4444")
                 else -> Color.parseColor("#F59E0B")
@@ -12984,7 +12768,7 @@ class RiftGameEngine(
               b.y = arenaCenterY + rny * (arenaRadius - b.radius - 3f)
               val dot = b.vx * rnx + b.vy * rny
               val bounceRestitution =
-                if (b.isInfiniteProxMissile || b.type == "CHAKRAM" || b.type == "MISSILE" || b.type == "BOUNCE" || b.type == "CUSTOM_ORB") {
+                if (b.isInfiniteProxMissile || b.type == "CHAKRAM" || b.type == "MISSILE" || b.type == "BOUNCE") {
                   1.0f
                 } else {
                   0.85f
@@ -13000,7 +12784,6 @@ class RiftGameEngine(
                 b.x,
                 b.y,
                 when (b.type) {
-                  "CUSTOM_ORB" -> if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")
                   "EMP" -> Color.parseColor("#B388FF")
                   "MISSILE" -> Color.parseColor("#EF4444")
                   else -> Color.parseColor("#F59E0B")
@@ -13177,7 +12960,6 @@ class RiftGameEngine(
           "PROX" -> RiftCalibrationState.proxFuseRadius
           "MINE" -> b.radius + 28f
           "MISSILE", "PROX_MISSILE" -> b.radius + 10f
-          "CUSTOM_ORB" -> if (b.customEffect == CustomBuffEffect.PULL) b.radius + 6f else b.radius + 14f
           else -> b.radius
         }
       for (s in ships) {
@@ -13188,7 +12970,6 @@ class RiftGameEngine(
             }
             val blastRadius =
               when (b.type) {
-                "CUSTOM_ORB" -> if (b.customBlastRadius > 0f) b.customBlastRadius else 190f
                 "EMP" -> 240f
                 "SIEGE" -> 210f
                 else -> s.radius + triggerRadius + 24f
@@ -13198,26 +12979,7 @@ class RiftGameEngine(
                 val d = hypot(victim.x - b.x, victim.y - b.y)
                 if (d <= blastRadius) {
                   val incAngle = atan2(b.y - victim.y, b.x - victim.x)
-                  val scale = if (victim.id == s.id || b.type == "EMP" || b.type == "CUSTOM_ORB") 1.0f else 0.65f
-                  if (b.type == "CUSTOM_ORB") {
-                    when (b.customEffect) {
-                      CustomBuffEffect.PUSH -> {
-                        val pushAng = atan2(victim.y - b.y, victim.x - b.x)
-                        victim.vx += cos(pushAng) * 620f
-                        victim.vy += sin(pushAng) * 620f
-                      }
-                      CustomBuffEffect.PULL -> {
-                        val pullAng = atan2(b.y - victim.y, b.x - victim.x)
-                        victim.vx += cos(pullAng) * 420f
-                        victim.vy += sin(pullAng) * 420f
-                      }
-                      CustomBuffEffect.SLOW -> {
-                        victim.vx *= 0.25f
-                        victim.vy *= 0.25f
-                      }
-                      else -> {}
-                    }
-                  }
+                  val scale = if (victim.id == s.id || b.type == "EMP") 1.0f else 0.65f
                   applyProjectileDamage(
                     target = victim,
                     attackerId = b.ownerId,
@@ -13225,7 +12987,7 @@ class RiftGameEngine(
                     rawDamage = b.damage * scale * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
                     impactAngle = incAngle,
                     isHeavyImpact = true,
-                    isEmp = b.type == "EMP" || (b.type == "CUSTOM_ORB" && b.customEffect == CustomBuffEffect.EMP),
+                    isEmp = b.type == "EMP",
                     attackerShipLabel = b.ownerShipLabel,
                     weaponLabel = b.weaponLabel,
                   )
@@ -13239,14 +13001,10 @@ class RiftGameEngine(
               baseDamage = b.damage * 0.75f,
               attackerId = b.ownerId,
             )
-            if (b.type == "CUSTOM_ORB") {
-              shockwaves.add(ShockwaveEntity(b.x, b.y, 16f, blastRadius, if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")))
-            }
             spawnExplosion(
               b.x,
               b.y,
               when (b.type) {
-                "CUSTOM_ORB" -> if (b.customColor != 0) b.customColor else Color.parseColor("#22D3EE")
                 "EMP" -> Color.parseColor("#B388FF")
                 "MISSILE" -> Color.parseColor("#EF4444")
                 "PROX_MISSILE" -> Color.parseColor("#FACC15")

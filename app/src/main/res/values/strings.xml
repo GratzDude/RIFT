@@ -6,8 +6,8 @@
     <string name="sign_in_with_google">SIGN IN WITH GOOGLE (SWORN PILOT)</string>
     <string name="enter_as_drifter">PLAY AS DRIFTER (OFFLINE OR QUICK SESSION)</string>
     <string name="signing_in">Connecting to RIFT…</string>
-    <string name="auth_feature_physics">10 Distinct Ships • Fair Balanced Loadouts From Day One</string>
-    <string name="auth_feature_ships">100-Point Parity • Drag-and-Drop Rift Frame • Normal-Lit 2.5D Hulls</string>
+    <string name="auth_feature_physics">8 Distinct Ships • Fair Balanced Loadouts From Day One</string>
+    <string name="auth_feature_ships">100-Point Parity • Modular Rift Frame • Normal-Lit 2.5D Hulls</string>
     <string name="auth_feature_cloud">Cloud Save • Syndicates • Live Sector Overwatch</string>
     <string name="sign_out">Sign Out</string>
     <string name="nexus_orb_content_desc">Open Rift Hub &amp; Live Overwatch</string>

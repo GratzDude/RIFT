@@ -646,6 +646,7 @@ fun AuthScreen(
 private fun AuthSafeHarborRadarShowcase(modifier: Modifier = Modifier) {
   val headless = remember { isHeadlessGlEnvironment() }
   val visualRev = RiftVisualForgeState.visualRevision
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val customVer = RiftSpriteBaker.customShip9Version
 
   val orbitPhaseRad =
@@ -663,10 +664,10 @@ private fun AuthSafeHarborRadarShowcase(modifier: Modifier = Modifier) {
       p
     }
 
-  val stationBmp = remember(visualRev) { RiftSpriteBaker.safeZoneStationBitmap }
-  val patrolShip1 = remember(customVer, visualRev) { RiftSpriteBaker.getShipSprite(1, isAllied = true, isHitFlashing = false) }
-  val patrolShip2 = remember(customVer, visualRev) { RiftSpriteBaker.getShipSprite(5, isAllied = true, isHitFlashing = false) }
-  val patrolShip3 = remember(customVer, visualRev) { RiftSpriteBaker.getShipSprite(9, isAllied = false, isHitFlashing = false) }
+  val stationBmp = remember(visualRev, spriteRev) { RiftSpriteBaker.safeZoneStationBitmap }
+  val patrolShip1 = remember(customVer, visualRev, spriteRev) { RiftSpriteBaker.getShipSprite(1, isAllied = true, isHitFlashing = false) }
+  val patrolShip2 = remember(customVer, visualRev, spriteRev) { RiftSpriteBaker.getShipSprite(5, isAllied = true, isHitFlashing = false) }
+  val patrolShip3 = remember(customVer, visualRev, spriteRev) { RiftSpriteBaker.getShipSprite(9, isAllied = false, isHitFlashing = false) }
   val shipMatrix = remember { Matrix() }
   val stationRect = remember { RectF() }
 
@@ -880,7 +881,7 @@ private fun AuthSafeHarborRadarShowcase(modifier: Modifier = Modifier) {
           .padding(horizontal = 8.dp, vertical = 2.5.dp)
     ) {
       Text(
-        text = "RIFT STATION • LIVE SAFE HARBOR",
+        text = "RIFT STATION • SANCTUARY",
         color = Color(0xFF00F5D4),
         fontSize = 8.8.sp,
         fontWeight = FontWeight.Black,

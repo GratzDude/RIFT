@@ -2637,7 +2637,11 @@ internal fun ShardStoreRightPacksBay(
 @Composable
 fun BuffIconPreview(buffType: Int, sizeDp: Int, accentColor: Color) {
   val visualRev = RiftVisualForgeState.visualRevision
-  val bmp = remember(buffType, visualRev) { RiftSpriteBaker.getBuffIconBitmap(buffType).asImageBitmap() }
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val bmp =
+    remember(buffType, visualRev, spriteRev) {
+      RiftSpriteBaker.getBuffIconBitmap(buffType).asImageBitmap()
+    }
   Box(
     modifier =
       Modifier.size(sizeDp.dp).drawBehind {
@@ -2669,9 +2673,10 @@ fun BuffIconPreview(buffType: Int, sizeDp: Int, accentColor: Color) {
 fun ShipSpritePreview(shipId: Int, sizeDp: Int = 32, isAllied: Boolean = true) {
   val customVer = RiftSpriteBaker.customShip9Version
   val trimVer = RiftSpriteBaker.activeHullTrimStyle
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val shipName = remember(shipId) { RiftCodex.getShipById(shipId.coerceIn(1, 10)).name }
   val bmp =
-    remember(shipId, isAllied, customVer, trimVer) {
+    remember(shipId, isAllied, customVer, trimVer, spriteRev) {
       RiftSpriteBaker.getShipSprite(shipId.coerceIn(1, 10), isAllied = isAllied, isHitFlashing = false).asImageBitmap()
     }
   Image(

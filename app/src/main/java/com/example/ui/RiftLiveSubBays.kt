@@ -602,7 +602,7 @@ internal fun DossierLeftIdentityBay(
         }
       }
 
-      // 10-Ship Resonance Breakdown across all 10 numberless hulls (including Rift Frame)
+      // 8-Ship Resonance Breakdown across all 8 numberless hulls (including Rift Frame)
       Column(
         modifier =
           Modifier.fillMaxWidth()
@@ -621,7 +621,7 @@ internal fun DossierLeftIdentityBay(
         ) {
           ResonanceCrestIcon(sizeDp = 10.dp)
           Text(
-            text = "10-SHIP RESONANCE BREAKDOWN",
+            text = "8-SHIP RESONANCE BREAKDOWN",
             color = Color(0xFF38BDF8),
             fontSize = 7.6.sp,
             fontWeight = FontWeight.Black,
@@ -1221,7 +1221,7 @@ internal fun DossierRightCareerBay(
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(
-          text = "PER-SHIP RESONANCE (10 HULLS)",
+          text = "PER-SHIP RESONANCE (8 HULLS)",
           color = Color(0xFFFFD700),
           fontSize = 7.6.sp,
           fontWeight = FontWeight.Black,
@@ -3053,11 +3053,11 @@ internal fun GameModesLeftRankedBay(
           mode != RankedGameMode.SYNDICATE_WARS || canQueueSyndicateWars.first
         val shortDesc =
           when (mode) {
-            RankedGameMode.SECTOR_CONVERGENCE -> "Open Safe Harbor arena"
+            RankedGameMode.SECTOR_CONVERGENCE -> "Open Sanctuary arena"
             RankedGameMode.FLUX_CORE -> "Hold central Flux Core orb"
             RankedGameMode.RIFT_SKIRMISH -> "Matched Squadron team combat"
             RankedGameMode.RIFT_CONTROL -> "Contest Alpha and Omega rings"
-            RankedGameMode.STASIS_BREACH -> "Breach rival Brig reactor"
+            RankedGameMode.STASIS_BREACH -> "Breach rival Stasis Vault"
             RankedGameMode.SYNDICATE_WARS -> "Chartered Syndicate warfare"
           }
 
@@ -5755,7 +5755,7 @@ internal fun HelmRightCodexBay(
         badge = "FLIGHT",
         shortSubtitle = "Zero-drift thrust and shared Flux",
         fullSummary = "Left stick controls thrust and heading with zero momentum drift on release; right stick or action buttons fire primary weapons, secondary ordnance, brake, Repel, and Crate buffs. Your Flux ring powers both shields and weapons.",
-        tacticalNote = "Retreat briefly or dock at the Rift Station Safe Harbor to recharge Flux before re-engaging.",
+        tacticalNote = "Retreat briefly or dock at the Rift Station Sanctuary to recharge Flux before re-engaging.",
         accentColor = Color(0xFF00F5D4),
         accentHex = 0xFF00F5D4L,
       ),
@@ -5763,17 +5763,17 @@ internal fun HelmRightCodexBay(
         heading = "PER-SHIP RESONANCE & 100-PT PARITY",
         badge = "PARITY",
         shortSubtitle = "Identical 100-point hull balance",
-        fullSummary = "All 10 ships operate on an identical 100-Point stat and weapon budget from 0 Resonance. Ranked rewards unlock Frame C-E bays, Finishers, and Halos without ever granting paid or ranked stat advantages.",
+        fullSummary = "All 8 ships operate on an identical 100-Point stat and weapon budget from 0 Resonance. Ranked rewards unlock Frame C-E bays, Finishers, and Halos without ever granting paid or ranked stat advantages.",
         tacticalNote = "Your highest-Resonance ship is highlighted in Solar Gold across Hangar and Pilot Dossier.",
         accentColor = Color(0xFFFFD700),
         accentHex = 0xFFFFD700L,
       ),
       CodexCardDescriptor(
-        heading = "5X RIFT STATION SAFE HARBOR",
+        heading = "5X RIFT STATION SANCTUARY",
         badge = "STATION",
         shortSubtitle = "Central disarm recharge sanctuary",
-        fullSummary = "Convergence and Flux Core anchor the map with a 5x ship-scale Rift Station Safe Harbor. Weapons disarm inside while Flux rapidly recharges; staying past 15 seconds triggers an automatic sector eviction lockout.",
-        tacticalNote = "Objective team modes disable the central Safe Harbor to enforce continuous territory control.",
+        fullSummary = "Convergence and Flux Core anchor the map with a 5x ship-scale Rift Station Sanctuary. Weapons disarm inside while Flux rapidly recharges; staying past 15 seconds triggers an automatic sector eviction lockout.",
+        tacticalNote = "Objective team modes disable the central Sanctuary to enforce continuous territory control.",
         accentColor = Color(0xFF38BDF8),
         accentHex = 0xFF38BDF8L,
       ),
@@ -5794,8 +5794,8 @@ internal fun HelmRightCodexBay(
       CodexCardDescriptor(
         heading = "CONVERGENCE",
         badge = "OPEN 60M",
-        shortSubtitle = "Open Safe Harbor arena",
-        fullSummary = "Continuous 60-minute open sector dogfighting anchored by the central 5x Rift Station Safe Harbor. Harvest Supply Crates, ride Playfield Rifts, and build Live Resonance.",
+        shortSubtitle = "Open Sanctuary arena",
+        fullSummary = "Continuous 60-minute open sector dogfighting anchored by the central 5x Rift Station Sanctuary. Harvest Supply Crates, ride Playfield Rifts, and build Live Resonance.",
         tacticalNote = "Eliminating the sector Rift Leader awards bonus Resonance and shuts down their streak.",
         accentColor = Color(0xFF00F5D4),
         accentHex = 0xFF00F5D4L,
@@ -5822,7 +5822,7 @@ internal fun HelmRightCodexBay(
         heading = "RIFT CONTROL",
         badge = "2 RINGS",
         shortSubtitle = "Contest Alpha and Omega rings",
-        fullSummary = "Contest and hold the Alpha and Omega territory beacons in 3v3, 5v5, or 10v10 brackets to score team dominance points with no central Safe Harbor active.",
+        fullSummary = "Contest and hold the Alpha and Omega territory beacons in 3v3, 5v5, or 10v10 brackets to score team dominance points with no central Sanctuary active.",
         tacticalNote = "Split a fast interceptor wing to pressure the far beacon whenever rivals over-stack one ring.",
         accentColor = Color(0xFF34D399),
         accentHex = 0xFF34D399L,
@@ -5830,9 +5830,9 @@ internal fun HelmRightCodexBay(
       CodexCardDescriptor(
         heading = "STASIS BREACH",
         badge = "RESCUE",
-        shortSubtitle = "Breach rival Brig reactor",
-        fullSummary = "Eliminated pilots are detained inside the opposing Brig Reactor. Crack the enemy Brig shield to trigger a full-team breakout or eliminate every opposing pilot to sweep the round.",
-        tacticalNote = "Save heavy piercing ordnance like Lance Beam or Seeker Torpedo to crack the Brig reactor fast.",
+        shortSubtitle = "Breach rival Stasis Vault",
+        fullSummary = "Eliminated pilots are detained inside the opposing Stasis Vault. Crack the enemy Stasis Vault shield to trigger a full-team breakout or eliminate every opposing pilot to sweep the round.",
+        tacticalNote = "Save heavy piercing ordnance like Lance Beam or Seeker Torpedo to crack the Stasis Vault fast.",
         accentColor = Color(0xFFC084FC),
         accentHex = 0xFFC084FCL,
       ),

@@ -1213,14 +1213,14 @@ fun NexusMasterModuleNavigationRibbon(
   activeModuleKey: String,
   onSelectNexusLobby: () -> Unit,
   onOpenHangar: () -> Unit,
-  onOpenForge: () -> Unit = {},
+  @Suppress("UNUSED_PARAMETER") onOpenForge: () -> Unit = {},
   onOpenProgression: () -> Unit = {},
   onOpenArmadaModal: () -> Unit,
   onOpenSyndicateDirectory: () -> Unit,
   onOpenDossier: () -> Unit,
   onOpenCodex: () -> Unit,
   onOpenSettings: () -> Unit,
-  onOpenCalibration: () -> Unit = onOpenForge,
+  @Suppress("UNUSED_PARAMETER") onOpenCalibration: () -> Unit = onOpenForge,
   showReturnToArenaButton: Boolean = false,
   onReturnToArena: () -> Unit = {},
 ) {
@@ -1247,7 +1247,6 @@ fun NexusMasterModuleNavigationRibbon(
   ) {
     NexusRibbonPill("RIFT HUB", activeModuleKey == "NEXUS", Color(0xFF00F5D4), "nexus_module_pill_lobby", onSelectNexusLobby)
     NexusRibbonPill("HANGAR DECK", activeModuleKey == "HANGAR", Color(0xFF38BDF8), "nexus_module_pill_hangar", onOpenHangar)
-    NexusRibbonPill("STAR FORGE", activeModuleKey == "FORGE", Color(0xFFC084FC), "nexus_module_pill_forge", onOpenForge)
     NexusRibbonPill("RIFT CONDUIT", activeModuleKey == "PROGRESSION", Color(0xFFE879F9), "nexus_module_pill_progression", onOpenProgression)
     NexusRibbonPill("SQUADRON", activeModuleKey == "ARMADA", Color(0xFF60A5FA), "nexus_module_pill_armada", onOpenArmadaModal)
     NexusRibbonPill("SYNDICATES", activeModuleKey == "SYNDICATES", Color(0xFFF59E0B), "nexus_module_pill_syndicates", onOpenSyndicateDirectory)
@@ -1792,14 +1791,7 @@ private class NexusAiConsoleParams(
       }
 
   val isCalibrationPeekActive: Boolean
-    get() =
-      (activeNode == NexusCoreNode.STAR_FORGE || activeModuleKey == "FORGE" || activeModuleKey == "CALIBRATE") &&
-        isCalibrationLivePeeking
-
-  val isFullScreenForgeStage: Boolean
-    get() =
-      hideTopHeaderForFullScreenStage &&
-        (activeNode == NexusCoreNode.STAR_FORGE || activeModuleKey == "FORGE")
+    get() = activeModuleKey == "CALIBRATE" && isCalibrationLivePeeking
 }
 
 private class NexusConsoleUiState(
@@ -2444,7 +2436,6 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     if (
       params.activeNode != NexusCoreNode.ORBITAL_HUB &&
         !params.isCalibrationPeekActive &&
-        !params.isFullScreenForgeStage &&
         !isHeadlessGlEnvironment()
     ) {
       AndroidView(
@@ -2477,16 +2468,6 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       contentAlignment = Alignment.Center,
     ) {
       when {
-        params.isFullScreenForgeStage &&
-          (params.renderModuleForNode != null || params.embeddedModuleContent != null) -> {
-          Box(modifier = Modifier.fillMaxSize().testTag("nexus_embedded_module_container")) {
-            if (params.renderModuleForNode != null) {
-              params.renderModuleForNode.invoke(params.activeNode)
-            } else {
-              params.embeddedModuleContent?.invoke()
-            }
-          }
-        }
         params.activeNode == NexusCoreNode.ORBITAL_HUB -> {
           NexusOrbitalHubStageHost(
             params = params,
@@ -2751,7 +2732,10 @@ private fun NexusOrbitalHubStageHost(
       customAllowArmadasInFfa = uiState.customAllowArmadasInFfa,
       onToggleAllowArmadasInFfa = { uiState.customAllowArmadasInFfa = it },
       onOpenSurvivalSpreadsheet = { uiState.showHubSurvivalSpreadsheetModal = true },
-      onOpenShipwrightStudio = { params.onOpenForge() },
+      onOpenShipwrightStudio = {
+        uiState.sideBayMode = RiftHubSideBayMode.HELM_CODEX_BAY
+        params.onOpenForge()
+      },
       onOpenFullSquadronModal = {
         uiState.overwatchPrompt = OverwatchCircularPrompt.None
         uiState.sideBayMode = RiftHubSideBayMode.SQUADRON_BAY
@@ -2794,7 +2778,10 @@ private fun NexusOrbitalHubStageHost(
       onChangeCameraZoom = params.onChangeCameraZoom,
       onChangePlayfieldTextScale = params.onChangePlayfieldTextScale,
       onOpenChangelogModal = params.onOpenChangelogModal,
-      onOpenAudioSynthForge = params.onOpenAudioSynthForge,
+      onOpenAudioSynthForge = {
+        uiState.sideBayMode = RiftHubSideBayMode.HELM_CODEX_BAY
+        params.onOpenAudioSynthForge()
+      },
       updateStatusLabel = params.updateStatusLabel,
       hasUpdateAvailable = params.hasUpdateAvailable,
       onCheckOrApplyUpdate = params.onCheckOrApplyUpdate,
@@ -6797,7 +6784,7 @@ private fun StarboardTopCommandPod(
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
-        text = "CODEX & FORGE",
+        text = "AUDIO & CODEX",
         color = Color(0xFF00F5D4),
         fontSize = 9.0.sp,
         fontWeight = FontWeight.Bold,
@@ -14591,7 +14578,7 @@ private fun GlassTerminalTopHeader(
       NexusCoreNode.SYNDICATE_CITADEL -> "SYNDICATE CITADEL" to Color(0xFFFACC15)
       NexusCoreNode.ARCHIVE_CODEX -> "PILOT DOSSIER" to Color(0xFF34D399)
       NexusCoreNode.HELM_SYSTEMS -> "HELM SYSTEMS" to Color(0xFF94A3B8)
-      NexusCoreNode.STAR_FORGE -> "STAR FORGE" to Color(0xFFC084FC)
+      NexusCoreNode.STAR_FORGE -> "HELM SYSTEMS" to Color(0xFF94A3B8)
       NexusCoreNode.ORBITAL_HUB -> "RIFT HUB" to Color(0xFF00F5D4)
     }
 
@@ -15275,7 +15262,7 @@ private fun SubspaceCommsDiscordDeck(
                     Text("ARCHITECT // BUILD #$CURRENT_RIFT_BUILD_VERSION RIFT DISPATCH", color = Color(0xFFFACC15), fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                   }
                   Text(
-                    "Welcome to RIFT (Threshold Dynamics Studio, LLC). Use the Rift Hub Overwatch radar to inspect active matches and Rift In, or open any module deck around the aperture. All 10 ships operate at fair 100-Point Parity from 0 Resonance — share Rift Frame builds in #shipwright-meta, form Squadrons in #squadron-lfg, and post feedback in #bug-reports.",
+                    "Welcome to RIFT (Threshold Dynamics Studio, LLC). Use the Rift Hub Overwatch radar to inspect active matches and Rift In, or open any module deck around the aperture. All 8 ships operate at fair 100-Point Parity from 0 Resonance — share Rift Frame builds in #shipwright-meta, form Squadrons in #squadron-lfg, and post feedback in #bug-reports.",
                     color = Color(0xFFF1F5F9),
                     fontSize = 9.2.sp,
                     lineHeight = 13.sp,
