@@ -6,10 +6,13 @@ import com.example.data.LocalPilotPrefs
 import com.example.data.RiftRepository
 import com.example.data.UgcModeration
 import com.example.engine.AnomalyType
+import com.example.engine.CustomShipLoadoutSlot
+import com.example.engine.RankedGameMode
 import com.example.engine.RiftArenaView
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftCodex
 import com.example.engine.RiftGameEngine
+import com.example.engine.RiftNexusKnowledge
 import com.example.engine.RiftSoundSynthesizer
 import com.example.engine.RiftSpriteBaker
 import com.example.engine.SpatialAnomalyEntity
@@ -221,7 +224,7 @@ class RiftAuditConsistencyTest {
   @Test
   fun `ship names codex and ugc moderation adhere to clean rift rules`() {
     val allShips = RiftCodex.getAllTenShips()
-    assertEquals(10, allShips.size)
+    assertEquals(8, allShips.size)
     val legacyPrefix = Regex("^[0-9]+-")
     val forbiddenWords = listOf("Energy", "NRG", "Thor", "Wormhole", "Shotgun", "Missile", "Rocket", "Decoy", "Brick")
 
@@ -355,14 +358,16 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stasis breach captures eliminated ships and prisoner core breakout releases all prisoners`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.STASIS_BREACH, teamSizeBracket = 10)
-    assertEquals(8000f, engine.westBrigGeneratorHp, 0.1f)
-    assertEquals(8000f, engine.eastBrigGeneratorHp, 0.1f)
+    assertEquals(6000f, engine.westBrigGeneratorHp, 0.1f)
+    assertEquals(6000f, engine.eastBrigGeneratorHp, 0.1f)
 
     val player = engine.localPlayer // freq = 0 (West Horizon)
     val eastVictim = engine.ships.first { it.freq == 1 }
 
     // Eliminate eastVictim outside the Safe Zone using a bullet from player
     eastVictim.respawnTimer = 0f
+    eastVictim.wasInSafeZone = false
+    eastVictim.inSafeZone = false
     eastVictim.phaseShieldTimer = 0f
     eastVictim.isInStasisBrig = false
     eastVictim.x = 2000f
@@ -390,13 +395,13 @@ class RiftAuditConsistencyTest {
     )
     engine.stepSimulation(0.02f)
 
-    assertTrue("Eliminated ship in Stasis Breach must be captured in Stasis Brig", eastVictim.isInStasisBrig)
+    assertTrue("Eliminated ship in Stasis Breach must be captured in Stasis Vault", eastVictim.isInStasisBrig)
 
-    // Prisoner inside the West Brig destroys the 8,000f West Brig Reactor Core at 100% weapon damage
-    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = 8000f)
+    // Detained pilot inside the West Stasis Vault destroys the 6,000f reactor core at 100% weapon damage
+    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = 6000f)
 
-    assertFalse("Destroyed Brig Reactor Core must release captured prisoner", eastVictim.isInStasisBrig)
-    assertEquals("Brig Reactor Core HP must reset to 8000f after breach", 8000f, engine.westBrigGeneratorHp, 0.1f)
+    assertFalse("Destroyed Stasis Vault Reactor Core must release detained pilot", eastVictim.isInStasisBrig)
+    assertEquals("Stasis Vault Reactor Core HP must reset to 6000f after breach", 6000f, engine.westBrigGeneratorHp, 0.1f)
   }
 
   @Test
@@ -581,10 +586,10 @@ class RiftAuditConsistencyTest {
     assertEquals(5, engine.swarmDrones.size)
     val drone = engine.swarmDrones.first()
     assertTrue("Swarm drone speed must scale with custom speedMult", hypot(drone.vx, drone.vy) > 560f * 1.35f)
-    assertEquals(210f * 1.5f, drone.damage, 1.0f)
+    assertEquals(130f * 1.5f, drone.damage, 1.0f)
 
-    // Verify 20-buff crate pool drop weights sum to 100%
-    assertEquals(20, RiftCodex.POWERUP_CODEX.size)
+    // Verify zero-redundancy 13-crate pool drop weights sum to 100%
+    assertEquals(13, RiftCodex.POWERUP_CODEX.size)
     assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
   }
 
@@ -648,6 +653,8 @@ class RiftAuditConsistencyTest {
     val coreR = unstable.physicalRadius
     // Band 1: <= 1.0x core radius -> insta-kill
     coreVictim.respawnTimer = 0f
+    coreVictim.wasInSafeZone = false
+    coreVictim.inSafeZone = false
     coreVictim.phaseShieldTimer = 0f
     coreVictim.gunTimer = 5f
     coreVictim.bombTimer = 5f
@@ -657,6 +664,8 @@ class RiftAuditConsistencyTest {
 
     // Band 2: 2.0x radius -> diminishing shockwave damage & survives at full Flux
     shockVictim.respawnTimer = 0f
+    shockVictim.wasInSafeZone = false
+    shockVictim.inSafeZone = false
     shockVictim.phaseShieldTimer = 0f
     shockVictim.gunTimer = 5f
     shockVictim.bombTimer = 5f
@@ -667,6 +676,7 @@ class RiftAuditConsistencyTest {
 
     // Band 3: 3.5x radius -> zero damage (localPlayer with idle controls, outside Safe Zone)
     safeDistShip.respawnTimer = 0f
+    safeDistShip.wasInSafeZone = false
     safeDistShip.phaseShieldTimer = 0f
     safeDistShip.inSafeZone = false
     safeDistShip.x = unstable.x + coreR * 3.5f
@@ -1034,12 +1044,12 @@ class RiftAuditConsistencyTest {
 
   @Test
   fun `build162_twinfangMultiFire_disruptorCloakEmp_andBuildVersionLockstep`() {
-    val twinfang = RiftCodex.getShipById(5)
-    assertTrue("Twinfang (#5) must support native multi-fire", twinfang.supportsNativeMultifire)
-    assertFalse("Twinfang (#5) must have hasBomb == false", twinfang.hasBomb)
+    val orion = RiftCodex.getShipById(5)
+    assertTrue("Orion (#5) must support native multi-fire", orion.supportsNativeMultifire)
+    assertEquals("Orion (#5) must use NATIVE_MULTI secondary toggle", "NATIVE_MULTI", orion.bombType)
 
-    val disruptor = RiftCodex.getShipById(6)
-    assertEquals("Disruptor (#6) must use CLOAK_EMP secondary", "CLOAK_EMP", disruptor.bombType)
+    val umbra = RiftCodex.getShipById(6)
+    assertEquals("Umbra (#6) must use CLOAK_EMP secondary", "CLOAK_EMP", umbra.bombType)
     assertTrue("Cloak drain per second must be positive", RiftCalibrationState.cloakDrainPerSec > 0f)
 
     assertTrue("Build version must be at least 162", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 162)
@@ -1071,7 +1081,7 @@ class RiftAuditConsistencyTest {
 
   @Test
   fun `build165_fourNewCrates_andUniversalAimableSecondaries`() {
-    assertEquals(20, RiftCodex.POWERUP_CODEX.size)
+    assertEquals(13, RiftCodex.POWERUP_CODEX.size)
     assertEquals(100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
     assertTrue("Build version must be at least 165", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 165)
     assertTrue(RiftCodex.nextCustomBuffTypeIndex() >= 20)
@@ -1144,7 +1154,7 @@ class RiftAuditConsistencyTest {
     engine.stepSimulation(0.05f)
     assertFalse("Magnet Field x3 must collect crate well beyond base pickup radius", engine.greens.contains(magnetTestCrate))
 
-    // 3. DAMAGE_SHIELD (Aegis Plating): 10% / 18% / 25% DR and does NOT block Unstable Rift Core insta-kill
+    // 3. DAMAGE_SHIELD (Aegis Plating): 8% / 14% / 20% DR and does NOT block Unstable Rift Core insta-kill
     enemy.x = 2600f
     enemy.y = 2200f
     enemy.phaseShieldTimer = 0f
@@ -1152,19 +1162,19 @@ class RiftAuditConsistencyTest {
     enemy.flux = enemy.maxFlux
     val before1 = enemy.flux
     engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
-    assertEquals(90f, before1 - enemy.flux, 0.5f)
+    assertEquals(92f, before1 - enemy.flux, 0.5f)
 
     enemy.damageShieldStacks = 2
     enemy.flux = enemy.maxFlux
     val before2 = enemy.flux
     engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
-    assertEquals(82f, before2 - enemy.flux, 0.5f)
+    assertEquals(86f, before2 - enemy.flux, 0.5f)
 
     enemy.damageShieldStacks = 3
     enemy.flux = enemy.maxFlux
     val before3 = enemy.flux
     engine.applyProjectileDamage(enemy, p.id, true, 100f, 0f, false, false)
-    assertEquals(75f, before3 - enemy.flux, 0.5f)
+    assertEquals(80f, before3 - enemy.flux, 0.5f)
 
     // Unstable Rift Core insta-kill bypasses Aegis Plating
     enemy.flux = enemy.maxFlux
@@ -1393,8 +1403,141 @@ class RiftAuditConsistencyTest {
 
   @Test
   fun `build173_versionLockstep`() {
-    assertEquals(173, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
-    assertEquals(173, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Build version must be at least 173", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 173)
+    assertTrue("Changelog must retain Build #173", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 173 })
+  }
+
+  @Test
+  fun `build174_eightShipCosmicRoster_andFiveSecondEmergenceShield`() {
+    val allHulls = RiftCodex.getAllTenShips()
+    assertEquals("Cosmic roster must contain 8 hulls", 8, allHulls.size)
+    val expectedIds = setOf(1, 4, 5, 6, 7, 8, 9, 10)
+    assertEquals(expectedIds, allHulls.map { it.id }.toSet())
+    assertEquals("Exit emergence shield must be 5.0s", 5.0f, RiftCalibrationState.exitPhaseShieldSec, 0.01f)
+  }
+
+  @Test
+  fun `build175_thirteenCratePool_andFifteenSecondaries`() {
+    assertEquals("Supply pod pool must contain 13 zero-redundancy crates", 13, RiftCodex.POWERUP_CODEX.size)
+    assertEquals("Supply pod weights must sum to 100%", 100, RiftCodex.POWERUP_CODEX.sumOf { it.dropRatePercent })
+    assertTrue("Flux Surge must exist", RiftCodex.POWERUP_CODEX.any { it.id == "flux_restore" })
+    assertTrue("Holo Phantom must exist", RiftCodex.POWERUP_CODEX.any { it.id == "special_holo_phantom" })
+    assertEquals(
+      "Rift Frame must offer exact 15 zero-redundancy secondary options",
+      15,
+      CustomShipLoadoutSlot.SECONDARY_OPTIONS.size,
+    )
+  }
+
+  @Test
+  fun `build177_chronoRiftBulletTime_andCooldownAcceleration`() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    assertTrue(
+      "Initial anomalies must include CHRONO_RIFT",
+      engine.anomalies.any { it.type == AnomalyType.CHRONO_RIFT },
+    )
+    val chrono = engine.anomalies.first { it.type == AnomalyType.CHRONO_RIFT }
+    assertEquals(chrono.physicalRadius * 1.45f, engine.chronoFieldRadius(chrono), 0.1f)
+    // Verify 1.5x secondary cooldown acceleration inside Chrono Rift
+    engine.localPlayer.x = chrono.x
+    engine.localPlayer.y = chrono.y
+    engine.localPlayer.respawnTimer = 0f
+    engine.localPlayer.inSafeZone = false
+    engine.localPlayer.bombTimer = 2.0f
+    repeat(4) { engine.stepSimulation(0.05f) }
+    assertTrue(
+      "Secondary cooldown inside Chrono Rift should tick at ~1.5x speed (<= 1.72s remaining)",
+      engine.localPlayer.bombTimer <= 1.72f,
+    )
+  }
+
+  @Test
+  fun `build178_chronoCodex_andRiftAiGroundTruthClean`() {
+    assertTrue(
+      "RIFT_ANOMALIES_CODEX must include chrono_rift",
+      RiftCodex.RIFT_ANOMALIES_CODEX.any { it.id == "chrono_rift" },
+    )
+    val knowledge = RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION
+    assertTrue("Knowledge must mention Chrono Rift", knowledge.contains("Chrono Rift"))
+    assertTrue("Knowledge must mention 8-Ship Cosmic Roster", knowledge.contains("8-SHIP COSMIC ROSTER"))
+    val forbidden = listOf("999,999", "Warp Signatures", "Powerball", "Safe Harbor", "pizza-colored", "NEXUS HUB", "NEXUS AI")
+    for (term in forbidden) {
+      assertFalse("Knowledge must not contain stale/banned term: $term", knowledge.contains(term, ignoreCase = true))
+    }
+  }
+
+  @Test
+  fun `build179_remotePlayerHermiteInterpolation_andPacketDedup`() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val pilotState =
+      com.example.data.LivePilotState(
+        id = "remote_u1",
+        userId = "remote_u1",
+        callsign = "NOVA",
+        shipId = 1L,
+        sectorId = engine.activeMatchSectorTag(),
+        x = 4500.0,
+        y = 4000.0,
+        vx = 200.0,
+        vy = 0.0,
+        angle = 0.0,
+        weaponAngle = 0.0,
+      )
+    engine.updateRemotePilots(listOf(pilotState), currentUid = "local_u0")
+    val remote = engine.ships.first { it.id == "remote_remote_u1" }
+    val moved = pilotState.copy(x = 4560.0, y = 4020.0, vx = 220.0, vy = 30.0)
+    engine.updateRemotePilots(listOf(moved), currentUid = "local_u0")
+    val firstHash = remote.lastRemoteKinematicsHash
+    engine.stepSimulation(0.05f)
+    val midElapsed = remote.netInterpElapsedSec
+    // Sending identical packet must not reset interpolation elapsed time
+    engine.updateRemotePilots(listOf(moved), currentUid = "local_u0")
+    assertEquals(firstHash, remote.lastRemoteKinematicsHash)
+    assertEquals(midElapsed, remote.netInterpElapsedSec, 0.0001f)
+  }
+
+  @Test
+  fun `build180_stickyHostElection_andPersistentOngoingWorldSync`() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val hostEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    hostEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    hostEngine.publicMatchDurationSec = 42.5f
+    val snapshotJson = hostEngine.exportSectorWorldStateJson(currentUid = "uid_host_z")
+    assertTrue("Snapshot must contain arenaSeed", snapshotJson.contains("\"arenaSeed\""))
+    assertTrue("Snapshot must contain bots", snapshotJson.contains("\"bots\""))
+    assertTrue("Snapshot must contain rifts", snapshotJson.contains("\"rifts\""))
+
+    val joinerEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    joinerEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val hostPilot =
+      com.example.data.LivePilotState(
+        id = "uid_host_z",
+        userId = "uid_host_z",
+        callsign = "HOST",
+        shipId = 1L,
+        sectorId = joinerEngine.activeMatchSectorTag(),
+        x = 4400.0,
+        y = 4000.0,
+      )
+    joinerEngine.updateRemotePilots(listOf(hostPilot), currentUid = "uid_joiner_a")
+    // Apply host snapshot even though joiner UID ("uid_joiner_a") < host UID ("uid_host_z")
+    joinerEngine.applyRemoteSectorWorldStateJson(snapshotJson, currentUid = "uid_joiner_a")
+    assertFalse(
+      "Sticky host election must respect existing active world host",
+      joinerEngine.isLocalObjectiveHost("uid_joiner_a"),
+    )
+    assertTrue(
+      "Joiner must follow remote world host",
+      joinerEngine.isFollowingRemoteWorldHost("uid_joiner_a"),
+    )
+    assertEquals("Arena seed must sync from host", hostEngine.currentArenaSeed, joinerEngine.currentArenaSeed)
+    assertEquals("Match clock must sync from host", 42.5f, joinerEngine.publicMatchDurationSec, 0.2f)
+    assertTrue("Build version must be at least 180", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 180)
+    assertTrue("Changelog must retain Build #180", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 180 })
     assertEquals("LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
   }
 }

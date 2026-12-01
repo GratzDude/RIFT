@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 173
+const val CURRENT_RIFT_BUILD_VERSION = 181
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,119 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 181,
+      versionTag = "v1.0.181 // BUILD #181",
+      releaseDate = "Nov 30, 2026",
+      headline = "Cosmic Ship Asset Slugs, High / Low Graphics Toggle (Procedural Fallback Mode) & Smart Auto-Cutout CI Asset Pipeline",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "High / Low Graphics Mode Toggle in Helm Systems: Added a persisted GRAPHICS MODE switch in Helm Systems (HIGH • 3D ASSETS vs. LOW • PROCEDURAL) that seamlessly toggles between authored 3D ship and arena art with 2.5D relighting and lightweight procedural graphics for maximum FPS on older devices.",
+          "Cosmic Ship Asset Slugs & Skin Tint Fallback: Updated the sprite pipeline to match the 8-Ship Cosmic Roster slugs (pulsar, quasar, orion, umbra, solaris, manta, eclipse, rift_frame) and apply subtle trim tints to base authored hulls whenever a dedicated skin asset is not yet bundled.",
+          "Smart Auto-Cutout & Nose-Right CI Asset Pipeline: Upgraded the GitHub Actions drawable-nodpi auto-filer to accept raw JPG/JPEG and black-background drops, flood-fill remove outer backgrounds, square-crop, resize, rotate ships to nose-right, and save lossless WebP while leaving pre-cutout transparent PNG/WebP packs completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 180,
+      versionTag = "v1.0.180 // BUILD #180",
+      releaseDate = "Nov 30, 2026",
+      headline = "Persistent Ongoing Rift World Sync — Host-Authoritative Shared Arena Seed, Live Bots, Match Clock & Playfield Rifts",
+      badgeLabel = "ONGOING WORLD SYNC",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Persistent Ongoing Sector World Snapshots: Added a Firestore ongoing world channel storing the host's active arena seed, match elapsed clock, up to 20 live AI bots, and all active Playfield Rifts so every pilot in a Rift shares the exact same asteroid cover, bots, and anomalies.",
+          "Sticky Host Election: Pilots joining or rejoining an ongoing Rift respect the existing active host while snapshots remain live, preventing host stealing and eliminating bot respawn storms in Rift Station Sanctuary on rejoin.",
+          "Smooth Host-Synced Bot Kinematics & All-Mode Coverage: Non-host devices smoothly interpolate host-authoritative AI bots and Playfield Rifts across all joined modes including Rift Convergence and Custom Rifts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 179,
+      versionTag = "v1.0.179 // BUILD #179",
+      releaseDate = "Nov 30, 2026",
+      headline = "Butter-Smooth Zero-Jitter Remote Player Interpolation, Unchanged-Packet Deduplication & Clean 95ms Heartbeat Pipeline",
+      badgeLabel = "SMOOTH NETCODE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Cubic Hermite Spline Remote Interpolation: Replaced jittery spring resets with smooth Hermite curve interpolation, adaptive arrival timing, bounded dead-reckoning, and smooth heading/aim slerp while skipping redundant local speed clamping on remote ships.",
+          "Unchanged-Packet Deduplication & Out-of-Order Drop: Ignored duplicate or older remote kinematic packets so local heartbeat echoes never snap or stall remote pilot motion.",
+          "Clean 95ms Heartbeat Pipeline: Filtered out the local user before updating remote pilots, removed redundant cosmetic resyncs from the hot heartbeat loop, and guarded sector updates so they fire only on sector changes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 178,
+      versionTag = "v1.0.178 // BUILD #178",
+      releaseDate = "Nov 30, 2026",
+      headline = "Chrono Rift Codex Entry, Full #rift-ai Ground-Truth Sync & Continuity Audit Lock",
+      badgeLabel = "GROUND-TRUTH SYNC",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Chrono Rift Codex Entry: Added the official Amber-Gold Chrono Rift entry to the Rift Anomalies Codex detailing 45% projectile bullet-time, 0.55x lifetime decay, and 1.5x Secondary cooldown acceleration.",
+          "Complete #rift-ai Ground-Truth Synchronization: Rewrote the RIFT AI knowledge base and live telemetry snapshot to reflect the 8-Ship Cosmic Roster, 13-Crate Supply Pool, 5 Playfield Rifts, 5.0s Hexagonal Emergence Shield, and official RIFT nomenclature with zero stale terms.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 177,
+      versionTag = "v1.0.177 // BUILD #177",
+      releaseDate = "Nov 30, 2026",
+      headline = "Chrono Rift — 5th Playfield Rift with Amber-Gold Temporal Dilation, 45% Projectile Bullet-Time & 1.5x Cooldown Acceleration",
+      badgeLabel = "CHRONO RIFT",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Amber-Gold Chrono Rift Anomaly: Added Chrono Rift as the 5th live Playfield Rift with a volumetric amber-gold storm core, soft 1.45x outer temporal field ring, warm scene lighting, and Unstable Rift convergence support.",
+          "45% Bullet-Time & 1.5x Secondary Cooldowns: Lasers, non-mine warheads, and Swarm Drones entering the Chrono field slow to 45% speed (0.55x lifetime decay) while ships maneuver at 100% speed and recharge Secondary abilities 1.5x faster.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 176,
+      versionTag = "v1.0.176 // BUILD #176",
+      releaseDate = "Nov 30, 2026",
+      headline = "5-Second Hexagonal Emergence Shield Dome, 2x4 Hangar Grid, Unclipped Rift Frame Badges & < HANGAR Back-Nav",
+      badgeLabel = "HEX SHIELD & UI",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "5.0-Second Hexagonal Emergence Shield Dome: Added a zero-GC translucent cyan-blue honeycomb energy dome and 360-to-0 countdown ring around ships emerging from Rift Station Sanctuary or respawning.",
+          "2x4 Cosmic Hangar & Unclipped Rift Frame Tiles: Updated Hangar role summaries for the 8-ship cosmic roster, increased Rift Frame weapon tile height to 82dp with crisp 30dp icons and zero font-padding clipping, and added Solaris prismatic bolts plus calibrated 135px Phase Dash in Mini-Rift.",
+          "Direct < HANGAR Top-Scoop Back Navigation & Clean Arena Labels: Tapping the top scoop during Hangar Weapon Intel or Compare prompts now returns directly to the ship inside Hangar, and arena banners now use Rift Station Sanctuary, Stasis Vault, Detained, and Tractor Web.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 175,
+      versionTag = "v1.0.175 // BUILD #175",
+      releaseDate = "Nov 30, 2026",
+      headline = "Zero-Redundancy 13-Crate Pool, Fixed +750 Flux Surge & 15-Secondary Rift Frame Parity",
+      badgeLabel = "13-CRATE POOL",
+      accentColorHex = "#C084FC",
+      highlights =
+        listOf(
+          "Zero-Redundancy 13-Crate Supply Pool: Streamlined Supply Pod drops into 7 unique deployable weapons (Swarm Drones, Shatter Cone, Chakram, Tractor Web, Thermal Lance, Plasma Shield, Holo Phantom) and 6 instant hull enhancers totaling 100% drop weight.",
+          "Balanced Toggle Economy & +750 Flux Surge: Fixed Flux Surge to an instant +750 Flux burst, tuned Tractor Web (75F/s), Thermal Lance (105F/s), and Plasma Shield (85F/s) drains, and aligned Rift Frame to 15 unique Secondary modules.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 174,
+      versionTag = "v1.0.174 // BUILD #174",
+      releaseDate = "Nov 30, 2026",
+      headline = "8-Ship Cosmic Roster, Single-Source-of-Truth 8-18s TTK Parity, +10% Bank-Shot Bonus & 5.0s Immune Emergence Shield",
+      badgeLabel = "COSMIC ROSTER & TTK",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "8-Ship Cosmic Roster: Focused the fleet into 8 distinct starfighters (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) while preserving full profile and sprite compatibility.",
+          "8-18s TTK Parity & +10% Bank-Shot Bonus: Unified weapon stats across all hulls for competitive 8 to 18 second engagements, added a +10% damage bonus on ricocheted shots, and upgraded emergence immunity to a full 5.0 seconds.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 173,
       versionTag = "v1.0.173 // BUILD #173",
       releaseDate = "Nov 30, 2026",
       headline = "Click-Only 2-Column Rift Frame Sidebar, Overwatch Install & Top-Scoop Reset, and 2-Primary / 2-Secondary Side-by-Side Weapon Compare",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "WEAPON COMPARE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

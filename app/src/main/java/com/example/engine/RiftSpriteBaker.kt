@@ -439,6 +439,8 @@ object RiftSpriteBaker {
     private set
   private var lastCustomShip9Recipe: CustomHullVisualRecipe? = null
   @Volatile private var tacticalTargetHullBitmap: Bitmap? = null
+  @Volatile var lowGraphicsMode: Boolean = false
+    private set
 
   init {
     // Pre-warm fixed Rift palette cloud-puff shaders before baking Rift icons
@@ -551,6 +553,7 @@ object RiftSpriteBaker {
       "gravity_rift" to bakeRiftAnomalyIconBitmap("gravity_rift", 96),
       "phase_rift" to bakeRiftAnomalyIconBitmap("phase_rift", 96),
       "phase_rift_pair" to bakeRiftAnomalyIconBitmap("phase_rift", 96),
+      "chrono_rift" to bakeRiftAnomalyIconBitmap("chrono_rift", 96),
       "unstable_rift" to bakeRiftAnomalyIconBitmap("unstable_rift", 96),
     )
 
@@ -631,6 +634,30 @@ object RiftSpriteBaker {
   }
 
   fun rebuildAllForgeSprites() = invalidateAllVisualTargets()
+
+  fun setLowGraphicsModeEnabled(enabled: Boolean) {
+    lowGraphicsMode = enabled
+    synchronized(cacheLock) {
+      trimmedShipSpriteCache.clear()
+      shipRelightBundleCache.clear()
+      spaceObstacleBitmapCache.clear()
+      obstacleRelightBundleCache.clear()
+      hub3dAssetCache.clear()
+      hubAuthoredDrawablePresent.clear()
+      brawl3dMenuIconCache.clear()
+      primaryWeaponIconCache.clear()
+      secondaryAbilityIconCache.clear()
+      stationRelightBundle = null
+      supplyPodRelightBundle = null
+      resonanceIconBitmap = bake3dResonanceCrestIcon(64)
+      riftShardIconBitmap = bake3dRiftShardIcon(64)
+      safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
+      supplyPodFrameBitmap = bakeSupplyPodFrameBitmap(160)
+      prebakeWeaponEmblemCachesLocked()
+      customShip9Version++
+      spriteVisualRevision++
+    }
+  }
 
   fun getTacticalTargetHullSprite(): Bitmap {
     tacticalTargetHullBitmap?.let { if (!it.isRecycled) return it }
@@ -1092,13 +1119,11 @@ object RiftSpriteBaker {
 
   private fun shipSlugForId(shipId: Int): String =
     when (shipId) {
-      1 -> "viper"
-      2 -> "ricochet"
-      3 -> "suppressor"
-      4 -> "goliath"
-      5 -> "twinfang"
-      6 -> "disruptor"
-      7 -> "valkyrie"
+      1 -> "pulsar"
+      4 -> "quasar"
+      5 -> "orion"
+      6 -> "umbra"
+      7 -> "solaris"
       8 -> "manta"
       9 -> "eclipse"
       else -> "rift_frame"
@@ -1446,8 +1471,8 @@ object RiftSpriteBaker {
         kotlin.math.abs(lateralScaleYFactor - 1f) > 0.001f ||
         kotlin.math.abs(rollSkewY) > 0.0005f
 
-    // Fast path when no meaningful dynamic point light reaches this sprite
-    if (totalLight <= 0.02f) {
+    // Fast path in Low Graphics mode or when no meaningful dynamic point light reaches this sprite
+    if (lowGraphicsMode || totalLight <= 0.02f) {
       pbrFallbackBasePaint.alpha = clampedAlpha
       pbrFallbackBasePaint.colorFilter = colorFilter
       if (!hasSpatialTransform) {
@@ -3718,12 +3743,34 @@ object RiftSpriteBaker {
     return tinted
   }
 
+  private fun applyShipSkinTrimTint(source: Bitmap, effectiveTrim: Int): Bitmap {
+    val tintHex =
+      when (effectiveTrim) {
+        1 -> "#3800E5FF" // Obsidian Ice-Cyan
+        2 -> "#3CFACC15" // Sovereign Solar Gold
+        3 -> "#3CA855F7" // Rift Singularity Violet
+        4 -> "#3CF43F5E" // Crimson Forge Anodized
+        5 -> "#38BAE6FD" // Cryo-Titanium Stealth
+        else -> return source
+      }
+    val tinted = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(tinted)
+    canvas.drawBitmap(source, 0f, 0f, null)
+    val tintPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor(tintHex)
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+      }
+    canvas.drawRect(0f, 0f, source.width.toFloat(), source.height.toFloat(), tintPaint)
+    return tinted
+  }
+
   private fun tryDecodeAuthoredShipBitmap(
     normalizedShip: Int,
     isAllied: Boolean,
     effectiveTrim: Int,
   ): Bitmap? {
-    if (hubAssetContext == null) return null
+    if (lowGraphicsMode || hubAssetContext == null) return null
     val slug = shipSlugForId(normalizedShip)
     if (!isAllied) {
       tryDecodeAuthoredDrawable(
@@ -3733,24 +3780,64 @@ object RiftSpriteBaker {
         ),
         256,
       )?.let { return it }
-      val neutralBase =
+      val dedicatedSkin =
+        if (effectiveTrim > 0) {
+          tryDecodeAuthoredDrawable(
+            listOf(
+              "ship_${slug}_skin${effectiveTrim}_3d",
+              "ship_${slug}_skin${effectiveTrim}",
+            ),
+            256,
+          )
+        } else {
+          null
+        }
+      val resolvedNeutral =
+        if (dedicatedSkin != null) {
+          dedicatedSkin
+        } else {
+          val baseNeutral =
+            tryDecodeAuthoredDrawable(
+              listOf(
+                "ship_${slug}_3d",
+                "ship_${normalizedShip}_3d",
+              ),
+              256,
+            ) ?: return null
+          if (effectiveTrim > 0) {
+            val skinTinted = applyShipSkinTrimTint(baseNeutral, effectiveTrim)
+            if (skinTinted !== baseNeutral) baseNeutral.recycle()
+            skinTinted
+          } else {
+            baseNeutral
+          }
+        }
+      val tinted = applyHostileCrimsonAccentTint(resolvedNeutral)
+      resolvedNeutral.recycle()
+      return tinted
+    }
+    if (effectiveTrim > 0) {
+      tryDecodeAuthoredDrawable(
+        listOf(
+          "ship_${slug}_skin${effectiveTrim}_3d",
+          "ship_${slug}_skin${effectiveTrim}",
+        ),
+        256,
+      )?.let { return it }
+      val baseHull =
         tryDecodeAuthoredDrawable(
           listOf(
-            "ship_${slug}_skin${effectiveTrim}_3d",
-            "ship_${slug}_skin${effectiveTrim}",
             "ship_${slug}_3d",
             "ship_${normalizedShip}_3d",
           ),
           256,
         ) ?: return null
-      val tinted = applyHostileCrimsonAccentTint(neutralBase)
-      neutralBase.recycle()
-      return tinted
+      val skinTinted = applyShipSkinTrimTint(baseHull, effectiveTrim)
+      if (skinTinted !== baseHull) baseHull.recycle()
+      return skinTinted
     }
     return tryDecodeAuthoredDrawable(
       listOf(
-        "ship_${slug}_skin${effectiveTrim}_3d",
-        "ship_${slug}_skin${effectiveTrim}",
         "ship_${slug}_3d",
         "ship_${normalizedShip}_3d",
       ),
@@ -5552,8 +5639,9 @@ object RiftSpriteBaker {
         AnomalyType.GRAVITY_RIFT -> ForgeElementTarget.RIFT_GRAVITY
         AnomalyType.PHASE_RIFT_A,
         AnomalyType.PHASE_RIFT_B -> ForgeElementTarget.RIFT_PHASE_PAIR
+        AnomalyType.CHRONO_RIFT -> null
       }
-    val rec = recipeOverride ?: runCatching { RiftVisualForgeState.getRecipe(target) }.getOrNull()
+    val rec = recipeOverride ?: target?.let { runCatching { RiftVisualForgeState.getRecipe(it) }.getOrNull() }
     val useCustomColors = rec != null && !rec.isFactoryDefault
     val rScaled = radius * (rec?.pixelScale ?: 1f).coerceIn(0.65f, 1.55f)
     val effFade = (fadeAlpha * (rec?.surfaceOpacity ?: 1f).coerceIn(0.25f, 1f)).coerceIn(0.1f, 1f)
@@ -5668,6 +5756,31 @@ object RiftSpriteBaker {
           borderWeight = borderW,
           boltCount = 5,
           seedOffset = if (isNodeB) 6.9f else 5.6f,
+        )
+      }
+      AnomalyType.CHRONO_RIFT -> {
+        val deepCol = Color.rgb(180, 83, 9)
+        val midCol = Color.rgb(217, 119, 6)
+        val brightCol = Color.rgb(250, 204, 21)
+        val coreCol = Color.rgb(254, 249, 195)
+        drawVolumetricPlayfieldRiftInternal(
+          canvas = canvas,
+          cx = cx,
+          cy = cy,
+          r = rScaled,
+          spinAngle = spinAngle * 0.85f,
+          fadeAlpha = effFade,
+          deepColor = deepCol,
+          midColor = midCol,
+          brightColor = brightCol,
+          coreColor = coreCol,
+          inwardSpiral = false,
+          pulsePhaseOverride = pulsePhaseOverride,
+          turbulence = turb,
+          glowIntensity = glowMult * 1.08f,
+          borderWeight = borderW,
+          boltCount = 5,
+          seedOffset = 8.4f,
         )
       }
     }
@@ -6599,6 +6712,8 @@ object RiftSpriteBaker {
         draw3dPlayfieldRift(canvas, AnomalyType.REPULSOR_RIFT, cx, cy, radiusPx, spinAngle = spinAngle, pulsePhaseOverride = pulsePhase)
       "gravity_rift" ->
         draw3dPlayfieldRift(canvas, AnomalyType.GRAVITY_RIFT, cx, cy, radiusPx, spinAngle = spinAngle, pulsePhaseOverride = pulsePhase)
+      "chrono_rift" ->
+        draw3dPlayfieldRift(canvas, AnomalyType.CHRONO_RIFT, cx, cy, radiusPx, spinAngle = spinAngle, pulsePhaseOverride = pulsePhase)
       "unstable_rift" ->
         drawUnstableMergedRiftOnCanvas(canvas, cx, cy, radiusPx * 1.02f, spinAngle = spinAngle, pulsePhase = pulsePhase)
       else -> {
@@ -9890,8 +10005,11 @@ object RiftSpriteBaker {
    */
   fun initHubAssetContext(context: Context) {
     val appCtx = context.applicationContext ?: context
+    val persistedLowGraphics =
+      runCatching { com.example.data.LocalPilotPrefs(appCtx).isLowGraphicsMode() }.getOrDefault(false)
     synchronized(cacheLock) {
       if (hubAssetContext == null) {
+        lowGraphicsMode = persistedLowGraphics
         hubAssetContext = appCtx
         hub3dAssetCache.clear()
         hubAuthoredDrawablePresent.clear()
@@ -9910,6 +10028,7 @@ object RiftSpriteBaker {
         riftShardIconBitmap = bake3dRiftShardIcon(64)
         safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
         supplyPodFrameBitmap = bakeSupplyPodFrameBitmap(160)
+        prebakeWeaponEmblemCachesLocked()
         spriteVisualRevision++
       }
     }
@@ -9919,6 +10038,7 @@ object RiftSpriteBaker {
     candidateNames: List<String>,
     targetSizePx: Int,
   ): Bitmap? {
+    if (lowGraphicsMode) return null
     val ctx = hubAssetContext ?: return null
     val cleanSize = targetSizePx.coerceIn(16, 1024)
     var resolvedResId = 0
@@ -9991,6 +10111,7 @@ object RiftSpriteBaker {
    * in the app resources for [assetKey].
    */
   fun hasAuthoredHub3dDrawable(assetKey: String): Boolean {
+    if (lowGraphicsMode) return false
     val cleanKey = assetKey.trim().uppercase()
     synchronized(cacheLock) {
       hubAuthoredDrawablePresent[cleanKey]?.let { return it }
@@ -10058,6 +10179,7 @@ object RiftSpriteBaker {
     getHubMenu3dAssetBitmap(iconKey, sizePx)
 
   private fun tryDecodeAuthoredHub3dDrawable(cleanKey: String, targetSizePx: Int): Bitmap? {
+    if (lowGraphicsMode) return null
     val ctx = hubAssetContext ?: return null
     val resName = hub3dDrawableNameForKey(cleanKey)
     val resId =

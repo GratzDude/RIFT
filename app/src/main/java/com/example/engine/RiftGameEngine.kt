@@ -37,8 +37,8 @@ data class WallRect(
   val h: Float,
   val style: SpaceObstacleStyle = SpaceObstacleStyle.ORBITAL_STATION,
   val variantSeed: Int = 0,
-  var hp: Float = 2400f,
-  val maxHp: Float = 2400f,
+  var hp: Float = 1800f,
+  val maxHp: Float = 1800f,
   var stationHitCounter: Int = 0,
   var hitFlashTimer: Float = 0f,
   var lastHitAngle: Float = 0f,
@@ -312,6 +312,16 @@ data class ShipEntity(
   var netTargetVy: Float = vy,
   var netTargetAngle: Float = angle,
   var netTargetWeaponAngle: Float = weaponAngle,
+  var netPrevX: Float = x,
+  var netPrevY: Float = y,
+  var netPrevVx: Float = vx,
+  var netPrevVy: Float = vy,
+  var netPrevAngle: Float = angle,
+  var netPrevWeaponAngle: Float = weaponAngle,
+  var netInterpElapsedSec: Float = 0f,
+  var netInterpDurationSec: Float = 0.11f,
+  var lastRemoteServerMs: Long = 0L,
+  var lastRemoteKinematicsHash: Long = 0L,
   var netPacketAgeSec: Float = 0f,
   var netSmoothOffsetX: Float = 0f,
   var netSmoothOffsetY: Float = 0f,
@@ -322,6 +332,7 @@ data class ShipEntity(
   var netRespawnHoldSec: Float = 0f,
   var lastNetUpdateElapsedMs: Long = 0L,
   var hasNetTarget: Boolean = false,
+  var chronoFctCooldownTimer: Float = 0f,
   var currentLifeAliveSec: Float = 0f,
   var currentLifeKills: Int = 0,
   var currentLifeDamageDealt: Float = 0f,
@@ -366,11 +377,12 @@ data class BulletEntity(
   var vy: Float,
   val damage: Float,
   var bouncesLeft: Int,
+  var bouncesUsed: Int = 0,
   var life: Float,
   val color: Int,
   val isHeavyBurst: Boolean = false,
   var phaseRiftCooldownTimer: Float = 0f,
-  val ownerShipLabel: String = "Viper",
+  val ownerShipLabel: String = "Pulsar",
   val weaponLabel: String = "Primary Blaster",
   val triggeredByShipId: String = "",
 )
@@ -389,12 +401,13 @@ data class BombEntity(
   var vy: Float,
   val damage: Float,
   var bouncesLeft: Int,
+  var bouncesUsed: Int = 0,
   val passWalls: Boolean,
   var life: Float,
   val radius: Float,
   var phaseRiftCooldownTimer: Float = 0f,
   var targetShipId: String = "",
-  val ownerShipLabel: String = "Ricochet",
+  val ownerShipLabel: String = "Eclipse",
   val weaponLabel: String = "Warhead",
   val customColor: Int = 0,
   val customEffect: CustomBuffEffect = CustomBuffEffect.NONE,
@@ -412,6 +425,7 @@ enum class AnomalyType {
   GRAVITY_RIFT,
   PHASE_RIFT_A,
   PHASE_RIFT_B,
+  CHRONO_RIFT,
 }
 
 data class SpatialAnomalyEntity(
@@ -627,9 +641,9 @@ data class FluxRegenZoneEntity(
   val x: Float,
   val y: Float,
   val radius: Float = 240f,
-  var life: Float = 10.0f,
-  val maxLife: Float = 10.0f,
-  val regenPerSec: Float = 160f,
+  var life: Float = 8.0f,
+  val maxLife: Float = 8.0f,
+  val regenPerSec: Float = 110f,
 )
 
 data class ReactivePrecipitateCluster(
@@ -884,7 +898,10 @@ class RiftGameEngine(
   val arenaCenterX: Float = 4000f
   val arenaCenterY: Float = 4000f
   var arenaRadius: Float = 3800f
-  private var currentArenaSeed: Int = (System.currentTimeMillis() / 3600_000L).toInt()
+  var currentArenaSeed: Int = (System.currentTimeMillis() / 3600_000L).toInt()
+  var activeWorldHostUid: String = ""
+  var lastWorldSnapshotReceivedElapsedMs: Long = 0L
+  var cachedSectorWorldJsonBySector: MutableMap<String, String> = mutableMapOf()
 
   // Mode 4 (STASIS_BREACH) 10v10 Circular Stasis Bubble Jail, 3:00 Timer & Capture Counters
   val stasisJailRadius: Float = 360f
@@ -1238,8 +1255,8 @@ class RiftGameEngine(
           h = 192f,
           style = SpaceObstacleStyle.CRYSTAL_ASTEROID,
           variantSeed = 79,
-          hp = 2400f,
-          maxHp = 2400f,
+          hp = 1800f,
+          maxHp = 1800f,
         )
       )
     }
@@ -1285,6 +1302,7 @@ class RiftGameEngine(
             AnomalyType.GRAVITY_RIFT -> "GRAVITY RIFT"
             AnomalyType.PLASMA_RIFT -> "PLASMA RIFT"
             AnomalyType.REPULSOR_RIFT -> "REPULSOR RIFT"
+            AnomalyType.CHRONO_RIFT -> "CHRONO RIFT"
             AnomalyType.PHASE_RIFT_A,
             AnomalyType.PHASE_RIFT_B -> "PHASE RIFT"
           }
@@ -1310,7 +1328,7 @@ class RiftGameEngine(
   fun spawnPracticeBot(): ShipEntity? {
     if (!isEphemeralPracticeRift) return null
     val idx = practiceSpawnedBotCounter++
-    val shipId = (idx % 9) + 1
+    val shipId = RiftCodex.SHIPS[idx % RiftCodex.SHIPS.size].id
     val spec = RiftCodex.getShipById(shipId)
     var spawnX = arenaCenterX + 760f
     var spawnY = arenaCenterY
@@ -1632,7 +1650,9 @@ class RiftGameEngine(
     localPlayer.afterburning = false
     localPlayer.isCloaked = false
     localPlayer.isInStasisBrig = false
-    localPlayer.maxFlux = localPlayer.spec.maxFlux * (1f + localPlayer.maxFluxOverchargeStacks * 0.10f)
+    localPlayer.maxFlux =
+      localPlayer.spec.maxFlux *
+        (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f)
     localPlayer.flux = localPlayer.maxFlux
     localPlayer.isIdleDraining = false
     localPlayer.playfieldIdleTimer = 0f
@@ -1643,7 +1663,7 @@ class RiftGameEngine(
     localPlayer.weaponsLocked = false
     localPlayer.canFire = true
     localPlayer.weaponState = "ARMED"
-    localPlayer.phaseShieldTimer = 1.25f
+    localPlayer.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
 
     // Place a guaranteed visible Supply Pod near the pilot's practice spawn so Step 3 always has a close target
     ensurePracticeTutorialTargetsPresent()
@@ -1745,7 +1765,9 @@ class RiftGameEngine(
     val customHealthMult = currentCustomGame?.healthMult ?: 1.0f
     localPlayer.respawnTimer = 0f
     localPlayer.maxFlux =
-      localPlayer.spec.maxFlux * (1f + localPlayer.maxFluxOverchargeStacks * 0.10f) * customHealthMult
+      localPlayer.spec.maxFlux *
+        (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
+        customHealthMult
     localPlayer.flux = localPlayer.maxFlux
     localPlayer.isIdleDraining = false
     localPlayer.playfieldIdleTimer = 0f
@@ -1999,7 +2021,7 @@ class RiftGameEngine(
 
   // Dossier Upgrade 1: Live Current-Life Telemetry & Peak Bounty Run Snapshot Tracker
   var currentLifeStats: com.example.data.CurrentLifeStats =
-    com.example.data.CurrentLifeStats(shipId = 1, shipFlown = "Viper")
+    com.example.data.CurrentLifeStats(shipId = 1, shipFlown = "Pulsar")
   var currentLifeHadPvp: Boolean = false
 
   fun formatShipLabel(ship: ShipEntity): String =
@@ -2374,7 +2396,7 @@ class RiftGameEngine(
         weaponsLocked = true,
         canFire = false,
         weaponState = "DISARMED",
-        phaseShieldTimer = 3.0f,
+        phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
       )
     syncLocalArmadaSelfSlot()
     activeCustomGames.add(
@@ -2799,6 +2821,7 @@ class RiftGameEngine(
     }
     spawnLocalPlayerCleanly()
     reattachRemotePilotsToRoster()
+    applyCachedOngoingSectorWorldIfPresent()
     isShipLockedForMatch = doesModeLockShipSelection()
     sfx.playWarp()
     onPrizeToast("JOINED CUSTOM GAME: ${cfg.title.uppercase()} (${cfg.baseMode.title})")
@@ -3108,6 +3131,7 @@ class RiftGameEngine(
 
     rebuildRosterForMode(mode.id)
     spawnLocalPlayerCleanly()
+    applyCachedOngoingSectorWorldIfPresent()
     isShipLockedForMatch = doesModeLockShipSelection()
     sfx.playWarp()
     val humanCount = getHumanPilotCountForMode(mode)
@@ -3607,22 +3631,29 @@ class RiftGameEngine(
     return true
   }
 
-  private fun rollRandomCrateBuffType(): Int {
+  internal fun rollRandomCrateBuffType(): Int {
     val customIndices = RiftCodex.getCustomForgedBuffs().map { it.buffTypeIndex }
-    return if (customIndices.isNotEmpty() && Random.nextFloat() < 0.16f) {
-      customIndices[Random.nextInt(customIndices.size)]
-    } else {
-      when (val baseRoll = Random.nextInt(20)) {
-        10 ->
-          when (Random.nextInt(5)) {
-            0 -> -10 // Speed Overcharge (+8% Top Speed)
-            1 -> -11 // Thrust Overcharge (+8% Thrust)
-            2 -> -12 // Reactor Overcharge (+8% Flux Recharge)
-            3 -> -13 // Turn Overcharge (+12% Turn Rate)
-            else -> -14 // Capacitor Overcharge (+10% Max Flux)
-          }
-        else -> baseRoll
-      }
+    if (customIndices.isNotEmpty() && Random.nextFloat() < 0.16f) {
+      return customIndices[Random.nextInt(customIndices.size)]
+    }
+    // Build #175 Zero-Redundancy 13-Crate Weighted Pool (exact 100% total):
+    // 7 Active Tactical Weapons (50%): Swarm(8), Shatter(7), Chakram(8), TractorWeb(7), Lance(7), PlasmaShield(7), HoloPhantom(6)
+    // 6 Instant & Hull Enhancers (50%): FluxSurge+750(9), Repel(9), MultiShot(8), Bounce(8), ThrusterOverclock(8), AegisPlating(8)
+    val roll = Random.nextInt(100)
+    return when {
+      roll < 8 -> 11   // 8% Swarm Drones
+      roll < 15 -> 1   // 7% Shatter Cone
+      roll < 23 -> 15  // 8% Chakram Saw Disc
+      roll < 30 -> 12  // 7% Tractor Web
+      roll < 37 -> 14  // 7% Lance Beam
+      roll < 44 -> 16  // 7% Plasma Shield
+      roll < 50 -> 3   // 6% Holo Phantom
+      roll < 59 -> 6   // 9% Flux Surge (+750)
+      roll < 68 -> 7   // 9% Repel (+1, cap 4)
+      roll < 76 -> 8   // 8% Multi-Shot (+15)
+      roll < 84 -> 9   // 8% Bouncing Bullets (+1)
+      roll < 92 -> 10  // 8% Thruster Overclock (SPD+6%, THR+8%, TURN+8%)
+      else -> 19       // 8% Aegis Plating (8/14/20% DR + 5/10/15% Max Flux)
     }
   }
 
@@ -3714,7 +3745,23 @@ class RiftGameEngine(
     spawnSingleAnomaly(AnomalyType.PLASMA_RIFT)
     spawnSingleAnomaly(AnomalyType.REPULSOR_RIFT)
     spawnSingleAnomaly(AnomalyType.GRAVITY_RIFT)
+    spawnSingleAnomaly(AnomalyType.CHRONO_RIFT)
     spawnPhaseRiftPair()
+  }
+
+  internal fun chronoFieldRadius(anom: SpatialAnomalyEntity): Float = anom.physicalRadius * 1.45f
+
+  private fun isPointInsideChronoRift(px: Float, py: Float): Boolean {
+    for (i in 0 until anomalies.size) {
+      val anom = anomalies[i]
+      if (!anom.isUnstableMergedRift && anom.type == AnomalyType.CHRONO_RIFT) {
+        val fieldR = chronoFieldRadius(anom)
+        val dx = px - anom.x
+        val dy = py - anom.y
+        if (dx * dx + dy * dy <= fieldR * fieldR) return true
+      }
+    }
+    return false
   }
 
   private fun getSafeZoneSpawnPosition(): Pair<Float, Float> {
@@ -3953,7 +4000,7 @@ class RiftGameEngine(
     if (botsAllowed) {
       if (isTeamMode) {
         while (friendlyCount < perTeamTarget && botIdx < maxBotsAllowed) {
-          val shipId = ((botIdx * 3) % 9) + 1
+          val shipId = RiftCodex.SHIPS[(botIdx * 3) % RiftCodex.SHIPS.size].id
           val spec = RiftCodex.getShipById(shipId)
           val pos =
             if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getSkirmishGateSpawnPosition(0)
@@ -3974,7 +4021,7 @@ class RiftGameEngine(
               angle = 0f,
               weaponAngle = 0f,
               bounty = 100,
-              phaseShieldTimer = 3.0f,
+              phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
               warpInAnimTimer = 0.65f,
               inSafeZone = inSafe,
               wasInSafeZone = inSafe,
@@ -3989,7 +4036,7 @@ class RiftGameEngine(
         }
 
         while (rivalCount < perTeamTarget && botIdx < maxBotsAllowed) {
-          val shipId = ((botIdx * 5 + 1) % 9) + 1
+          val shipId = RiftCodex.SHIPS[(botIdx * 5 + 1) % RiftCodex.SHIPS.size].id
           val spec = RiftCodex.getShipById(shipId)
           val pos =
             if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getSkirmishGateSpawnPosition(1)
@@ -4010,7 +4057,7 @@ class RiftGameEngine(
               angle = PI.toFloat(),
               weaponAngle = PI.toFloat(),
               bounty = 100,
-              phaseShieldTimer = 3.0f,
+              phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
               warpInAnimTimer = 0.65f,
               inSafeZone = inSafe,
               wasInSafeZone = inSafe,
@@ -4031,7 +4078,7 @@ class RiftGameEngine(
             20
           }
         while (updated.size < maxTotalPlayers && botIdx < maxBotsAllowed) {
-          val shipId = ((botIdx * 5 + 1) % 9) + 1
+          val shipId = RiftCodex.SHIPS[(botIdx * 5 + 1) % RiftCodex.SHIPS.size].id
           val spec = RiftCodex.getShipById(shipId)
           val pos =
             if (botsSpawnInSafeZone) getSafeZoneSpawnPosition() else getOuterGateSpawnPosition(1)
@@ -4269,6 +4316,17 @@ class RiftGameEngine(
       val targetVy = st.vy.toFloat()
       val targetAngle = st.angle.toFloat()
       val targetWeaponAngle = st.weaponAngle.toFloat()
+      val serverMs = st.updatedAt?.toDate()?.time ?: 0L
+      val kinHash =
+        computeRemoteKinematicsHash(
+          x = targetX,
+          y = targetY,
+          vx = targetVx,
+          vy = targetVy,
+          angle = targetAngle,
+          weaponAngle = targetWeaponAngle,
+          isRespawning = st.isRespawning,
+        )
 
       if (existing == null) {
         val assignedFreq =
@@ -4317,6 +4375,16 @@ class RiftGameEngine(
             netTargetVy = targetVy,
             netTargetAngle = targetAngle,
             netTargetWeaponAngle = targetWeaponAngle,
+            netPrevX = targetX,
+            netPrevY = targetY,
+            netPrevVx = targetVx,
+            netPrevVy = targetVy,
+            netPrevAngle = targetAngle,
+            netPrevWeaponAngle = targetWeaponAngle,
+            netInterpElapsedSec = 0.11f,
+            netInterpDurationSec = 0.11f,
+            lastRemoteServerMs = serverMs,
+            lastRemoteKinematicsHash = kinHash,
             netPacketAgeSec = 0f,
             netWasRespawning = st.isRespawning,
             netLocalKillGraceSec = 0f,
@@ -4340,8 +4408,14 @@ class RiftGameEngine(
           firePrimaryWeapon(created)
         }
       } else {
+        if (serverMs > 0L && existing.lastRemoteServerMs > 0L && serverMs < existing.lastRemoteServerMs) {
+          continue
+        }
         currentLifeHadPvp = true
-        existing.lastNetUpdateElapsedMs = nowElapsedMs
+        val prevNetUpdateMs = existing.lastNetUpdateElapsedMs
+        val kinematicsChanged =
+          (kinHash != existing.lastRemoteKinematicsHash) ||
+            (serverMs > existing.lastRemoteServerMs && existing.lastRemoteServerMs > 0L)
         existing.callsign = st.callsign
         existing.syndicateTag = cleanRemoteSyn
         existing.armadaName = st.armadaName
@@ -4414,7 +4488,12 @@ class RiftGameEngine(
             justFinishedRespawn ||
             st.isRespawning ||
             jumpDist > 650f
-        if (!staleWhileLocallyKilled) {
+        if (!staleWhileLocallyKilled && (kinematicsChanged || shouldSnapImmediately)) {
+          existing.lastNetUpdateElapsedMs = nowElapsedMs
+          existing.lastRemoteKinematicsHash = kinHash
+          if (serverMs > existing.lastRemoteServerMs) {
+            existing.lastRemoteServerMs = serverMs
+          }
           if (shouldSnapImmediately) {
             existing.x = targetX
             existing.y = targetY
@@ -4423,15 +4502,39 @@ class RiftGameEngine(
             existing.angle = targetAngle
             existing.weaponAngle = targetWeaponAngle
             existing.prevHeadingForBank = targetAngle
+            existing.netPrevX = targetX
+            existing.netPrevY = targetY
+            existing.netPrevVx = targetVx
+            existing.netPrevVy = targetVy
+            existing.netPrevAngle = targetAngle
+            existing.netPrevWeaponAngle = targetWeaponAngle
+            existing.netInterpDurationSec = 0.11f
+            existing.netInterpElapsedSec = 0.11f
             existing.netSmoothOffsetX = 0f
             existing.netSmoothOffsetY = 0f
             existing.netSmoothVelX = 0f
             existing.netSmoothVelY = 0f
           } else {
-            existing.netSmoothOffsetX = existing.x - targetX
-            existing.netSmoothOffsetY = existing.y - targetY
-            existing.netSmoothVelX = existing.vx - targetVx
-            existing.netSmoothVelY = existing.vy - targetVy
+            val arrivalGapSec =
+              if (prevNetUpdateMs > 0L && nowElapsedMs > prevNetUpdateMs) {
+                ((nowElapsedMs - prevNetUpdateMs).coerceIn(55L, 260L) / 1000f)
+              } else {
+                0.105f
+              }
+            existing.netInterpDurationSec =
+              (existing.netInterpDurationSec * 0.65f + (arrivalGapSec * 1.12f) * 0.35f)
+                .coerceIn(0.085f, 0.24f)
+            existing.netPrevX = existing.x
+            existing.netPrevY = existing.y
+            existing.netPrevVx = existing.vx
+            existing.netPrevVy = existing.vy
+            existing.netPrevAngle = existing.angle
+            existing.netPrevWeaponAngle = existing.weaponAngle
+            existing.netInterpElapsedSec = 0f
+            existing.netSmoothOffsetX = 0f
+            existing.netSmoothOffsetY = 0f
+            existing.netSmoothVelX = 0f
+            existing.netSmoothVelY = 0f
           }
           existing.netTargetX = targetX
           existing.netTargetY = targetY
@@ -4498,7 +4601,7 @@ class RiftGameEngine(
         ships.removeAll { it.id == "remote_$stale" }
         if (!needsInitialRosterBuild && botsAllowed && ships.size < cap) {
           val backfillIdx = ships.size + (stale.hashCode() and 0x7FFF)
-          val botShipId = ((backfillIdx * 5 + 1) % 9) + 1
+          val botShipId = RiftCodex.SHIPS[(backfillIdx * 5 + 1) % RiftCodex.SHIPS.size].id
           val botSpec = RiftCodex.getShipById(botShipId)
           val botFreq =
             if (isTeamBasedRankedMode()) {
@@ -4538,10 +4641,290 @@ class RiftGameEngine(
     }
   }
 
+  private fun computeRemoteKinematicsHash(
+    x: Float,
+    y: Float,
+    vx: Float,
+    vy: Float,
+    angle: Float,
+    weaponAngle: Float,
+    isRespawning: Boolean,
+  ): Long {
+    var h = 17L
+    h = h * 31L + (x * 10f).roundToInt().toLong()
+    h = h * 31L + (y * 10f).roundToInt().toLong()
+    h = h * 31L + (vx * 10f).roundToInt().toLong()
+    h = h * 31L + (vy * 10f).roundToInt().toLong()
+    h = h * 31L + (angle * 100f).roundToInt().toLong()
+    h = h * 31L + (weaponAngle * 100f).roundToInt().toLong()
+    h = h * 31L + if (isRespawning) 1L else 0L
+    return h
+  }
+
+  private fun applyCachedOngoingSectorWorldIfPresent() {
+    if (!hasJoinedMatch || isEphemeralPracticeRift) return
+    val ongoingJson = cachedSectorWorldJsonBySector[activeMatchSectorTag()]
+    val hasOtherHumanInSector =
+      remotePilots.isNotEmpty() ||
+        onlineRemoteSectorByUid.any { (uid, sec) ->
+          uid != currentAuthenticatedUid && matchesCurrentInstanceSector(sec)
+        }
+    if (!ongoingJson.isNullOrBlank() && hasOtherHumanInSector) {
+      applyRemoteSectorWorldStateJson(ongoingJson, currentAuthenticatedUid)
+    }
+  }
+
   fun isLocalObjectiveHost(currentUid: String): Boolean {
     if (!hasJoinedMatch || isEphemeralPracticeRift || currentUid.isBlank()) return false
+    if (
+      activeWorldHostUid.isNotBlank() &&
+        activeWorldHostUid != currentUid &&
+        remotePilots.containsKey(activeWorldHostUid) &&
+        (android.os.SystemClock.elapsedRealtime() - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+    ) {
+      return false
+    }
     val lowestRemoteUid = remotePilots.keys.minOrNull()
     return lowestRemoteUid == null || currentUid <= lowestRemoteUid
+  }
+
+  fun isFollowingRemoteWorldHost(currentUid: String): Boolean =
+    hasJoinedMatch &&
+      !isEphemeralPracticeRift &&
+      remotePilots.isNotEmpty() &&
+      !isLocalObjectiveHost(currentUid) &&
+      activeWorldHostUid.isNotBlank() &&
+      (android.os.SystemClock.elapsedRealtime() - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+
+  fun exportSectorWorldStateJson(currentUid: String): String {
+    val root = org.json.JSONObject()
+    root.put("sectorId", activeMatchSectorTag())
+    root.put("hostUid", currentUid)
+    root.put("arenaSeed", currentArenaSeed)
+    root.put("arenaRadius", arenaRadius.roundToInt())
+    root.put("matchElapsedSec", publicMatchDurationSec.toDouble())
+    val botsArr = org.json.JSONArray()
+    var botCount = 0
+    for (s in ships) {
+      if (s.isHuman || s.isLocalPlayer) continue
+      if (botCount >= 20) break
+      val cleanCallsign = s.callsign.replace("|", "")
+      val encoded =
+        "${s.id}|$cleanCallsign|${s.shipId}|${s.freq}|${s.x.roundToInt()}|${s.y.roundToInt()}|" +
+          "${s.vx.roundToInt()}|${s.vy.roundToInt()}|${(s.angle * 100f).roundToInt()}|" +
+          "${s.flux.roundToInt()}|${s.bounty}|${s.liveResonanceRating}|" +
+          "${(s.respawnTimer * 10f).roundToInt()}|${if (s.isInStasisBrig) 1 else 0}"
+      botsArr.put(encoded)
+      botCount++
+    }
+    root.put("bots", botsArr)
+
+    val riftsArr = org.json.JSONArray()
+    for (a in anomalies) {
+      val encoded =
+        "${a.id}|${a.type.ordinal}|${a.x.roundToInt()}|${a.y.roundToInt()}|" +
+          "${a.physicalRadius.roundToInt()}|${(a.life * 10f).roundToInt()}|" +
+          "${if (a.isUnstableMergedRift) 1 else 0}|${a.partnerId}"
+      riftsArr.put(encoded)
+    }
+    root.put("rifts", riftsArr)
+    return root.toString()
+  }
+
+  fun applyRemoteSectorWorldStateJson(rawJson: String?, currentUid: String) {
+    if (rawJson.isNullOrBlank()) return
+    val root = runCatching { org.json.JSONObject(rawJson) }.getOrNull() ?: return
+    val sectorId = root.optString("sectorId", "").trim()
+    val hostUid = root.optString("hostUid", "").trim()
+    if (sectorId.isNotBlank()) {
+      cachedSectorWorldJsonBySector[sectorId] = rawJson
+    }
+    if (!hasJoinedMatch || isEphemeralPracticeRift) return
+    if (hostUid.isBlank() || hostUid == currentUid) return
+    if (!matchesCurrentInstanceSector(sectorId)) return
+
+    activeWorldHostUid = hostUid
+    lastWorldSnapshotReceivedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    if (isLocalObjectiveHost(currentUid)) return
+
+    val arenaSeed = root.optInt("arenaSeed", 0)
+    if (arenaSeed != 0 && arenaSeed != currentArenaSeed) {
+      generateSectorArena(arenaSeed)
+    }
+    val hostElapsed = root.optDouble("matchElapsedSec", -1.0).toFloat()
+    if (hostElapsed >= 0f && kotlin.math.abs(publicMatchDurationSec - hostElapsed) > 2.0f) {
+      publicMatchDurationSec = hostElapsed
+    }
+
+    val botsArr = root.optJSONArray("bots")
+    if (botsArr != null) {
+      val seenBotIds = mutableSetOf<String>()
+      val nowElapsed = android.os.SystemClock.elapsedRealtime()
+      for (i in 0 until botsArr.length()) {
+        val raw = botsArr.optString(i, "")
+        val parts = raw.split("|")
+        if (parts.size < 14) continue
+        val botId = parts[0].ifBlank { continue }
+        val botCallsign = parts[1].ifBlank { "DRONE" }
+        val botShipId = parts[2].toIntOrNull() ?: 1
+        val botFreq = parts[3].toIntOrNull() ?: 0
+        val bx = parts[4].toFloatOrNull() ?: arenaCenterX
+        val by = parts[5].toFloatOrNull() ?: arenaCenterY
+        val bvx = parts[6].toFloatOrNull() ?: 0f
+        val bvy = parts[7].toFloatOrNull() ?: 0f
+        val bAng = (parts[8].toIntOrNull() ?: 0) / 100f
+        val bFlux = (parts[9].toFloatOrNull() ?: 1000f).coerceAtLeast(0f)
+        val bBounty = (parts[10].toIntOrNull() ?: 0).coerceAtLeast(0)
+        val bRes = (parts[11].toIntOrNull() ?: 0).coerceAtLeast(0)
+        val bRespawn = ((parts[12].toIntOrNull() ?: 0) / 10f).coerceAtLeast(0f)
+        val bBrig = (parts[13].toIntOrNull() ?: 0) == 1
+        seenBotIds.add(botId)
+
+        val existing = ships.firstOrNull { !it.isHuman && !it.isLocalPlayer && it.id == botId }
+        val spec = RiftCodex.getShipById(botShipId)
+        if (existing != null) {
+          if (existing.shipId != spec.id) {
+            existing.shipId = spec.id
+            existing.spec = spec
+          }
+          existing.callsign = botCallsign
+          existing.freq = botFreq
+          existing.flux = bFlux.coerceAtMost(existing.maxFlux)
+          existing.bounty = bBounty
+          existing.liveResonanceRating = bRes
+          val justRespawned = existing.respawnTimer > 0f && bRespawn <= 0f
+          existing.respawnTimer = bRespawn
+          existing.isInStasisBrig = bBrig
+          val jumpDist = hypot(bx - existing.x, by - existing.y)
+          if (jumpDist > 580f || justRespawned || bRespawn > 0f || !existing.hasNetTarget) {
+            existing.x = bx
+            existing.y = by
+            existing.vx = bvx
+            existing.vy = bvy
+            existing.angle = bAng
+            existing.weaponAngle = bAng
+            existing.netPrevX = bx
+            existing.netPrevY = by
+            existing.netPrevVx = bvx
+            existing.netPrevVy = bvy
+            existing.netPrevAngle = bAng
+            existing.netPrevWeaponAngle = bAng
+            existing.netInterpDurationSec = 0.40f
+            existing.netInterpElapsedSec = 0.40f
+          } else {
+            existing.netPrevX = existing.x
+            existing.netPrevY = existing.y
+            existing.netPrevVx = existing.vx
+            existing.netPrevVy = existing.vy
+            existing.netPrevAngle = existing.angle
+            existing.netPrevWeaponAngle = existing.weaponAngle
+            existing.netInterpElapsedSec = 0f
+            existing.netInterpDurationSec = 0.40f
+          }
+          existing.netTargetX = bx
+          existing.netTargetY = by
+          existing.netTargetVx = bvx
+          existing.netTargetVy = bvy
+          existing.netTargetAngle = bAng
+          existing.netTargetWeaponAngle = bAng
+          existing.netPacketAgeSec = 0f
+          existing.lastNetUpdateElapsedMs = nowElapsed
+          existing.hasNetTarget = true
+          existing.inSafeZone = isInsideSafeZone(existing.x, existing.y)
+        } else {
+          val maxF = spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
+          val createdBot =
+            ShipEntity(
+              id = botId,
+              callsign = botCallsign,
+              syndicateTag = "BOT",
+              shipId = spec.id,
+              spec = spec,
+              freq = botFreq,
+              isHuman = false,
+              isLocalPlayer = false,
+              x = bx,
+              y = by,
+              vx = bvx,
+              vy = bvy,
+              angle = bAng,
+              weaponAngle = bAng,
+              flux = bFlux.coerceAtMost(maxF),
+              maxFlux = maxF,
+              bounty = bBounty,
+              liveResonanceRating = bRes,
+              respawnTimer = bRespawn,
+              isInStasisBrig = bBrig,
+              inSafeZone = isInsideSafeZone(bx, by),
+              warpInAnimTimer = 0f,
+              netTargetX = bx,
+              netTargetY = by,
+              netTargetVx = bvx,
+              netTargetVy = bvy,
+              netTargetAngle = bAng,
+              netTargetWeaponAngle = bAng,
+              netPrevX = bx,
+              netPrevY = by,
+              netPrevVx = bvx,
+              netPrevVy = bvy,
+              netPrevAngle = bAng,
+              netPrevWeaponAngle = bAng,
+              netInterpElapsedSec = 0.40f,
+              netInterpDurationSec = 0.40f,
+              lastNetUpdateElapsedMs = nowElapsed,
+              hasNetTarget = true,
+            )
+          ships.add(createdBot)
+        }
+      }
+      ships.removeAll { !it.isHuman && !it.isLocalPlayer && it.id !in seenBotIds }
+    }
+
+    val riftsArr = root.optJSONArray("rifts")
+    if (riftsArr != null) {
+      val seenRiftIds = mutableSetOf<String>()
+      val allTypes = AnomalyType.entries
+      for (i in 0 until riftsArr.length()) {
+        val raw = riftsArr.optString(i, "")
+        val parts = raw.split("|")
+        if (parts.size < 8) continue
+        val rId = parts[0].ifBlank { continue }
+        val rTypeOrd = parts[1].toIntOrNull() ?: 0
+        val rType = allTypes.getOrElse(rTypeOrd) { AnomalyType.PLASMA_RIFT }
+        val rx = parts[2].toFloatOrNull() ?: arenaCenterX
+        val ry = parts[3].toFloatOrNull() ?: arenaCenterY
+        val rRad = (parts[4].toFloatOrNull() ?: 180f).coerceIn(80f, 480f)
+        val rLife = ((parts[5].toIntOrNull() ?: 450) / 10f).coerceAtLeast(0.1f)
+        val rUnstable = (parts[6].toIntOrNull() ?: 0) == 1
+        val rPartner = parts[7]
+        seenRiftIds.add(rId)
+
+        val existingAnom = anomalies.firstOrNull { it.id == rId }
+        if (existingAnom != null) {
+          existingAnom.x = rx
+          existingAnom.y = ry
+          existingAnom.physicalRadius = rRad
+          existingAnom.life = rLife
+          existingAnom.isUnstableMergedRift = rUnstable
+          existingAnom.partnerId = rPartner
+        } else {
+          anomalies.add(
+            SpatialAnomalyEntity(
+              id = rId,
+              type = rType,
+              x = rx,
+              y = ry,
+              physicalRadius = rRad,
+              life = rLife,
+              maxLife = if (rUnstable) 10.0f else 45.0f,
+              partnerId = rPartner,
+              isUnstableMergedRift = rUnstable,
+            )
+          )
+        }
+      }
+      anomalies.removeAll { it.id !in seenRiftIds }
+    }
   }
 
   fun exportSectorInstanceState(currentUid: String): com.example.data.SectorInstanceState {
@@ -4739,7 +5122,10 @@ class RiftGameEngine(
     localPlayer.shipId = spec.id
     localPlayer.spec = spec
     localPlayer.liveResonanceRating = getShipResonance(spec.id)
-    localPlayer.maxFlux = spec.maxFlux * (1f + localPlayer.maxFluxOverchargeStacks * 0.10f) * customHealthMult
+    localPlayer.maxFlux =
+      spec.maxFlux *
+        (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
+        customHealthMult
     localPlayer.flux = localPlayer.maxFlux
     localPlayer.repels = spec.initialRepels
     localPlayer.shotgunWavesRemaining = 0
@@ -4770,8 +5156,12 @@ class RiftGameEngine(
       val updatedSpec = RiftCodex.customShip9Spec
       val fluxRatio = (localPlayer.flux / localPlayer.maxFlux.coerceAtLeast(1f)).coerceIn(0.1f, 1f)
       localPlayer.spec = updatedSpec
-      localPlayer.maxFlux = updatedSpec.maxFlux
-      localPlayer.flux = (updatedSpec.maxFlux * fluxRatio).coerceAtLeast(200f)
+      val customHealthMult = currentCustomGame?.healthMult ?: 1.0f
+      localPlayer.maxFlux =
+        updatedSpec.maxFlux *
+          (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
+          customHealthMult
+      localPlayer.flux = (localPlayer.maxFlux * fluxRatio).coerceAtLeast(200f)
       if (!updatedSpec.supportsNativeMultifire && localPlayer.multiShotCharges <= 0) {
         localPlayer.multifireOn = false
       }
@@ -5032,7 +5422,7 @@ class RiftGameEngine(
       if (ship.isLocalPlayer) buffVersion++
       streams = spec.primaryStreams + 2
       spread = max(0.09f, spec.primarySpreadRad * 1.5f)
-      damagePerBolt = spec.primaryDamage * 0.68f * overchargeMult
+      damagePerBolt = spec.primaryDamage * 0.60f * overchargeMult
       useParallelTwin = false
     }
 
@@ -5213,7 +5603,7 @@ class RiftGameEngine(
             target = s,
             attackerId = b.ownerId,
             attackerIsHuman = b.ownerIsHuman,
-            rawDamage = expDmg * falloff,
+            rawDamage = expDmg * falloff * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
             impactAngle = incAngle,
             isHeavyImpact = true,
             isEmp = b.type == "EMP" || (isCustomOrb && b.customEffect == CustomBuffEffect.EMP),
@@ -5280,7 +5670,7 @@ class RiftGameEngine(
       if (ship.isLocalPlayer) {
         localSecondaryFireSeq++
         sfx.playMutedClick()
-        spawnPooledFct("TRACTOR BEAM OFF", ship.x, ship.y - 26f, Color.parseColor("#34D399"))
+        spawnPooledFct("TRACTOR WEB OFF", ship.x, ship.y - 26f, Color.parseColor("#34D399"))
       }
       return
     }
@@ -5303,6 +5693,20 @@ class RiftGameEngine(
         localSecondaryFireSeq++
         sfx.playMutedClick()
         spawnPooledFct("PLASMA SHIELD OFF", ship.x, ship.y - 26f, Color.parseColor("#FB7185"))
+      }
+      return
+    }
+
+    // Orion (#5) & Rift Frame Native Multi-Fan Toggle at 0 Flux (toggles parallel twin-stream <-> 4-bolt fan)
+    if (spec.bombType == "NATIVE_MULTI") {
+      ship.multifireOn = !ship.multifireOn
+      ship.bombTimer = spec.bombCooldown.coerceAtLeast(0.25f)
+      if (ship.isLocalPlayer) {
+        localSecondaryFireSeq++
+        buffVersion++
+        sfx.playMutedClick()
+        val label = if (ship.multifireOn) "MULTI-FAN: ON" else "MULTI-FAN: OFF"
+        spawnPooledFct(label, ship.x, ship.y - 28f, Color.parseColor("#F59E0B"))
       }
       return
     }
@@ -5408,9 +5812,9 @@ class RiftGameEngine(
     }
 
     if (spec.bombType == "TRACTOR_BEAM") {
-      val beamGate = 90f * wCostMult
+      val beamGate = 150f * wCostMult
       if (ship.flux <= 0f || (beamGate > 0.5f && ship.flux <= beamGate)) {
-        if (ship.isLocalPlayer) onPrizeToast("INSUFFICIENT FLUX FOR TRACTOR BEAM")
+        if (ship.isLocalPlayer) onPrizeToast("INSUFFICIENT FLUX FOR TRACTOR WEB")
         return
       }
       clearShipToggleBuffs(ship, clearSlotIfActive = false)
@@ -5498,9 +5902,9 @@ class RiftGameEngine(
           x = zx,
           y = zy,
           radius = conduitR,
-          life = 10.0f,
-          maxLife = 10.0f,
-          regenPerSec = 160f,
+          life = 8.0f,
+          maxLife = 8.0f,
+          regenPerSec = 110f,
         )
       )
       shockwaves.add(ShockwaveEntity(zx, zy, 20f, conduitR, Color.parseColor("#34D399")))
@@ -5509,7 +5913,7 @@ class RiftGameEngine(
         buffVersion++
         currentLifeStats.shotsFired++
         sfx.playWarp()
-        spawnPooledFct("FLUX CONDUIT (10s)", zx, zy - 30f, Color.parseColor("#34D399"))
+        spawnPooledFct("FLUX CONDUIT (8.0s)", zx, zy - 30f, Color.parseColor("#34D399"))
       }
       return
     }
@@ -5754,7 +6158,7 @@ class RiftGameEngine(
     }
     if (spec.bombType == "SWARM_DRONES") {
       val droneSpd = 560f * customSpdMult
-      val droneDmg = 210f * customDmgMult
+      val droneDmg = 130f * customDmgMult
       val lockTgt = findMissileLockTarget(ship, fireAngle)
       for (idx in 0 until 5) {
         val launchAng = fireAngle + (idx - 2) * 0.26f
@@ -5891,16 +6295,6 @@ class RiftGameEngine(
         sfx.playRepel()
         addTrauma(0.24f)
         spawnPooledFct("REPEL PULSE", ship.x, ship.y - 28f, Color.parseColor("#38BDF8"))
-      }
-      return
-    }
-    if (spec.bombType == "NATIVE_MULTI") {
-      ship.multiShotCharges = min(60, ship.multiShotCharges + 18)
-      ship.multifireOn = true
-      if (ship.isLocalPlayer) {
-        buffVersion++
-        sfx.playPrize()
-        spawnPooledFct("MULTI OVERDRIVE [${ship.multiShotCharges}]", ship.x, ship.y - 28f, Color.parseColor("#F59E0B"))
       }
       return
     }
@@ -6134,7 +6528,7 @@ class RiftGameEngine(
           vx = ship.vx * 0.25f + cos(a) * speed,
           vy = ship.vy * 0.25f + sin(a) * speed,
           damage = pelletDmg,
-          bouncesLeft = 2,
+          bouncesLeft = 1,
           life = 0.36f,
           color = pelletColor,
           isHeavyBurst = false,
@@ -6440,7 +6834,7 @@ class RiftGameEngine(
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
     val discSpeed = 760f * customSpdMult
-    val discDmg = 560f * customDmgMult
+    val discDmg = 420f * customDmgMult
     val cx = ship.x + cos(aimAngle) * 48f
     val cy = ship.y + sin(aimAngle) * 48f
     if (isInsideSafeZone(cx, cy)) return
@@ -6504,7 +6898,7 @@ class RiftGameEngine(
       clearShipToggleBuffs(ship, clearSlotIfActive = true)
       if (ship.isLocalPlayer) {
         sfx.playMutedClick()
-        spawnPooledFct("TRACTOR BEAM OFF", ship.x, ship.y - 26f, Color.parseColor("#34D399"))
+        spawnPooledFct("TRACTOR WEB OFF", ship.x, ship.y - 26f, Color.parseColor("#34D399"))
       }
       return
     }
@@ -6549,10 +6943,10 @@ class RiftGameEngine(
 
     val wCostMult = customWeaponFluxCostScaleMultiplier()
     if (activeType == "TRACTOR_BEAM") {
-      val gate = 60f * wCostMult
+      val gate = 150f * wCostMult
       if (ship.flux <= 0f || (gate > 0.5f && ship.flux <= gate)) {
         if (ship.isLocalPlayer) {
-          onPrizeToast("INSUFFICIENT FLUX FOR TRACTOR BEAM")
+          onPrizeToast("INSUFFICIENT FLUX FOR TRACTOR WEB")
         }
         return
       }
@@ -6643,7 +7037,7 @@ class RiftGameEngine(
         return
       }
       val stacks = max(1, max(ship.specialWeaponStacks, ship.specialWeaponCharges)).coerceIn(1, 3)
-      val dur = 10.0f + 2.5f * (stacks - 1)
+      val dur = 8.0f + 2.0f * (stacks - 1)
       ship.specialWeaponCharges = 0
       ship.specialWeaponStacks = 0
       ship.specialWeaponType = "NONE"
@@ -6658,7 +7052,7 @@ class RiftGameEngine(
           radius = conduitR,
           life = dur,
           maxLife = dur,
-          regenPerSec = 160f,
+          regenPerSec = 110f,
         )
       )
       shockwaves.add(ShockwaveEntity(zx, zy, 20f, conduitR, Color.parseColor("#34D399")))
@@ -6785,7 +7179,7 @@ class RiftGameEngine(
         val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
         val droneSpd = 560f * customSpdMult
-        val droneDmg = 210f * customDmgMult
+        val droneDmg = 130f * customDmgMult
         val droneLife = 6.5f
         val shipLbl = formatShipLabel(ship)
         val lockTgt = findMissileLockTarget(ship, aimAngle)
@@ -7243,7 +7637,7 @@ class RiftGameEngine(
     if (station.stationHitCounter >= 10) {
       station.stationHitCounter = 0
       val novaSpeed = 820f * customSpdMult
-      val novaDamage = 165f * customDmgMult
+      val novaDamage = 135f * customDmgMult
       val exitR = hypot(station.w * 0.5f, station.h * 0.5f) + 10f
       for (k in 0 until 16) {
         val a = (PI.toFloat() * 2f * k) / 16f
@@ -7411,6 +7805,7 @@ class RiftGameEngine(
     }
     if (bullet.bouncesLeft > 0) {
       bullet.bouncesLeft--
+      bullet.bouncesUsed++
       bullet.x = hit.hitX + hit.normalX * 3f
       bullet.y = hit.hitY + hit.normalY * 3f
       val dot = bullet.vx * hit.normalX + bullet.vy * hit.normalY
@@ -7456,6 +7851,7 @@ class RiftGameEngine(
     }
     if (bomb.bouncesLeft > 0) {
       bomb.bouncesLeft--
+      bomb.bouncesUsed++
       val rest = if (bomb.type == "MISSILE" || bomb.type == "BOUNCE" || bomb.type == "CUSTOM_ORB") 1.0f else 0.85f
       bomb.x = hit.hitX + hit.normalX * 4f
       bomb.y = hit.hitY + hit.normalY * 4f
@@ -8016,8 +8412,20 @@ class RiftGameEngine(
 
     val phaseDodged = !forceUnstableRiftInstaKill && target.phaseDashTimer > 0f && !isEmp
     val shieldAbsorbed = !forceUnstableRiftInstaKill && target.phaseShieldTimer > 0f
-    // Disruptor (#6) EMP Cap: calibrated % of target maxFlux (default 25%), capped at 850 Flux, calibrated recharge lock (default 2.0s)
-    val empFluxDrain = if (isEmp) min(850f, target.maxFlux * RiftCalibrationState.empFluxDrainPct) else 0f
+    if (shieldAbsorbed) {
+      // 5.0s 100%-Immune Emergence Shield blocks all weapon damage, EMP drain, and EMP recharge lock
+      shieldRipples.add(
+        ShieldRippleEntity(
+          shipId = target.id,
+          impactAngle = impactAngle,
+          intensity = 0.85f,
+          life = 0.24f,
+        )
+      )
+      return
+    }
+    // Umbra (#6) EMP Cap: calibrated % of target maxFlux (default 25%), capped at 650 Flux, calibrated recharge lock (default 2.0s)
+    val empFluxDrain = if (isEmp) min(650f, target.maxFlux * RiftCalibrationState.empFluxDrainPct) else 0f
     val customIncomingScale = customDamageTakenScaleMultiplier()
     val baseCombined = max(rawDamage, empFluxDrain) * customIncomingScale
     val rawEffectiveDamage =
@@ -8029,16 +8437,15 @@ class RiftGameEngine(
             max(rawDamage, target.flux + target.maxFlux + 9999f)
           }
         phaseDodged -> 0f
-        shieldAbsorbed -> baseCombined * 0.25f
         else -> baseCombined
       }
     val aegisMult =
       if (!forceUnstableRiftInstaKill && !phaseDodged && target.damageShieldStacks > 0) {
         1f -
           when (target.damageShieldStacks) {
-            1 -> 0.10f
-            2 -> 0.18f
-            else -> 0.25f
+            1 -> 0.08f
+            2 -> 0.14f
+            else -> 0.20f
           }
       } else {
         1f
@@ -8682,7 +9089,7 @@ class RiftGameEngine(
         s.netLocalKillGraceSec = 0f
         s.netRespawnHoldSec = 0f
       }
-      s.phaseShieldTimer = 3.0f
+      s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
       s.isCloaked = false
     }
     notifyLocalLifecycleSync()
@@ -8845,7 +9252,7 @@ class RiftGameEngine(
           s.netLocalKillGraceSec = 0f
           s.netRespawnHoldSec = 0f
         }
-        s.phaseShieldTimer = 3.0f
+        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
       }
     }
     notifyLocalLifecycleSync()
@@ -8960,7 +9367,7 @@ class RiftGameEngine(
       if (s.freq == releasedPrisonerFreq && s.isInStasisBrig) {
         s.isInStasisBrig = false
         s.flux = s.maxFlux
-        s.phaseShieldTimer = 3.0f
+        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
         releasedCount++
       }
     }
@@ -10201,8 +10608,8 @@ class RiftGameEngine(
       selfDrainFlux(bot, RiftCalibrationState.afterburnerDrainPerSec * cloakAbMult * dt)
     }
 
-    val turnMult = 1f + bot.turnOverchargeStacks * 0.12f
-    val thrustSurgeMult = (1f + bot.thrustOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) * (currentCustomGame?.speedMult ?: 1.0f)
+    val turnMult = 1f + bot.turnOverchargeStacks * 0.08f
+    val thrustSurgeMult = (1f + bot.thrustOverchargeStacks * 0.08f) * (currentCustomGame?.speedMult ?: 1.0f)
     val sideDamp = (0.34 / turnMult.coerceAtLeast(1f)).pow(dt.toDouble()).toFloat()
     bot.vx = bot.vx * sideDamp + cos(desiredAngle) * bot.spec.thrust * thrustSurgeMult * turnMult * afterburnAccelMult * dt
     bot.vy = bot.vy * sideDamp + sin(desiredAngle) * bot.spec.thrust * thrustSurgeMult * turnMult * afterburnAccelMult * dt
@@ -10228,18 +10635,18 @@ class RiftGameEngine(
 
     val wCostMult = customWeaponFluxCostScaleMultiplier()
 
-    // 1. Toggleable Tractor Beam: laser web slows and pulls caught ship toward user while draining Flux
+    // 1. Toggleable Tractor Web: laser web slows and pulls caught ship toward user while draining 75 Flux/s (floor 150 Flux)
     if (ship.tractorBeamActive) {
-      val drain = 112f * wCostMult * dt
+      val drain = 75f * wCostMult * dt
       if (drain > 0f) {
         selfDrainFlux(ship, drain)
       }
-      val beamFloor = 45f * wCostMult
+      val beamFloor = 150f * wCostMult
       if (beamFloor > 0.5f && ship.flux <= beamFloor) {
         clearShipToggleBuffs(ship, clearSlotIfActive = true)
         if (ship.isLocalPlayer) {
           sfx.playMutedClick()
-          onPrizeToast("TRACTOR BEAM DEPLETED (FLUX FLOOR)")
+          onPrizeToast("TRACTOR WEB DEPLETED (FLUX FLOOR)")
         }
         return
       }
@@ -10299,7 +10706,7 @@ class RiftGameEngine(
     // 2. Toggleable Continuous Lance Beam: stops on FIRST ship/obstacle hit (no penetration), ticks damage every 0.5s, scales wider/longer with stacks
     if (ship.lanceBeamActive) {
       val stacks = ship.lanceActiveStacks.coerceIn(1, 6)
-      val drain = (132f + (stacks - 1) * 22f) * wCostMult * dt
+      val drain = (105f + (stacks - 1) * 20f) * wCostMult * dt
       if (drain > 0f) {
         selfDrainFlux(ship, drain)
       }
@@ -10439,7 +10846,7 @@ class RiftGameEngine(
       if (ship.lanceTickTimer <= 0f) {
         ship.lanceTickTimer = 0.50f
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        val tickDmg = (265f + (stacks - 1) * 48f) * customDmgMult
+        val tickDmg = (210f + (stacks - 1) * 35f) * customDmgMult
         when (hitKind) {
           1 -> {
             if (hitWallIdx in walls.indices) {
@@ -10491,9 +10898,9 @@ class RiftGameEngine(
       }
     }
 
-    // 3. Toggleable Plasma Shield Corona (115 Flux/s drain, auto-disables at 150 Flux, burns enemies every 0.25s)
+    // 3. Toggleable Plasma Shield Corona (85 Flux/s drain, auto-disables at 150 Flux, burns enemies every 0.25s at 170 DPS)
     if (ship.plasmaShieldActive) {
-      val drain = 115f * wCostMult * dt
+      val drain = 85f * wCostMult * dt
       if (drain > 0f) {
         selfDrainFlux(ship, drain)
       }
@@ -10512,7 +10919,7 @@ class RiftGameEngine(
         val stacks = ship.plasmaShieldStacks.coerceIn(1, 3)
         val auraR = 210f + 30f * (stacks - 1)
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        val tickDmg = (190f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
+        val tickDmg = (170f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
         val targetsSnapshot = ships.toList()
         for (cand in targetsSnapshot) {
           if (
@@ -10689,8 +11096,8 @@ class RiftGameEngine(
       localPlayer.weaponState = if (localInSafe) "DISARMED" else "ARMED"
       val wasAfterburning = localPlayer.afterburning
       localPlayer.afterburning = false
-      val turnMult = 1f + localPlayer.turnOverchargeStacks * 0.12f
-      val thrustSurgeMult = (1f + localPlayer.thrustOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) * (currentCustomGame?.speedMult ?: 1.0f)
+      val turnMult = 1f + localPlayer.turnOverchargeStacks * 0.08f
+      val thrustSurgeMult = (1f + localPlayer.thrustOverchargeStacks * 0.08f) * (currentCustomGame?.speedMult ?: 1.0f)
       val rocketMult = if (localPlayer.rocketBoostTimer > 0f) RiftCalibrationState.hyperSurgeSpeedMult else 1.0f
 
       if (leftStickActive && leftStickMag > 0.08f) {
@@ -10827,8 +11234,8 @@ class RiftGameEngine(
                 h = pa.h,
                 style = pa.style,
                 variantSeed = pa.variantSeed,
-                hp = 2400f,
-                maxHp = 2400f,
+                hp = 1800f,
+                maxHp = 1800f,
               )
             )
             shockwaves.add(
@@ -11134,7 +11541,7 @@ class RiftGameEngine(
         s.canFire = false
         s.weaponState = "READY-UP"
         s.flux = s.maxFlux
-        s.phaseShieldTimer = 3.0f
+        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
         continue
       }
 
@@ -11149,7 +11556,12 @@ class RiftGameEngine(
         }
       }
 
-      if (!s.isHuman) {
+      val isRemoteHostSyncedBot =
+        !s.isHuman &&
+          !s.isLocalPlayer &&
+          isFollowingRemoteWorldHost(currentAuthenticatedUid) &&
+          s.hasNetTarget
+      if (!s.isHuman && !isRemoteHostSyncedBot) {
         updateAiBot(s, dt)
       }
 
@@ -11348,75 +11760,77 @@ class RiftGameEngine(
           baseMaxSp
         }
       val isRemoteHumanShip = s.isHuman && !s.isLocalPlayer
-      var remoteDeadReckonX = s.x
-      var remoteDeadReckonY = s.y
-      if (isRemoteHumanShip && s.hasNetTarget) {
-        s.netPacketAgeSec = (s.netPacketAgeSec + dt).coerceAtMost(0.32f)
-        val extrapSec =
-          if (s.netPacketAgeSec <= 0.16f) {
-            s.netPacketAgeSec
-          } else {
-            0.16f + (s.netPacketAgeSec - 0.16f) * 0.40f
-          }
-        val maxRemoteRadial = (arenaRadius - s.radius).coerceAtLeast(120f)
-        remoteDeadReckonX = s.netTargetX + s.netTargetVx * extrapSec
-        remoteDeadReckonY = s.netTargetY + s.netTargetVy * extrapSec
-        val predDx = remoteDeadReckonX - arenaCenterX
-        val predDy = remoteDeadReckonY - arenaCenterY
-        val predRadial = hypot(predDx, predDy)
-        if (predRadial > maxRemoteRadial && predRadial > 0.001f) {
-          remoteDeadReckonX = arenaCenterX + (predDx / predRadial) * maxRemoteRadial
-          remoteDeadReckonY = arenaCenterY + (predDy / predRadial) * maxRemoteRadial
-        }
-
-        // Closed-form critically damped spring-damper decay (zeta = 1.0, zero overshoot)
-        val omega = 14.5f
-        val expTerm = kotlin.math.exp(-omega * dt)
-        val e0x = s.netSmoothOffsetX
-        val v0x = s.netSmoothVelX
-        val e0y = s.netSmoothOffsetY
-        val v0y = s.netSmoothVelY
-        s.netSmoothOffsetX = (e0x + (v0x + omega * e0x) * dt) * expTerm
-        s.netSmoothVelX = (v0x - (v0x + omega * e0x) * omega * dt) * expTerm
-        s.netSmoothOffsetY = (e0y + (v0y + omega * e0y) * dt) * expTerm
-        s.netSmoothVelY = (v0y - (v0y + omega * e0y) * omega * dt) * expTerm
-
-        s.vx = s.netTargetVx + s.netSmoothVelX
-        s.vy = s.netTargetVy + s.netSmoothVelY
-      }
-
-      val curSp = hypot(s.vx, s.vy)
-      if (curSp > maxSp) {
-        s.vx = (s.vx / curSp) * maxSp
-        s.vy = (s.vy / curSp) * maxSp
-      }
-
+      val isNetworkInterpolatedShip =
+        (isRemoteHumanShip && s.hasNetTarget) ||
+          (!s.isHuman && !s.isLocalPlayer && isFollowingRemoteWorldHost(currentAuthenticatedUid) && s.hasNetTarget)
       val prevShipX = s.x
       val prevShipY = s.y
-      s.x += s.vx * dt
-      s.y += s.vy * dt
-
-      if (isRemoteHumanShip && s.hasNetTarget) {
-        val rawErrDist = hypot(remoteDeadReckonX - s.x, remoteDeadReckonY - s.y)
-        if (rawErrDist > 650f) {
-          s.x = remoteDeadReckonX
-          s.y = remoteDeadReckonY
+      if (isNetworkInterpolatedShip) {
+        s.netInterpElapsedSec += dt
+        s.netPacketAgeSec = (s.netPacketAgeSec + dt).coerceAtMost(0.45f)
+        val dur = s.netInterpDurationSec.coerceIn(0.06f, 0.50f)
+        val maxRemoteRadial = (arenaRadius - s.radius).coerceAtLeast(120f)
+        if (s.netInterpElapsedSec <= dur) {
+          val u = (s.netInterpElapsedSec / dur).coerceIn(0f, 1f)
+          val u2 = u * u
+          val u3 = u2 * u
+          val h00 = 2f * u3 - 3f * u2 + 1f
+          val h10 = u3 - 2f * u2 + u
+          val h01 = -2f * u3 + 3f * u2
+          val h11 = u3 - u2
+          var hx = h00 * s.netPrevX + h10 * (s.netPrevVx * dur) + h01 * s.netTargetX + h11 * (s.netTargetVx * dur)
+          var hy = h00 * s.netPrevY + h10 * (s.netPrevVy * dur) + h01 * s.netTargetY + h11 * (s.netTargetVy * dur)
+          val d00 = 6f * u2 - 6f * u
+          val d10 = 3f * u2 - 4f * u + 1f
+          val d01 = -6f * u2 + 6f * u
+          val d11 = 3f * u2 - 2f * u
+          val hvx = (d00 * s.netPrevX + d01 * s.netTargetX) / dur + d10 * s.netPrevVx + d11 * s.netTargetVx
+          val hvy = (d00 * s.netPrevY + d01 * s.netTargetY) / dur + d10 * s.netPrevVy + d11 * s.netTargetVy
+          val rDx = hx - arenaCenterX
+          val rDy = hy - arenaCenterY
+          val rDist = hypot(rDx, rDy)
+          if (rDist > maxRemoteRadial && rDist > 0.001f) {
+            hx = arenaCenterX + (rDx / rDist) * maxRemoteRadial
+            hy = arenaCenterY + (rDy / rDist) * maxRemoteRadial
+          }
+          s.x = hx
+          s.y = hy
+          s.vx = hvx
+          s.vy = hvy
+        } else {
+          val overSec = (s.netInterpElapsedSec - dur).coerceIn(0f, 0.28f)
+          val dampedExtrap =
+            if (overSec <= 0.14f) overSec else 0.14f + (overSec - 0.14f) * 0.45f
+          var drX = s.netTargetX + s.netTargetVx * dampedExtrap
+          var drY = s.netTargetY + s.netTargetVy * dampedExtrap
+          val rDx = drX - arenaCenterX
+          val rDy = drY - arenaCenterY
+          val rDist = hypot(rDx, rDy)
+          if (rDist > maxRemoteRadial && rDist > 0.001f) {
+            drX = arenaCenterX + (rDx / rDist) * maxRemoteRadial
+            drY = arenaCenterY + (rDy / rDist) * maxRemoteRadial
+          }
+          val errDist = hypot(drX - s.x, drY - s.y)
+          if (errDist > 650f) {
+            s.x = drX
+            s.y = drY
+          } else {
+            val blend = (1f - kotlin.math.exp(-16f * dt)).coerceIn(0f, 1f)
+            s.x += (drX - s.x) * blend
+            s.y += (drY - s.y) * blend
+          }
           s.vx = s.netTargetVx
           s.vy = s.netTargetVy
-          s.netSmoothOffsetX = 0f
-          s.netSmoothOffsetY = 0f
-          s.netSmoothVelX = 0f
-          s.netSmoothVelY = 0f
-        } else {
-          val smoothGoalX = remoteDeadReckonX + s.netSmoothOffsetX
-          val smoothGoalY = remoteDeadReckonY + s.netSmoothOffsetY
-          val anchorBlend = (1f - kotlin.math.exp(-18f * dt)).coerceIn(0f, 1f)
-          s.x += (smoothGoalX - s.x) * anchorBlend
-          s.y += (smoothGoalY - s.y) * anchorBlend
         }
+      } else {
+        val curSp = hypot(s.vx, s.vy)
+        if (curSp > maxSp) {
+          s.vx = (s.vx / curSp) * maxSp
+          s.vy = (s.vy / curSp) * maxSp
+        }
+        s.x += s.vx * dt
+        s.y += s.vy * dt
       }
-      val preCollisionRemoteX = s.x
-      val preCollisionRemoteY = s.y
 
       // Mode 4 (STASIS_BREACH): Two-Way Circular Stasis Bubble Jails at West (1400, 4000) and East (6600, 4000)
       if (isStasisBreachRulesActive()) {
@@ -11585,9 +11999,11 @@ class RiftGameEngine(
         }
       }
 
-      resolveShipWallBounce(s)
+      if (!isNetworkInterpolatedShip) {
+        resolveShipWallBounce(s)
+      }
 
-      if (isRemoteHumanShip) {
+      if (isNetworkInterpolatedShip) {
         val clampR = (arenaRadius - s.radius).coerceAtLeast(120f)
         val cdx = s.x - arenaCenterX
         val cdy = s.y - arenaCenterY
@@ -11596,18 +12012,12 @@ class RiftGameEngine(
           s.x = arenaCenterX + (cdx / cdist) * clampR
           s.y = arenaCenterY + (cdy / cdist) * clampR
         }
-        if (s.hasNetTarget && hypot(s.x - preCollisionRemoteX, s.y - preCollisionRemoteY) > 0.5f) {
-          s.netSmoothOffsetX = s.x - remoteDeadReckonX
-          s.netSmoothOffsetY = s.y - remoteDeadReckonY
-          s.netSmoothVelX = s.vx - s.netTargetVx
-          s.netSmoothVelY = s.vy - s.netTargetVy
-        }
       }
 
       val postBounceSpeed = hypot(s.vx, s.vy)
-      if (isRemoteHumanShip && s.hasNetTarget) {
-        val rotBlend = (1f - kotlin.math.exp(-18f * dt)).coerceIn(0f, 1f)
-        val desiredHeading = if (postBounceSpeed > 24f) atan2(s.vy, s.vx) else s.netTargetAngle
+      if (isNetworkInterpolatedShip) {
+        val rotBlend = (1f - kotlin.math.exp(-16f * dt)).coerceIn(0f, 1f)
+        val desiredHeading = s.netTargetAngle
         val headingDiff = atan2(sin(desiredHeading - s.angle), cos(desiredHeading - s.angle))
         s.angle += headingDiff * rotBlend
         val aimDiff =
@@ -11696,10 +12106,19 @@ class RiftGameEngine(
               s.pickupMagnetStacks = min(3, s.pickupMagnetStacks + 1)
             }
             gr.buffType == 19 -> {
+              val prevStacks = s.damageShieldStacks
               s.damageShieldStacks = min(3, s.damageShieldStacks + 1)
+              val customHealthMult = currentCustomGame?.healthMult ?: 1.0f
+              s.maxFlux =
+                s.spec.maxFlux *
+                  (1f + s.maxFluxOverchargeStacks * 0.10f + s.damageShieldStacks * 0.05f) *
+                  customHealthMult
+              if (s.damageShieldStacks > prevStacks) {
+                s.flux = min(s.maxFlux, s.flux + s.spec.maxFlux * 0.05f * customHealthMult)
+              }
             }
-            gr.buffType == 6 -> s.flux = s.maxFlux
-            gr.buffType == 7 -> s.repels = min(6, s.repels + 1)
+            gr.buffType == 6 -> s.flux = min(s.maxFlux, s.flux + 750f)
+            gr.buffType == 7 -> s.repels = min(4, s.repels + 1)
             gr.buffType == 8 -> {
               s.multiShotCharges += RiftCalibrationState.crateMultiShotAmmo
               if (s.spec.supportsNativeMultifire) {
@@ -11721,11 +12140,17 @@ class RiftGameEngine(
             gr.buffType == -14 -> {
               s.maxFluxOverchargeStacks = min(3, s.maxFluxOverchargeStacks + 1)
               val customHealthMult = currentCustomGame?.healthMult ?: 1.0f
-              s.maxFlux = s.spec.maxFlux * (1f + s.maxFluxOverchargeStacks * 0.10f) * customHealthMult
+              s.maxFlux =
+                s.spec.maxFlux *
+                  (1f + s.maxFluxOverchargeStacks * 0.10f + s.damageShieldStacks * 0.05f) *
+                  customHealthMult
               s.flux = min(s.maxFlux, s.flux + s.spec.maxFlux * 0.10f * customHealthMult)
             }
             else -> {
+              // Consolidated Thruster Overclock (#10): +6% Top Speed, +8% Thrust, +8% Turn per stack (up to 3)
               s.speedOverchargeStacks = min(3, s.speedOverchargeStacks + 1)
+              s.thrustOverchargeStacks = min(3, s.thrustOverchargeStacks + 1)
+              s.turnOverchargeStacks = min(3, s.turnOverchargeStacks + 1)
             }
           }
           if (s.isLocalPlayer) {
@@ -11779,8 +12204,8 @@ class RiftGameEngine(
                   "SPECIAL BUFF: SWARM (+1 CHARGE • ${s.specialWeaponCharges} TOTAL • 5 AUTONOMOUS DRONES)"
                 }
                 gr.buffType == 12 -> {
-                  spawnPooledFct("TRACTOR BEAM READY", s.x, s.y - 24f, Color.parseColor("#34D399"))
-                  "SPECIAL BUFF: TRACTOR BEAM (TOGGLE LASER WEB • DRAINS FLUX)"
+                  spawnPooledFct("TRACTOR WEB READY", s.x, s.y - 24f, Color.parseColor("#34D399"))
+                  "SPECIAL BUFF: TRACTOR WEB (TOGGLE LASER WEB • 75 FLUX/S)"
                 }
                 gr.buffType == 13 -> {
                   spawnPooledFct("PROX MISSILE [${s.specialWeaponCharges}]", s.x, s.y - 24f, Color.parseColor("#FACC15"))
@@ -11792,15 +12217,15 @@ class RiftGameEngine(
                 }
                 gr.buffType == 15 -> {
                   spawnPooledFct("CHAKRAM [${s.specialWeaponCharges}] (0 FLUX)", s.x, s.y - 24f, Color.parseColor("#F59E0B"))
-                  "SPECIAL BUFF: CHAKRAM (+2 CHARGES • ${s.specialWeaponCharges} TOTAL • 8-SLICE BOUNCING SAW DISC)"
+                  "SPECIAL BUFF: CHAKRAM (+2 CHARGES • ${s.specialWeaponCharges} TOTAL • BOUNCING SAW DISC)"
                 }
                 gr.buffType == 16 -> {
                   spawnPooledFct("PLASMA SHIELD x${s.specialWeaponStacks}", s.x, s.y - 24f, Color.parseColor("#FB7185"))
-                  "SPECIAL BUFF: PLASMA SHIELD (x${s.specialWeaponStacks} CORONA • TOGGLE • 115 FLUX/S)"
+                  "SPECIAL BUFF: PLASMA SHIELD (x${s.specialWeaponStacks} CORONA • TOGGLE • 85 FLUX/S)"
                 }
                 gr.buffType == 17 -> {
                   spawnPooledFct("FLUX CONDUIT x${s.specialWeaponStacks}", s.x, s.y - 24f, Color.parseColor("#34D399"))
-                  "SPECIAL BUFF: FLUX CONDUIT (240px ALLIED +160 FLUX/S • 0 FLUX)"
+                  "SPECIAL BUFF: FLUX CONDUIT (240px ALLIED +110 FLUX/S • 0 FLUX)"
                 }
                 gr.buffType == 18 -> {
                   spawnPooledFct("MAGNET FIELD x${s.pickupMagnetStacks}", s.x, s.y - 24f, Color.parseColor("#38BDF8"))
@@ -11809,20 +12234,21 @@ class RiftGameEngine(
                 gr.buffType == 19 -> {
                   val pct =
                     when (s.damageShieldStacks) {
-                      1 -> 10
-                      2 -> 18
-                      else -> 25
+                      1 -> 8
+                      2 -> 14
+                      else -> 20
                     }
-                  spawnPooledFct("AEGIS PLATING ($pct%)", s.x, s.y - 24f, Color.parseColor("#FACC15"))
-                  "PASSIVE UPGRADE: AEGIS PLATING (${s.damageShieldStacks}/3 • -$pct% INCOMING DAMAGE)"
+                  val fluxPct = s.damageShieldStacks * 5
+                  spawnPooledFct("AEGIS PLATING x${s.damageShieldStacks}", s.x, s.y - 24f, Color.parseColor("#FACC15"))
+                  "ENHANCER: AEGIS PLATING (${s.damageShieldStacks}/3 • -$pct% DMG & +$fluxPct% MAX FLUX)"
                 }
                 gr.buffType == 6 -> {
-                  spawnPooledFct("FULL FLUX +$pickupBty Resonance", s.x, s.y - 24f, Color.parseColor("#10B981"))
-                  "INSTANT BUFF: 100% FULL FLUX CHARGE +$pickupBty RESONANCE"
+                  spawnPooledFct("+750 FLUX SURGE", s.x, s.y - 24f, Color.parseColor("#10B981"))
+                  "INSTANT BUFF: +750 FLUX SURGE +$pickupBty RESONANCE"
                 }
                 gr.buffType == 7 -> {
                   spawnPooledFct("REPEL +1 (${s.repels})", s.x, s.y - 24f, Color.parseColor("#00F5D4"))
-                  "INSTANT BUFF: +1 REPEL CHARGE (${s.repels} TOTAL)"
+                  "INSTANT BUFF: +1 REPEL CHARGE (${s.repels}/4)"
                 }
                 gr.buffType == 8 -> {
                   val label =
@@ -11843,7 +12269,7 @@ class RiftGameEngine(
                   "HULL UPGRADE: BOUNCING BULLETS ACTIVE UNTIL DEATH (+1 WALL BOUNCE)"
                 }
                 gr.buffType == -11 -> {
-                  val pct = (s.thrustOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack * 100f).toInt()
+                  val pct = s.thrustOverchargeStacks * 8
                   spawnPooledFct("THR +$pct% (${s.thrustOverchargeStacks}/3)", s.x, s.y - 24f, Color.parseColor("#F59E0B"))
                   "HULL UPGRADE: THRUST +$pct% (${s.thrustOverchargeStacks}/3)"
                 }
@@ -11853,7 +12279,7 @@ class RiftGameEngine(
                   "HULL UPGRADE: FLUX RECHARGE +$pct% (${s.rechargeOverchargeStacks}/3)"
                 }
                 gr.buffType == -13 -> {
-                  val pct = s.turnOverchargeStacks * 12
+                  val pct = s.turnOverchargeStacks * 8
                   spawnPooledFct("TURN +$pct% (${s.turnOverchargeStacks}/3)", s.x, s.y - 24f, Color.parseColor("#00F5D4"))
                   "HULL UPGRADE: TURN RATE +$pct% (${s.turnOverchargeStacks}/3)"
                 }
@@ -11863,9 +12289,10 @@ class RiftGameEngine(
                   "HULL UPGRADE: MAX FLUX +$pct% (${s.maxFluxOverchargeStacks}/3)"
                 }
                 else -> {
-                  val pct = (s.speedOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack * 100f).toInt()
-                  spawnPooledFct("SPD +$pct% (${s.speedOverchargeStacks}/3)", s.x, s.y - 24f, Color.parseColor("#38BDF8"))
-                  "HULL UPGRADE: TOP SPEED +$pct% (${s.speedOverchargeStacks}/3)"
+                  val spdPct = (s.speedOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack * 100f).toInt()
+                  val thrPct = s.thrustOverchargeStacks * 8
+                  spawnPooledFct("THRUSTER OVERCLOCK x${s.speedOverchargeStacks}", s.x, s.y - 24f, Color.parseColor("#38BDF8"))
+                  "ENHANCER: THRUSTER OVERCLOCK (${s.speedOverchargeStacks}/3 • +$spdPct% SPD / +$thrPct% THR & TURN)"
                 }
               }
             onPrizeToast(msg)
@@ -11885,13 +12312,16 @@ class RiftGameEngine(
     // 3. Step Bullets (Safe Zone Boundary Despawn + Brick Walls + Decoys + Friendly Fire disabled)
     for (i in bullets.indices.reversed()) {
       val b = bullets[i]
-      b.life -= dt
+      val bInChrono = isPointInsideChronoRift(b.x, b.y)
+      val bMoveDt = if (bInChrono) dt * 0.45f else dt
+      val bLifeDt = if (bInChrono) dt * 0.55f else dt
+      b.life -= bLifeDt
       if (b.life <= 0f) {
         bullets.removeAt(i)
         continue
       }
-      val nx = b.x + b.vx * dt
-      val ny = b.y + b.vy * dt
+      val nx = b.x + b.vx * bMoveDt
+      val ny = b.y + b.vy * bMoveDt
       if (isInsideSafeZone(nx, ny) || isInsideSafeZone(b.x, b.y)) {
         bullets.removeAt(i)
         if (particles.size < 90) {
@@ -11926,6 +12356,7 @@ class RiftGameEngine(
         }
         if (b.bouncesLeft > 0) {
           b.bouncesLeft--
+          b.bouncesUsed++
           b.x = bulletWallHit.hitX + bulletWallHit.normalX * 2.5f
           b.y = bulletWallHit.hitY + bulletWallHit.normalY * 2.5f
           val dot = b.vx * bulletWallHit.normalX + b.vy * bulletWallHit.normalY
@@ -11943,6 +12374,7 @@ class RiftGameEngine(
           hitWall = true
           if (b.bouncesLeft > 0) {
             b.bouncesLeft--
+            b.bouncesUsed++
             val dSafe = nextPerimDist.coerceAtLeast(0.001f)
             val rnx = (nx - arenaCenterX) / dSafe
             val rny = (ny - arenaCenterY) / dSafe
@@ -11974,6 +12406,7 @@ class RiftGameEngine(
             b.vx -= 2f * dot * rnx
             b.vy -= 2f * dot * rny
           }
+          b.bouncesUsed++
           ib.recordBoundaryIngress(atan2(rny, rnx), 0.44f)
           spawnDropletReactionBurst(
             originX = b.x,
@@ -12002,6 +12435,7 @@ class RiftGameEngine(
             b.vx -= 2f * dot * rnx
             b.vy -= 2f * dot * rny
           }
+          b.bouncesUsed++
           ib.recordBoundaryIngress(atan2(rny, rnx), 0.44f)
           spawnDropletReactionBurst(
             originX = b.x,
@@ -12097,7 +12531,7 @@ class RiftGameEngine(
               target = s,
               attackerId = b.ownerId,
               attackerIsHuman = b.ownerIsHuman,
-              rawDamage = b.damage,
+              rawDamage = b.damage * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
               impactAngle = incAngle,
               isHeavyImpact = b.isHeavyBurst,
               isEmp = false,
@@ -12126,8 +12560,11 @@ class RiftGameEngine(
           if (nextRem <= 0f) hitIt.remove() else entry.setValue(nextRem)
         }
       }
+      val bInChrono = b.type != "MINE" && isPointInsideChronoRift(b.x, b.y)
+      val bombMoveDt = if (bInChrono) dt * 0.45f else dt
+      val bombLifeDt = if (bInChrono) dt * 0.55f else dt
       if (!b.isInfiniteProxMissile) {
-        b.life -= dt
+        b.life -= bombLifeDt
       }
       if (!b.isInfiniteProxMissile && b.life <= 0f) {
         if (b.type == "CHAKRAM") {
@@ -12179,7 +12616,7 @@ class RiftGameEngine(
                 target = s,
                 attackerId = b.ownerId,
                 attackerIsHuman = b.ownerIsHuman,
-                rawDamage = expDmg * falloff,
+                rawDamage = expDmg * falloff * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
                 impactAngle = incAngle,
                 isHeavyImpact = true,
                 isEmp = b.type == "EMP" || (isCustomOrb && b.customEffect == CustomBuffEffect.EMP),
@@ -12450,11 +12887,12 @@ class RiftGameEngine(
         }
       }
 
-      val nx = b.x + b.vx * dt
-      val ny = b.y + b.vy * dt
+      val nx = b.x + b.vx * bombMoveDt
+      val ny = b.y + b.vy * bombMoveDt
       if (isInsideSafeZone(nx, ny) || isInsideSafeZone(b.x, b.y)) {
         if (b.isInfiniteProxMissile || (b.type == "CHAKRAM" && b.bouncesLeft > 0)) {
           if (b.type == "CHAKRAM") b.bouncesLeft--
+          b.bouncesUsed++
           val dx = nx - arenaCenterX
           val dy = ny - arenaCenterY
           val dSafe = hypot(dx, dy).coerceAtLeast(0.001f)
@@ -12493,6 +12931,7 @@ class RiftGameEngine(
             if (!b.isInfiniteProxMissile) {
               b.bouncesLeft--
             }
+            b.bouncesUsed++
             val bounceRestitution =
               if (b.isInfiniteProxMissile || b.type == "CHAKRAM" || b.type == "MISSILE" || b.type == "BOUNCE" || b.type == "CUSTOM_ORB") {
                 1.0f
@@ -12537,6 +12976,7 @@ class RiftGameEngine(
               if (!b.isInfiniteProxMissile) {
                 b.bouncesLeft--
               }
+              b.bouncesUsed++
               val dSafe = nextPerimDist.coerceAtLeast(0.001f)
               val rnx = (nx - arenaCenterX) / dSafe
               val rny = (ny - arenaCenterY) / dSafe
@@ -12586,6 +13026,7 @@ class RiftGameEngine(
             b.vx -= 2f * dot * rnx
             b.vy -= 2f * dot * rny
           }
+          b.bouncesUsed++
           ib.recordBoundaryIngress(atan2(rny, rnx), 0.52f)
           spawnDropletReactionBurst(
             originX = b.x,
@@ -12614,6 +13055,7 @@ class RiftGameEngine(
             b.vx -= 2f * dot * rnx
             b.vy -= 2f * dot * rny
           }
+          b.bouncesUsed++
           ib.recordBoundaryIngress(atan2(rny, rnx), 0.52f)
           spawnDropletReactionBurst(
             originX = b.x,
@@ -12711,13 +13153,13 @@ class RiftGameEngine(
               b.recentHitShipTimers[s.id] == null &&
               hypot(s.x - b.x, s.y - b.y) < s.radius + b.radius + 6f
           ) {
-            b.recentHitShipTimers[s.id] = 0.32f
+            b.recentHitShipTimers[s.id] = 0.40f
             val incAngle = atan2(b.y - s.y, b.x - s.x)
             applyProjectileDamage(
               target = s,
               attackerId = b.ownerId,
               attackerIsHuman = b.ownerIsHuman,
-              rawDamage = b.damage,
+              rawDamage = b.damage * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
               impactAngle = incAngle,
               isHeavyImpact = true,
               isEmp = false,
@@ -12780,7 +13222,7 @@ class RiftGameEngine(
                     target = victim,
                     attackerId = b.ownerId,
                     attackerIsHuman = b.ownerIsHuman,
-                    rawDamage = b.damage * scale,
+                    rawDamage = b.damage * scale * (if (b.bouncesUsed > 0) 1.10f else 1.0f),
                     impactAngle = incAngle,
                     isHeavyImpact = true,
                     isEmp = b.type == "EMP" || (b.type == "CUSTOM_ORB" && b.customEffect == CustomBuffEffect.EMP),
@@ -12823,8 +13265,10 @@ class RiftGameEngine(
     val droneTurnRate = 8.4f * customSpdMult
     for (drIdx in swarmDrones.indices.reversed()) {
       val dr = swarmDrones[drIdx]
-      dr.life -= dt
-      dr.zigPhase += dt
+      val drInChrono = isPointInsideChronoRift(dr.x, dr.y)
+      val droneMoveDt = if (drInChrono) dt * 0.45f else dt
+      dr.life -= if (drInChrono) dt * 0.55f else dt
+      dr.zigPhase += droneMoveDt
       if (dr.life <= 0f || isInsideSafeZone(dr.x, dr.y)) {
         if (dr.life <= 0f) {
           spawnExplosion(dr.x, dr.y, Color.parseColor("#00F5D4"))
@@ -12891,8 +13335,8 @@ class RiftGameEngine(
 
       dr.vx = cos(dr.angle) * droneCruiseSpeed
       dr.vy = sin(dr.angle) * droneCruiseSpeed
-      val dnx = dr.x + dr.vx * dt
-      val dny = dr.y + dr.vy * dt
+      val dnx = dr.x + dr.vx * droneMoveDt
+      val dny = dr.y + dr.vy * droneMoveDt
 
       if (isInsideSafeZone(dnx, dny)) {
         swarmDrones.removeAt(drIdx)
@@ -13395,7 +13839,7 @@ class RiftGameEngine(
             s.netLocalKillGraceSec = 0f
             s.netRespawnHoldSec = 0f
           }
-          s.phaseShieldTimer = 3.0f
+          s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
         }
       }
       notifyLocalLifecycleSync()
@@ -13583,6 +14027,9 @@ class RiftGameEngine(
       if (s.phaseRiftCooldownTimer > 0f) {
         s.phaseRiftCooldownTimer = max(0f, s.phaseRiftCooldownTimer - dt)
       }
+      if (s.chronoFctCooldownTimer > 0f) {
+        s.chronoFctCooldownTimer = max(0f, s.chronoFctCooldownTimer - dt)
+      }
     }
     for (b in bullets) {
       if (b.phaseRiftCooldownTimer > 0f) {
@@ -13724,7 +14171,7 @@ class RiftGameEngine(
               )
             } else {
               val falloff = (1f - (dist - coreR) / (shockwaveR - coreR).coerceAtLeast(1f)).coerceIn(0f, 1f)
-              val shockDamage = s.maxFlux * 0.85f * falloff
+              val shockDamage = s.maxFlux * 0.65f * falloff
               val pushAng = atan2(s.y - anom.y, s.x - anom.x)
               s.vx += cos(pushAng) * 780f * falloff
               s.vy += sin(pushAng) * 780f * falloff
@@ -13974,6 +14421,7 @@ class RiftGameEngine(
         AnomalyType.PLASMA_RIFT -> 2.2f
         AnomalyType.REPULSOR_RIFT -> 1.8f
         AnomalyType.GRAVITY_RIFT -> -1.4f
+        AnomalyType.CHRONO_RIFT -> 1.15f
         AnomalyType.PHASE_RIFT_A -> 2.5f
         AnomalyType.PHASE_RIFT_B -> -2.5f
       }
@@ -13987,6 +14435,7 @@ class RiftGameEngine(
           AnomalyType.PLASMA_RIFT -> if (Random.nextBoolean()) Color.parseColor("#EF4444") else Color.parseColor("#D946EF")
           AnomalyType.REPULSOR_RIFT -> if (Random.nextBoolean()) Color.parseColor("#7DD3FC") else Color.parseColor("#0EA5E9")
           AnomalyType.GRAVITY_RIFT -> if (Random.nextBoolean()) Color.parseColor("#C084FC") else Color.parseColor("#6366F1")
+          AnomalyType.CHRONO_RIFT -> if (Random.nextBoolean()) Color.parseColor("#FACC15") else Color.parseColor("#F59E0B")
           else -> if (Random.nextBoolean()) Color.parseColor("#2DD4BF") else Color.parseColor("#38BDF8")
         }
         val swirlVx = -sin(pAngle) * 55f * (if (anom.type == AnomalyType.GRAVITY_RIFT) -1f else 1f)
@@ -14005,12 +14454,13 @@ class RiftGameEngine(
         )
       }
 
-      // Check lifespan expiration (45s)
-      if (anom.life <= 0f) {
+      // Check lifespan expiration (45s) — skipped when following authoritative remote world host
+      if (anom.life <= 0f && !isFollowingRemoteWorldHost(currentAuthenticatedUid)) {
         spawnExplosion(anom.x, anom.y, when (anom.type) {
           AnomalyType.PLASMA_RIFT -> Color.parseColor("#EF4444")
           AnomalyType.REPULSOR_RIFT -> Color.parseColor("#7DD3FC")
           AnomalyType.GRAVITY_RIFT -> Color.parseColor("#818CF8")
+          AnomalyType.CHRONO_RIFT -> Color.parseColor("#FACC15")
           else -> Color.parseColor("#2DD4BF")
         })
         anomalies.removeAt(aIdx)
@@ -14429,7 +14879,7 @@ class RiftGameEngine(
               )
               bullets.removeAt(bIdx)
               anom.absorbedWeaponCount++
-              anom.physicalRadius = (anom.physicalRadius + 18f).coerceAtMost(440f)
+              anom.physicalRadius = (anom.physicalRadius + 14f).coerceAtMost(440f)
               spawnExplosion(b.x, b.y, Color.parseColor("#A855F7"))
               shockwaves.add(
                 ShockwaveEntity(
@@ -14452,7 +14902,7 @@ class RiftGameEngine(
             }
           }
 
-          // Swept-segment bomb/torpedo absorption across 0.95x visible physicalRadius (+40px per bomb up to 440px + heavy accretion shockwave)
+          // Swept-segment bomb/torpedo absorption across 0.95x visible physicalRadius (+32px per bomb up to 440px + heavy accretion shockwave)
           for (bmIdx in bombs.indices.reversed()) {
             val bm = bombs[bmIdx]
             val prevX = bm.x - bm.vx * dt
@@ -14479,7 +14929,7 @@ class RiftGameEngine(
               )
               bombs.removeAt(bmIdx)
               anom.absorbedWeaponCount += 3
-              anom.physicalRadius = (anom.physicalRadius + 40f).coerceAtMost(440f)
+              anom.physicalRadius = (anom.physicalRadius + 32f).coerceAtMost(440f)
               spawnExplosion(bm.x, bm.y, Color.parseColor("#C084FC"))
               shockwaves.add(
                 ShockwaveEntity(
@@ -14634,7 +15084,7 @@ class RiftGameEngine(
                     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
                     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
                     val novaSpeed = 820f * customSpdMult
-                    val novaDamage = 165f * customDmgMult
+                    val novaDamage = 135f * customDmgMult
                     val exitR = halfDiag + 12f
                     val overloadTriggerId = w.lastAttackerShipId
                     for (k in 0 until 16) {
@@ -14827,27 +15277,53 @@ class RiftGameEngine(
             }
           }
         }
+        AnomalyType.CHRONO_RIFT -> {
+          val fieldR = chronoFieldRadius(anom)
+          for (s in ships) {
+            if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+            val dist = hypot(s.x - anom.x, s.y - anom.y)
+            if (dist <= fieldR) {
+              if (s.bombTimer > 0f) {
+                s.bombTimer = max(0f, s.bombTimer - dt * 0.50f)
+                if (s.isLocalPlayer && s.chronoFctCooldownTimer <= 0f) {
+                  s.chronoFctCooldownTimer = 1.35f
+                  spawnPooledFct(
+                    text = "CHRONO 1.5x CD",
+                    x = s.x,
+                    y = s.y - 28f,
+                    color = Color.parseColor("#FDE047"),
+                  )
+                }
+              }
+              if (Random.nextFloat() < 0.08f) {
+                anom.recordBoundaryIngress(atan2(s.y - anom.y, s.x - anom.x), 0.45f)
+              }
+            }
+          }
+        }
       }
     }
 
-    // Cleanly respawn expired Rifts on 45s cycles & replenish sector Rifts after Unstable Rift Collapse
-    for (singleType in expiredSinglesToRespawn) {
-      spawnSingleAnomaly(singleType)
-    }
-    if (expiredPairsToRespawn.isNotEmpty()) {
-      anomalies.removeAll { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) }
-      spawnPhaseRiftPair()
-    }
-    if (unstableDetonatedThisStep) {
-      for (reqType in listOf(AnomalyType.PLASMA_RIFT, AnomalyType.REPULSOR_RIFT, AnomalyType.GRAVITY_RIFT)) {
-        if (anomalies.none { !it.isUnstableMergedRift && it.type == reqType }) {
-          spawnSingleAnomaly(reqType)
-        }
+    // Cleanly respawn expired Rifts on 45s cycles & replenish sector Rifts after Unstable Rift Collapse (Host-authoritative when following remote host)
+    if (!isFollowingRemoteWorldHost(currentAuthenticatedUid)) {
+      for (singleType in expiredSinglesToRespawn) {
+        spawnSingleAnomaly(singleType)
       }
-      val activePhaseNodes = anomalies.count { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) && it.partnerId.isNotEmpty() }
-      if (activePhaseNodes < 2) {
+      if (expiredPairsToRespawn.isNotEmpty()) {
         anomalies.removeAll { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) }
         spawnPhaseRiftPair()
+      }
+      if (unstableDetonatedThisStep) {
+        for (reqType in listOf(AnomalyType.PLASMA_RIFT, AnomalyType.REPULSOR_RIFT, AnomalyType.GRAVITY_RIFT, AnomalyType.CHRONO_RIFT)) {
+          if (anomalies.none { !it.isUnstableMergedRift && it.type == reqType }) {
+            spawnSingleAnomaly(reqType)
+          }
+        }
+        val activePhaseNodes = anomalies.count { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) && it.partnerId.isNotEmpty() }
+        if (activePhaseNodes < 2) {
+          anomalies.removeAll { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) }
+          spawnPhaseRiftPair()
+        }
       }
     }
   }

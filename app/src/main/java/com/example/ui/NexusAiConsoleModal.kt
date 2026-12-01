@@ -7137,32 +7137,48 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
       sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY &&
         overwatchPrompt != OverwatchCircularPrompt.None &&
         overwatchPrompt != OverwatchCircularPrompt.RiftFrameDrydock
+    val isHangarSubPrompt =
+      sideBayMode == RiftHubSideBayMode.HANGAR_BAY &&
+        (overwatchPrompt is OverwatchCircularPrompt.WeaponInspect ||
+          overwatchPrompt is OverwatchCircularPrompt.WeaponCompare ||
+          overwatchPrompt is OverwatchCircularPrompt.ShipCompare ||
+          overwatchPrompt is OverwatchCircularPrompt.SingleStatCompare)
     val windowTitle =
-      if (isRiftFrameSubPrompt) {
-        when (overwatchPrompt) {
-          is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
-          is OverwatchCircularPrompt.WeaponCompare -> "WEAPON COMPARE"
-          is OverwatchCircularPrompt.SliderWorkbench -> "STAT DIAL"
-          else -> "RIFT FRAME"
-        }
-      } else {
-        when (sideBayMode) {
-          RiftHubSideBayMode.HANGAR_BAY -> "HANGAR DECK"
-          RiftHubSideBayMode.RIFT_FRAME_BAY -> "RIFT FRAME"
-          RiftHubSideBayMode.CONDUIT_BAY -> "RESONANCE"
-          RiftHubSideBayMode.SHARD_STORE_BAY -> "SHARD STORE"
-          RiftHubSideBayMode.DOSSIER_BAY -> "PILOT DOSSIER"
-          RiftHubSideBayMode.SYNDICATE_BAY -> "SYNDICATES"
-          RiftHubSideBayMode.SQUADRON_BAY -> "SQUADRON"
-          RiftHubSideBayMode.GAME_MODES_BAY -> "ACTIVE RIFTS"
-          RiftHubSideBayMode.HELM_CODEX_BAY -> "HELM SYSTEMS"
-          RiftHubSideBayMode.HUB_MAIN,
-          RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> "OVERWATCH"
-        }
+      when {
+        isRiftFrameSubPrompt ->
+          when (overwatchPrompt) {
+            is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
+            is OverwatchCircularPrompt.WeaponCompare -> "WEAPON COMPARE"
+            is OverwatchCircularPrompt.SliderWorkbench -> "STAT DIAL"
+            else -> "RIFT FRAME"
+          }
+        isHangarSubPrompt ->
+          when (overwatchPrompt) {
+            is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
+            is OverwatchCircularPrompt.WeaponCompare -> "WEAPON COMPARE"
+            is OverwatchCircularPrompt.ShipCompare -> "HULL COMPARE"
+            is OverwatchCircularPrompt.SingleStatCompare -> "STAT COMPARE"
+            else -> "HANGAR DECK"
+          }
+        else ->
+          when (sideBayMode) {
+            RiftHubSideBayMode.HANGAR_BAY -> "HANGAR DECK"
+            RiftHubSideBayMode.RIFT_FRAME_BAY -> "RIFT FRAME"
+            RiftHubSideBayMode.CONDUIT_BAY -> "RESONANCE"
+            RiftHubSideBayMode.SHARD_STORE_BAY -> "SHARD STORE"
+            RiftHubSideBayMode.DOSSIER_BAY -> "PILOT DOSSIER"
+            RiftHubSideBayMode.SYNDICATE_BAY -> "SYNDICATES"
+            RiftHubSideBayMode.SQUADRON_BAY -> "SQUADRON"
+            RiftHubSideBayMode.GAME_MODES_BAY -> "ACTIVE RIFTS"
+            RiftHubSideBayMode.HELM_CODEX_BAY -> "HELM SYSTEMS"
+            RiftHubSideBayMode.HUB_MAIN,
+            RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> "OVERWATCH"
+          }
       }
     val topScoopKicker =
       when {
         isRiftFrameSubPrompt -> "< RIFT FRAME"
+        isHangarSubPrompt -> "< HANGAR"
         sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> "< HANGAR"
         else -> "< RIFT HUB"
       }
@@ -7201,6 +7217,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           .clickable {
             when {
               isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
+              isHangarSubPrompt -> onBottomScoopDone()
               sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
               else -> onReturnToHub()
             }
@@ -10970,14 +10987,12 @@ private fun resolvePrimaryIconIdForShip(ship: ShipSpec, activeCustomSlot: Custom
   when (ship.id) {
     10 -> activeCustomSlot.primaryArchetype.ifBlank { "SNIPER_RAIL" }
     1 -> "SNIPER_RAIL"
-    2 -> "ANGLED_PULSE"
-    3 -> "ION_NEEDLER"
     4 -> "HEAVY_PLASMA"
     5 -> "PARALLEL_AUTOCANNON"
     6 -> "ION_NEEDLER"
-    7 -> "QUAD_PULSE"
+    7 -> "TRI_PRISM"
     8 -> "TWIN_SCATTER"
-    9 -> "TRI_PRISM"
+    9 -> "ANGLED_PULSE"
     else -> "LIGHT_PULSE"
   }
 
@@ -11075,17 +11090,17 @@ private fun resolveWeaponTelemetry(
     val fluxCostVal =
       when (normId) {
         "CLOAK_EMP" -> RiftCalibrationState.cloakDrainPerSec
-        "TRACTOR_BEAM" -> 112f
-        "LANCE_BEAM" -> 145f
-        "PLASMA_SHIELD" -> 115f
+        "TRACTOR_BEAM" -> 75f
+        "LANCE_BEAM" -> 105f
+        "PLASMA_SHIELD" -> 85f
         else -> spec.bombCost
       }
     val fluxCostText =
       when (normId) {
         "CLOAK_EMP" -> "${RiftCalibrationState.cloakDrainPerSec.toInt()}F/s"
-        "TRACTOR_BEAM" -> "112F/s"
-        "LANCE_BEAM" -> "145F/s"
-        "PLASMA_SHIELD" -> "115F/s"
+        "TRACTOR_BEAM" -> "75F/s"
+        "LANCE_BEAM" -> "105F/s"
+        "PLASMA_SHIELD" -> "85F/s"
         "NATIVE_MULTI" -> "0F TOGGLE"
         "NATIVE_RICOCHET" -> "0F PASSIVE"
         "NONE" -> "0F"
@@ -11100,29 +11115,29 @@ private fun resolveWeaponTelemetry(
     val dmgVal =
       when (normId) {
         "NOVA_RING" -> spec.bombDamage * 16f
-        "SHATTER_CONE" -> spec.bombDamage * 7f
+        "SHATTER_CONE" -> spec.bombDamage * 14f
         "SWARM_DRONES" -> spec.bombDamage * 5f
         "LANCE_BEAM" -> spec.bombDamage * 2f
-        "PLASMA_SHIELD" -> spec.bombDamage * 4f
+        "PLASMA_SHIELD" -> 170f
         else -> spec.bombDamage
       }
     val dmgText =
       when (normId) {
         "NOVA_RING" -> "16x${spec.bombDamage.toInt()}"
-        "SHATTER_CONE" -> "7x${spec.bombDamage.toInt()}"
+        "SHATTER_CONE" -> "2x7x${spec.bombDamage.toInt()}"
         "SWARM_DRONES" -> "5x${spec.bombDamage.toInt()}"
         "LANCE_BEAM" -> "${spec.bombDamage.toInt()}/0.5s"
-        "PLASMA_SHIELD" -> "${spec.bombDamage.toInt()}/0.25s"
+        "PLASMA_SHIELD" -> "170/s"
         else -> if (spec.bombDamage > 0f) "${spec.bombDamage.toInt()} DMG" else "UTILITY"
       }
     val bouncesText = if (normId == "PROX_SEEKER") "INF" else "${spec.bombBounces}"
     val specEffect =
       when (normId) {
-        "PHASE_DASH" -> "280px WARP + 0.55s SHLD"
+        "PHASE_DASH" -> "135px WARP + 0.65s SHLD"
         "INTERDICTOR_DOME" -> "${RiftCalibrationState.interdictorBubbleRadius.toInt()}px • 6.0s DOME"
         "CLOAK_EMP" -> "${RiftCalibrationState.empPulseRadius.toInt()}px EMP • 2.0s LOCK"
         "STASIS_BARRIER" -> "${RiftCalibrationState.stasisBarrierLength.toInt()}px • 45s WALL"
-        "FLUX_REGEN_AOE" -> "240px • +160F/s 10s"
+        "FLUX_REGEN_AOE" -> "240px • +110F/s 8s"
         "PLASMA_SHIELD" -> "210px CORONA AURA"
         "REPEL_PULSE" -> "250px 360° REPEL"
         "MINE" -> "165px LUNGE • MAX 6"
@@ -11131,7 +11146,7 @@ private fun resolveWeaponTelemetry(
         "CLUSTER" -> "8 RADIAL SHRAPNEL"
         "BOUNCE" -> "3 WALL BANKS"
         "CHAKRAM" -> "4-BOUNCE SAW-DISC"
-        "HOLO_PHANTOM" -> "CLONE + 2.2s CLOAK"
+        "HOLO_PHANTOM" -> "6.5s DECOY LOCK-BREAK"
         "HYPER_SURGE" -> "3.2s SUPERSONIC"
         "SWARM_DRONES" -> "5 HOMING DRONES"
         "TRACTOR_BEAM" -> "GRAV REEL SNARE"
@@ -11594,24 +11609,21 @@ private class MiniRiftDashEchoSlot {
 private fun resolveMiniRiftPrimaryVisualKind(ship: ShipSpec, primaryArchetypeId: String): String =
   when (ship.id) {
     1 -> "VIPER"
-    2 -> "RICOCHET"
-    3 -> "SUPPRESSOR"
     4 -> "GOLIATH"
     5 -> "TWINFANG"
     6 -> "DISRUPTOR"
-    7 -> "VALKYRIE"
+    7 -> "SOLARIS"
     8 -> "MANTA"
     9 -> "ECLIPSE"
     else ->
       when (primaryArchetypeId.trim().uppercase(Locale.US)) {
         "SNIPER_RAIL" -> "VIPER"
-        "ANGLED_PULSE" -> "RICOCHET"
-        "ION_NEEDLER", "NEEDLER" -> "SUPPRESSOR"
+        "ANGLED_PULSE" -> "ECLIPSE"
+        "ION_NEEDLER", "NEEDLER" -> "DISRUPTOR"
         "HEAVY_PLASMA" -> "GOLIATH"
         "PARALLEL_AUTOCANNON" -> "TWINFANG"
-        "QUAD_PULSE" -> "VALKYRIE"
         "TWIN_SCATTER" -> "MANTA"
-        "TRI_PRISM" -> "ECLIPSE"
+        "TRI_PRISM" -> "SOLARIS"
         else -> "RIFT_FRAME"
       }
   }
@@ -12006,7 +12018,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       when (effectiveSecKey) {
         "NATIVE_MULTI" -> pMultiToggle = !pMultiToggle
         "PHASE_DASH" -> {
-          val blinkDist = 280f
+          val blinkDist = 135f
           val startX = pX
           val startY = pY
           pX += cos(pAng) * blinkDist
@@ -12718,6 +12730,12 @@ private fun HangarOverwatchLiveMiniRift(
           drawCircle(Color(0x4410B981), r * 1.6f, Offset(bx, by))
           drawCircle(Color(0xFF34D399), r, Offset(bx, by))
           drawCircle(Color(0xFFD1FAE5), r * 0.45f, Offset(bx, by))
+        }
+        "SOLARIS" -> {
+          val len = (28f * worldScale).coerceAtLeast(5.5.dp.toPx())
+          drawLine(Color(0xFFFACC15), Offset(bx - ux * len, by - uy * len), Offset(bx, by), (7.5f * worldScale).coerceAtLeast(2.2.dp.toPx()), StrokeCap.Round)
+          drawLine(Color(0xFF00F5D4), Offset(bx - ux * (len * 0.72f), by - uy * (len * 0.72f)), Offset(bx, by), 1.5.dp.toPx(), StrokeCap.Round)
+          drawCircle(Color.White, 1.5.dp.toPx(), Offset(bx, by))
         }
         "ECLIPSE" -> {
           val len = (28f * worldScale).coerceAtLeast(5.5.dp.toPx())

@@ -1820,6 +1820,56 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     awaitClose { reg.remove() }
   }
 
+  suspend fun saveSectorWorldStateJson(sectorId: String, payloadJson: String): Boolean {
+    if (!isAuthenticatedNonGuest()) return false
+    val fs = firestore ?: return false
+    val uid = auth?.currentUser?.uid ?: return false
+    val safeSector = sanitizeMode(sectorId)
+    if (safeSector.equals("NEXUS_LOBBY", ignoreCase = true)) return false
+    val payload =
+      mapOf(
+        "ownerId" to uid,
+        "sectorId" to safeSector,
+        "payloadJson" to payloadJson.take(15500),
+        "updatedAtMs" to System.currentTimeMillis(),
+      )
+    return try {
+      fs.collection("global_state")
+        .document("sector_world_$safeSector")
+        .set(payload)
+        .await()
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun observeSectorWorldStateJson(sectorId: String): Flow<String?> = callbackFlow {
+    val fs = firestore
+    val safeSector = sanitizeMode(sectorId)
+    if (fs == null || !isAuthenticatedNonGuest() || safeSector.equals("NEXUS_LOBBY", ignoreCase = true)) {
+      trySend(null)
+      close()
+      return@callbackFlow
+    }
+    val reg =
+      fs.collection("global_state")
+        .document("sector_world_$safeSector")
+        .addSnapshotListener { snapshot, error ->
+          if (error != null) {
+            return@addSnapshotListener
+          }
+          if (snapshot != null && snapshot.exists()) {
+            trySend(snapshot.getString("payloadJson"))
+          } else {
+            trySend(null)
+          }
+        }
+    awaitClose { reg.remove() }
+  }
+
   private fun sanitizeCustomRoomCode(raw: String): String =
     raw.trim().uppercase(Locale.US).replace(Regex("[^A-Z0-9]"), "").take(8)
 

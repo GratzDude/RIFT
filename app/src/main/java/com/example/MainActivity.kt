@@ -1150,6 +1150,7 @@ fun RiftArenaScreen(
   val allOnlineHumansState by viewModel.allOnlineHumansState.collectAsStateWithLifecycle()
   val sectorCombatEvents by viewModel.sectorCombatEventsState.collectAsStateWithLifecycle()
   val sectorInstanceState by viewModel.sectorInstanceState.collectAsStateWithLifecycle()
+  val sectorWorldStateJson by viewModel.sectorWorldStateJson.collectAsStateWithLifecycle()
   val cloudSyncHealth by viewModel.cloudSyncHealth.collectAsStateWithLifecycle()
   val cloudSyndicatesState by viewModel.cloudSyndicatesState.collectAsStateWithLifecycle()
   val sectorCommsState by viewModel.sectorCommsState.collectAsStateWithLifecycle()
@@ -2078,8 +2079,13 @@ fun RiftArenaScreen(
   val mergedLivePilots =
     remember(sectorPilotsState, allOnlineHumansState, blockedPilotUids) {
       val byUid = linkedMapOf<String, LivePilotState>()
+      for (pilot in allOnlineHumansState) {
+        val pUid = pilot.userId.ifEmpty { pilot.id }
+        if (pUid.isBlank() || pUid in blockedPilotUids) continue
+        byUid[pUid] = pilot
+      }
       val sectorList = (sectorPilotsState as? UiState.Success)?.data.orEmpty()
-      for (pilot in allOnlineHumansState + sectorList) {
+      for (pilot in sectorList) {
         val pUid = pilot.userId.ifEmpty { pilot.id }
         if (pUid.isBlank() || pUid in blockedPilotUids) continue
         val prev = byUid[pUid]
@@ -2088,7 +2094,7 @@ fun RiftArenaScreen(
         } else {
           val prevMs = prev.updatedAt?.toDate()?.time ?: 0L
           val curMs = pilot.updatedAt?.toDate()?.time ?: 0L
-          if (curMs > prevMs || (curMs == prevMs && pilot.localSyncSeq >= prev.localSyncSeq)) {
+          if (curMs >= prevMs) {
             byUid[pUid] = pilot
           }
         }
@@ -2096,9 +2102,18 @@ fun RiftArenaScreen(
       byUid.values.toList()
     }
 
+  val remoteOnlyLivePilots =
+    remember(mergedLivePilots, currentUserId) {
+      mergedLivePilots.filter { pilot ->
+        val pUid = pilot.userId.ifEmpty { pilot.id }
+        pUid.isNotBlank() && pUid != currentUserId
+      }
+    }
+
+  var lastBroadcastSectorSent by remember { mutableStateOf("") }
+
   fun pushLivePilotHeartbeatNow() {
     if (!isGoogleAuthenticated || !isDeviceOnline) return
-    syncEquippedCosmeticsToEngine(engine)
     val suspended = suspendedActiveMatch
     if (suspended != null) {
       suspended.localPlayerSnapshot.equippedHullSkin = engine.localPlayer.equippedHullSkin
@@ -2121,7 +2136,10 @@ fun RiftArenaScreen(
         suspended != null -> suspended.sectorTag
         else -> engine.activeMatchSectorTag()
       }
-    viewModel.setActiveSector(broadcastSector)
+    if (broadcastSector != lastBroadcastSectorSent) {
+      lastBroadcastSectorSent = broadcastSector
+      viewModel.setActiveSector(broadcastSector)
+    }
     val cleanLiveSynTag = localPrefs.sanitizeSyndicateTag(p.syndicateTag)
     val baseBomb =
       p.spec.bombType
@@ -2250,13 +2268,13 @@ fun RiftArenaScreen(
   }
 
   LaunchedEffect(
-    mergedLivePilots,
+    remoteOnlyLivePilots,
     suspendedActiveMatch == null,
     engine.isEphemeralPracticeRift,
     engine.hasJoinedMatch,
     engine.activeMatchSectorTag(),
   ) {
-    engine.updateRemotePilots(mergedLivePilots, currentUserId)
+    engine.updateRemotePilots(remoteOnlyLivePilots, currentUserId)
   }
 
   LaunchedEffect(sectorCombatEvents, currentUserId) {
@@ -2268,6 +2286,17 @@ fun RiftArenaScreen(
   LaunchedEffect(sectorInstanceState, currentUserId) {
     if (!engine.isEphemeralPracticeRift) {
       engine.applyRemoteSectorInstanceState(sectorInstanceState, currentUserId)
+    }
+  }
+
+  LaunchedEffect(
+    sectorWorldStateJson,
+    currentUserId,
+    engine.hasJoinedMatch,
+    engine.activeMatchSectorTag(),
+  ) {
+    if (!engine.isEphemeralPracticeRift) {
+      engine.applyRemoteSectorWorldStateJson(sectorWorldStateJson, currentUserId)
     }
   }
 
@@ -2331,6 +2360,24 @@ fun RiftArenaScreen(
           engine.isLocalObjectiveHost(currentUserId)
       ) {
         viewModel.publishSectorInstanceState(engine.exportSectorInstanceState(currentUserId))
+      }
+    }
+  }
+
+  LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
+    if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
+    while (true) {
+      delay(380L)
+      if (
+        suspendedActiveMatch == null &&
+          engine.hasJoinedMatch &&
+          !engine.isEphemeralPracticeRift &&
+          engine.isLocalObjectiveHost(currentUserId)
+      ) {
+        viewModel.publishSectorWorldState(
+          sectorId = engine.activeMatchSectorTag(),
+          payloadJson = engine.exportSectorWorldStateJson(currentUserId),
+        )
       }
     }
   }

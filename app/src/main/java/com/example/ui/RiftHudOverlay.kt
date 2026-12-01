@@ -2179,6 +2179,7 @@ private fun CircularRadarMinimap(
       AnomalyType.GRAVITY_RIFT -> Color(0xFFA855F7)
       AnomalyType.PHASE_RIFT_A -> Color(0xFF2DD4BF)
       AnomalyType.PHASE_RIFT_B -> Color(0xFF38BDF8)
+      AnomalyType.CHRONO_RIFT -> Color(0xFFFACC15)
      }
      drawCircle(aColor.copy(alpha = 0.82f), 2.6f, worldToRadar(anom.x, anom.y))
     }

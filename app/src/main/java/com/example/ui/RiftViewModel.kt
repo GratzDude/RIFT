@@ -302,6 +302,33 @@ class RiftViewModel(
         initialValue = null,
       )
 
+  val sectorWorldStateJson: StateFlow<String?> =
+    cloudReadyFlow
+      .flatMapLatest { ready ->
+        if (!ready) {
+          flowOf(null)
+        } else {
+          _activeSectorId.flatMapLatest { sectorId ->
+            if (sectorId == "NEXUS_LOBBY") {
+              flowOf(null)
+            } else {
+              repository
+                .observeSectorWorldStateJson(sectorId)
+                .retryWithExponentialBackoff("sectorWorld:$sectorId")
+                .catch { error ->
+                  if (error is CancellationException) throw error
+                  emit(null)
+                }
+            }
+          }
+        }
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null,
+      )
+
   val cloudSyndicatesState: StateFlow<UiState<List<SyndicateInfo>>> =
     combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
       .distinctUntilChanged()
@@ -641,6 +668,19 @@ class RiftViewModel(
         throw e
       } catch (e: Exception) {
         Log.w(TAG, "Failed to publish sector instance state", e)
+      }
+    }
+  }
+
+  fun publishSectorWorldState(sectorId: String, payloadJson: String) {
+    if (!isCloudSessionReady()) return
+    viewModelScope.launch {
+      try {
+        repository.saveSectorWorldStateJson(sectorId, payloadJson)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "Failed to publish sector world state", e)
       }
     }
   }

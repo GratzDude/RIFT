@@ -22,15 +22,25 @@ jobs:
       - name: Unpack & File Uploaded 3D Assets into drawable-nodpi
         run: |
           mkdir -p app/src/main/res/drawable-nodpi
+          python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow || true
           python3 - <<'PY'
           from __future__ import annotations
+          from collections import deque
           import fnmatch
+          import io
           import os
           import pathlib
           import re
           import shutil
           import subprocess
           import zipfile
+
+          try:
+              from PIL import Image
+              HAS_PIL = True
+          except Exception:
+              Image = None
+              HAS_PIL = False
 
           dest_dir = pathlib.Path("app/src/main/res/drawable-nodpi")
           dest_dir.mkdir(parents=True, exist_ok=True)
@@ -45,7 +55,7 @@ jobs:
               "wpn_",
               "buff_",
           )
-          ALLOWED_EXTS = (".png", ".webp")
+          ALLOWED_EXTS = (".png", ".webp", ".jpg", ".jpeg")
           RESERVED_IDENTIFIERS = {
               "in", "is", "as", "do", "if", "for", "val", "var", "fun",
               "class", "object", "return", "package", "default", "interface",
@@ -65,6 +75,135 @@ jobs:
               if not stem or stem[0].isdigit() or stem in RESERVED_IDENTIFIERS:
                   stem = f"img_{stem}"
               return f"{stem}{ext}"
+
+          def target_edge_for_stem(stem: str) -> int:
+              if stem.startswith("ship_"):
+                  return 256
+              if stem.startswith("station_"):
+                  return 384
+              if stem.startswith("obs_"):
+                  return 224
+              if stem.startswith("pod_"):
+                  return 160
+              if stem.startswith("wpn_") or stem.startswith("buff_"):
+                  return 128
+              return 256
+
+          def remove_duplicate_stems(stem: str, keep_filename: str) -> None:
+              for other_ext in (".png", ".webp", ".jpg", ".jpeg"):
+                  cand_name = f"{stem}{other_ext}"
+                  if cand_name == keep_filename:
+                      continue
+                  cand_path = dest_dir / cand_name
+                  if cand_path.exists():
+                      try:
+                          cand_path.unlink()
+                      except OSError:
+                          pass
+
+          def flood_fill_remove_dark_bg(img: "Image.Image") -> "Image.Image":
+              w, h = img.size
+              px = img.load()
+              visited = bytearray(w * h)
+              q: deque[tuple[int, int]] = deque()
+
+              def try_enqueue(x: int, y: int) -> None:
+                  idx = y * w + x
+                  if visited[idx]:
+                      return
+                  r, g, b, a = px[x, y]
+                  if a == 0 or max(r, g, b) <= 10:
+                      visited[idx] = 1
+                      q.append((x, y))
+
+              for x in range(w):
+                  try_enqueue(x, 0)
+                  try_enqueue(x, h - 1)
+              for y in range(h):
+                  try_enqueue(0, y)
+                  try_enqueue(w - 1, y)
+
+              while q:
+                  cx, cy = q.popleft()
+                  r, g, b, _ = px[cx, cy]
+                  px[cx, cy] = (r, g, b, 0)
+                  if cx > 0:
+                      try_enqueue(cx - 1, cy)
+                  if cx + 1 < w:
+                      try_enqueue(cx + 1, cy)
+                  if cy > 0:
+                      try_enqueue(cx, cy - 1)
+                  if cy + 1 < h:
+                      try_enqueue(cx, cy + 1)
+              return img
+
+          def process_and_save_asset(raw_bytes: bytes, clean_name: str) -> tuple[pathlib.Path, bool]:
+              stem, ext = os.path.splitext(clean_name)
+              if not HAS_PIL:
+                  out_path = dest_dir / clean_name
+                  out_path.write_bytes(raw_bytes)
+                  remove_duplicate_stems(stem, clean_name)
+                  return out_path, False
+
+              try:
+                  img = Image.open(io.BytesIO(raw_bytes)).convert("RGBA")
+              except Exception:
+                  out_path = dest_dir / clean_name
+                  out_path.write_bytes(raw_bytes)
+                  remove_duplicate_stems(stem, clean_name)
+                  return out_path, False
+
+              w, h = img.size
+              if w <= 0 or h <= 0:
+                  out_path = dest_dir / clean_name
+                  out_path.write_bytes(raw_bytes)
+                  remove_duplicate_stems(stem, clean_name)
+                  return out_path, False
+
+              corners = [
+                  img.getpixel((0, 0)),
+                  img.getpixel((w - 1, 0)),
+                  img.getpixel((0, h - 1)),
+                  img.getpixel((w - 1, h - 1)),
+              ]
+              already_transparent = ext in (".png", ".webp") and any(c[3] < 245 for c in corners)
+              if already_transparent:
+                  out_path = dest_dir / clean_name
+                  out_path.write_bytes(raw_bytes)
+                  remove_duplicate_stems(stem, clean_name)
+                  return out_path, False
+
+              is_raw_black_bg = ext in (".jpg", ".jpeg") or all(
+                  c[3] >= 245 and max(c[0], c[1], c[2]) <= 18 for c in corners
+              )
+              if not is_raw_black_bg:
+                  out_path = dest_dir / clean_name
+                  out_path.write_bytes(raw_bytes)
+                  remove_duplicate_stems(stem, clean_name)
+                  return out_path, False
+
+              img = flood_fill_remove_dark_bg(img)
+              bbox = img.getbbox()
+              if bbox:
+                  img = img.crop(bbox)
+              cw, ch = img.size
+              pad_side = max(1, int(round(max(cw, ch) / 0.92)))
+              square = Image.new("RGBA", (pad_side, pad_side), (0, 0, 0, 0))
+              square.paste(img, ((pad_side - cw) // 2, (pad_side - ch) // 2), img)
+
+              target_edge = target_edge_for_stem(stem)
+              resample_lanczos = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+              square = square.resize((target_edge, target_edge), resample_lanczos)
+
+              if stem.startswith("ship_"):
+                  rot_270 = getattr(getattr(Image, "Transpose", Image), "ROTATE_270")
+                  square = square.transpose(rot_270)
+
+              out_name = f"{stem}.webp"
+              out_path = dest_dir / out_name
+              square.save(out_path, format="WEBP", lossless=True, quality=100)
+              remove_duplicate_stems(stem, out_name)
+              return out_path, True
 
           def asset_timestamp(path: pathlib.Path) -> float:
               try:
@@ -104,6 +243,7 @@ jobs:
           zips_to_remove = []
           loose_moved = []
           extracted_count = 0
+          auto_cutout_count = 0
 
           for zpath in zip_candidates:
               try:
@@ -120,11 +260,14 @@ jobs:
                           clean_name = sanitize_drawable_filename(base)
                           if not clean_name:
                               continue
-                          target = dest_dir / clean_name
-                          with zf.open(member, "r") as src, open(target, "wb") as dst:
-                              shutil.copyfileobj(src, dst)
+                          with zf.open(member, "r") as src:
+                              raw_bytes = src.read()
+                          out_path, was_cutout = process_and_save_asset(raw_bytes, clean_name)
                           extracted_count += 1
-                          print(f"Filed {zpath}:{member.filename} -> {target}")
+                          if was_cutout:
+                              auto_cutout_count += 1
+                          tag = "AUTO-CUTOUT" if was_cutout else "DIRECT"
+                          print(f"Filed [{tag}] {zpath}:{member.filename} -> {out_path}")
               except Exception as exc:
                   print(f"Skipping unreadable zip {zpath}: {exc}")
 
@@ -149,12 +292,19 @@ jobs:
                       clean_name = sanitize_drawable_filename(entry.name)
                       if not clean_name:
                           continue
-                      target = dest_dir / clean_name
-                      if entry.resolve() != target.resolve():
-                          shutil.move(str(entry), str(target))
+                      raw_bytes = entry.read_bytes()
+                      out_path, was_cutout = process_and_save_asset(raw_bytes, clean_name)
+                      if entry.resolve() != out_path.resolve():
+                          try:
+                              entry.unlink()
+                          except OSError:
+                              pass
                           loose_moved.append(str(entry))
-                          extracted_count += 1
-                          print(f"Moved loose asset {entry} -> {target}")
+                      extracted_count += 1
+                      if was_cutout:
+                          auto_cutout_count += 1
+                      tag = "AUTO-CUTOUT" if was_cutout else "DIRECT"
+                      print(f"Moved loose [{tag}] {entry} -> {out_path}")
 
           pathlib.Path("/tmp/rift_asset_zips_to_remove.txt").write_text(
               "\n".join(zips_to_remove), encoding="utf-8"
@@ -164,7 +314,8 @@ jobs:
           )
           print(
               f"3D & normal-map asset auto-filer complete: extracted={extracted_count}, "
-              f"cleanup_zips={len(zips_to_remove)}, loose_moved={len(loose_moved)}"
+              f"auto_cutout={auto_cutout_count}, cleanup_zips={len(zips_to_remove)}, "
+              f"loose_moved={len(loose_moved)}, pillow={HAS_PIL}"
           )
           PY
 
@@ -184,7 +335,7 @@ jobs:
             rm -f /tmp/rift_loose_assets_moved.txt
           fi
 
-          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip *.png *.webp 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
+          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip *.png *.webp *.jpg *.jpeg 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A app/src/main/res/drawable-nodpi

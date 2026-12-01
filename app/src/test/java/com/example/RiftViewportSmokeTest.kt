@@ -354,6 +354,12 @@ class RiftViewportSmokeTest {
       listOf(
         "nexus_scoop_window_identifier",
         "hangar_bay_ship_1",
+        "hangar_bay_ship_4",
+        "hangar_bay_ship_5",
+        "hangar_bay_ship_6",
+        "hangar_bay_ship_7",
+        "hangar_bay_ship_8",
+        "hangar_bay_ship_9",
         "hangar_bay_ship_10",
         "hangar_compare_button",
         "overwatch_compare_checkbox",
@@ -372,7 +378,7 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_preview_toggle_closeup")
 
-    // 1b. Tap Primary Weapon Socket -> Weapon Inspect -> Bottom-Scoop DONE
+    // 1b. Tap Primary Weapon Socket -> Weapon Inspect -> Top-Scoop < HANGAR returns to ShipInspect (not Hub!)
     clickFirstTag("overwatch_ship_primary_socket")
     assertAllVisibleTagsInsideRoot(
       listOf(
@@ -382,8 +388,15 @@ class RiftViewportSmokeTest {
         "overwatch_bottom_scoop_done_btn",
       ),
     )
+    assertTrue(
+      "Top scoop must show < HANGAR while inspecting a weapon inside Hangar",
+      composeTestRule
+        .onAllNodesWithText("< HANGAR", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isNotEmpty(),
+    )
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("overwatch_bottom_scoop_done_btn")
+    clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(allFiveStatTags + hangarSocketAndPreviewTags)
 
     // 1c. Single-Stat Compare -> Bottom-Scoop DONE

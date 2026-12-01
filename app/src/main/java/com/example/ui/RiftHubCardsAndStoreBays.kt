@@ -690,15 +690,13 @@ internal fun CosmeticSwatchEmblem(
 
 internal fun cleanShipRoleSummary(shipId: Int): String =
   when (shipId) {
-    1 -> "Fast rail phase fighter"
-    2 -> "Multi-bounce bank specialist"
-    3 -> "Rapid twin-stream skirmisher"
-    4 -> "Heavy siege juggernaut"
-    5 -> "Agile dual-fang dogfighter"
+    1 -> "Precision rail phase interceptor"
+    4 -> "Heavy siege blast juggernaut"
+    5 -> "Dual-fang multi-fan dogfighter"
     6 -> "Stealth cloak EMP ambusher"
-    7 -> "Proximity flak interceptor"
-    8 -> "Stealth minefield controller"
-    9 -> "Two-way stasis controller"
+    7 -> "Tri-prism flak skirmisher"
+    8 -> "Stealth minefield scatter hunter"
+    9 -> "Bank-shot stasis controller"
     else -> "Custom 100-point modular hull"
   }
 
@@ -1366,7 +1364,7 @@ internal fun RiftFrameLoadoutSideBay(
               Column(
                 modifier =
                   Modifier.weight(1f)
-                    .height(76.dp)
+                    .height(82.dp)
                     .minimumInteractiveComponentSize()
                     .cockpitReticleSurface(
                       accent = tileAccent,
@@ -1378,29 +1376,31 @@ internal fun RiftFrameLoadoutSideBay(
                     .padding(horizontal = 4.dp, vertical = 4.dp)
                     .testTag("rift_frame_pri_${pri.id.lowercase(Locale.US)}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
               ) {
                 Image(
                   bitmap = iconBmp,
                   contentDescription = pri.title,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(36.dp),
+                  modifier = Modifier.size(30.dp),
                 )
                 Text(
                   text = (if (isCompared) "[X] " else "") + pri.shortLabel.uppercase(Locale.US),
                   color = Color.White,
-                  fontSize = 9.8.sp,
+                  fontSize = 9.4.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                   text = if (isMounted) "${pri.pointCost}P • ON" else "${pri.pointCost}P",
                   color = if (isMounted) Color(0xFF00F5D4) else Color(0xFFFACC15),
-                  fontSize = 8.8.sp,
+                  fontSize = 8.6.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   maxLines = 1,
                   softWrap = false,
                 )
@@ -1434,7 +1434,7 @@ internal fun RiftFrameLoadoutSideBay(
               Column(
                 modifier =
                   Modifier.weight(1f)
-                    .height(76.dp)
+                    .height(82.dp)
                     .minimumInteractiveComponentSize()
                     .cockpitReticleSurface(
                       accent = tileAccent,
@@ -1446,29 +1446,31 @@ internal fun RiftFrameLoadoutSideBay(
                     .padding(horizontal = 4.dp, vertical = 4.dp)
                     .testTag("rift_frame_sec_${sec.id.lowercase(Locale.US)}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
               ) {
                 Image(
                   bitmap = iconBmp,
                   contentDescription = sec.title,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(36.dp),
+                  modifier = Modifier.size(30.dp),
                 )
                 Text(
                   text = (if (isCompared) "[X] " else "") + sec.shortLabel.uppercase(Locale.US),
                   color = Color.White,
-                  fontSize = 9.8.sp,
+                  fontSize = 9.4.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                   text = if (isMounted) "${sec.pointCost}P • ON" else "${sec.pointCost}P",
                   color = if (isMounted) Color(0xFF00F5D4) else Color(0xFFFACC15),
-                  fontSize = 8.8.sp,
+                  fontSize = 8.6.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   maxLines = 1,
                   softWrap = false,
                 )

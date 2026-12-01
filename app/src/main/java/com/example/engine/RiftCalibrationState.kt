@@ -245,12 +245,12 @@ object RiftCalibrationState {
   var spectatorBoxOffset by mutableStateOf(Offset.Zero)
   var idleWarningBannerOffset by mutableStateOf(Offset.Zero)
 
-  // 2. Flight Physics & Safe Zone Rules (Tab 1)
+  // 2. Flight Physics & Rift Station Sanctuary Rules (Tab 1)
   var wallElasticity by mutableFloatStateOf(0.65f)
   var afterburnerThrustMult by mutableFloatStateOf(1.45f)
-  var afterburnerDrainPerSec by mutableFloatStateOf(210f)
+  var afterburnerDrainPerSec by mutableFloatStateOf(165f)
   var retroBrakeDamping by mutableFloatStateOf(0.22f)
-  var exitPhaseShieldSec by mutableFloatStateOf(3.0f)
+  var exitPhaseShieldSec by mutableFloatStateOf(5.0f)
   var respawnDelaySec by mutableFloatStateOf(3.0f)
   var safeZoneRechargeMult by mutableFloatStateOf(2.5f)
   var safeZoneIdleLimitSec by mutableFloatStateOf(15.0f)
@@ -276,29 +276,29 @@ object RiftCalibrationState {
   var seekerFlightTime by mutableFloatStateOf(2.5f)      // Official 2.5s Seeker Torpedo flight time
   var seekerSpeed by mutableFloatStateOf(380f)           // 380 px/s homing velocity
   var seekerTurnRate by mutableFloatStateOf(4.8f)        // 4.8 rad/s homing turn rate
-  var seekerDamage by mutableFloatStateOf(780f)          // 780 Flux warhead damage
-  var shatterWaves by mutableIntStateOf(3)               // 3 rapid waves
-  var shatterPelletsPerWave by mutableIntStateOf(9)      // 9 bouncing shards per wave
-  var shatterPelletDamage by mutableFloatStateOf(55f)    // 55 Flux per shard
+  var seekerDamage by mutableFloatStateOf(680f)          // 680 Flux warhead damage
+  var shatterWaves by mutableIntStateOf(2)               // 2 rapid waves
+  var shatterPelletsPerWave by mutableIntStateOf(7)      // 7 bouncing shards per wave
+  var shatterPelletDamage by mutableFloatStateOf(65f)    // 65 Flux per shard
   var novaBoltCount by mutableIntStateOf(24)             // 24 radial ricochet bolts
-  var novaBoltDamage by mutableFloatStateOf(280f)        // 280 Flux per bolt
+  var novaBoltDamage by mutableFloatStateOf(135f)        // 135 Flux per bolt
   var novaBoltSpeed by mutableFloatStateOf(860f)         // 860 px/s bolt velocity
   var stasisBarrierDuration by mutableFloatStateOf(45.0f)// 45.0s tethered hard-light forcefield lifespan
   var stasisBarrierLength by mutableFloatStateOf(120f)   // 120px barrier span
   var hyperSurgeDuration by mutableFloatStateOf(3.0f)    // 3.0s thruster burn
   var hyperSurgeSpeedMult by mutableFloatStateOf(1.65f)  // 1.65x speed multiplier
-  var holoPhantomDuration by mutableFloatStateOf(8.0f)   // 8.0s decoy clone lifespan
+  var holoPhantomDuration by mutableFloatStateOf(6.5f)   // 6.5s holographic phantom lifespan
   var repelCost by mutableFloatStateOf(320f)             // 320 Flux Repel cost
-  var repelRadius by mutableFloatStateOf(520f)           // 520px shockwave radius
+  var repelRadius by mutableFloatStateOf(360f)           // 360px shockwave radius
   var repelPushForce by mutableFloatStateOf(960f)        // 960 px/s outward impulse
   var crateMultiShotAmmo by mutableIntStateOf(25)        // +25 shots per Multi-Shot crate
-  var crateBounceBulletAmmo by mutableIntStateOf(30)     // +30 shots per Bouncing Bullets crate
-  var overchargeSurgePctPerStack by mutableFloatStateOf(0.08f) // +8% speed/thrust/recharge per stack
+  var crateBounceBulletAmmo by mutableIntStateOf(30)     // +30 shots per Ricochet Rounds crate
+  var overchargeSurgePctPerStack by mutableFloatStateOf(0.06f) // +6% top speed per Thruster Overclock stack
 
   // 6. Playfield Rifts & Supply Crates (Tab 5)
   var riftLifespanSec by mutableFloatStateOf(45.0f)
   var riftPhysicalRadius by mutableFloatStateOf(180f)
-  var plasmaRiftDamagePct by mutableFloatStateOf(0.10f)
+  var plasmaRiftDamagePct by mutableFloatStateOf(0.08f)
   var repulsorFieldRadius by mutableFloatStateOf(520f)
   var repulsorBaseForce by mutableFloatStateOf(320f)
   var gravityPullRadius by mutableFloatStateOf(600f)
@@ -330,7 +330,7 @@ object RiftCalibrationState {
   var skirmishKillTargetPerRound by mutableIntStateOf(15)
   var fluxCoreBountyPerSec by mutableIntStateOf(15)
   var fluxCoreEjectSpeed by mutableFloatStateOf(1650f)
-  var stasisBrigReactorMaxHp by mutableFloatStateOf(8000f)
+  var stasisBrigReactorMaxHp by mutableFloatStateOf(6000f)
 
   /**
    * Converts any camelCase or snake_case variable name into a clean Plain-English Title.
@@ -596,9 +596,9 @@ object RiftCalibrationState {
     list += CalibrationParamDescriptor(
       key = "exitPhaseShieldSec",
       tabIndex = 1,
-      title = "Spawn Shield Time",
+      title = "Emergence Shield Time",
       unit = "s",
-      description = "Brief shield after spawning or leaving the Safe Zone.",
+      description = "100% immune emergence shield after spawning or leaving the Rift Station Sanctuary (clears on firing).",
       min = 0.5f, max = 8.0f, step = 0.5f, decimals = 1,
       getter = { exitPhaseShieldSec }, setter = { exitPhaseShieldSec = it.coerceIn(0.5f, 8.0f) },
     )
@@ -631,7 +631,7 @@ object RiftCalibrationState {
     )
 
     // --- TAB 2: PER-SHIP HULL STATS ---
-    for (shipId in 1..10) {
+    for (shipId in RiftCodex.getAllTenShips().map { it.id }) {
       val spec = RiftCodex.getShipById(shipId)
       val prefix = if (shipId == 10) "Rift Frame" else spec.name
       list += CalibrationParamDescriptor(
@@ -703,7 +703,7 @@ object RiftCalibrationState {
       shipIdFilter = 0,
       title = "Stealth Cloak Flux Drain",
       unit = "Flux/s",
-      description = "Continuous Flux drain while Tactical Cloak is active on Disruptor or Rift Frame (default 36 Flux/s).",
+      description = "Continuous Flux drain while Tactical Cloak is active on Umbra or Rift Frame (default 36 Flux/s).",
       min = 10f, max = 250f, step = 4f, decimals = 0,
       getter = { cloakDrainPerSec }, setter = { cloakDrainPerSec = it.coerceIn(10f, 250f) },
     )
@@ -711,9 +711,9 @@ object RiftCalibrationState {
       key = "empPulseRadius",
       tabIndex = 3,
       shipIdFilter = 0,
-      title = "Disruptor 360° AoE EMP Radius",
+      title = "Umbra 360° AoE EMP Radius",
       unit = "px",
-      description = "Radial shockwave radius centered on Disruptor's hull when breaking cloak with EMP Pulse.",
+      description = "Radial shockwave radius centered on Umbra's hull when breaking cloak with EMP Pulse.",
       min = 100f, max = 420f, step = 10f, decimals = 0,
       getter = { empPulseRadius }, setter = { empPulseRadius = it.coerceIn(100f, 420f) },
     )
@@ -723,7 +723,7 @@ object RiftCalibrationState {
       shipIdFilter = 0,
       title = "AoE EMP Max Flux Drain",
       unit = "%",
-      description = "Percentage of enemy Maximum Flux drained by Disruptor's 360° AoE EMP pulse.",
+      description = "Percentage of enemy Maximum Flux drained by Umbra's 360° AoE EMP pulse (capped at 650 Flux).",
       min = 0.10f, max = 0.80f, step = 0.05f, decimals = 2,
       getter = { empFluxDrainPct }, setter = { empFluxDrainPct = it.coerceIn(0.10f, 0.80f) },
     )
@@ -743,7 +743,7 @@ object RiftCalibrationState {
       shipIdFilter = 0,
       title = "Phase Dash Burst Velocity",
       unit = "px/s",
-      description = "Supersonic forward phase-shift burst velocity granted to Viper and Phase Dash hulls.",
+      description = "Supersonic forward phase-shift burst velocity granted to Pulsar and Phase Dash hulls.",
       min = 700f, max = 1650f, step = 20f, decimals = 0,
       getter = { phaseDashImpulse }, setter = { phaseDashImpulse = it.coerceIn(700f, 1650f) },
     )
@@ -761,9 +761,9 @@ object RiftCalibrationState {
       key = "proxFuseRadius",
       tabIndex = 3,
       shipIdFilter = 0,
-      title = "Proximity Flak Trigger Radius",
+      title = "Proximity Warhead Trigger Radius",
       unit = "px",
-      description = "Detection radius at which Valkyrie Proximity Flak warheads detonate into shrapnel.",
+      description = "Detection radius at which proximity warheads trigger detonation.",
       min = 30f, max = 160f, step = 5f, decimals = 0,
       getter = { proxFuseRadius }, setter = { proxFuseRadius = it.coerceIn(30f, 160f) },
     )
@@ -813,7 +813,7 @@ object RiftCalibrationState {
       },
     )
 
-    for (shipId in 1..10) {
+    for (shipId in RiftCodex.getAllTenShips().map { it.id }) {
       val spec = RiftCodex.getShipById(shipId)
       val prefix = if (shipId == 10) "Rift Frame" else spec.name
       list += CalibrationParamDescriptor(
@@ -1483,6 +1483,8 @@ object RiftCalibrationState {
       anomalyScale = 1.0f
       botsEnabled = true
 
+      afterburnerDrainPerSec = 165f
+      exitPhaseShieldSec = 5.0f
       cloakDrainPerSec = 36f
       empFluxDrainPct = 0.25f
       empFreezeSec = 2.0f
@@ -1490,7 +1492,14 @@ object RiftCalibrationState {
       interdictorBubbleDuration = 6.0f
       interdictorBubbleCooldown = 8.5f
       stasisBarrierDuration = 45.0f
-      stasisBrigReactorMaxHp = 8000f
+      shatterWaves = 2
+      shatterPelletsPerWave = 7
+      shatterPelletDamage = 65f
+      holoPhantomDuration = 6.5f
+      repelRadius = 360f
+      overchargeSurgePctPerStack = 0.06f
+      plasmaRiftDamagePct = 0.08f
+      stasisBrigReactorMaxHp = 6000f
       RiftCodex.getShipById(6).bombCost = 0f
       RiftCodex.getShipById(6).bombCooldown = 4.5f
       RiftCodex.getShipById(9).bombCost = 320f
@@ -1500,7 +1509,7 @@ object RiftCalibrationState {
       for (ship in engine.ships) {
         val updatedSpec = RiftCodex.getShipById(ship.spec.id)
         ship.spec = updatedSpec
-        val targetMax = updatedSpec.maxFlux
+        val targetMax = updatedSpec.maxFlux * (1f + ship.maxFluxOverchargeStacks * 0.10f + ship.damageShieldStacks * 0.05f)
         if (abs(ship.maxFlux - targetMax) > 0.5f) {
           val ratio = if (ship.maxFlux > 1f) (ship.flux / ship.maxFlux).coerceIn(0.05f, 1f) else 1f
           ship.maxFlux = targetMax
@@ -1567,7 +1576,8 @@ object RiftCalibrationState {
       for (ship in engine.ships) {
         val updatedSpec = RiftCodex.getShipById(ship.spec.id)
         ship.spec = updatedSpec
-        val targetMax = updatedSpec.maxFlux
+        val customHealthMult = engine.currentCustomGame?.healthMult ?: 1.0f
+        val targetMax = updatedSpec.maxFlux * (1f + ship.maxFluxOverchargeStacks * 0.10f + ship.damageShieldStacks * 0.05f) * customHealthMult
         if (abs(ship.maxFlux - targetMax) > 0.5f) {
           val ratio = if (ship.maxFlux > 1f) (ship.flux / ship.maxFlux).coerceIn(0.05f, 1f) else 1f
           ship.maxFlux = targetMax
@@ -1810,7 +1820,16 @@ object RiftCalibrationState {
             val loadedVal = obj.optDouble(k, desc.getter().toDouble()).toFloat()
             when {
               k == "phaseDashImpulse" && loadedVal <= 650f -> desc.setter(1120f)
-              k == "stasisBrigReactorMaxHp" && abs(loadedVal - 40000f) < 50f -> desc.setter(8000f)
+              k == "stasisBrigReactorMaxHp" && (abs(loadedVal - 40000f) < 50f || abs(loadedVal - 8000f) < 50f) -> desc.setter(6000f)
+              k == "exitPhaseShieldSec" && abs(loadedVal - 3.0f) < 0.05f -> desc.setter(5.0f)
+              k == "afterburnerDrainPerSec" && abs(loadedVal - 210f) < 1f -> desc.setter(165f)
+              k == "repelRadius" && abs(loadedVal - 520f) < 1f -> desc.setter(360f)
+              k == "plasmaRiftDamagePct" && abs(loadedVal - 0.10f) < 0.005f -> desc.setter(0.08f)
+              k == "shatterWaves" && abs(loadedVal - 3f) < 0.1f -> desc.setter(2f)
+              k == "shatterPelletsPerWave" && abs(loadedVal - 9f) < 0.1f -> desc.setter(7f)
+              k == "shatterPelletDamage" && abs(loadedVal - 55f) < 0.5f -> desc.setter(65f)
+              k == "holoPhantomDuration" && abs(loadedVal - 8.0f) < 0.1f -> desc.setter(6.5f)
+              k == "overchargeSurgePctPerStack" && abs(loadedVal - 0.08f) < 0.002f -> desc.setter(0.06f)
               k == "cloakDrainPerSec" && loadedVal >= 150f -> desc.setter(36f)
               k == "empFluxDrainPct" && loadedVal >= 0.34f -> desc.setter(0.25f)
               k == "empFreezeSec" && loadedVal >= 2.4f -> desc.setter(2.0f)
@@ -1940,6 +1959,8 @@ object RiftCalibrationState {
       DEFAULT_GAME_CONFIG[desc.key]?.let { desc.setter(it) }
     }
 
+    afterburnerDrainPerSec = 165f
+    exitPhaseShieldSec = 5.0f
     cloakDrainPerSec = 36f
     empFluxDrainPct = 0.25f
     empFreezeSec = 2.0f
@@ -1947,7 +1968,14 @@ object RiftCalibrationState {
     interdictorBubbleDuration = 6.0f
     interdictorBubbleCooldown = 8.5f
     stasisBarrierDuration = 45.0f
-    stasisBrigReactorMaxHp = 8000f
+    shatterWaves = 2
+    shatterPelletsPerWave = 7
+    shatterPelletDamage = 65f
+    holoPhantomDuration = 6.5f
+    repelRadius = 360f
+    overchargeSurgePctPerStack = 0.06f
+    plasmaRiftDamagePct = 0.08f
+    stasisBrigReactorMaxHp = 6000f
     RiftCodex.getShipById(6).bombCost = 0f
     RiftCodex.getShipById(6).bombCooldown = 4.5f
     RiftCodex.getShipById(9).bombCost = 320f

@@ -445,6 +445,30 @@ class RiftArenaView(
     }
   private val conduitArcRect = RectF()
   private val aegisArcRect = RectF()
+  private val hexShieldClipPath = Path()
+  private val hexShieldGridPath = Path()
+  private val hexShieldFillPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
+  private val hexShieldGridPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 1.6f
+      strokeJoin = Paint.Join.ROUND
+    }
+  private val hexShieldArcPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val hexShieldRect = RectF()
+  private val chronoFieldRingPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 3.0f
+      pathEffect = DashPathEffect(floatArrayOf(18f, 14f), 0f)
+    }
 
   private val safeFillPaint =
     Paint().apply {
@@ -983,7 +1007,7 @@ class RiftArenaView(
     val specialTitle =
       when {
         engine.isSpecialCancelActive -> "X"
-        p.tractorBeamActive -> "TRACTOR ON"
+        p.tractorBeamActive -> "WEB ON"
         p.lanceBeamActive -> if (p.specialWeaponStacks > 1) "LANCE x${p.specialWeaponStacks}" else "LANCE ON"
         p.plasmaShieldActive -> if (p.plasmaShieldStacks > 1) "PLASMA x${p.plasmaShieldStacks}" else "PLASMA ON"
         hasSpecialCharges || showAll -> "${reg.shortLabel} $stackBadge"
@@ -1520,6 +1544,7 @@ class RiftArenaView(
           AnomalyType.PLASMA_RIFT -> Triple(Color.rgb(239, 68, 68), Color.rgb(217, 70, 239), Color.rgb(255, 228, 230))
           AnomalyType.REPULSOR_RIFT -> Triple(Color.rgb(14, 165, 233), Color.rgb(125, 211, 252), Color.rgb(240, 249, 255))
           AnomalyType.GRAVITY_RIFT -> Triple(Color.rgb(168, 85, 247), Color.rgb(124, 58, 237), Color.rgb(243, 232, 255))
+          AnomalyType.CHRONO_RIFT -> Triple(Color.rgb(217, 119, 6), Color.rgb(250, 204, 21), Color.rgb(254, 249, 195))
           else -> Triple(Color.rgb(45, 212, 191), Color.rgb(56, 189, 248), Color.rgb(240, 253, 250))
         }
       val effRimR = if (anom.type == AnomalyType.PHASE_RIFT_A || anom.type == AnomalyType.PHASE_RIFT_B) r * 0.85f * 0.88f else r * 0.88f
@@ -1632,6 +1657,33 @@ class RiftArenaView(
             worldX = anom.x,
             worldY = anom.y - r * 0.85f - 18f,
             fillColor = Color.parseColor("#2DD4BF"),
+            worldScale = worldScale,
+            sizeMultiplier = 1.15f,
+            alpha = baseAlphaInt,
+          )
+        }
+
+        AnomalyType.CHRONO_RIFT -> {
+          val fieldR = engine.chronoFieldRadius(anom)
+          chronoFieldRingPaint.color = Color.argb((48 * fadeAlpha).toInt().coerceIn(0, 72), 250, 204, 21)
+          canvas.drawCircle(anom.x, anom.y, fieldR, chronoFieldRingPaint)
+          RiftSpriteBaker.draw3dPlayfieldRift(
+            canvas = canvas,
+            type = AnomalyType.CHRONO_RIFT,
+            cx = anom.x,
+            cy = anom.y,
+            radius = r,
+            spinAngle = anom.spinAngle,
+            fadeAlpha = fadeAlpha,
+            parallaxOffsetX = riftParallaxX,
+            parallaxOffsetY = riftParallaxY,
+          )
+          drawWorldOverheadBanner(
+            canvas = canvas,
+            text = "CHRONO RIFT • 45% BULLET TIME • 1.5X CD • ${anom.life.toInt()}s",
+            worldX = anom.x,
+            worldY = anom.y - r - 18f,
+            fillColor = Color.parseColor("#FACC15"),
             worldScale = worldScale,
             sizeMultiplier = 1.15f,
             alpha = baseAlphaInt,
@@ -2923,6 +2975,11 @@ class RiftArenaView(
         )
       }
 
+      // 10c-5. 5.0-Second Hexagonal Cyan-Blue Emergence Shield Dome & 360->0 Countdown Ring
+      if (s.phaseShieldTimer > 0f && s.respawnTimer <= 0f) {
+        drawEmergenceHexShield(canvas, s, tSec)
+      }
+
       if (s.phaseDashTimer > 0f) {
         bombRingPaint.strokeWidth = 3.2f
         bombRingPaint.color = Color.argb(235, 0, 245, 212)
@@ -3535,7 +3592,7 @@ class RiftArenaView(
       val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
       drawWorldOverheadBanner(
         canvas = canvas,
-        text = "$labelPrefix STASIS RIFT JAIL • $capturedCount/10 CAPTURED",
+        text = "$labelPrefix STASIS VAULT • $capturedCount/10 DETAINED",
         worldX = reactorX,
         worldY = reactorY - jailR - 20f,
         fillColor = borderCol,
@@ -4209,15 +4266,15 @@ class RiftArenaView(
         isLockedOut ->
           String.format(
             java.util.Locale.US,
-            "SAFE HARBOR LOCKED • %.1fs // REPULSION SHIELD ACTIVE",
+            "SANCTUARY LOCKED • %.1fs // REPULSION SHIELD ACTIVE",
             p.safeZoneLockoutTimer,
           )
         p.inSafeZone && p.respawnTimer <= 0f -> {
           val rem = max(0f, RiftCalibrationState.safeZoneIdleLimitSec - p.safeZoneStayTimer)
-          String.format(java.util.Locale.US, "RIFT STATION SAFE HARBOR // WEAPONS DISARMED • EVICTION WARP IN %.1fs", rem)
+          String.format(java.util.Locale.US, "RIFT STATION SANCTUARY // WEAPONS DISARMED • EVICTION WARP IN %.1fs", rem)
         }
         else ->
-          String.format(java.util.Locale.US, "RIFT STATION SAFE HARBOR // WEAPONS DISARMED • %.0fs MAX STAY", RiftCalibrationState.safeZoneIdleLimitSec)
+          String.format(java.util.Locale.US, "RIFT STATION SANCTUARY // WEAPONS DISARMED • %.0fs MAX STAY", RiftCalibrationState.safeZoneIdleLimitSec)
       }
     drawWorldOverheadBanner(
       canvas = canvas,
@@ -4663,6 +4720,7 @@ class RiftArenaView(
             AnomalyType.PLASMA_RIFT -> Color.rgb(251, 113, 133)
             AnomalyType.REPULSOR_RIFT -> Color.rgb(125, 211, 252)
             AnomalyType.GRAVITY_RIFT -> Color.rgb(192, 132, 252)
+            AnomalyType.CHRONO_RIFT -> Color.rgb(250, 204, 21)
             AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> Color.rgb(0, 245, 212)
           }
         }
@@ -5430,7 +5488,7 @@ class RiftArenaView(
           hasAirborneSiege -> "DETONATE"
           p.spec.bombType == "PHASE_DASH" -> "PHASE"
           p.spec.bombType == "CLOAK_EMP" -> if (p.isCloaked) "EMP PULSE" else "CLOAK"
-          p.spec.bombType == "TRACTOR_BEAM" -> if (p.tractorBeamActive) "WEB OFF" else "TRACTOR"
+          p.spec.bombType == "TRACTOR_BEAM" -> if (p.tractorBeamActive) "WEB OFF" else "TRACTOR WEB"
           p.spec.bombType == "LANCE_BEAM" -> if (p.lanceBeamActive) "LANCE OFF" else "LANCE"
           p.spec.bombType == "PLASMA_SHIELD" -> if (p.plasmaShieldActive) "PLASMA OFF" else "PLASMA"
           p.spec.bombType == "FLUX_REGEN_AOE" -> "CONDUIT"
@@ -6764,6 +6822,71 @@ class RiftArenaView(
       strokeWeight = (borderWeight * 0.56f).coerceIn(0.45f, 1.15f),
       seedOffset = ((outerColor shr 8) and 0xFF) * 0.041f + cx * 0.0017f,
     )
+  }
+
+  private fun drawEmergenceHexShield(
+    canvas: Canvas,
+    s: ShipEntity,
+    tSec: Float,
+  ) {
+    val maxSec = RiftCalibrationState.exitPhaseShieldSec.coerceAtLeast(1f)
+    val frac = (s.phaseShieldTimer / maxSec).coerceIn(0f, 1f)
+    if (frac <= 0.005f) return
+    val pulse = 0.5f + 0.5f * sin(tSec * 7.2f + s.x * 0.01f)
+    val flicker = if (s.phaseShieldTimer < 1.15f) (0.45f + 0.55f * sin(tSec * 28f)) else 1f
+    val alphaScale = (0.35f + 0.65f * frac).coerceIn(0.22f, 1f) * flicker
+    val domeR = (49f * RiftCalibrationState.shipScale).coerceAtLeast(32f)
+
+    // 1. Semi-opaque translucent cyan-blue dome interior
+    hexShieldFillPaint.color = Color.argb((68f * alphaScale + 14f * pulse).roundToInt().coerceIn(14, 110), 14, 165, 233)
+    canvas.drawCircle(s.x, s.y, domeR, hexShieldFillPaint)
+
+    // 2. Clipped hexagonal honeycomb energy lattice (zero allocations)
+    canvas.save()
+    hexShieldClipPath.reset()
+    hexShieldClipPath.addCircle(s.x, s.y, domeR - 1.5f, Path.Direction.CW)
+    canvas.clipPath(hexShieldClipPath)
+
+    hexShieldGridPath.reset()
+    val hexR = (11.5f * RiftCalibrationState.shipScale).coerceAtLeast(8.5f)
+    val dxStep = hexR * 1.5f
+    val dyStep = hexR * 1.7320508f
+    val drift = (tSec * 10f) % dyStep
+    var colIdx = -4
+    while (colIdx <= 4) {
+      val cxCell = s.x + colIdx * dxStep
+      val yParity = if ((colIdx and 1) != 0) dyStep * 0.5f else 0f
+      var rowIdx = -4
+      while (rowIdx <= 4) {
+        val cyCell = s.y + rowIdx * dyStep + yParity - drift * 0.5f
+        val ddx = cxCell - s.x
+        val ddy = cyCell - s.y
+        if (ddx * ddx + ddy * ddy <= (domeR + hexR) * (domeR + hexR)) {
+          for (v in 0 until 6) {
+            val a = v * 1.0471976f
+            val vx = cxCell + cos(a) * hexR
+            val vy = cyCell + sin(a) * hexR
+            if (v == 0) hexShieldGridPath.moveTo(vx, vy) else hexShieldGridPath.lineTo(vx, vy)
+          }
+          hexShieldGridPath.close()
+        }
+        rowIdx++
+      }
+      colIdx++
+    }
+    hexShieldGridPaint.color = Color.argb((148f * alphaScale + 36f * pulse).roundToInt().coerceIn(28, 210), 103, 232, 249)
+    canvas.drawPath(hexShieldGridPath, hexShieldGridPaint)
+    canvas.restore()
+
+    // 3. Soft outer rim + crisp 360->0 countdown sweep arc
+    hexShieldRect.set(s.x - domeR, s.y - domeR, s.x + domeR, s.y + domeR)
+    hexShieldArcPaint.strokeWidth = 2.0f
+    hexShieldArcPaint.color = Color.argb((90f * alphaScale).roundToInt().coerceIn(20, 120), 56, 189, 248)
+    canvas.drawCircle(s.x, s.y, domeR, hexShieldArcPaint)
+
+    hexShieldArcPaint.strokeWidth = 3.8f
+    hexShieldArcPaint.color = Color.argb((235f * flicker).roundToInt().coerceIn(45, 255), 0, 245, 212)
+    canvas.drawArc(hexShieldRect, -90f, 360f * frac, false, hexShieldArcPaint)
   }
 
   private fun drawWarpSignatureEffect(

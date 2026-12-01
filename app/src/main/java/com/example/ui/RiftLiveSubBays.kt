@@ -4094,6 +4094,7 @@ internal fun HelmLeftSystemsBay(
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
 ) {
   val context = LocalContext.current
+  val localPrefs = remember(context) { LocalPilotPrefs(context) }
   var activeSubTab by remember { mutableIntStateOf(0) } // 0 = CONTROLS, 1 = AUDIO, 2 = SYSTEM
   var touchFloating by remember { mutableStateOf(RiftCalibrationState.touchFloatingJoystick) }
   var swapControls by remember { mutableStateOf(RiftCalibrationState.swapLeftRightControls) }
@@ -4105,6 +4106,7 @@ internal fun HelmLeftSystemsBay(
   var hudIdleOpacity by remember { mutableStateOf(RiftCalibrationState.gamepadIdleTouchOpacity) }
   var graphicsTier by remember { mutableIntStateOf(RiftCalibrationState.graphicsQualityTier) }
   var preferMaxHz by remember { mutableStateOf(RiftCalibrationState.preferMaxRefreshRate) }
+  var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
   var selectedBindSlotId by remember { mutableStateOf<String?>(null) }
   var synthPromptDraft by remember { mutableStateOf("") }
   var synthStatusNotice by remember { mutableStateOf<String?>(null) }
@@ -5046,6 +5048,59 @@ internal fun HelmLeftSystemsBay(
           }
 
           // Display & Refresh Controls
+          val graphicsAccent = if (isLowGraphics) Color(0xFFFACC15) else Color(0xFF00F5D4)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 52.dp)
+                .chamferedSciFiPodSurface(
+                  isRightSide = false,
+                  primaryBorder = graphicsAccent,
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .clickable {
+                  val next = !isLowGraphics
+                  isLowGraphics = next
+                  localPrefs.setLowGraphicsMode(next)
+                  RiftSpriteBaker.setLowGraphicsModeEnabled(next)
+                  activeSynth?.playMutedClick()
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag("helm_low_graphics_toggle"),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "GRAPHICS MODE",
+                color = Color(0xFFE2E8F0),
+                fontSize = 7.8.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              Text(
+                text = if (isLowGraphics) "LOW • PROCEDURAL" else "HIGH • 3D ASSETS",
+                color = graphicsAccent,
+                fontSize = 7.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+            }
+            Text(
+              text = "High uses 3D ship & arena art with 2.5D relighting; Low switches to lightweight procedural graphics.",
+              color = Color(0xFF94A3B8),
+              fontSize = 6.6.sp,
+              lineHeight = 8.6.sp,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

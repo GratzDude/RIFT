@@ -17,8 +17,8 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 173
-    versionName = "1.0.173"
+    versionCode = 181
+    versionName = "1.0.181"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -30,6 +30,12 @@ class LocalPilotPrefs(context: Context) {
 
   fun isGuestBypassEnabled(): Boolean = prefs.getBoolean(KEY_GUEST_BYPASS, false)
 
+  fun isLowGraphicsMode(): Boolean = userSettingsPrefs.getBoolean(KEY_LOW_GRAPHICS_MODE, false)
+
+  fun setLowGraphicsMode(enabled: Boolean) {
+    userSettingsPrefs.edit().putBoolean(KEY_LOW_GRAPHICS_MODE, enabled).apply()
+  }
+
   fun setGuestBypassEnabled(enabled: Boolean) {
     val editor = prefs.edit().putBoolean(KEY_GUEST_BYPASS, enabled)
     if (enabled) {
@@ -4291,6 +4297,7 @@ class LocalPilotPrefs(context: Context) {
     private const val KEY_CAREER_SHOTS_HIT = "career_shots_hit_v115"
     private const val KEY_RIFT_CAPTURES = "career_rift_captures_v115"
     private const val KEY_PROG_UPDATED_AT_MS = "pilot_prog_updated_at_ms"
+    private const val KEY_LOW_GRAPHICS_MODE = "rift_low_graphics_mode"
 
     val SESSION_INSTANCE_ID: String = UUID.randomUUID().toString()
 
