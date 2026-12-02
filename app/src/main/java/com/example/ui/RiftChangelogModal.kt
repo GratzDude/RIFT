@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 190
+const val CURRENT_RIFT_BUILD_VERSION = 194
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,67 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 194,
+      versionTag = "v1.0.194 // BUILD #194",
+      releaseDate = "Dec 1, 2026",
+      headline = "Universal Secondary & Special Drag-to-Aim (Live 360-Degree Beam Steering) & Authored Weapon Icons in Every Combat Circle",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Universal Drag-to-Aim & Live Beam Sweeping: Dragging the Secondary or Special combat circle now aims every directional weapon with custom arena telegraphs, and dragging Lance Beam or Tractor Web immediately fires and sweeps the active beam 360 degrees while a crisp tap toggles it ON or OFF.",
+          "Authored Weapon Art Inside Every Combat Circle: Primary Fire, Secondary, Special, Repel, Multi, and Brake circular controls now render crisp authored weapon and thruster artwork centered inside each ring with compact Flux cost, cooldown sweep arcs, and active toggle indicators.",
+          "Zero-Allocation Playfield HUD Rendering: Pre-allocated draw rects and bitmap paints keep arena combat smooth with zero per-frame allocations inside onDraw.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 193,
+      versionTag = "v1.0.193 // BUILD #193",
+      releaseDate = "Dec 1, 2026",
+      headline = "Practice Rift Pause Bots HUD Control, 8-Hull Quick-Swap Bar & 1-Tap Practice Rift / Guided Tutorial Launcher",
+      badgeLabel = "PRACTICE RANGE",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Practice Rift Pause Bots HUD Toggle: Added a 48dp PAUSE BOTS / BOTS PAUSED toggle beside + ADD BOT and - CLEAR BOTS so pilots can freeze range targets in place for exact weapon testing.",
+          "8-Hull Cosmic Quick-Swap Bar: Synced the Practice Rift top quick-swap bar directly to the 8 active cosmic hulls (Pulsar, Quasar, Orion, Umbra, Solaris, Mantis, Eclipse, and Rift Frame) with instant full Flux refill.",
+          "1-Tap Lower-Left Practice / Guide Launcher: Upgraded the lower-left Hub pod to PRACTICE / GUIDE, opening an Overwatch launcher with direct PRACTICE RIFT >> entry (auto-spawning a live range bot without tutorial popups) alongside GUIDED TUTORIAL >>.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 192,
+      versionTag = "v1.0.192 // BUILD #192",
+      releaseDate = "Dec 1, 2026",
+      headline = "Tactical Secondary & Crate Damage Rebalance, Practice Rift Bot Pause Engine & Live Lance / Tractor Aim Steering",
+      badgeLabel = "SWARM & RANGE ENGINE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Secondary & Crate Damage Rebalance: Raised Swarm Drones to 220 DMG per drone at 620 px/s speed, Shatter Cone to 85 DMG per pellet, Chakram Disc to 520 DMG, Lance Beam to 260 DMG every 0.5s (+45 per stack), and Plasma Shield Corona to 220 DPS.",
+          "Practice Rift Stationary Target Engine: Added toggleable practiceBotsPaused simulation freezes so target bots hold still while taking full damage, plus automatic target bot spawning outside Sanctuary on free Practice Rift entry.",
+          "Continuous 360-Degree Beam Aim Steering: Added per-ship beamAimAngle / beamAimActive tracking so active Lance Beams and Tractor Webs follow live secondary, special, or right-stick aiming vectors.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 191,
+      versionTag = "v1.0.191 // BUILD #191",
+      releaseDate = "Dec 1, 2026",
+      headline = "Independent Minimap, Stick & Button HUD Scaling, Minimap Hide Toggle & Hardware Controller Stick Sensitivity",
+      badgeLabel = "HUD & STICK TUNING",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Independent HUD Scaling Controls: Decoupled Minimap Scale (0.50x-1.40x), Left Stick Scale (0.70x-1.40x), and HUD Button Scale (0.70x-1.40x) so shrinking the radar minimap never shrinks BRAKE, MULTI, fire, bomb, utility buttons, or the active buff strip.",
+          "Zero-Footprint Minimap Hide Toggle: Added a dedicated MINIMAP: ON / HIDE toggle in Helm Systems -> Controls that removes the circular radar from live arena combat while keeping it visible during HUD drag repositioning.",
+          "Hardware Controller Stick Sensitivity: Added a persisted PAD STICK SENS multiplier (0.60x-1.80x) applied after analog deadzone remapping on both left movement and right aim sticks for Bluetooth and USB gamepads, alongside renamed TOUCH STICK SENS controls.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 190,
       versionTag = "v1.0.190 // BUILD #190",
       releaseDate = "Dec 1, 2026",
       headline = "Playfield Readability Pass: High-Contrast Ship Pop, Stripped Orbiting Buff Rings & Compact Active-Only Buff Bar",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PLAYFIELD CLARITY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

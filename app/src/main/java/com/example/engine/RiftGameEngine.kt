@@ -214,6 +214,8 @@ data class ShipEntity(
   var angle: Float = -PI.toFloat() * 0.5f,
   var weaponAngle: Float = angle,
   var independentAimActive: Boolean = false,
+  var beamAimAngle: Float = angle,
+  var beamAimActive: Boolean = false,
   val radius: Float = 36f,
   var flux: Float = spec.maxFlux,
   var maxFlux: Float = spec.maxFlux,
@@ -870,6 +872,7 @@ class RiftGameEngine(
     ship.lanceFromSecondary = false
     ship.lanceHitSparkActive = false
     ship.lanceTickTimer = 0f
+    ship.beamAimActive = false
     ship.plasmaShieldActive = false
     ship.plasmaShieldFromSecondary = false
     ship.plasmaShieldTickTimer = 0f
@@ -1329,16 +1332,37 @@ class RiftGameEngine(
     }
   }
 
+  @Volatile var practiceBotsPaused: Boolean = false
+    private set
+
+  fun togglePracticeBotsPaused(): Boolean {
+    if (!isEphemeralPracticeRift) return false
+    practiceBotsPaused = !practiceBotsPaused
+    if (practiceBotsPaused) {
+      for (s in ships) {
+        if (!s.isLocalPlayer && !s.isHuman) {
+          s.vx = 0f
+          s.vy = 0f
+          s.afterburning = false
+        }
+      }
+    }
+    buffVersion++
+    onPrizeToast(if (practiceBotsPaused) "PRACTICE BOTS PAUSED (STATIONARY TARGETS)" else "PRACTICE BOTS RESUMED")
+    return practiceBotsPaused
+  }
+
   fun spawnPracticeBot(): ShipEntity? {
     if (!isEphemeralPracticeRift) return null
     val idx = practiceSpawnedBotCounter++
     val shipId = RiftCodex.SHIPS[idx % RiftCodex.SHIPS.size].id
     val spec = RiftCodex.getShipById(shipId)
-    var spawnX = arenaCenterX + 760f
+    val minSafeClearance = if (hasActiveSafeZone()) getSafeZoneRadius() * 2.15f else 480f
+    var spawnX = arenaCenterX + max(760f, minSafeClearance + 80f)
     var spawnY = arenaCenterY
-    for (attempt in 0 until 36) {
+    for (attempt in 0 until 42) {
       val ang = localPlayer.angle + ((attempt * 0.55f) - 1.1f)
-      val dist = 620f + (attempt % 5) * 85f
+      val dist = 620f + (attempt % 5) * 95f
       val candX =
         (localPlayer.x + cos(ang) * dist).coerceIn(
           arenaCenterX - arenaRadius + 200f,
@@ -1349,7 +1373,12 @@ class RiftGameEngine(
           arenaCenterY - arenaRadius + 200f,
           arenaCenterY + arenaRadius - 200f,
         )
-      if (!circleIntersectsWalls(candX, candY, 48f) && !isInsideSafeZone(candX, candY)) {
+      val distFromCenter = hypot(candX - arenaCenterX, candY - arenaCenterY)
+      if (
+        distFromCenter >= minSafeClearance &&
+          !circleIntersectsWalls(candX, candY, 48f) &&
+          !isInsideSafeZone(candX, candY)
+      ) {
         spawnX = candX
         spawnY = candY
         break
@@ -1369,6 +1398,8 @@ class RiftGameEngine(
         isLocalPlayer = false,
         x = spawnX,
         y = spawnY,
+        vx = 0f,
+        vy = 0f,
         angle = headingToPlayer,
         weaponAngle = headingToPlayer,
         bounty = 100,
@@ -1583,6 +1614,7 @@ class RiftGameEngine(
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = true
+    practiceBotsPaused = false
     practiceTutorialActive = startTutorial
     practiceTutorialStepIndex = 0
     practiceTutorialStepJumpFlashSec = if (startTutorial) 0.42f else 0f
@@ -1682,6 +1714,9 @@ class RiftGameEngine(
         break
       }
     }
+    if (!startTutorial) {
+      spawnPracticeBot()
+    }
     sfx.playWarp()
   }
 
@@ -1689,6 +1724,7 @@ class RiftGameEngine(
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = false
+    practiceBotsPaused = false
     practiceTutorialActive = false
     practiceTutorialStepIndex = 0
     practiceTutorialStepJumpFlashSec = 0f
@@ -2760,6 +2796,7 @@ class RiftGameEngine(
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = false
+    practiceBotsPaused = false
     hasJoinedMatch = true
     isInLobbyStaging = false
     currentCustomGame = cfg
@@ -2964,6 +3001,7 @@ class RiftGameEngine(
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = false
+    practiceBotsPaused = false
     hasJoinedMatch = false
     isInLobbyStaging = true
     isShipLockedForMatch = false
@@ -3068,6 +3106,7 @@ class RiftGameEngine(
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = false
+    practiceBotsPaused = false
     hasJoinedMatch = true
     isInLobbyStaging = false
     currentCustomGame = null
@@ -5819,6 +5858,10 @@ class RiftGameEngine(
       ship.tractorBeamActive = true
       ship.tractorFromSecondary = true
       ship.tractorTargetShipId = ""
+      ship.beamAimAngle = fireAngle
+      ship.beamAimActive = true
+      ship.weaponAngle = fireAngle
+      ship.independentAimActive = true
       if (ship.isLocalPlayer) {
         localSecondaryFireSeq++
         currentLifeStats.shotsFired++
@@ -5843,6 +5886,10 @@ class RiftGameEngine(
       ship.lanceActiveStacks = 1
       ship.lanceTickTimer = 0.05f
       ship.lanceHitSparkActive = false
+      ship.beamAimAngle = fireAngle
+      ship.beamAimActive = true
+      ship.weaponAngle = fireAngle
+      ship.independentAimActive = true
       if (ship.isLocalPlayer) {
         localSecondaryFireSeq++
         currentLifeStats.shotsFired++
@@ -6153,8 +6200,8 @@ class RiftGameEngine(
       return
     }
     if (spec.bombType == "SWARM_DRONES") {
-      val droneSpd = 560f * customSpdMult
-      val droneDmg = 130f * customDmgMult
+      val droneSpd = 620f * customSpdMult
+      val droneDmg = 220f * customDmgMult
       val lockTgt = findMissileLockTarget(ship, fireAngle)
       for (idx in 0 until 5) {
         val launchAng = fireAngle + (idx - 2) * 0.26f
@@ -6794,7 +6841,7 @@ class RiftGameEngine(
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
     val discSpeed = 760f * customSpdMult
-    val discDmg = 420f * customDmgMult
+    val discDmg = 520f * customDmgMult
     val cx = ship.x + cos(aimAngle) * 48f
     val cy = ship.y + sin(aimAngle) * 48f
     if (isInsideSafeZone(cx, cy)) return
@@ -6913,6 +6960,10 @@ class RiftGameEngine(
       ship.tractorBeamActive = true
       ship.tractorFromSecondary = false
       ship.tractorTargetShipId = ""
+      ship.beamAimAngle = aimAngle
+      ship.beamAimActive = true
+      ship.weaponAngle = aimAngle
+      ship.independentAimActive = true
       ship.specialWeaponType = "TRACTOR_BEAM"
       ship.specialWeaponCharges = 1
       if (ship.isLocalPlayer) {
@@ -6938,6 +6989,10 @@ class RiftGameEngine(
       ship.lanceActiveStacks = stacks
       ship.lanceTickTimer = 0.05f
       ship.lanceHitSparkActive = false
+      ship.beamAimAngle = aimAngle
+      ship.beamAimActive = true
+      ship.weaponAngle = aimAngle
+      ship.independentAimActive = true
       ship.specialWeaponType = "LANCE_BEAM"
       ship.specialWeaponCharges = 1
       ship.specialWeaponStacks = stacks
@@ -7138,8 +7193,8 @@ class RiftGameEngine(
       "SWARM_DRONES" -> {
         val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        val droneSpd = 560f * customSpdMult
-        val droneDmg = 130f * customDmgMult
+        val droneSpd = 620f * customSpdMult
+        val droneDmg = 220f * customDmgMult
         val droneLife = 6.5f
         val shipLbl = formatShipLabel(ship)
         val lockTgt = findMissileLockTarget(ship, aimAngle)
@@ -10547,7 +10602,9 @@ class RiftGameEngine(
     }
 
     val aimAngle =
-      if (ship.independentAimActive) {
+      if (ship.beamAimActive) {
+        ship.beamAimAngle
+      } else if (ship.independentAimActive) {
         ship.weaponAngle
       } else {
         ship.angle
@@ -10766,7 +10823,7 @@ class RiftGameEngine(
       if (ship.lanceTickTimer <= 0f) {
         ship.lanceTickTimer = 0.50f
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        val tickDmg = (210f + (stacks - 1) * 35f) * customDmgMult
+        val tickDmg = (260f + (stacks - 1) * 45f) * customDmgMult
         when (hitKind) {
           1 -> {
             if (hitWallIdx in walls.indices) {
@@ -10839,7 +10896,7 @@ class RiftGameEngine(
         val stacks = ship.plasmaShieldStacks.coerceIn(1, 3)
         val auraR = 210f + 30f * (stacks - 1)
         val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
-        val tickDmg = (170f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
+        val tickDmg = (220f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
         val targetsSnapshot = ships.toList()
         for (cand in targetsSnapshot) {
           if (
@@ -11068,6 +11125,27 @@ class RiftGameEngine(
       } else {
         localPlayer.independentAimActive = false
         localPlayer.weaponAngle = localPlayer.angle
+      }
+
+      if (localPlayer.lanceBeamActive || localPlayer.tractorBeamActive) {
+        when {
+          bombStickActive && !isBombCancelActive -> {
+            localPlayer.beamAimAngle = bombStickAngle
+            localPlayer.beamAimActive = true
+            localPlayer.weaponAngle = bombStickAngle
+            localPlayer.independentAimActive = true
+          }
+          specialStickActive && !isSpecialCancelActive -> {
+            localPlayer.beamAimAngle = specialStickAngle
+            localPlayer.beamAimActive = true
+            localPlayer.weaponAngle = specialStickAngle
+            localPlayer.independentAimActive = true
+          }
+          fireStickActive && !isCancelActive && fireStickHasAimVector -> {
+            localPlayer.beamAimAngle = fireStickAimAngle
+            localPlayer.beamAimActive = true
+          }
+        }
       }
     }
 
@@ -11419,6 +11497,7 @@ class RiftGameEngine(
           s.lanceBeamActive = false
           s.lanceFromSecondary = false
           s.lanceHitSparkActive = false
+          s.beamAimActive = false
           s.plasmaShieldActive = false
           s.plasmaShieldFromSecondary = false
           s.plasmaShieldStacks = 1
@@ -11476,12 +11555,18 @@ class RiftGameEngine(
         }
       }
 
+      val isPracticeBotPaused =
+        isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer
       val isRemoteHostSyncedBot =
         !s.isHuman &&
           !s.isLocalPlayer &&
           isFollowingRemoteWorldHost(currentAuthenticatedUid) &&
           s.hasNetTarget
-      if (!s.isHuman && !isRemoteHostSyncedBot) {
+      if (isPracticeBotPaused) {
+        s.vx = 0f
+        s.vy = 0f
+        s.afterburning = false
+      } else if (!s.isHuman && !isRemoteHostSyncedBot) {
         updateAiBot(s, dt)
       }
 
@@ -13084,7 +13169,7 @@ class RiftGameEngine(
     }
 
     // 4b. Step Autonomous Zig-Zagging Swarm Drones (5-Drone SWARM Special Buff)
-    val droneCruiseSpeed = 560f * customSpdMult
+    val droneCruiseSpeed = 620f * customSpdMult
     val droneTurnRate = 8.4f * customSpdMult
     for (drIdx in swarmDrones.indices.reversed()) {
       val dr = swarmDrones[drIdx]

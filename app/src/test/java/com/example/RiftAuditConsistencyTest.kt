@@ -585,8 +585,8 @@ class RiftAuditConsistencyTest {
     engine.activateUtility("SPECIAL")
     assertEquals(5, engine.swarmDrones.size)
     val drone = engine.swarmDrones.first()
-    assertTrue("Swarm drone speed must scale with custom speedMult", hypot(drone.vx, drone.vy) > 560f * 1.35f)
-    assertEquals(130f * 1.5f, drone.damage, 1.0f)
+    assertTrue("Swarm drone speed must scale with custom speedMult", hypot(drone.vx, drone.vy) > 620f * 1.35f)
+    assertEquals(220f * 1.5f, drone.damage, 1.0f)
 
     // Verify zero-redundancy 13-crate pool drop weights sum to 100%
     assertEquals(13, RiftCodex.POWERUP_CODEX.size)
@@ -1684,6 +1684,80 @@ class RiftAuditConsistencyTest {
 
     assertTrue("Build version must be at least 189", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 189)
     assertTrue("Changelog must retain Build #189", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 189 })
+  }
+
+  @Test
+  fun build192_swarmDamageRebalance_practiceBotPause_andAimableLance() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+
+    // 1. Verify Swarm Drones spawns 5 drones at 220f base damage and >= 620f launch speed
+    val p = testEngine.localPlayer
+    p.x = 2000f
+    p.y = 2000f
+    p.angle = 0f
+    p.weaponAngle = 0f
+    p.canFire = true
+    p.flux = p.maxFlux
+    testEngine.swarmDrones.clear()
+    p.specialWeaponType = "SWARM_DRONES"
+    p.specialWeaponCharges = 1
+    testEngine.activateUtility("SPECIAL")
+    assertEquals(5, testEngine.swarmDrones.size)
+    val swarmDrone = testEngine.swarmDrones.first()
+    assertEquals(220f, swarmDrone.damage, 0.5f)
+    assertTrue("Swarm drone speed must be >= 620 px/s", hypot(swarmDrone.vx, swarmDrone.vy) >= 619f)
+
+    // 2. Verify Free Practice Rift auto-spawns >= 1 bot, togglePracticeBotsPaused freezes movement, and paused bots take full damage
+    testEngine.enterEphemeralPracticeRift(startTutorial = false)
+    assertFalse("Free Practice Rift must not activate tutorial overlay", testEngine.practiceTutorialActive)
+    assertTrue("Free Practice Rift must auto-spawn >= 1 bot", testEngine.activePracticeBotCount() >= 1)
+    val pausedNow = testEngine.togglePracticeBotsPaused()
+    assertTrue("togglePracticeBotsPaused() must pause bots", pausedNow)
+    assertTrue("practiceBotsPaused flag must be true", testEngine.practiceBotsPaused)
+    val targetBot = testEngine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
+    val startX = targetBot.x
+    val startY = targetBot.y
+    targetBot.vx = 180f
+    targetBot.vy = -120f
+    val startFlux = targetBot.flux
+    testEngine.stepSimulation(0.20f)
+    assertEquals(0f, targetBot.vx, 0.001f)
+    assertEquals(0f, targetBot.vy, 0.001f)
+    assertEquals(startX, targetBot.x, 0.5f)
+    assertEquals(startY, targetBot.y, 0.5f)
+    targetBot.phaseShieldTimer = 0f
+    testEngine.applyProjectileDamage(
+      target = targetBot,
+      attackerId = testEngine.localPlayer.id,
+      attackerIsHuman = true,
+      rawDamage = 220f,
+      impactAngle = 0f,
+    )
+    assertTrue("Paused Practice Rift bot must still take full damage", targetBot.flux < startFlux - 100f)
+
+    // 3. Verify Lance Beam initializes beamAimAngle and steers continuously from bombStickAngle
+    val local = testEngine.localPlayer
+    local.canFire = true
+    local.flux = local.maxFlux
+    local.specialWeaponType = "LANCE_BEAM"
+    local.specialWeaponCharges = 1
+    testEngine.activateUtility("SPECIAL", explicitAimAngle = 1.57f)
+    assertTrue("Lance Beam must be active", local.lanceBeamActive)
+    assertTrue("Lance Beam must enable beamAimActive", local.beamAimActive)
+    assertEquals(1.57f, local.beamAimAngle, 0.01f)
+    testEngine.bombStickActive = true
+    testEngine.bombStickAngle = -1.57f
+    testEngine.stepSimulation(0.05f)
+    assertEquals(-1.57f, local.beamAimAngle, 0.01f)
+
+    assertEquals(194, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Changelog must contain Build #192", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 192 })
+    assertTrue("Changelog must contain Build #193", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 193 })
+    assertTrue("Changelog must contain Build #194", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 194 })
   }
 }
 

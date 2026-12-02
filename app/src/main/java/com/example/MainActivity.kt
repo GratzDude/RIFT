@@ -3564,6 +3564,26 @@ fun RiftArenaScreen(
                 toastVersion++
                 frameTick++
               },
+              onEnterFreePracticeRift = {
+                if (
+                  engine.hasJoinedMatch &&
+                    !engine.isEphemeralPracticeRift &&
+                    suspendedActiveMatch == null
+                ) {
+                  suspendedActiveMatch =
+                    captureActiveMatchSnapshot(engine, hangarCardShipId, selectedMode)
+                }
+                pendingStagedLaunch = null
+                showExitTutorialConfirmModal = false
+                engine.isShipLockedForMatch = false
+                engine.switchLocalPlayerShip(hangarCardShipId, forceFromHangar = true)
+                syncEquippedCosmeticsToEngine(engine)
+                engine.enterEphemeralPracticeRift(startTutorial = false)
+                isNexusShellOpen = false
+                toastMessage = "PRACTICE RIFT // TEST RANGE READY (USE PAUSE BOTS TO FREEZE TARGETS)"
+                toastVersion++
+                frameTick++
+              },
               onOpenHowToPlayTutorial = {
                 if (
                   engine.hasJoinedMatch &&

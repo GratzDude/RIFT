@@ -417,6 +417,8 @@ class RiftArenaView(
   private var cachedBackdropTopCol: Int = Int.MIN_VALUE
   private var cachedBackdropBotCol: Int = Int.MIN_VALUE
   private val nebulaDstRect = RectF()
+  private val buttonIconDstRect = RectF()
+  private val buttonIconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
   private val aimGhostStrokePaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -882,7 +884,7 @@ class RiftArenaView(
   }
 
   private fun effLeftBaseY(): Float = leftStickBaseY + RiftCalibrationState.leftStickOffset.y
-  private fun effLeftRadius(): Float = leftStickRadius * RiftCalibrationState.leftStickScale
+  private fun effLeftRadius(): Float = leftStickRadius * RiftCalibrationState.leftStickScale.coerceIn(0.70f, 1.40f)
 
   private fun effFireBtnX(): Float {
     val mirroredBase =
@@ -896,7 +898,7 @@ class RiftArenaView(
 
   private fun effFireBtnY(): Float =
     fireBtnY + RiftCalibrationState.combatArcOffset.y + RiftCalibrationState.fireStickOffset.y
-  private fun effFireRadius(): Float = fireBtnRadius * RiftCalibrationState.combatArcScale
+  private fun effFireRadius(): Float = fireBtnRadius * RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f)
 
   private fun effBombBtnX(): Float {
     val angle188 = (188.0 * PI / 180.0).toFloat()
@@ -912,7 +914,7 @@ class RiftArenaView(
 
   private fun effBombBtnY(): Float =
     bombBtnY + RiftCalibrationState.combatArcOffset.y + RiftCalibrationState.bombBtnOffset.y
-  private fun effBombRadius(): Float = bombBtnRadius * RiftCalibrationState.combatArcScale
+  private fun effBombRadius(): Float = bombBtnRadius * RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f)
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
@@ -963,7 +965,7 @@ class RiftArenaView(
   private fun rebuildActiveUtilitySlots(p: ShipEntity) {
     activeUtilitySlots.clear()
     val showAll = RiftCalibrationState.forceAllButtonsVisible || RiftCalibrationState.isUiUnlockedForDragging
-    val arcScale = RiftCalibrationState.combatArcScale
+    val arcScale = RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f)
     val swapped = RiftCalibrationState.swapLeftRightControls
     val rawFireBaseX = if (swapped && width > 0) width.toFloat() - fireBtnX else fireBtnX
     val baseArcX = rawFireBaseX + RiftCalibrationState.combatArcOffset.x
@@ -1762,8 +1764,13 @@ class RiftArenaView(
           bounces = max(1, p.spec.bombBounces),
         )
       }
-      if (engine.specialStickActive && !engine.isSpecialCancelActive && p.specialWeaponCharges > 0) {
-        val specType = RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+      if (engine.specialStickActive && !engine.isSpecialCancelActive && (p.specialWeaponCharges > 0 || p.lanceBeamActive || p.tractorBeamActive)) {
+        val specType =
+          when {
+            p.lanceBeamActive -> "LANCE_BEAM"
+            p.tractorBeamActive -> "TRACTOR_BEAM"
+            else -> RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+          }
         drawAbilityAimGhost(
           canvas = canvas,
           p = p,
@@ -2514,7 +2521,12 @@ class RiftArenaView(
       if (engine.hasJoinedMatch || isHubOverwatchMode || engine.isHubOverwatchActive) engine.ships else listOf(p)
     for (beamOwner in shipsToRender) {
       if (beamOwner.respawnTimer > 0f) continue
-      val aimRad = if (beamOwner.independentAimActive) beamOwner.weaponAngle else beamOwner.angle
+      val aimRad =
+        when {
+          beamOwner.beamAimActive -> beamOwner.beamAimAngle
+          beamOwner.independentAimActive -> beamOwner.weaponAngle
+          else -> beamOwner.angle
+        }
       val muzzleX = beamOwner.x + cos(aimRad) * (beamOwner.radius * 0.85f)
       val muzzleY = beamOwner.y + sin(aimRad) * (beamOwner.radius * 0.85f)
 
@@ -5129,7 +5141,7 @@ class RiftArenaView(
       }
     canvas.drawCircle(kx, ky, knobR, hudCircleFillPaint)
 
-    hudLabelPaint.textSize = 9.0f * dpDensity * RiftCalibrationState.leftStickScale
+    hudLabelPaint.textSize = 9.0f * dpDensity * RiftCalibrationState.leftStickScale.coerceIn(0.70f, 1.40f)
     hudLabelPaint.color = Color.argb((255 * stickAlphaScale).toInt(), 3, 7, 18)
     canvas.drawText(
       if (p.afterburning) "BURN" else "THRUST",
@@ -5145,7 +5157,7 @@ class RiftArenaView(
 
     val disarmedInSafeZone = !p.canFire && !unlocked
     val gunCost = p.spec.primaryCost.toInt()
-    val arcScale = RiftCalibrationState.combatArcScale
+    val arcScale = RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f)
 
     // 2. Primary Right [FIRE] Stick with exact Per-Ship Primary Weapon Label & Flux Prism Cost + 32dp Cancel Deadzone Ring
     val fX = effFireBtnX()
@@ -5194,45 +5206,63 @@ class RiftArenaView(
       when {
         disarmedInSafeZone -> Color.argb(95, 140, 40, 52)
         engine.isCancelActive -> Color.parseColor("#EF4444")
-        engine.fireStickActive -> Color.argb(235, 239, 68, 68)
-        gpConnected && !rightStickActive && !unlocked -> Color.argb((gpIdleAlpha * 0.85f).toInt(), 210, 40, 60)
-        else -> Color.argb(185, 210, 40, 60)
+        engine.fireStickActive -> Color.argb(225, 195, 36, 52)
+        gpConnected && !rightStickActive && !unlocked -> Color.argb((gpIdleAlpha * 0.78f).toInt(), 130, 26, 42)
+        else -> Color.argb(175, 130, 26, 42)
       }
-    canvas.drawCircle(fkX, fkY, fR * 0.56f, hudCircleFillPaint)
+    canvas.drawCircle(fkX, fkY, fR * 0.64f, hudCircleFillPaint)
 
-    val primaryShort = p.spec.primaryShortLabel.ifEmpty { "FIRE" }
-    hudLabelPaint.textSize = (if (primaryShort.length >= 9) 8.2f else 9.8f) * dpDensity * arcScale
-    hudLabelPaint.color = Color.argb(fireAlpha, 255, 255, 255)
-    canvas.drawText(
-      if (engine.isCancelActive) "X" else primaryShort,
-      fkX,
-      fkY - 1.5f * dpDensity * arcScale,
-      hudLabelPaint,
-    )
-    hudLabelPaint.textSize = 8.4f * dpDensity * arcScale
-    hudLabelPaint.color = Color.argb(fireAlpha, 254, 202, 202)
-    if (engine.isCancelActive || !p.canFire) {
-      canvas.drawText(
-        if (engine.isCancelActive) "CANCEL" else "SAFE",
-        fkX,
-        fkY + 10.0f * dpDensity * arcScale,
-        hudLabelPaint,
-      )
+    if (engine.isCancelActive) {
+      hudLabelPaint.textSize = 11.5f * dpDensity * arcScale
+      hudLabelPaint.color = Color.argb(fireAlpha, 255, 255, 255)
+      canvas.drawText("X", fkX, fkY - 1.0f * dpDensity * arcScale, hudLabelPaint)
+      hudLabelPaint.textSize = 7.6f * dpDensity * arcScale
+      hudLabelPaint.color = Color.argb(fireAlpha, 254, 202, 202)
+      canvas.drawText("CANCEL", fkX, fkY + 10.0f * dpDensity * arcScale, hudLabelPaint)
     } else {
-      val costText = gunCost.toString()
-      val costW = hudLabelPaint.measureText(costText)
-      val prismR = 4.2f * dpDensity * arcScale
-      val gap = 2.5f * dpDensity * arcScale
-      val totalW = prismR * 2f + gap + costW
-      val startX = fkX - totalW * 0.5f
-      val rowY = fkY + 7.2f * dpDensity * arcScale
-      RiftSpriteBaker.drawFluxPrismIcon(canvas, startX + prismR, rowY, prismR, alpha = fireAlpha)
-      canvas.drawText(
-        costText,
-        startX + prismR * 2f + gap + costW * 0.5f,
-        fkY + 10.0f * dpDensity * arcScale,
-        hudLabelPaint,
+      val primaryIcon = RiftSpriteBaker.getPrimaryWeaponIconForShip(p.spec)
+      val primaryIconHalf = fR * 0.56f
+      val iconShiftY = -3.0f * dpDensity * arcScale
+      buttonIconDstRect.set(
+        fkX - primaryIconHalf,
+        fkY - primaryIconHalf + iconShiftY,
+        fkX + primaryIconHalf,
+        fkY + primaryIconHalf + iconShiftY,
       )
+      buttonIconPaint.alpha = if (disarmedInSafeZone) 115 else (fireAlpha * 0.96f).toInt().coerceIn(80, 245)
+      canvas.drawBitmap(primaryIcon, null, buttonIconDstRect, buttonIconPaint)
+      buttonIconPaint.alpha = 255
+
+      val pillW = fR * 1.18f
+      val pillH = 13.5f * dpDensity * arcScale
+      val pillTop = fkY + fR * 0.36f
+      arcRect.set(fkX - pillW * 0.5f, pillTop, fkX + pillW * 0.5f, pillTop + pillH)
+      hudCircleFillPaint.color = Color.argb(if (disarmedInSafeZone) 165 else 232, 12, 8, 18)
+      canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleFillPaint)
+      hudCircleStrokePaint.strokeWidth = 1.1f * dpDensity * arcScale
+      hudCircleStrokePaint.color = Color.argb(fireAlpha, 239, 68, 68)
+      canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleStrokePaint)
+      hudCircleStrokePaint.strokeWidth = 2.6f
+
+      hudLabelPaint.textSize = 7.4f * dpDensity * arcScale
+      hudLabelPaint.color = Color.argb(fireAlpha, 254, 202, 202)
+      if (!p.canFire) {
+        canvas.drawText("SAFE", fkX, pillTop + pillH * 0.74f, hudLabelPaint)
+      } else {
+        val costText = gunCost.toString()
+        val costW = hudLabelPaint.measureText(costText)
+        val prismR = 3.8f * dpDensity * arcScale
+        val gap = 2.2f * dpDensity * arcScale
+        val totalW = prismR * 2f + gap + costW
+        val startX = fkX - totalW * 0.5f
+        RiftSpriteBaker.drawFluxPrismIcon(canvas, startX + prismR, pillTop + pillH * 0.50f, prismR, alpha = fireAlpha)
+        canvas.drawText(
+          costText,
+          startX + prismR * 2f + gap + costW * 0.5f,
+          pillTop + pillH * 0.74f,
+          hudLabelPaint,
+        )
+      }
     }
 
     if (unlocked) {
@@ -5363,6 +5393,24 @@ class RiftArenaView(
       canvas.drawArc(arcRect, 205f, 130f, false, hudCircleStrokePaint)
       hudCircleStrokePaint.strokeWidth = 2.6f
 
+      // Active Toggle Glow Rim & Radial Cooldown Sweep Arc
+      val isToggleSecActive =
+        hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive
+      if (isToggleSecActive) {
+        hudCircleStrokePaint.strokeWidth = 3.2f * dpDensity * arcScale
+        hudCircleStrokePaint.color = Color.argb(235, 250, 204, 21)
+        canvas.drawCircle(bX, bY, bR * 1.03f, hudCircleStrokePaint)
+        hudCircleStrokePaint.strokeWidth = 2.6f
+      } else if (p.bombTimer > 0.05f) {
+        val totalCd = p.spec.bombCooldown.coerceAtLeast(0.5f)
+        val cdFrac = (p.bombTimer / totalCd).coerceIn(0f, 1f)
+        arcRect.set(bX - bR * 0.96f, bY - bR * 0.96f, bX + bR * 0.96f, bY + bR * 0.96f)
+        hudCircleStrokePaint.strokeWidth = 3.0f * dpDensity * arcScale
+        hudCircleStrokePaint.color = Color.argb(220, 250, 204, 21)
+        canvas.drawArc(arcRect, -90f, 360f * cdFrac, false, hudCircleStrokePaint)
+        hudCircleStrokePaint.strokeWidth = 2.6f
+      }
+
       val activeMineCount =
         if (p.spec.bombType == "MINE") {
           engine.bombs.count { it.ownerId == p.id && it.type == "MINE" }
@@ -5375,61 +5423,46 @@ class RiftArenaView(
         } else {
           0
         }
-      val bLabel =
-        when {
-          engine.isBombCancelActive -> "X"
-          hasAirborneSiege -> "DETONATE"
-          p.spec.bombType == "PHASE_DASH" -> "PHASE"
-          p.spec.bombType == "CLOAK_EMP" -> if (p.isCloaked) "EMP PULSE" else "CLOAK"
-          p.spec.bombType == "TRACTOR_BEAM" -> if (p.tractorBeamActive) "WEB OFF" else "TRACTOR WEB"
-          p.spec.bombType == "LANCE_BEAM" -> if (p.lanceBeamActive) "LANCE OFF" else "LANCE"
-          p.spec.bombType == "PLASMA_SHIELD" -> if (p.plasmaShieldActive) "PLASMA OFF" else "PLASMA"
-          p.spec.bombType == "FLUX_REGEN_AOE" -> "CONDUIT"
-          p.spec.bombType == "INTERDICTOR_DOME" -> "STASIS"
-          p.spec.bombType == "MINE" -> "PROX MINE"
-          p.spec.bombType == "EMP" -> "EMP BOMB"
-          p.spec.bombType == "SIEGE" -> "SIEGE BOMB"
-          p.spec.bombType == "PROX" -> "PROX FLAK"
-          p.spec.bombType == "BOUNCE" -> "BOUNCE BOMB"
-          p.spec.bombType == "BURST" || p.spec.bombType == "NOVA_RING" -> "NOVA RING"
-          p.spec.bombType == "SHOTGUN" || p.spec.bombType == "SHATTER_CONE" -> "SHATTER"
-          p.spec.bombType == "MISSILE" || p.spec.bombType == "SEEKER_TORPEDO" -> "SEEKER"
-          p.spec.bombType == "CHAKRAM" -> "CHAKRAM"
-          p.spec.bombType == "HOLO_PHANTOM" -> "PHANTOM"
-          p.spec.bombType == "STASIS_BARRIER" -> "BARRIER"
-          p.spec.bombType == "HYPER_SURGE" -> "SURGE"
-          p.spec.bombType == "SWARM_DRONES" -> "SWARM"
-          p.spec.bombType == "PROX_SEEKER" -> "PROX LOCK"
-          p.spec.bombType == "REPEL_PULSE" -> "REPEL"
-          else -> p.spec.secondaryShortLabel.ifEmpty { "BOMB" }
-        }
       val bSub =
         when {
           engine.isBombCancelActive -> "CANCEL"
-          hasAirborneSiege -> "0"
+          hasAirborneSiege -> "DET"
           p.bombTimer > 0.1f -> String.format(java.util.Locale.US, "%.1fs", p.bombTimer)
           isCloakToggleReady -> "${RiftCalibrationState.cloakDrainPerSec.toInt()}/S"
-          isCloakEmpPulseReady -> "0 EMP"
-          isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> "ACTIVE"
+          isCloakEmpPulseReady -> "EMP"
+          isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> "ON"
           isTractorSecReady -> "112/S"
           isLanceSecReady -> "145/S"
           isPlasmaSecReady -> "115/S"
-          p.spec.bombType == "FLUX_REGEN_AOE" -> "${bombCost.toInt()} • 10s"
-          p.spec.bombType == "INTERDICTOR_DOME" -> "${bombCost.toInt()} • ${RiftCalibrationState.interdictorBubbleDuration.toInt()}s"
           p.spec.bombType == "MINE" -> "${bombCost.toInt()} • $activeMineCount/6"
           p.spec.bombType == "PROX_SEEKER" -> "${bombCost.toInt()} • $activeProxMissileCount/2"
           else -> "${bombCost.toInt()}"
         }
 
-      // Upper Center Bold Title
-      hudLabelPaint.textSize = (if (bLabel.length >= 9) 7.4f else 8.8f) * dpDensity * arcScale
-      hudLabelPaint.color = Color.argb(bombAlpha, 255, 255, 255)
-      canvas.drawText(bLabel, bX, bY - 1.8f * dpDensity * arcScale, hudLabelPaint)
+      // Authored Graphical Secondary Weapon Icon centered inside circle (or bold X when cancelling)
+      if (engine.isBombCancelActive) {
+        hudLabelPaint.textSize = 12.0f * dpDensity * arcScale
+        hudLabelPaint.color = Color.argb(bombAlpha, 255, 255, 255)
+        canvas.drawText("X", bX, bY - 1.5f * dpDensity * arcScale, hudLabelPaint)
+      } else {
+        val secBmp = RiftSpriteBaker.getSecondaryAbilityIconBitmap(p.spec.bombType)
+        val secIconHalf = bR * 0.64f
+        val secShiftY = -3.0f * dpDensity * arcScale
+        buttonIconDstRect.set(
+          bX - secIconHalf,
+          bY - secIconHalf + secShiftY,
+          bX + secIconHalf,
+          bY + secIconHalf + secShiftY,
+        )
+        buttonIconPaint.alpha = if (hasAirborneSiege || bombAvailable) 245 else 115
+        canvas.drawBitmap(secBmp, null, buttonIconDstRect, buttonIconPaint)
+        buttonIconPaint.alpha = 255
+      }
 
       // Docked Bottom Pill Badge with Vector Flux Prism Icon inline next to bSub
-      val pillW = bR * 1.86f
-      val pillH = 14.5f * dpDensity * arcScale
-      val pillTop = bY + bR * 0.34f
+      val pillW = bR * 1.72f
+      val pillH = 14.0f * dpDensity * arcScale
+      val pillTop = bY + bR * 0.36f
       arcRect.set(bX - pillW * 0.5f, pillTop, bX + pillW * 0.5f, pillTop + pillH)
       hudCircleFillPaint.color = Color.argb(if (bombAvailable) 235 else 175, 4, 10, 22)
       canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleFillPaint)
@@ -5439,12 +5472,17 @@ class RiftArenaView(
       hudCircleStrokePaint.strokeWidth = 2.6f
 
       hudLabelPaint.textSize = 7.4f * dpDensity * arcScale
-      hudLabelPaint.color = Color.argb(bombAlpha, 253, 224, 71)
-      val showPrism = !engine.isBombCancelActive && (hasAirborneSiege || p.bombTimer <= 0.1f)
+      hudLabelPaint.color =
+        if (isToggleSecActive) Color.argb(bombAlpha, 110, 231, 183)
+        else Color.argb(bombAlpha, 253, 224, 71)
+      val showPrism =
+        !engine.isBombCancelActive &&
+          !isToggleSecActive &&
+          p.bombTimer <= 0.1f
       val textW = hudLabelPaint.measureText(bSub)
       if (showPrism) {
-        val prismR = 4.4f * dpDensity * arcScale
-        val gap = 2.5f * dpDensity * arcScale
+        val prismR = 4.0f * dpDensity * arcScale
+        val gap = 2.2f * dpDensity * arcScale
         val totalContentW = prismR * 2f + gap + textW
         val startX = bX - totalContentW * 0.5f
         RiftSpriteBaker.drawFluxPrismIcon(canvas, startX + prismR, pillTop + pillH * 0.5f, prismR, alpha = bombAlpha)
@@ -5537,19 +5575,19 @@ class RiftArenaView(
     canvas.drawCircle(cx, cy, r * 0.86f, hudCircleStrokePaint)
     hudCircleStrokePaint.strokeWidth = 2.6f
 
-    // 2. Enlarged Codex / Playfield Crate Icon centered inside the button
+    // 2. Authored Graphical Crate / Ability Icon centered inside the button
     if (iconBuffType >= 0) {
       val bmp = RiftSpriteBaker.getBuffIconBitmap(iconBuffType)
-      val iconHalf = r * 0.72f
-      nebulaDstRect.set(
+      val iconHalf = r * 0.66f
+      buttonIconDstRect.set(
         cx - iconHalf,
         cy - iconHalf - 2.5f * dpDensity * arcScale,
         cx + iconHalf,
         cy + iconHalf - 2.5f * dpDensity * arcScale,
       )
-      buffGlowPaint.alpha = if (enabled) 250 else 95
-      canvas.drawBitmap(bmp, null, nebulaDstRect, buffGlowPaint)
-      buffGlowPaint.alpha = 255
+      buttonIconPaint.alpha = if (enabled) 245 else 115
+      canvas.drawBitmap(bmp, null, buttonIconDstRect, buttonIconPaint)
+      buttonIconPaint.alpha = 255
     }
 
     // 3. Compact Beveled Bottom Readout Pill (Charge Count + Flux Cost)
@@ -5727,18 +5765,23 @@ class RiftArenaView(
     when (action) {
       MotionEvent.ACTION_DOWN,
       MotionEvent.ACTION_POINTER_DOWN -> {
-        // 1. Check Active Upper-Arc Utility Buttons (SPECIAL BUFF SLOT with drag-to-aim & REPEL)
+        // 1. Check Active Upper-Arc Utility Buttons (SPECIAL BUFF SLOT with universal drag-to-aim & REPEL)
         for (slot in activeUtilitySlots) {
           if (hypot(x - slot.cx, y - slot.cy) <= slot.r * 1.16f) {
             if (slot.type == "SPECIAL") {
-              val normSpec = RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+              val normSpec =
+                when {
+                  p.lanceBeamActive -> "LANCE_BEAM"
+                  p.tractorBeamActive -> "TRACTOR_BEAM"
+                  else -> RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+                }
+              val isBeamSpecial = normSpec == "LANCE_BEAM" || normSpec == "TRACTOR_BEAM"
               val isInstantSpecial =
                 !p.canFire ||
-                  p.tractorBeamActive ||
-                  p.lanceBeamActive ||
                   p.plasmaShieldActive ||
-                  p.specialWeaponCharges <= 0 ||
-                  normSpec in setOf("NOVA_RING", "PLASMA_SHIELD", "TRACTOR_BEAM", "LANCE_BEAM")
+                  (!isBeamSpecial && p.specialWeaponCharges <= 0) ||
+                  (isBeamSpecial && !p.lanceBeamActive && !p.tractorBeamActive && p.specialWeaponCharges <= 0) ||
+                  normSpec in setOf("NOVA_RING", "PLASMA_SHIELD")
               if (isInstantSpecial) {
                 engine.activateUtility("SPECIAL")
                 return true
@@ -5750,7 +5793,7 @@ class RiftArenaView(
               specialHasExitedDeadzone = false
               engine.isSpecialCancelActive = false
               engine.specialStickActive = true
-              engine.specialStickAngle = p.angle
+              engine.specialStickAngle = if (isBeamSpecial && p.beamAimActive) p.beamAimAngle else p.angle
               engine.specialStickDragFrac = 0f
               return true
             }
@@ -5759,7 +5802,7 @@ class RiftArenaView(
           }
         }
 
-        // 2. Check Secondary / Class Ability Concentric Slot
+        // 2. Check Secondary / Class Ability Concentric Slot (universal drag-to-aim including Lance & Tractor)
         if (
           p.respawnTimer <= 0f &&
             hasActiveAirborneSiegeBomb(p) &&
@@ -5779,15 +5822,14 @@ class RiftArenaView(
         if ((p.spec.hasBomb || RiftCalibrationState.forceAllButtonsVisible) &&
           hypot(x - bX, y - bY) <= bR * 1.18f
         ) {
+          val isBeamBomb = p.spec.bombType == "LANCE_BEAM" || p.spec.bombType == "TRACTOR_BEAM"
           val isInstantSelfAbility =
             !p.canFire ||
               p.spec.bombType == "CLOAK_EMP" ||
               p.spec.bombType == "PLASMA_SHIELD" ||
               p.spec.bombType == "REPEL_PULSE" ||
               p.spec.bombType == "NOVA_RING" ||
-              p.spec.bombType == "BURST" ||
-              (p.spec.bombType == "TRACTOR_BEAM" && p.tractorBeamActive) ||
-              (p.spec.bombType == "LANCE_BEAM" && p.lanceBeamActive)
+              p.spec.bombType == "BURST"
           if (isInstantSelfAbility) {
             engine.fireSecondaryBomb(p, p.angle, 0f)
             return true
@@ -5798,7 +5840,7 @@ class RiftArenaView(
           bombHasExitedDeadzone = false
           engine.isBombCancelActive = false
           engine.bombStickActive = true
-          engine.bombStickAngle = p.angle
+          engine.bombStickAngle = if (isBeamBomb && p.beamAimActive) p.beamAimAngle else p.angle
           engine.bombStickMag = 0.2f
           engine.bombStickDragFrac = 0f
           return true
@@ -5938,7 +5980,29 @@ class RiftArenaView(
             val dx = px - bX
             val dy = py - bY
             val dist = hypot(dx, dy)
-            if (dist >= cancelDeadzonePx) {
+            val isBeamBomb = p.spec.bombType == "LANCE_BEAM" || p.spec.bombType == "TRACTOR_BEAM"
+            if (isBeamBomb) {
+              val beamDeadzone = bR * 0.22f
+              if (dist > beamDeadzone) {
+                bombHasExitedDeadzone = true
+                engine.isBombCancelActive = false
+                val aimAng = atan2(dy, dx)
+                engine.bombStickAngle = aimAng
+                engine.bombStickDragFrac = ((dist - beamDeadzone) / (bR * 0.9f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                p.beamAimAngle = aimAng
+                p.beamAimActive = true
+                p.weaponAngle = aimAng
+                p.independentAimActive = true
+                val beamNeedsActivation =
+                  (p.spec.bombType == "LANCE_BEAM" && !p.lanceBeamActive) ||
+                    (p.spec.bombType == "TRACTOR_BEAM" && !p.tractorBeamActive)
+                if (beamNeedsActivation && p.canFire) {
+                  engine.fireSecondaryBomb(p, aimAng, engine.bombStickDragFrac)
+                }
+              } else {
+                engine.bombStickDragFrac = 0f
+              }
+            } else if (dist >= cancelDeadzonePx) {
               bombHasExitedDeadzone = true
               engine.isBombCancelActive = false
               engine.bombStickAngle = atan2(dy, dx)
@@ -5958,7 +6022,36 @@ class RiftArenaView(
             val dx = px - specialAnchorX
             val dy = py - specialAnchorY
             val dist = hypot(dx, dy)
-            if (dist >= cancelDeadzonePx) {
+            val normSpec =
+              when {
+                p.lanceBeamActive -> "LANCE_BEAM"
+                p.tractorBeamActive -> "TRACTOR_BEAM"
+                else -> RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+              }
+            val isBeamSpecial = normSpec == "LANCE_BEAM" || normSpec == "TRACTOR_BEAM"
+            if (isBeamSpecial) {
+              val beamDeadzone = specialAnchorR * 0.22f
+              if (dist > beamDeadzone) {
+                specialHasExitedDeadzone = true
+                engine.isSpecialCancelActive = false
+                val aimAng = atan2(dy, dx)
+                engine.specialStickAngle = aimAng
+                engine.specialStickDragFrac =
+                  ((dist - beamDeadzone) / (specialAnchorR * 0.9f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                p.beamAimAngle = aimAng
+                p.beamAimActive = true
+                p.weaponAngle = aimAng
+                p.independentAimActive = true
+                val beamNeedsActivation =
+                  (normSpec == "LANCE_BEAM" && !p.lanceBeamActive) ||
+                    (normSpec == "TRACTOR_BEAM" && !p.tractorBeamActive)
+                if (beamNeedsActivation && p.canFire && p.specialWeaponCharges > 0) {
+                  engine.activateUtility("SPECIAL", aimAng, engine.specialStickDragFrac)
+                }
+              } else {
+                engine.specialStickDragFrac = 0f
+              }
+            } else if (dist >= cancelDeadzonePx) {
               specialHasExitedDeadzone = true
               engine.isSpecialCancelActive = false
               engine.specialStickAngle = atan2(dy, dx)
@@ -6000,9 +6093,24 @@ class RiftArenaView(
           p.independentAimActive = false
         }
         if (pointerId == bombPointerId || action == MotionEvent.ACTION_CANCEL) {
+          val isBeamBomb = p.spec.bombType == "LANCE_BEAM" || p.spec.bombType == "TRACTOR_BEAM"
           if (action != MotionEvent.ACTION_CANCEL && !engine.isBombCancelActive) {
-            val releasedDrag = if (bombHasExitedDeadzone) engine.bombStickDragFrac else 0f
-            engine.fireSecondaryBomb(p, engine.bombStickAngle, releasedDrag)
+            if (isBeamBomb) {
+              // Crisp tap toggles Lance/Tractor ON or OFF; dragging already fired & steered the beam live
+              if (!bombHasExitedDeadzone) {
+                val tapAim = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
+                engine.fireSecondaryBomb(p, tapAim, 0f)
+              }
+            } else {
+              val releasedAngle =
+                when {
+                  bombHasExitedDeadzone -> engine.bombStickAngle
+                  engine.fireStickHasAimVector -> engine.fireStickAimAngle
+                  else -> p.angle
+                }
+              val releasedDrag = if (bombHasExitedDeadzone) engine.bombStickDragFrac else 0f
+              engine.fireSecondaryBomb(p, releasedAngle, releasedDrag)
+            }
           }
           bombPointerId = MotionEvent.INVALID_POINTER_ID
           bombHasExitedDeadzone = false
@@ -6012,10 +6120,24 @@ class RiftArenaView(
           engine.bombStickDragFrac = 0f
         }
         if (pointerId == specialPointerId || action == MotionEvent.ACTION_CANCEL) {
+          val normSpec =
+            when {
+              p.lanceBeamActive -> "LANCE_BEAM"
+              p.tractorBeamActive -> "TRACTOR_BEAM"
+              else -> RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
+            }
+          val isBeamSpecial = normSpec == "LANCE_BEAM" || normSpec == "TRACTOR_BEAM"
           if (action != MotionEvent.ACTION_CANCEL && !engine.isSpecialCancelActive) {
-            val releasedAngle = if (specialHasExitedDeadzone) engine.specialStickAngle else null
-            val releasedDrag = if (specialHasExitedDeadzone) engine.specialStickDragFrac else 0f
-            engine.activateUtility("SPECIAL", releasedAngle, releasedDrag)
+            if (isBeamSpecial) {
+              if (!specialHasExitedDeadzone) {
+                val tapAim = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
+                engine.activateUtility("SPECIAL", tapAim, 0f)
+              }
+            } else {
+              val releasedAngle = if (specialHasExitedDeadzone) engine.specialStickAngle else null
+              val releasedDrag = if (specialHasExitedDeadzone) engine.specialStickDragFrac else 0f
+              engine.activateUtility("SPECIAL", releasedAngle, releasedDrag)
+            }
           }
           specialPointerId = MotionEvent.INVALID_POINTER_ID
           specialHasExitedDeadzone = false
@@ -6104,6 +6226,79 @@ class RiftArenaView(
         aimGhostFillPaint.color = Color.argb(46, Color.red(col), Color.green(col), Color.blue(col))
         canvas.drawCircle(ex, ey, 28f, aimGhostFillPaint)
         canvas.drawCircle(ex, ey, 28f, aimGhostStrokePaint)
+      }
+      "LANCE_BEAM" -> {
+        val len = 500f * telegraphScale
+        val ex = p.x + cos(aimAngle) * len
+        val ey = p.y + sin(aimAngle) * len
+        aimGhostStrokePaint.color = Color.argb(120, 179, 136, 255)
+        aimGhostStrokePaint.strokeWidth = 10.0f
+        canvas.drawLine(p.x, p.y, ex, ey, aimGhostStrokePaint)
+        aimGhostStrokePaint.color = Color.argb(235, 224, 242, 254)
+        aimGhostStrokePaint.strokeWidth = 2.8f
+        canvas.drawLine(p.x, p.y, ex, ey, aimGhostStrokePaint)
+        aimGhostFillPaint.color = Color.argb(46, 179, 136, 255)
+        canvas.drawCircle(ex, ey, 16f, aimGhostFillPaint)
+        canvas.drawCircle(ex, ey, 16f, aimGhostStrokePaint)
+      }
+      "TRACTOR_BEAM" -> {
+        val len = 380f * telegraphScale
+        val halfCone = 0.34f
+        val leftX = p.x + cos(aimAngle - halfCone) * len
+        val leftY = p.y + sin(aimAngle - halfCone) * len
+        val rightX = p.x + cos(aimAngle + halfCone) * len
+        val rightY = p.y + sin(aimAngle + halfCone) * len
+        aimGhostStrokePaint.color = Color.argb(215, 52, 211, 153)
+        aimGhostStrokePaint.strokeWidth = 2.6f
+        canvas.drawLine(p.x, p.y, leftX, leftY, aimGhostStrokePaint)
+        canvas.drawLine(p.x, p.y, rightX, rightY, aimGhostStrokePaint)
+        arcRect.set(p.x - len, p.y - len, p.x + len, p.y + len)
+        val degStart = Math.toDegrees((aimAngle - halfCone).toDouble()).toFloat()
+        val degSweep = Math.toDegrees((halfCone * 2f).toDouble()).toFloat()
+        canvas.drawArc(arcRect, degStart, degSweep, false, aimGhostStrokePaint)
+      }
+      "SHATTER_CONE", "SHOTGUN" -> {
+        val len = 340f * telegraphScale
+        aimGhostStrokePaint.color = Color.argb(215, 250, 204, 21)
+        aimGhostStrokePaint.strokeWidth = 2.2f
+        for (i in -2..2) {
+          val a = aimAngle + i * 0.13f
+          canvas.drawLine(p.x, p.y, p.x + cos(a) * len, p.y + sin(a) * len, aimGhostStrokePaint)
+        }
+      }
+      "SWARM_DRONES" -> {
+        val len = 320f * telegraphScale
+        aimGhostStrokePaint.color = Color.argb(215, 0, 245, 212)
+        aimGhostStrokePaint.strokeWidth = 2.2f
+        aimGhostFillPaint.color = Color.argb(56, 0, 245, 212)
+        for (i in -2..2) {
+          val a = aimAngle + i * 0.16f
+          val tx = p.x + cos(a) * len
+          val ty = p.y + sin(a) * len
+          canvas.drawLine(p.x, p.y, tx, ty, aimGhostStrokePaint)
+          canvas.drawCircle(tx, ty, 8f, aimGhostFillPaint)
+        }
+      }
+      "CHAKRAM" -> {
+        val pts =
+          engine.computeBounceTrajectory(
+            p,
+            aimAngle,
+            maxBounces = 3,
+            segmentMaxLen = 620f * telegraphScale,
+          )
+        drawRaycastTrajectory(canvas, pts, Color.parseColor("#00F5D4"))
+      }
+      "HOLO_PHANTOM" -> {
+        val len = 220f * telegraphScale
+        val ex = p.x + cos(aimAngle) * len
+        val ey = p.y + sin(aimAngle) * len
+        aimGhostStrokePaint.color = Color.argb(220, 0, 245, 212)
+        aimGhostStrokePaint.strokeWidth = 2.6f
+        canvas.drawLine(p.x, p.y, ex, ey, aimGhostStrokePaint)
+        aimGhostFillPaint.color = Color.argb(46, 0, 245, 212)
+        canvas.drawCircle(ex, ey, 24f, aimGhostFillPaint)
+        canvas.drawCircle(ex, ey, 24f, aimGhostStrokePaint)
       }
       else -> {
         if (dragFrac > 0.04f || engine.bombStickMag > 0.12f) {
@@ -6204,6 +6399,7 @@ class RiftArenaView(
 
     RiftCalibrationState.gamepadConnected = true
     val p = engine.localPlayer
+    val stickSens = RiftCalibrationState.gamepadStickSensitivity.coerceIn(0.60f, 1.80f)
 
     // 1. Left Stick (AXIS_X, AXIS_Y) -> Permanently locked to 360° Flight Thrust, >80% Afterburner & Zero-Friction Drift on Release
     val lx = getCenteredAxis(event, MotionEvent.AXIS_X)
@@ -6212,7 +6408,8 @@ class RiftArenaView(
     val dzL = RiftCalibrationState.gamepadDeadzoneLeft
     if (lMagRaw >= dzL) {
       gamepadLeftStickActive = true
-      val normMag = ((lMagRaw - dzL) / (1f - dzL).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+      val remappedMag = ((lMagRaw - dzL) / (1f - dzL).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+      val normMag = (remappedMag * stickSens).coerceIn(0f, 1f)
       val ang = atan2(ly, lx)
       engine.leftStickActive = true
       engine.leftStickAngle = ang
@@ -6239,7 +6436,8 @@ class RiftArenaView(
     val dzR = RiftCalibrationState.gamepadDeadzoneRight
     if (rMagRaw >= dzR) {
       gamepadRightStickActive = true
-      val normMag = ((rMagRaw - dzR) / (1f - dzR).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+      val remappedMag = ((rMagRaw - dzR) / (1f - dzR).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+      val normMag = (remappedMag * stickSens).coerceIn(0f, 1f)
       val aimA = atan2(ry, rx)
       engine.fireStickHasAimVector = true
       engine.fireStickAimAngle = aimA

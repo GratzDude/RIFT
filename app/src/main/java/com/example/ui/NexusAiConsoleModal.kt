@@ -374,6 +374,9 @@ internal sealed interface OverwatchCircularPrompt {
     val primaryActionEnabled: Boolean = true,
     val primaryActionTestTag: String = "overwatch_info_primary_button",
     val onPrimaryAction: (() -> Unit)? = null,
+    val secondaryActionLabel: String? = null,
+    val secondaryActionTestTag: String = "overwatch_info_secondary_action_btn",
+    val onSecondaryAction: (() -> Unit)? = null,
     val previewHullSkinId: Int? = null,
     val previewFinisherId: Int? = null,
     val previewWarpStyleId: Int? = null,
@@ -1377,6 +1380,7 @@ fun NexusAiConsoleModal(
   engine: RiftGameEngine? = null,
   isInMatch: Boolean = engine?.hasJoinedMatch == true && engine?.isEphemeralPracticeRift != true,
   onEnterPracticeRift: () -> Unit = onCloseModal,
+  onEnterFreePracticeRift: () -> Unit = onEnterPracticeRift,
   onOpenHowToPlayTutorial: () -> Unit = onEnterPracticeRift,
   initialLayoutMode: NexusHubLayoutMode = NexusHubLayoutMode.DECK_ONLY,
   activeModuleKey: String = "NEXUS",
@@ -1531,6 +1535,7 @@ fun NexusAiConsoleModal(
       engine = engine,
       isInMatch = isInMatch,
       onEnterPracticeRift = onEnterPracticeRift,
+      onEnterFreePracticeRift = onEnterFreePracticeRift,
       onOpenHowToPlayTutorial = onOpenHowToPlayTutorial,
       initialLayoutMode = initialLayoutMode,
       activeModuleKey = activeModuleKey,
@@ -1685,6 +1690,7 @@ private class NexusAiConsoleParams(
   val engine: RiftGameEngine?,
   val isInMatch: Boolean,
   val onEnterPracticeRift: () -> Unit,
+  val onEnterFreePracticeRift: () -> Unit,
   val onOpenHowToPlayTutorial: () -> Unit,
   val initialLayoutMode: NexusHubLayoutMode,
   val activeModuleKey: String,
@@ -2838,6 +2844,12 @@ private fun NexusOrbitalHubStageHost(
         }
         params.onEnterPracticeRift()
       },
+      onEnterFreePracticeRift = {
+        if (uiState.chargedShipId in 1..10) {
+          params.onOpenHangarForShip(uiState.chargedShipId)
+        }
+        params.onEnterFreePracticeRift()
+      },
       onOpenHowToPlayTutorial = {
         if (uiState.chargedShipId in 1..10) {
           params.onOpenHangarForShip(uiState.chargedShipId)
@@ -3556,6 +3568,7 @@ private fun OrbitalHubSpatialStage(
   @Suppress("UNUSED_PARAMETER") onToggleBootToNexusHub: (Boolean) -> Unit,
   onLeaveMatch: () -> Unit,
   onEnterPracticeRift: () -> Unit,
+  onEnterFreePracticeRift: () -> Unit = onEnterPracticeRift,
   onOpenHowToPlayTutorial: () -> Unit,
   onCloseModal: () -> Unit,
   onClickCallsign: () -> Unit,
@@ -4517,7 +4530,30 @@ private fun OrbitalHubSpatialStage(
                   isInMatch = isInMatch,
                   shardText = shardText,
                   fluxOrbitRad = fluxOrbitRad,
-                  onOpenHowToPlayTutorial = triggerHubGuidedTourOrFlight,
+                  onOpenHowToPlayTutorial = {
+                    if (isInMatch) {
+                      triggerHubGuidedTourOrFlight()
+                    } else {
+                      onChangeOverwatchPrompt(
+                        OverwatchCircularPrompt.InfoStageInspect(
+                          kicker = "TRAINING & WEAPONS RANGE",
+                          title = "PRACTICE RIFT & TUTORIAL",
+                          badge = "8 HULLS • PAUSE BOTS • LIVE TARGETS",
+                          summary =
+                            "Launch straight into the open Practice Rift weapons range with live target bots and instant 8-hull swapping, or start the step-by-step Guided Tutorial.",
+                          tacticalNote =
+                            "Use PAUSE BOTS in Practice Rift to freeze target hulls and test exact weapon & secondary damage.",
+                          accentHex = 0xFF00F5D4L,
+                          primaryActionLabel = "PRACTICE RIFT >>",
+                          primaryActionTestTag = "overwatch_open_practice_rift_btn",
+                          onPrimaryAction = { onEnterFreePracticeRift() },
+                          secondaryActionLabel = "GUIDED TUTORIAL >>",
+                          secondaryActionTestTag = "overwatch_open_guided_tutorial_btn",
+                          onSecondaryAction = { triggerHubGuidedTourOrFlight() },
+                        ),
+                      )
+                    }
+                  },
                   onClickShards = onClickShards,
                 )
               }
@@ -6659,9 +6695,9 @@ private fun PortBottomTelemetryPod(
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Text(
-        text = "TUTORIAL",
+        text = "PRACTICE / GUIDE",
         color = Color(0xFFFACC15),
-        fontSize = 10.8.sp,
+        fontSize = 10.2.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -6670,9 +6706,9 @@ private fun PortBottomTelemetryPod(
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
-        text = if (isInMatch) "FLIGHT GUIDE" else "HUB & FLIGHT",
+        text = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
         color = Color(0xFFCBD5E1),
-        fontSize = 8.6.sp,
+        fontSize = 8.4.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -9387,72 +9423,166 @@ private fun OverwatchCircularGlassPromptOverlay(
             }
           }
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            if (prompt.primaryActionLabel.isNotBlank() && (prompt.onPrimaryAction != null || !prompt.primaryActionEnabled)) {
-              val isModeRiftCta = prompt.primaryActionTestTag == "overwatch_mode_rift_in_btn"
-              val actionAccent =
-                when {
-                  !prompt.primaryActionEnabled -> Color(0xFF64748B)
-                  isModeRiftCta -> Color(0xFFFACC15)
-                  else -> accentCol
+          val hasSecondaryAction =
+            !prompt.secondaryActionLabel.isNullOrBlank() && prompt.onSecondaryAction != null
+          if (hasSecondaryAction) {
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                if (prompt.primaryActionLabel.isNotBlank() && (prompt.onPrimaryAction != null || !prompt.primaryActionEnabled)) {
+                  val actionAccent = if (!prompt.primaryActionEnabled) Color(0xFF64748B) else accentCol
+                  Box(
+                    modifier =
+                      Modifier.minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .cockpitReticleSurface(
+                          accent = actionAccent,
+                          isSelected = prompt.primaryActionEnabled,
+                          drawCornerTicks = prompt.primaryActionEnabled,
+                          featherAlpha = if (prompt.primaryActionEnabled) 0.56f else 0.24f,
+                        )
+                        .clickable(enabled = prompt.primaryActionEnabled && prompt.onPrimaryAction != null) {
+                          onExecuteInfoStageAction(prompt)
+                        }
+                        .padding(horizontal = 10.dp)
+                        .testTag(prompt.primaryActionTestTag),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = prompt.primaryActionLabel,
+                      color = if (!prompt.primaryActionEnabled) Color(0xFF94A3B8) else Color.White,
+                      fontSize = if (isTabletDeck) 9.8.sp else 8.8.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                    )
+                  }
                 }
+                Box(
+                  modifier =
+                    Modifier.minimumInteractiveComponentSize()
+                      .height(48.dp)
+                      .cockpitReticleSurface(
+                        accent = Color(0xFFFACC15),
+                        isSelected = true,
+                        drawCornerTicks = true,
+                        featherAlpha = 0.50f,
+                      )
+                      .clickable {
+                        prompt.onSecondaryAction?.invoke()
+                        onDismissPrompt()
+                      }
+                      .padding(horizontal = 10.dp)
+                      .testTag(prompt.secondaryActionTestTag),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = prompt.secondaryActionLabel.orEmpty(),
+                    color = Color(0xFFFEF08A),
+                    fontSize = if (isTabletDeck) 9.8.sp else 8.8.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                  )
+                }
+              }
               Box(
                 modifier =
                   Modifier.minimumInteractiveComponentSize()
                     .height(48.dp)
                     .cockpitReticleSurface(
-                      accent = actionAccent,
-                      isSelected = prompt.primaryActionEnabled,
-                      drawCornerTicks = prompt.primaryActionEnabled,
-                      featherAlpha = if (prompt.primaryActionEnabled) 0.56f else 0.24f,
+                      accent = Color(0xFF94A3B8),
+                      isSelected = false,
+                      drawCornerTicks = false,
+                      featherAlpha = 0.28f,
                     )
-                    .clickable(enabled = prompt.primaryActionEnabled && prompt.onPrimaryAction != null) {
-                      onExecuteInfoStageAction(prompt)
-                    }
-                    .padding(horizontal = 16.dp)
-                    .testTag(prompt.primaryActionTestTag),
+                    .clickable { onDismissPrompt() }
+                    .padding(horizontal = 14.dp)
+                    .testTag("overwatch_info_close_button"),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
-                  text = prompt.primaryActionLabel,
-                  color =
-                    when {
-                      !prompt.primaryActionEnabled -> Color(0xFF94A3B8)
-                      isModeRiftCta -> Color(0xFFFEF08A)
-                      else -> Color.White
-                    },
-                  fontSize = if (isTabletDeck) 10.6.sp else 9.6.sp,
+                  text = "CLOSE",
+                  color = Color(0xFFCBD5E1),
+                  fontSize = 8.4.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
                 )
               }
             }
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .cockpitReticleSurface(
-                    accent = Color(0xFF94A3B8),
-                    isSelected = false,
-                    drawCornerTicks = false,
-                    featherAlpha = 0.28f,
-                  )
-                  .clickable { onDismissPrompt() }
-                  .padding(horizontal = 12.dp)
-                  .testTag("overwatch_info_close_button"),
-              contentAlignment = Alignment.Center,
+          } else {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Text(
-                text = "CLOSE",
-                color = Color(0xFFCBD5E1),
-                fontSize = 8.4.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
+              if (prompt.primaryActionLabel.isNotBlank() && (prompt.onPrimaryAction != null || !prompt.primaryActionEnabled)) {
+                val isModeRiftCta = prompt.primaryActionTestTag == "overwatch_mode_rift_in_btn"
+                val actionAccent =
+                  when {
+                    !prompt.primaryActionEnabled -> Color(0xFF64748B)
+                    isModeRiftCta -> Color(0xFFFACC15)
+                    else -> accentCol
+                  }
+                Box(
+                  modifier =
+                    Modifier.minimumInteractiveComponentSize()
+                      .height(48.dp)
+                      .cockpitReticleSurface(
+                        accent = actionAccent,
+                        isSelected = prompt.primaryActionEnabled,
+                        drawCornerTicks = prompt.primaryActionEnabled,
+                        featherAlpha = if (prompt.primaryActionEnabled) 0.56f else 0.24f,
+                      )
+                      .clickable(enabled = prompt.primaryActionEnabled && prompt.onPrimaryAction != null) {
+                        onExecuteInfoStageAction(prompt)
+                      }
+                      .padding(horizontal = 16.dp)
+                      .testTag(prompt.primaryActionTestTag),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = prompt.primaryActionLabel,
+                    color =
+                      when {
+                        !prompt.primaryActionEnabled -> Color(0xFF94A3B8)
+                        isModeRiftCta -> Color(0xFFFEF08A)
+                        else -> Color.White
+                      },
+                    fontSize = if (isTabletDeck) 10.6.sp else 9.6.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                  )
+                }
+              }
+              Box(
+                modifier =
+                  Modifier.minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .cockpitReticleSurface(
+                      accent = Color(0xFF94A3B8),
+                      isSelected = false,
+                      drawCornerTicks = false,
+                      featherAlpha = 0.28f,
+                    )
+                    .clickable { onDismissPrompt() }
+                    .padding(horizontal = 12.dp)
+                    .testTag("overwatch_info_close_button"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "CLOSE",
+                  color = Color(0xFFCBD5E1),
+                  fontSize = 8.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                )
+              }
             }
           }
         }

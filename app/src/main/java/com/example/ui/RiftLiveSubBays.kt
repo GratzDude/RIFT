@@ -4102,6 +4102,10 @@ internal fun HelmLeftSystemsBay(
   var touchSens by remember { mutableStateOf(RiftCalibrationState.touchJoystickSensitivity) }
   var gpDeadLeft by remember { mutableStateOf(RiftCalibrationState.gamepadDeadzoneLeft) }
   var gpDeadRight by remember { mutableStateOf(RiftCalibrationState.gamepadDeadzoneRight) }
+  var gpSens by remember { mutableStateOf(RiftCalibrationState.gamepadStickSensitivity) }
+  var minimapScale by remember { mutableStateOf(RiftCalibrationState.bottomConsoleScale) }
+  var minimapHidden by remember { mutableStateOf(RiftCalibrationState.minimapHidden) }
+  var leftStickScale by remember { mutableStateOf(RiftCalibrationState.leftStickScale) }
   var hudBtnScale by remember { mutableStateOf(RiftCalibrationState.combatArcScale) }
   var hudIdleOpacity by remember { mutableStateOf(RiftCalibrationState.gamepadIdleTouchOpacity) }
   var graphicsTier by remember { mutableIntStateOf(RiftCalibrationState.graphicsQualityTier) }
@@ -4316,7 +4320,7 @@ internal fun HelmLeftSystemsBay(
           )
 
           HelmStepperControlRow(
-            label = "TOUCH SENSITIVITY",
+            label = "TOUCH STICK SENS",
             valueText = String.format(Locale.US, "%.2fx", touchSens),
             onMinus = {
               val v = (touchSens - 0.10f).coerceIn(0.60f, 1.80f)
@@ -4334,7 +4338,7 @@ internal fun HelmLeftSystemsBay(
               onOpenSliderWorkbench(
                 OverwatchCircularPrompt.SliderWorkbench(
                   key = "helm_touch_sens",
-                  title = "TOUCH SENSITIVITY",
+                  title = "TOUCH STICK SENS",
                   subtitle = "Response curve multiplier for virtual twin-stick deflection.",
                   currentValue = touchSens,
                   minValue = 0.60f,
@@ -4437,6 +4441,170 @@ internal fun HelmLeftSystemsBay(
               )
             },
           )
+
+          Box(modifier = Modifier.fillMaxWidth().testTag("helm_pad_stick_sens")) {
+            HelmStepperControlRow(
+              label = "PAD STICK SENS",
+              valueText = String.format(Locale.US, "%.2fx", gpSens),
+              onMinus = {
+                val v = (gpSens - 0.05f).coerceIn(0.60f, 1.80f)
+                gpSens = v
+                RiftCalibrationState.gamepadStickSensitivity = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onPlus = {
+                val v = (gpSens + 0.05f).coerceIn(0.60f, 1.80f)
+                gpSens = v
+                RiftCalibrationState.gamepadStickSensitivity = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onTapRow = {
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_pad_stick_sens",
+                    title = "PAD STICK SENS",
+                    subtitle = "Analog stick sensitivity curve for hardware controllers.",
+                    currentValue = gpSens,
+                    minValue = 0.60f,
+                    maxValue = 1.80f,
+                    stepSize = 0.05f,
+                    defaultValue = 1.00f,
+                    unitSuffix = "x",
+                    accentHex = 0xFFFACC15L,
+                    presets = listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f),
+                    valueFormatter = { String.format(Locale.US, "%.2fx", it) },
+                    onValueChange = {
+                      val v = it.coerceIn(0.60f, 1.80f)
+                      gpSens = v
+                      RiftCalibrationState.gamepadStickSensitivity = v
+                      RiftCalibrationState.savePersistedLayout(context)
+                    },
+                  )
+                )
+              },
+            )
+          }
+
+          Box(modifier = Modifier.fillMaxWidth().testTag("helm_minimap_scale")) {
+            HelmStepperControlRow(
+              label = "MINIMAP SCALE",
+              valueText = if (minimapHidden) "HIDDEN" else String.format(Locale.US, "%.2fx", minimapScale),
+              onMinus = {
+                val v = (minimapScale - 0.05f).coerceIn(0.50f, 1.40f)
+                minimapScale = v
+                minimapHidden = false
+                RiftCalibrationState.bottomConsoleScale = v
+                RiftCalibrationState.minimapHidden = false
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onPlus = {
+                val v = (minimapScale + 0.05f).coerceIn(0.50f, 1.40f)
+                minimapScale = v
+                minimapHidden = false
+                RiftCalibrationState.bottomConsoleScale = v
+                RiftCalibrationState.minimapHidden = false
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onTapRow = {
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_minimap_scale",
+                    title = "MINIMAP SCALE",
+                    subtitle = "Scales the bottom radar minimap independently from combat buttons.",
+                    currentValue = minimapScale,
+                    minValue = 0.50f,
+                    maxValue = 1.40f,
+                    stepSize = 0.05f,
+                    defaultValue = 1.00f,
+                    unitSuffix = "x",
+                    accentHex = 0xFF00F5D4L,
+                    presets = listOf("0.55x" to 0.55f, "0.75x" to 0.75f, "1.0x" to 1.00f, "1.25x" to 1.25f),
+                    valueFormatter = { String.format(Locale.US, "%.2fx", it) },
+                    onValueChange = {
+                      val v = it.coerceIn(0.50f, 1.40f)
+                      minimapScale = v
+                      minimapHidden = false
+                      RiftCalibrationState.bottomConsoleScale = v
+                      RiftCalibrationState.minimapHidden = false
+                      RiftCalibrationState.savePersistedLayout(context)
+                    },
+                  )
+                )
+              },
+            )
+          }
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .chamferedSciFiPodSurface(
+                  isRightSide = false,
+                  primaryBorder = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .clickable {
+                  val next = !minimapHidden
+                  minimapHidden = next
+                  RiftCalibrationState.minimapHidden = next
+                  RiftCalibrationState.savePersistedLayout(context)
+                }
+                .testTag("helm_toggle_minimap_hidden"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON",
+              color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+              fontSize = 8.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+            )
+          }
+
+          Box(modifier = Modifier.fillMaxWidth().testTag("helm_left_stick_scale")) {
+            HelmStepperControlRow(
+              label = "LEFT STICK SCALE",
+              valueText = String.format(Locale.US, "%.2fx", leftStickScale),
+              onMinus = {
+                val v = (leftStickScale - 0.05f).coerceIn(0.70f, 1.40f)
+                leftStickScale = v
+                RiftCalibrationState.leftStickScale = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onPlus = {
+                val v = (leftStickScale + 0.05f).coerceIn(0.70f, 1.40f)
+                leftStickScale = v
+                RiftCalibrationState.leftStickScale = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onTapRow = {
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_left_stick_scale",
+                    title = "LEFT STICK SCALE",
+                    subtitle = "Scales the virtual movement joystick ring independently from buttons.",
+                    currentValue = leftStickScale,
+                    minValue = 0.70f,
+                    maxValue = 1.40f,
+                    stepSize = 0.05f,
+                    defaultValue = 1.00f,
+                    unitSuffix = "x",
+                    accentHex = 0xFF38BDF8L,
+                    presets = listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f),
+                    valueFormatter = { String.format(Locale.US, "%.2fx", it) },
+                    onValueChange = {
+                      val v = it.coerceIn(0.70f, 1.40f)
+                      leftStickScale = v
+                      RiftCalibrationState.leftStickScale = v
+                      RiftCalibrationState.savePersistedLayout(context)
+                    },
+                  )
+                )
+              },
+            )
+          }
 
           HelmStepperControlRow(
             label = "HUD BUTTON SCALE",

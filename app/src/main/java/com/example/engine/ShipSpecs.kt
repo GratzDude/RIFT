@@ -1293,7 +1293,7 @@ data class CustomShipLoadoutSlot(
           "SWARM",
           23,
           "440 Flux • 1.8s CD",
-          "Unleashes 5 zig-zagging hunter micro-drones (130 DMG each) that weave onto hostile hulls.",
+          "Unleashes 5 zig-zagging hunter micro-drones (220 DMG each) that weave onto hostile hulls.",
         ),
         SecondaryAbilityOption(
           "SHATTER_CONE",
@@ -1301,7 +1301,7 @@ data class CustomShipLoadoutSlot(
           "SHATTER",
           22,
           "380 Flux • 0.85s CD",
-          "Unleashes 2 staggered waves of 7 bouncing plasma shards (65 DMG each, 1 wall bounce).",
+          "Unleashes 2 staggered waves of 7 bouncing plasma shards (85 DMG each, 1 wall bounce).",
         ),
         SecondaryAbilityOption(
           "CHAKRAM",
@@ -1309,7 +1309,7 @@ data class CustomShipLoadoutSlot(
           "CHAKRAM",
           22,
           "400 Flux • 0.90s CD",
-          "8-blade kinetic plasma saw-disc (420 DMG • 4 Wall Bounces) that caroms around corners with +10% bank bonus.",
+          "8-blade kinetic plasma saw-disc (520 DMG • 4 Wall Bounces) that caroms around corners with +10% bank bonus.",
         ),
         SecondaryAbilityOption(
           "TRACTOR_BEAM",
@@ -1325,7 +1325,7 @@ data class CustomShipLoadoutSlot(
           "LANCE",
           22,
           "Toggle • 105 Flux/s",
-          "Continuous non-penetrating thermal cutting beam dealing 210 DMG every 0.5s; tap again to shut off.",
+          "Continuous non-penetrating thermal cutting beam dealing 260 DMG every 0.5s; tap again to shut off.",
         ),
         SecondaryAbilityOption(
           "PLASMA_SHIELD",
@@ -1333,7 +1333,7 @@ data class CustomShipLoadoutSlot(
           "PLASMA",
           22,
           "Toggle • 85 Flux/s",
-          "Ignites a superheated 210px crimson-orange corona around your hull dealing 170 DPS to nearby enemies while draining Flux.",
+          "Ignites a superheated 210px crimson-orange corona around your hull dealing 220 DPS to nearby enemies while draining Flux.",
         ),
         SecondaryAbilityOption(
           "HOLO_PHANTOM",
@@ -1715,11 +1715,11 @@ object RiftCodex {
           aimMode = BuffAimMode.AIM_DIRECTIONAL,
           strokeColorHex = "#FB7185",
           fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#FB7185"),
-          summary = "Unleashes a 2-wave 60° cone of 7 bouncing plasma shards (65 DMG each, 1 wall bounce) at 0 Flux cost.",
+          summary = "Unleashes a 2-wave 60° cone of 7 bouncing plasma shards (85 DMG each, 1 wall bounce) at 0 Flux cost.",
           isCustomForged = false,
           projectileSpeed = 860f,
           flightDuration = 1.2f,
-          damage = 65f,
+          damage = 85f,
           blastRadius = 180f,
           wallBounces = 1,
         ),
@@ -1804,11 +1804,11 @@ object RiftCodex {
           aimMode = BuffAimMode.AIM_DIRECTIONAL,
           strokeColorHex = "#00F5D4",
           fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#00F5D4"),
-          summary = "Deploys 5 zig-zagging hunter micro-drones (130 DMG each) that weave onto hostile hulls at 0 Flux cost.",
+          summary = "Deploys 5 zig-zagging hunter micro-drones (220 DMG each) that weave onto hostile hulls at 0 Flux cost.",
           isCustomForged = false,
-          projectileSpeed = 560f,
+          projectileSpeed = 620f,
           flightDuration = 6.5f,
-          damage = 130f,
+          damage = 220f,
           blastRadius = 110f,
         ),
       "TRACTOR_BEAM" to
@@ -1855,11 +1855,11 @@ object RiftCodex {
           aimMode = BuffAimMode.AIM_DIRECTIONAL,
           strokeColorHex = "#A855F7",
           fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#A855F7"),
-          summary = "Toggleable continuous plasma lance (105 Flux/s) that stops on first target or obstacle hit, deals 210 DMG every 0.5s, scales wider/longer with stacks, and clears on toggle off.",
+          summary = "Toggleable continuous plasma lance (105 Flux/s) that stops on first target or obstacle hit, deals 260 DMG every 0.5s, scales wider/longer with stacks, and clears on toggle off.",
           isCustomForged = false,
           projectileSpeed = 0f,
           flightDuration = 12.0f,
-          damage = 210f,
+          damage = 260f,
           blastRadius = 640f,
         ),
       "CHAKRAM" to
@@ -1872,11 +1872,11 @@ object RiftCodex {
           aimMode = BuffAimMode.AIM_DIRECTIONAL,
           strokeColorHex = "#F59E0B",
           fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#F59E0B"),
-          summary = "Launches a high-spin 8-blade kinetic plasma saw-disc (420 Flux damage, 4 wall/barrier bounces, +10% bank bonus) that caroms down corridors at 0 Flux cost.",
+          summary = "Launches a high-spin 8-blade kinetic plasma saw-disc (520 Flux damage, 4 wall/barrier bounces, +10% bank bonus) that caroms down corridors at 0 Flux cost.",
           isCustomForged = false,
           projectileSpeed = 760f,
           flightDuration = 3.4f,
-          damage = 420f,
+          damage = 520f,
           blastRadius = 140f,
           wallBounces = 4,
         ),
@@ -1890,11 +1890,11 @@ object RiftCodex {
           aimMode = BuffAimMode.TAP_INSTANT,
           strokeColorHex = "#FB7185",
           fillColorArgb = SpecialBuffRegistryEntry.fillColorFromStroke("#FB7185"),
-          summary = "Toggleable superheated crimson-orange corona (85 Flux/s) around your hull dealing 170 DPS to nearby enemies (stacks up to 3x radius & damage).",
+          summary = "Toggleable superheated crimson-orange corona (85 Flux/s) around your hull dealing 220 DPS to nearby enemies (stacks up to 3x radius & damage).",
           isCustomForged = false,
           projectileSpeed = 0f,
           flightDuration = 12.0f,
-          damage = 170f,
+          damage = 220f,
           blastRadius = 210f,
           specialEffect = CustomBuffEffect.NONE,
         ),
@@ -2035,17 +2035,17 @@ object RiftCodex {
         "MINE" ->
           SecondaryTuple("Magnetic Proximity Mines (280 Flux • Max 6)", "PROX MINE", 280f, 0.85f, 620f, 0, 0f)
         "SHATTER_CONE" ->
-          SecondaryTuple("Shatter Cone (2x7 Shards)", "SHATTER", 380f, 0.85f, 65f, 1, 260f)
+          SecondaryTuple("Shatter Cone (2x7 Shards)", "SHATTER", 380f, 0.85f, 85f, 1, 260f)
         "CHAKRAM" ->
-          SecondaryTuple("Chakram Ricochet Saw-Disc (4 Bounces)", "CHAKRAM", 400f, 0.90f, 420f, 4, 140f)
+          SecondaryTuple("Chakram Ricochet Saw-Disc (4 Bounces)", "CHAKRAM", 400f, 0.90f, 520f, 4, 140f)
         "HOLO_PHANTOM" ->
           SecondaryTuple("Holo Phantom Projection (6.5s)", "PHANTOM", 400f, 3.5f, 0f, 0, 0f)
         "SWARM_DRONES" ->
-          SecondaryTuple("5-Drone Hunter Swarm", "SWARM", 440f, 1.8f, 130f, 0, 0f)
+          SecondaryTuple("5-Drone Hunter Swarm", "SWARM", 440f, 1.8f, 220f, 0, 0f)
         "TRACTOR_BEAM" ->
           SecondaryTuple("Tractor Web (75 Flux/s)", "TRACTOR", 0f, 0.35f, 0f, 0, 0f)
         "LANCE_BEAM" ->
-          SecondaryTuple("Toggleable Plasma Lance (105 Flux/s)", "LANCE", 0f, 0.35f, 210f, 0, 0f)
+          SecondaryTuple("Toggleable Plasma Lance (105 Flux/s)", "LANCE", 0f, 0.35f, 260f, 0, 0f)
         "CLOAK_EMP" ->
           SecondaryTuple("Stealth Cloak + 0-Flux Decloak EMP", "CLOAK", 0f, 4.5f, 0f, 0, 0f)
         "SIEGE" ->
@@ -2053,7 +2053,7 @@ object RiftCodex {
         "INTERDICTOR_DOME" ->
           SecondaryTuple("Two-Way Stasis (320 Flux • 6.0s)", "STASIS", 320f, 8.5f, 0f, 0, 0f)
         "PLASMA_SHIELD" ->
-          SecondaryTuple("Toggleable Plasma Shield (85 Flux/s)", "PLASMA", 0f, 0.35f, 170f, 0, 0f)
+          SecondaryTuple("Toggleable Plasma Shield (85 Flux/s)", "PLASMA", 0f, 0.35f, 220f, 0, 0f)
         "FLUX_REGEN_AOE" ->
           SecondaryTuple("Flux Conduit Field (320 Flux • 8.0s)", "CONDUIT", 320f, 9.0f, 0f, 0, 0f)
         else ->
@@ -2556,7 +2556,7 @@ object RiftCodex {
         title = "SWARM (+1 CHARGE • 0 FLUX)",
         dropRatePercent = 8,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Loads +1 Swarm charge (up to 3) into your Special Buff Button. Launches 5 zig-zagging hunter micro-drones (130 Flux each) at 0 Flux cost!",
+        effectSummary = "Loads +1 Swarm charge (up to 3) into your Special Buff Button. Launches 5 zig-zagging hunter micro-drones (220 Flux each) at 0 Flux cost!",
         tacticalNote = "Unleash all 5 weaving micro-drones down corridors to overwhelm evasive interceptors!",
       ),
       PowerUpCodexEntry(
@@ -2565,7 +2565,7 @@ object RiftCodex {
         title = "SHATTER CONE (+2 CHARGES • 0 FLUX)",
         dropRatePercent = 7,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Loads +2 Shatter Cone charges (up to 4) into your Special Buff Button. Unleashes 2 staggered waves of 7 bouncing shards (65 DMG each, 1 bounce)!",
+        effectSummary = "Loads +2 Shatter Cone charges (up to 4) into your Special Buff Button. Unleashes 2 staggered waves of 7 bouncing shards (85 DMG each, 1 bounce)!",
         tacticalNote = "Bank close-quarters shard waves around corners for +10% ricochet damage!",
       ),
       PowerUpCodexEntry(
@@ -2574,7 +2574,7 @@ object RiftCodex {
         title = "CHAKRAM (+2 CHARGES • 4 BOUNCES)",
         dropRatePercent = 8,
         category = "BUCKET A: SPECIAL BUFF SLOT (0 FLUX)",
-        effectSummary = "Loads +2 Chakram charges (up to 4) into your Special Buff Button. Hurls an 8-blade kinetic plasma saw-disc (420 Flux damage) that bounces up to 4 times off walls and barriers!",
+        effectSummary = "Loads +2 Chakram charges (up to 4) into your Special Buff Button. Hurls an 8-blade kinetic plasma saw-disc (520 Flux damage) that bounces up to 4 times off walls and barriers!",
         tacticalNote = "Bank the spinning Chakram off corridor walls to cleave targets on the rebound with +10% bank bonus!",
       ),
       PowerUpCodexEntry(
@@ -2592,7 +2592,7 @@ object RiftCodex {
         title = "LANCE BEAM (TOGGLE • 105 FLUX/S)",
         dropRatePercent = 7,
         category = "BUCKET A: SPECIAL BUFF SLOT (ACTIVE TOGGLE)",
-        effectSummary = "Fires a continuous non-penetrating plasma lance (105 Flux/s) that stops on first ship or obstacle hit, deals 210 DMG every 0.5s, scales wider/longer per stack, and clears on toggle off.",
+        effectSummary = "Fires a continuous non-penetrating plasma lance (105 Flux/s) that stops on first ship or obstacle hit, deals 260 DMG every 0.5s, scales wider/longer per stack, and clears on toggle off.",
         tacticalNote = "Stack Lance crates before activating for a wide, long-reach thermal cutting beam!",
       ),
       PowerUpCodexEntry(
@@ -2601,7 +2601,7 @@ object RiftCodex {
         title = "PLASMA SHIELD (TOGGLE • 85 FLUX/S)",
         dropRatePercent = 7,
         category = "BUCKET A: SPECIAL BUFF SLOT (ACTIVE TOGGLE)",
-        effectSummary = "Ignites a pulsing crimson-orange plasma corona (210px..270px) around your hull dealing 170 DPS to nearby enemies while draining 85 Flux/s (auto-disables at 150 Flux).",
+        effectSummary = "Ignites a pulsing crimson-orange plasma corona (210px..270px) around your hull dealing 220 DPS to nearby enemies while draining 85 Flux/s (auto-disables at 150 Flux).",
         tacticalNote = "Dive into close-quarters dogfights with up to 3 stacks to punish interceptors hugging your flanks!",
       ),
       PowerUpCodexEntry(

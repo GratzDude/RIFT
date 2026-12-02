@@ -349,8 +349,11 @@ fun RiftHudOverlay(
  var rootScreenSize by remember { mutableStateOf(IntSize(1920, 1080)) }
  var bottomConsoleWidthPx by remember { mutableIntStateOf(0) }
  val density = LocalDensity.current
- val bottomConsoleSpreadDp = remember(bottomConsoleWidthPx, RiftCalibrationState.bottomConsoleScale, density) {
-  val measuredDp = if (bottomConsoleWidthPx > 0) with(density) { (bottomConsoleWidthPx * RiftCalibrationState.bottomConsoleScale).toDp().value } else 0f
+ val bottomRadarConsoleScale =
+  if (RiftCalibrationState.minimapHidden && !uiUnlocked) 1.0f
+  else RiftCalibrationState.bottomConsoleScale.coerceIn(0.50f, 1.40f)
+ val bottomConsoleSpreadDp = remember(bottomConsoleWidthPx, bottomRadarConsoleScale, density) {
+  val measuredDp = if (bottomConsoleWidthPx > 0) with(density) { (bottomConsoleWidthPx * bottomRadarConsoleScale).toDp().value } else 0f
   max(480f, measuredDp + 64f).dp
  }
 
@@ -367,9 +370,10 @@ fun RiftHudOverlay(
   val tutorialPhaseRad =
    ((System.currentTimeMillis() % 6283L) / 1000f) + (tickRead * 0.0001f)
 
-  // Stationary, non-jumping Top-Left [+ ADD BOT] & [CLEAR BOTS] buttons in Practice Rift
+  // Stationary, non-jumping Top-Left [+ ADD BOT], [PAUSE BOTS] & [CLEAR BOTS] buttons in Practice Rift
   if (engine.isEphemeralPracticeRift && !uiUnlocked) {
    val botCount = engine.activePracticeBotCount()
+   val botsPaused = if (tickRead >= Int.MIN_VALUE) engine.practiceBotsPaused else false
    val highlightAddBot = activeTutorialStep == PracticeTutorialStep.ADD_BOT_AND_NEXUS
    Row(
     modifier =
@@ -404,6 +408,31 @@ fun RiftHudOverlay(
        text = if (botCount > 0) "+ ADD BOT ($botCount)" else "+ ADD BOT",
        color = if (highlightAddBot) Color(0xFFFEF08A) else Color(0xFF00F5D4),
        fontSize = (9.2f * textScale).sp,
+       fontWeight = FontWeight.Black,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+      )
+     }
+     Box(
+      modifier =
+       Modifier.minimumInteractiveComponentSize()
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .background(if (botsPaused) Color(0xEE2B1E05) else Color(0xEE060D1A))
+        .border(
+         width = 1.2.dp,
+         color = if (botsPaused) Color(0xFFFACC15) else Color(0xFF00F5D4),
+         shape = RoundedCornerShape(10.dp),
+        )
+        .clickable { engine.togglePracticeBotsPaused() }
+        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .testTag("practice_pause_bots_btn"),
+      contentAlignment = Alignment.Center,
+     ) {
+      Text(
+       text = if (botsPaused) "BOTS PAUSED" else "PAUSE BOTS",
+       color = if (botsPaused) Color(0xFFFACC15) else Color(0xFF00F5D4),
+       fontSize = (9.0f * textScale).sp,
        fontWeight = FontWeight.Black,
        fontFamily = FontFamily.Monospace,
        style = WingTelemetryTextStyle,
@@ -470,7 +499,7 @@ fun RiftHudOverlay(
      horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
      Text(
-      text = "TUTORIAL",
+      text = if (activeTutorialStep != null) "TUTORIAL" else "RANGE",
       color = Color(0xFF00F5D4),
       fontSize = (9.0f * textScale).sp,
       fontWeight = FontWeight.Black,
@@ -478,17 +507,17 @@ fun RiftHudOverlay(
       style = WingTelemetryTextStyle,
       modifier = Modifier.padding(end = 3.dp),
      )
-     for (hullId in 1..10) {
+     val activeCosmicHulls = remember { RiftCodex.getAllTenShips() }
+     activeCosmicHulls.forEach { hullSpec ->
+      val hullId = hullSpec.id
       val isActiveHull = player.shipId == hullId
       val hullCode =
        when (hullId) {
-        1 -> "VIP"
-        2 -> "RIC"
-        3 -> "SUP"
-        4 -> "GOL"
-        5 -> "TWN"
-        6 -> "DIS"
-        7 -> "VAL"
+        1 -> "PLS"
+        4 -> "QSR"
+        5 -> "ORI"
+        6 -> "UMB"
+        7 -> "SOL"
         8 -> "MNT"
         9 -> "ECL"
         else -> "FRM"
@@ -1186,6 +1215,12 @@ fun RiftHudOverlay(
    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
    label = "minimap_expand_scale",
   )
+  LaunchedEffect(RiftCalibrationState.minimapHidden, uiUnlocked) {
+   if (RiftCalibrationState.minimapHidden && !uiUnlocked) {
+    radarExpandCollapseJob?.cancel()
+    isRadarExpanded = false
+   }
+  }
   val isRadarOnTop = isRadarExpanded || radarExpandScale > 1.02f
 
   Column(
@@ -1201,10 +1236,6 @@ fun RiftHudOverlay(
       }
      } else Modifier
     )
-    .graphicsLayer {
-     scaleX = RiftCalibrationState.bottomConsoleScale; scaleY = RiftCalibrationState.bottomConsoleScale
-     transformOrigin = TransformOrigin(0.5f, 1f)
-    }
     .onSizeChanged { bottomConsoleWidthPx = it.width }
     .padding(bottom = 8.dp).testTag("hud_bottom_console"),
    horizontalAlignment = Alignment.CenterHorizontally,
@@ -1267,12 +1298,18 @@ fun RiftHudOverlay(
       radarExpandCollapseJob = radarScope.launch { delay(3000L); isRadarExpanded = false }
      }
     },
-    modifier = Modifier.zIndex(if (isRadarOnTop) 40f else 1f),
+    modifier =
+     Modifier.zIndex(if (isRadarOnTop) 40f else 1f)
+      .graphicsLayer {
+       scaleX = bottomRadarConsoleScale
+       scaleY = bottomRadarConsoleScale
+       transformOrigin = TransformOrigin(0.5f, 1f)
+      },
    )
   }
 
   val brakeRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_BRAKE_BTN) }
-  val brakeEffScale = (RiftCalibrationState.bottomConsoleScale * brakeRec.pixelScale).coerceIn(0.55f, 2.0f)
+  val brakeEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * brakeRec.pixelScale).coerceIn(0.55f, 2.0f)
   val brakingActive = engine.autoBraking && speed > 0
   UnifiedThreeRingCockpitButton(
    title = "BRAKE",
@@ -1294,6 +1331,7 @@ fun RiftHudOverlay(
    },
    borderWeight = brakeRec.borderWeight,
    sizeDp = 50.dp,
+   isBrakeIcon = true,
    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, end = bottomConsoleSpreadDp)
     .offset { IntOffset(RiftCalibrationState.brakeBtnOffset.x.roundToInt(), RiftCalibrationState.brakeBtnOffset.y.roundToInt()) }
     .graphicsLayer {
@@ -1318,7 +1356,7 @@ fun RiftHudOverlay(
   val isNativeMulti = player.spec.supportsNativeMultifire
   if (isNativeMulti || uiUnlocked || RiftCalibrationState.forceAllButtonsVisible) {
    val multiRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_MULTI_BTN) }
-   val multiEffScale = (RiftCalibrationState.bottomConsoleScale * multiRec.pixelScale).coerceIn(0.55f, 2.0f)
+   val multiEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * multiRec.pixelScale).coerceIn(0.55f, 2.0f)
    val multiCharges = player.multiShotCharges
    val topMultiLabel = if (player.spec.isParallelTwin) "TWIN" else "MULTI"
    val subLabel = when {
@@ -1348,6 +1386,8 @@ fun RiftHudOverlay(
     },
     borderWeight = multiRec.borderWeight,
     sizeDp = 50.dp,
+    iconBuffType = 8,
+    iconEnabled = isNativeMulti,
     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, start = bottomConsoleSpreadDp)
      .offset { IntOffset(RiftCalibrationState.multiBtnOffset.x.roundToInt(), RiftCalibrationState.multiBtnOffset.y.roundToInt()) }
      .graphicsLayer {
@@ -1996,6 +2036,7 @@ private fun SymmetricBottomConsoleLayout(
   }
  }
 
+ val hideMinimap = RiftCalibrationState.minimapHidden && !uiUnlocked
  SubcomposeLayout(modifier = modifier) { constraints ->
   val unbounded = Constraints()
   val probeLeft = subcompose("probe_left") { LeftWingInner(false) }.first().measure(unbounded)
@@ -2005,23 +2046,33 @@ private fun SymmetricBottomConsoleLayout(
   val wingFixedConstraints = Constraints.fixed(sharedWingW, sharedWingH)
 
   val leftPlaceable = subcompose("left_wing") { LeftWingInner(true) }.first().measure(wingFixedConstraints)
-  val radarPlaceable = subcompose("radar") {
-   CircularRadarMinimap(engine, frameTick, rootScreenSize, isRadarExpanded, radarExpandScale, onToggleRadarExpand, uiUnlocked)
-  }.first().measure(unbounded)
   val rightPlaceable = subcompose("right_wing") { RightWingInner(true) }.first().measure(wingFixedConstraints)
-
   val gapPx = consoleGap.roundToPx()
-  val totalW = (leftPlaceable.width + gapPx + radarPlaceable.width + gapPx + rightPlaceable.width).coerceAtMost(constraints.maxWidth)
-  val totalH = max(radarPlaceable.height, sharedWingH)
 
-  layout(totalW, totalH) {
-   val wingY = (totalH - sharedWingH) / 2
-   val radarY = (totalH - radarPlaceable.height) / 2
-   leftPlaceable.placeRelative(0, wingY, zIndex = 1f)
-   val radarX = leftPlaceable.width + gapPx
-   val rightX = radarX + radarPlaceable.width + gapPx
-   rightPlaceable.placeRelative(rightX, wingY, zIndex = 1f)
-   radarPlaceable.placeRelative(radarX, radarY, zIndex = if (isRadarExpanded) 30f else 2f)
+  if (hideMinimap) {
+   val totalW = (leftPlaceable.width + gapPx + rightPlaceable.width).coerceAtMost(constraints.maxWidth)
+   val totalH = sharedWingH
+   layout(totalW, totalH) {
+    leftPlaceable.placeRelative(0, 0, zIndex = 1f)
+    rightPlaceable.placeRelative(leftPlaceable.width + gapPx, 0, zIndex = 1f)
+   }
+  } else {
+   val radarPlaceable = subcompose("radar") {
+    CircularRadarMinimap(engine, frameTick, rootScreenSize, isRadarExpanded, radarExpandScale, onToggleRadarExpand, uiUnlocked)
+   }.first().measure(unbounded)
+
+   val totalW = (leftPlaceable.width + gapPx + radarPlaceable.width + gapPx + rightPlaceable.width).coerceAtMost(constraints.maxWidth)
+   val totalH = max(radarPlaceable.height, sharedWingH)
+
+   layout(totalW, totalH) {
+    val wingY = (totalH - sharedWingH) / 2
+    val radarY = (totalH - radarPlaceable.height) / 2
+    leftPlaceable.placeRelative(0, wingY, zIndex = 1f)
+    val radarX = leftPlaceable.width + gapPx
+    val rightX = radarX + radarPlaceable.width + gapPx
+    rightPlaceable.placeRelative(rightX, wingY, zIndex = 1f)
+    radarPlaceable.placeRelative(radarX, radarY, zIndex = if (isRadarExpanded) 30f else 2f)
+   }
   }
  }
 }
@@ -2384,6 +2435,9 @@ private fun UnifiedThreeRingCockpitButton(
  subColor: Color,
  borderWeight: Float = 1.0f,
  sizeDp: Dp = 50.dp,
+ iconBuffType: Int = -1,
+ iconEnabled: Boolean = true,
+ isBrakeIcon: Boolean = false,
  modifier: Modifier = Modifier,
 ) {
  Box(modifier = modifier.size(sizeDp), contentAlignment = Alignment.Center) {
@@ -2399,8 +2453,37 @@ private fun UnifiedThreeRingCockpitButton(
    drawCircle(Color.White.copy(alpha = 0.55f), r * 0.82f, Offset(cx, cy), style = Stroke(width = 1.0.dp.toPx()))
    val specR = r * 0.74f
    drawArc(Color.White.copy(alpha = 0.45f), 205f, 130f, false, Offset(cx - specR, cy - specR), Size(specR * 2f, specR * 2f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+   if (isBrakeIcon) {
+    val iconCy = cy - r * 0.14f
+    val chevW = r * 0.34f
+    val chevH = r * 0.28f
+    val strokeW = 2.2.dp.toPx()
+    val chevronColor = if (sub == "ACTIVE") Color(0xFFFEF08A) else Color(0xFFE0F2FE)
+    // Retro-thruster twin reverse chevrons + arrestor bar
+    drawLine(chevronColor, Offset(cx - chevW, iconCy - chevH), Offset(cx, iconCy - chevH * 0.12f), strokeW, StrokeCap.Round)
+    drawLine(chevronColor, Offset(cx + chevW, iconCy - chevH), Offset(cx, iconCy - chevH * 0.12f), strokeW, StrokeCap.Round)
+    drawLine(strokeColor, Offset(cx - chevW * 0.85f, iconCy + chevH * 0.10f), Offset(cx, iconCy + chevH * 0.86f), strokeW, StrokeCap.Round)
+    drawLine(strokeColor, Offset(cx + chevW * 0.85f, iconCy + chevH * 0.10f), Offset(cx, iconCy + chevH * 0.86f), strokeW, StrokeCap.Round)
+    drawLine(chevronColor.copy(alpha = 0.9f), Offset(cx - chevW * 0.78f, iconCy + chevH * 1.08f), Offset(cx + chevW * 0.78f, iconCy + chevH * 1.08f), 1.8.dp.toPx(), StrokeCap.Round)
+   }
   }
-  Text(title, color = Color.White, fontSize = 8.0.sp, fontWeight = FontWeight.Black, style = CompactCircleTextStyle, maxLines = 1, modifier = Modifier.offset(y = (-6).dp))
+  if (iconBuffType >= 0) {
+   val iconBmp =
+    remember(iconBuffType, RiftVisualForgeState.visualRevision, RiftSpriteBaker.spriteVisualRevision) {
+     RiftSpriteBaker.getBuffIconBitmap(iconBuffType).asImageBitmap()
+    }
+   Image(
+    bitmap = iconBmp,
+    contentDescription = title,
+    filterQuality = FilterQuality.High,
+    modifier =
+     Modifier.size(sizeDp * 0.58f)
+      .offset(y = (-4).dp)
+      .graphicsLayer { alpha = if (iconEnabled) 0.96f else 0.45f },
+   )
+  } else if (!isBrakeIcon) {
+   Text(title, color = Color.White, fontSize = 8.0.sp, fontWeight = FontWeight.Black, style = CompactCircleTextStyle, maxLines = 1, modifier = Modifier.offset(y = (-6).dp))
+  }
   Box(
    modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).clip(RoundedCornerShape(5.dp))
     .background(Color(0xF0040A16)).border(1.dp, strokeColor, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),

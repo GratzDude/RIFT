@@ -4088,6 +4088,25 @@ object RiftSpriteBaker {
     }
   }
 
+  fun getPrimaryWeaponIconForShip(spec: ShipSpec): Bitmap {
+    val archetype =
+      if (spec.id == 10 || spec.isCustomModularFrame) {
+        RiftCodex.activeCustomShipSlot.primaryArchetype
+      } else {
+        when (spec.id) {
+          1 -> "SNIPER_RAIL"
+          4 -> "HEAVY_PLASMA"
+          5 -> "PARALLEL_AUTOCANNON"
+          6 -> "ION_NEEDLER"
+          7 -> "TRI_PRISM"
+          8 -> "TWIN_SCATTER"
+          9 -> "ANGLED_PULSE"
+          else -> "LIGHT_PULSE"
+        }
+      }
+    return getPrimaryWeaponIconBitmap(archetype)
+  }
+
   private fun normalizeSecondaryIconCode(rawCode: String): String {
     val clean = rawCode.trim().uppercase()
     return when {

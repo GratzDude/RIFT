@@ -104,7 +104,9 @@ object RiftCalibrationState {
   var gamepadConnected by mutableStateOf(false)
   var gamepadDeadzoneLeft by mutableFloatStateOf(0.12f)
   var gamepadDeadzoneRight by mutableFloatStateOf(0.18f)
+  var gamepadStickSensitivity by mutableFloatStateOf(1.0f)
   var gamepadIdleTouchOpacity by mutableFloatStateOf(0.28f)
+  var minimapHidden by mutableStateOf(false)
 
   // Live Touch Controls, Display Frame Pacing & Voice Preferences (Helm Systems)
   var touchFloatingJoystick by mutableStateOf(true)
@@ -279,7 +281,7 @@ object RiftCalibrationState {
   var seekerDamage by mutableFloatStateOf(680f)          // 680 Flux warhead damage
   var shatterWaves by mutableIntStateOf(2)               // 2 rapid waves
   var shatterPelletsPerWave by mutableIntStateOf(7)      // 7 bouncing shards per wave
-  var shatterPelletDamage by mutableFloatStateOf(65f)    // 65 Flux per shard
+  var shatterPelletDamage by mutableFloatStateOf(85f)    // 85 Flux per shard
   var novaBoltCount by mutableIntStateOf(24)             // 24 radial ricochet bolts
   var novaBoltDamage by mutableFloatStateOf(135f)        // 135 Flux per bolt
   var novaBoltSpeed by mutableFloatStateOf(860f)         // 860 px/s bolt velocity
@@ -453,8 +455,8 @@ object RiftCalibrationState {
       title = "Bottom Radar Size",
       unit = "x",
       description = "Resizes the bottom radar and stat wings.",
-      min = 0.60f, max = 1.60f, step = 0.05f, decimals = 2,
-      getter = { bottomConsoleScale }, setter = { bottomConsoleScale = it.coerceIn(0.60f, 1.60f) },
+      min = 0.50f, max = 1.40f, step = 0.05f, decimals = 2,
+      getter = { bottomConsoleScale }, setter = { bottomConsoleScale = it.coerceIn(0.50f, 1.40f) },
     )
     list += CalibrationParamDescriptor(
       key = "combatArcScale",
@@ -462,8 +464,8 @@ object RiftCalibrationState {
       title = "Right Buttons Size",
       unit = "x",
       description = "Resizes the right-hand fire stick and ability buttons.",
-      min = 0.60f, max = 1.60f, step = 0.05f, decimals = 2,
-      getter = { combatArcScale }, setter = { combatArcScale = it.coerceIn(0.60f, 1.60f) },
+      min = 0.70f, max = 1.40f, step = 0.05f, decimals = 2,
+      getter = { combatArcScale }, setter = { combatArcScale = it.coerceIn(0.70f, 1.40f) },
     )
     list += CalibrationParamDescriptor(
       key = "leftStickScale",
@@ -471,8 +473,8 @@ object RiftCalibrationState {
       title = "Left Stick Size",
       unit = "x",
       description = "Resizes the left movement stick.",
-      min = 0.60f, max = 1.60f, step = 0.05f, decimals = 2,
-      getter = { leftStickScale }, setter = { leftStickScale = it.coerceIn(0.60f, 1.60f) },
+      min = 0.70f, max = 1.40f, step = 0.05f, decimals = 2,
+      getter = { leftStickScale }, setter = { leftStickScale = it.coerceIn(0.70f, 1.40f) },
     )
     list += CalibrationParamDescriptor(
       key = "safeZoneScale",
@@ -520,6 +522,15 @@ object RiftCalibrationState {
       description = "Controller right stick deadzone.",
       min = 0.05f, max = 0.35f, step = 0.01f, decimals = 2,
       getter = { gamepadDeadzoneRight }, setter = { gamepadDeadzoneRight = it.coerceIn(0.05f, 0.35f) },
+    )
+    list += CalibrationParamDescriptor(
+      key = "gamepadStickSensitivity",
+      tabIndex = 1,
+      title = "Gamepad Stick Sensitivity",
+      unit = "x",
+      description = "Analog deflection sensitivity multiplier for hardware controller thumbsticks.",
+      min = 0.60f, max = 1.80f, step = 0.05f, decimals = 2,
+      getter = { gamepadStickSensitivity }, setter = { gamepadStickSensitivity = it.coerceIn(0.60f, 1.80f) },
     )
     list += CalibrationParamDescriptor(
       key = "wallElasticity",
@@ -1494,7 +1505,7 @@ object RiftCalibrationState {
       stasisBarrierDuration = 45.0f
       shatterWaves = 2
       shatterPelletsPerWave = 7
-      shatterPelletDamage = 65f
+      shatterPelletDamage = 85f
       holoPhantomDuration = 6.5f
       repelRadius = 360f
       overchargeSurgePctPerStack = 0.06f
@@ -1749,7 +1760,12 @@ object RiftCalibrationState {
 
     touchFloatingJoystick = prefs.getBoolean("touchFloatingJoystick", true)
     touchJoystickDeadzone = prefs.getFloat("touchJoystickDeadzone", 0.08f).coerceIn(0.02f, 0.30f)
-    touchJoystickSensitivity = prefs.getFloat("touchJoystickSensitivity", 1.0f).coerceIn(0.50f, 2.00f)
+    touchJoystickSensitivity = prefs.getFloat("touchJoystickSensitivity", 1.0f).coerceIn(0.60f, 1.80f)
+    gamepadStickSensitivity = prefs.getFloat("gamepad_stick_sensitivity", 1.0f).coerceIn(0.60f, 1.80f)
+    minimapHidden = prefs.getBoolean("minimap_hidden", false)
+    bottomConsoleScale = prefs.getFloat("bottom_console_scale", bottomConsoleScale).coerceIn(0.50f, 1.40f)
+    leftStickScale = prefs.getFloat("left_stick_scale", leftStickScale).coerceIn(0.70f, 1.40f)
+    combatArcScale = prefs.getFloat("combat_arc_scale", combatArcScale).coerceIn(0.70f, 1.40f)
     swapLeftRightControls = prefs.getBoolean("swapLeftRightControls", false)
     graphicsQualityTier = prefs.getInt("graphicsQualityTier", 2).coerceIn(0, 2)
     preferMaxRefreshRate = prefs.getBoolean("preferMaxRefreshRate", true)
@@ -1827,7 +1843,7 @@ object RiftCalibrationState {
               k == "plasmaRiftDamagePct" && abs(loadedVal - 0.10f) < 0.005f -> desc.setter(0.08f)
               k == "shatterWaves" && abs(loadedVal - 3f) < 0.1f -> desc.setter(2f)
               k == "shatterPelletsPerWave" && abs(loadedVal - 9f) < 0.1f -> desc.setter(7f)
-              k == "shatterPelletDamage" && abs(loadedVal - 55f) < 0.5f -> desc.setter(65f)
+              k == "shatterPelletDamage" && (abs(loadedVal - 55f) < 0.5f || abs(loadedVal - 65f) < 0.5f) -> desc.setter(85f)
               k == "holoPhantomDuration" && abs(loadedVal - 8.0f) < 0.1f -> desc.setter(6.5f)
               k == "overchargeSurgePctPerStack" && abs(loadedVal - 0.08f) < 0.002f -> desc.setter(0.06f)
               k == "cloakDrainPerSec" && loadedVal >= 150f -> desc.setter(36f)
@@ -1853,6 +1869,10 @@ object RiftCalibrationState {
     fctFontSizePx = 14.0f
     labelTextScale = 1.0f
     fctScale = 1.0f
+    bottomConsoleScale = bottomConsoleScale.coerceIn(0.50f, 1.40f)
+    leftStickScale = leftStickScale.coerceIn(0.70f, 1.40f)
+    combatArcScale = combatArcScale.coerceIn(0.70f, 1.40f)
+    gamepadStickSensitivity = gamepadStickSensitivity.coerceIn(0.60f, 1.80f)
     applyCalibrationChangesLive(engine, null)
   }
 
@@ -1893,7 +1913,12 @@ object RiftCalibrationState {
     editor.putInt("bindMultiToggle", bindMultiToggle)
     editor.putBoolean("touchFloatingJoystick", touchFloatingJoystick)
     editor.putFloat("touchJoystickDeadzone", touchJoystickDeadzone.coerceIn(0.02f, 0.30f))
-    editor.putFloat("touchJoystickSensitivity", touchJoystickSensitivity.coerceIn(0.50f, 2.00f))
+    editor.putFloat("touchJoystickSensitivity", touchJoystickSensitivity.coerceIn(0.60f, 1.80f))
+    editor.putFloat("gamepad_stick_sensitivity", gamepadStickSensitivity.coerceIn(0.60f, 1.80f))
+    editor.putBoolean("minimap_hidden", minimapHidden)
+    editor.putFloat("bottom_console_scale", bottomConsoleScale.coerceIn(0.50f, 1.40f))
+    editor.putFloat("left_stick_scale", leftStickScale.coerceIn(0.70f, 1.40f))
+    editor.putFloat("combat_arc_scale", combatArcScale.coerceIn(0.70f, 1.40f))
     editor.putBoolean("swapLeftRightControls", swapLeftRightControls)
     editor.putInt("graphicsQualityTier", graphicsQualityTier.coerceIn(0, 2))
     editor.putBoolean("preferMaxRefreshRate", preferMaxRefreshRate)
@@ -1970,7 +1995,7 @@ object RiftCalibrationState {
     stasisBarrierDuration = 45.0f
     shatterWaves = 2
     shatterPelletsPerWave = 7
-    shatterPelletDamage = 65f
+    shatterPelletDamage = 85f
     holoPhantomDuration = 6.5f
     repelRadius = 360f
     overchargeSurgePctPerStack = 0.06f
@@ -2008,6 +2033,12 @@ object RiftCalibrationState {
     spectatorBoxOffset = Offset.Zero
     idleWarningBannerOffset = Offset.Zero
 
+    gamepadStickSensitivity = 1.0f
+    minimapHidden = false
+    bottomConsoleScale = 1.0f
+    leftStickScale = 1.0f
+    combatArcScale = 1.0f
+
     buffModeOverride = "FFA"
     buffTargetCountOverride = null
     resetControllerBindingsToDefault(null)
@@ -2015,6 +2046,35 @@ object RiftCalibrationState {
     RiftSoundSynthesizer.resetAudioForgeToDefaults()
 
     applyCalibrationChangesLive(engine, context)
+  }
+
+  fun resetLayoutOffsets(context: Context? = null) {
+    topBarOffset = Offset.Zero
+    buffBarOffset = Offset.Zero
+    killLogOffset = Offset.Zero
+    bottomConsoleOffset = Offset.Zero
+    combatArcOffset = Offset.Zero
+    leftStickOffset = Offset.Zero
+    fireStickOffset = Offset.Zero
+    bombBtnOffset = Offset.Zero
+    repelBtnOffset = Offset.Zero
+    burstBtnOffset = Offset.Zero
+    brakeBtnOffset = Offset.Zero
+    multiBtnOffset = Offset.Zero
+    calibrationBtnOffset = Offset.Zero
+    nexusBtnOffset = Offset.Zero
+    toastContainerOffset = Offset.Zero
+    spectatorBoxOffset = Offset.Zero
+    idleWarningBannerOffset = Offset.Zero
+    bottomConsoleScale = 1.0f
+    leftStickScale = 1.0f
+    combatArcScale = 1.0f
+    gamepadStickSensitivity = 1.0f
+    minimapHidden = false
+    calibrationRevision++
+    if (context != null) {
+      savePersistedLayout(context)
+    }
   }
 
   /**
