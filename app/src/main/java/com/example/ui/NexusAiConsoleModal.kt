@@ -5124,6 +5124,11 @@ private fun OrbitalHubSpatialStage(
                 onOpenSliderWorkbench = { wb ->
                   onChangeOverwatchPrompt(wb)
                 },
+                onDismissSliderWorkbench = {
+                  if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
+                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                  }
+                },
               )
             }
             RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> {
@@ -5592,6 +5597,11 @@ private fun OrbitalHubSpatialStage(
                 },
                 onInspectShipStage = { shipId ->
                   onChangeOverwatchPrompt(OverwatchCircularPrompt.ShipInspect(shipId, hideChargeButton = true))
+                },
+                onDismissCodexInspect = {
+                  if (overwatchPrompt is OverwatchCircularPrompt.InfoStageInspect) {
+                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                  }
                 },
               )
             }
@@ -9196,7 +9206,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           Text(
             text = prompt.kicker.uppercase(Locale.US),
             color = accentCol,
-            fontSize = if (isTabletDeck) 9.0.sp else 8.0.sp,
+            fontSize = if (isTabletDeck) 10.0.sp else 9.5.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 0.7.sp,
@@ -9372,7 +9382,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           Text(
             text = prompt.title,
             color = Color.White,
-            fontSize = if (hasLiveCosmeticPreview) 10.6.sp else 11.4.sp,
+            fontSize = if (hasLiveCosmeticPreview) 11.4.sp else 13.5.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -9394,12 +9404,12 @@ private fun OverwatchCircularGlassPromptOverlay(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               if (prompt.showResonanceCrest) {
-                ResonanceCrestIcon(sizeDp = 11.dp)
+                ResonanceCrestIcon(sizeDp = 12.dp)
               }
               Text(
                 text = prompt.badge,
                 color = accentCol,
-                fontSize = 8.4.sp,
+                fontSize = 9.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -9416,8 +9426,8 @@ private fun OverwatchCircularGlassPromptOverlay(
               Text(
                 text = prompt.summary,
                 color = Color(0xFFE2E8F0),
-                fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
-                lineHeight = if (isTabletDeck) 11.2.sp else 10.2.sp,
+                fontSize = if (isTabletDeck) 9.6.sp else 9.0.sp,
+                lineHeight = if (isTabletDeck) 12.2.sp else 11.4.sp,
                 fontFamily = FontFamily.SansSerif,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -9434,7 +9444,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = prompt.tacticalNote,
                     color = Color(0xFFCBD5E1),
-                    fontSize = if (isTabletDeck) 8.6.sp else 7.8.sp,
+                    fontSize = if (isTabletDeck) 9.4.sp else 8.8.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
@@ -9450,16 +9460,16 @@ private fun OverwatchCircularGlassPromptOverlay(
             Column(
               modifier =
                 Modifier.fillMaxWidth()
-                  .heightIn(max = if (isTabletDeck) 118.dp else 82.dp)
+                  .heightIn(max = if (isTabletDeck) 136.dp else 102.dp)
                   .verticalScroll(rememberScrollState()),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(3.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               Text(
                 text = prompt.summary,
                 color = Color(0xFFE2E8F0),
-                fontSize = if (isTabletDeck) 9.4.sp else 8.4.sp,
-                lineHeight = if (isTabletDeck) 12.6.sp else 11.2.sp,
+                fontSize = if (isTabletDeck) 11.2.sp else 10.8.sp,
+                lineHeight = if (isTabletDeck) 15.0.sp else 14.5.sp,
                 fontFamily = FontFamily.SansSerif,
                 textAlign = TextAlign.Center,
               )
@@ -9467,8 +9477,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                 Text(
                   text = prompt.tacticalNote,
                   color = Color(0xFFCBD5E1),
-                  fontSize = if (isTabletDeck) 9.6.sp else 8.6.sp,
-                  lineHeight = if (isTabletDeck) 12.6.sp else 11.2.sp,
+                  fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
+                  lineHeight = if (isTabletDeck) 14.4.sp else 14.0.sp,
                   fontWeight = FontWeight.SemiBold,
                   fontFamily = FontFamily.Monospace,
                   textAlign = TextAlign.Center,
@@ -9563,7 +9573,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 Text(
                   text = "CLOSE",
                   color = Color(0xFFCBD5E1),
-                  fontSize = 8.4.sp,
+                  fontSize = 10.0.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                 )
@@ -9632,7 +9642,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 Text(
                   text = "CLOSE",
                   color = Color(0xFFCBD5E1),
-                  fontSize = 8.4.sp,
+                  fontSize = 10.0.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                 )

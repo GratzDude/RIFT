@@ -2170,19 +2170,31 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
   }
 }
 
+data class RiftTelemetryUploadResult(
+  val ok: Boolean,
+  val quotaPause: Boolean,
+  val detail: String,
+)
+
 object RiftTelemetryUploader {
-  suspend fun uploadSessionToGoogleDrive(
+  suspend fun uploadSessionToGoogleDriveDetailed(
     uid: String,
     payloadJson: String,
     webhookUrl: String = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL,
     token: String = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN,
-  ): Pair<Boolean, Boolean> =
+  ): RiftTelemetryUploadResult =
     withContext(Dispatchers.IO) {
       val cleanUrl = webhookUrl.trim()
       val cleanToken = token.trim()
       val cleanPayload = payloadJson.trim()
-      if (cleanUrl.isBlank() || cleanToken.isBlank() || cleanPayload.isBlank()) {
-        return@withContext false to false
+      if (cleanUrl.isBlank()) {
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "NO WEBHOOK URL")
+      }
+      if (cleanToken.isBlank()) {
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "NO SECRET TOKEN")
+      }
+      if (cleanPayload.isBlank()) {
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "EMPTY PAYLOAD")
       }
       var postConn: HttpURLConnection? = null
       var followConn: HttpURLConnection? = null
@@ -2219,7 +2231,11 @@ object RiftTelemetryUploader {
           postConn.disconnect()
           postConn = null
           if (location.isBlank()) {
-            return@withContext false to false
+            return@withContext RiftTelemetryUploadResult(
+              ok = false,
+              quotaPause = false,
+              detail = "HTTP $initialCode (CHECK SCRIPT ACCESS)",
+            )
           }
           followConn =
             (URL(location).openConnection() as HttpURLConnection).apply {
@@ -2237,15 +2253,38 @@ object RiftTelemetryUploader {
         }
 
         if (finalCode == 429 || finalCode == 503) {
-          return@withContext false to true
+          return@withContext RiftTelemetryUploadResult(
+            ok = false,
+            quotaPause = true,
+            detail = "HTTP $finalCode DRIVE QUOTA",
+          )
         }
         val parsed = runCatching { JSONObject(responseBody) }.getOrNull()
         if (parsed != null) {
           if (parsed.optBoolean("quotaPause", false)) {
-            return@withContext false to true
+            val err = parsed.optString("error", "DRIVE QUOTA").trim().ifEmpty { "DRIVE QUOTA" }
+            return@withContext RiftTelemetryUploadResult(
+              ok = false,
+              quotaPause = true,
+              detail = "ERR: ${err.uppercase(Locale.US).take(42)}",
+            )
           }
           if (parsed.optBoolean("ok", false)) {
-            return@withContext true to false
+            val modeLabel = parsed.optString("mode", "saved").trim().ifEmpty { "saved" }.uppercase(Locale.US)
+            return@withContext RiftTelemetryUploadResult(
+              ok = true,
+              quotaPause = false,
+              detail = "OK ($modeLabel)",
+            )
+          }
+          val err = parsed.optString("error", "").trim()
+          if (err.isNotEmpty()) {
+            val looksQuota = err.lowercase(Locale.US).let { it.contains("quota") || it.contains("rate") || it.contains("exceeded") }
+            return@withContext RiftTelemetryUploadResult(
+              ok = false,
+              quotaPause = looksQuota,
+              detail = "ERR: ${err.uppercase(Locale.US).take(42)}",
+            )
           }
         }
         val lower = responseBody.lowercase(Locale.US)
@@ -2255,18 +2294,41 @@ object RiftTelemetryUploader {
             lower.contains("too many times") ||
             lower.contains("exceeded")
         if (looksLikeQuota) {
-          return@withContext false to true
+          return@withContext RiftTelemetryUploadResult(
+            ok = false,
+            quotaPause = true,
+            detail = "DRIVE QUOTA EXCEEDED",
+          )
         }
-        false to false
+        RiftTelemetryUploadResult(
+          ok = false,
+          quotaPause = false,
+          detail = "HTTP $finalCode (CHECK SCRIPT ACCESS)",
+        )
       } catch (e: CancellationException) {
         throw e
-      } catch (_: Throwable) {
-        false to false
+      } catch (ex: Throwable) {
+        val exName = ex.javaClass.simpleName.ifBlank { "ERROR" }.uppercase(Locale.US)
+        RiftTelemetryUploadResult(
+          ok = false,
+          quotaPause = false,
+          detail = "NET: $exName",
+        )
       } finally {
         runCatching { postConn?.disconnect() }
         runCatching { followConn?.disconnect() }
       }
     }
+
+  suspend fun uploadSessionToGoogleDrive(
+    uid: String,
+    payloadJson: String,
+    webhookUrl: String = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL,
+    token: String = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN,
+  ): Pair<Boolean, Boolean> {
+    val res = uploadSessionToGoogleDriveDetailed(uid, payloadJson, webhookUrl, token)
+    return res.ok to res.quotaPause
+  }
 
   private fun readResponseBodySafe(conn: HttpURLConnection, code: Int): String {
     val stream = if (code in 200..299) conn.inputStream else conn.errorStream

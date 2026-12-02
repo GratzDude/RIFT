@@ -874,27 +874,73 @@ class RiftGameEngine(
   fun countTotalHeldBuffsInRift(): Int = ships.sumOf { countHeldBuffs(it) }
 
   fun computeTotalRiftBuffBudget(): Int {
+    if (isEphemeralPracticeRift) {
+      return max(12, ships.size * 2)
+    }
     val shipCount = ships.size.coerceAtLeast(1)
     val customMult = (currentCustomGame?.crateSpawnMult ?: 1.0f).coerceIn(0f, 3f)
-    return (shipCount * 2f * customMult).roundToInt().coerceAtLeast(0)
+    if (customMult <= 0.001f) return 0
+    val raw = (shipCount * 2f * customMult).roundToInt()
+    return max(6, raw)
   }
 
   fun computeAvailablePlayfieldCrateSlots(): Int =
     (computeTotalRiftBuffBudget() - countTotalHeldBuffsInRift()).coerceAtLeast(0)
 
-  private fun respawnReleasedBuffCrates(releasedBuffs: Int) {
+  private fun respawnReleasedBuffCrates(
+    releasedBuffs: Int,
+    dropNearX: Float = Float.NaN,
+    dropNearY: Float = Float.NaN,
+  ) {
     if (releasedBuffs <= 0) return
     val toRespawn = min(releasedBuffs, (computeAvailablePlayfieldCrateSlots() - greens.size).coerceAtLeast(0))
-    repeat(toRespawn) {
+    if (toRespawn <= 0) return
+    var remaining = toRespawn
+    if (!dropNearX.isNaN() && !dropNearY.isNaN()) {
+      val (dropX, dropY) = resolveClearCrateDropPosition(dropNearX, dropNearY)
+      greens.add(
+        GreenCrate(
+          x = dropX,
+          y = dropY,
+          spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
+          buffType = rollRandomCrateBuffType(),
+        )
+      )
+      shockwaves.add(ShockwaveEntity(dropX, dropY, 10f, 110f, Color.parseColor("#10B981")))
+      remaining--
+    }
+    repeat(remaining) {
       spawnGreenCrate()
     }
   }
 
   private fun addCrateWithConservation(x: Float, y: Float, buffType: Int = rollRandomCrateBuffType()) {
+    val totalBudget = computeTotalRiftBuffBudget()
+    if (totalBudget <= 0) return
     val availableSlots = computeAvailablePlayfieldCrateSlots()
-    if (availableSlots <= 0) return
-    while (greens.size >= availableSlots && greens.isNotEmpty()) {
-      greens.removeAt(0)
+    if (greens.size >= availableSlots && greens.isNotEmpty()) {
+      var farthestIdx = -1
+      var farthestDistSq = -1f
+      for (i in greens.indices) {
+        val g = greens[i]
+        val dx = g.x - x
+        val dy = g.y - y
+        val dSq = dx * dx + dy * dy
+        if (dSq > farthestDistSq) {
+          farthestDistSq = dSq
+          farthestIdx = i
+        }
+      }
+      if (farthestIdx >= 0) {
+        greens[farthestIdx] =
+          GreenCrate(
+            x = x,
+            y = y,
+            spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
+            buffType = buffType,
+          )
+        return
+      }
     }
     greens.add(
       GreenCrate(
@@ -3592,7 +3638,7 @@ class RiftGameEngine(
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
     spawnInitialSpatialAnomalies()
-    val initialCap = getEffectiveBuffCap()
+    val initialCap = computeAvailablePlayfieldCrateSlots()
     repeat(initialCap) { spawnGreenCrate() }
     bakeStaticRadarBitmap()
   }
@@ -4317,6 +4363,13 @@ class RiftGameEngine(
     ships.clear()
     ships.addAll(updated)
     applyArmadaRosterToSectorShips()
+    pendingBuffSpawns.clear()
+    val rosterCrateTarget = computeAvailablePlayfieldCrateSlots()
+    if (RiftCalibrationState.buffRespawnFrequency > 0.001f || greens.isEmpty()) {
+      while (greens.size < rosterCrateTarget) {
+        if (!spawnGreenCrate()) break
+      }
+    }
   }
 
   fun pushKillFeedEntry(
@@ -8770,7 +8823,7 @@ class RiftGameEngine(
       clearShipToggleBuffs(target, clearSlotIfActive = true)
       target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
       target.hasBouncingBulletsUpgrade = false
-      respawnReleasedBuffCrates(releasedBuffs)
+      respawnReleasedBuffCrates(releasedBuffs, dropNearX = target.x, dropNearY = target.y)
 
       if (target.isLocalPlayer || hypot(target.x - localPlayer.x, target.y - localPlayer.y) < 1100f) {
         sfx.playExplosion()
@@ -9724,7 +9777,7 @@ class RiftGameEngine(
     clearShipToggleBuffs(target, clearSlotIfActive = true)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
-    respawnReleasedBuffCrates(releasedBuffs)
+    respawnReleasedBuffCrates(releasedBuffs, dropNearX = target.x, dropNearY = target.y)
 
     if (target.isLocalPlayer || hypot(target.x - localPlayer.x, target.y - localPlayer.y) < 1100f) {
       sfx.playExplosion()
@@ -9784,7 +9837,13 @@ class RiftGameEngine(
   private fun destroyShipFromPlasmaRift(target: ShipEntity) {
     if (target.respawnTimer > 0f) return
     val victimPreDeathBounty = target.bounty
-    recordAndResetShipLife(target, endReason = "PLASMA_RIFT", minDurationSec = 0.35f)
+    val releasedBuffs = countHeldBuffs(target)
+    recordAndResetShipLife(
+      ship = target,
+      endReason = "PLASMA_RIFT",
+      minDurationSec = 0.35f,
+      heldBuffsSnapshot = releasedBuffs,
+    )
     target.flux = 0f
     target.deathX = target.x
     target.deathY = target.y
@@ -9805,9 +9864,15 @@ class RiftGameEngine(
     target.maxFluxOverchargeStacks = 0
     target.pickupMagnetStacks = 0
     target.damageShieldStacks = 0
-    clearShipToggleBuffs(target, clearSlotIfActive = false)
+    target.multiShotCharges = 0
+    target.repels = target.spec.initialRepels
+    target.specialWeaponType = "NONE"
+    target.specialWeaponCharges = 0
+    target.specialWeaponStacks = 0
+    clearShipToggleBuffs(target, clearSlotIfActive = true)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
+    respawnReleasedBuffCrates(releasedBuffs, dropNearX = target.x, dropNearY = target.y)
 
     if (target.isLocalPlayer || hypot(target.x - localPlayer.x, target.y - localPlayer.y) < 1100f) {
       sfx.playExplosion()
@@ -10171,6 +10236,13 @@ class RiftGameEngine(
       return
     }
 
+    if (bot.plasmaShieldActive) {
+      if (fluxRatio < 0.30f || primaryTarget == null || primaryTargetDist > 340f) {
+        activateShipSpecialBuff(bot)
+      }
+      return
+    }
+
     if (bot.specialWeaponCharges <= 0 || bot.specialWeaponType == "NONE") return
     val normType = RiftCodex.normalizeSpecialBuffId(bot.specialWeaponType)
     val shouldTrigger =
@@ -10185,6 +10257,9 @@ class RiftGameEngine(
             (primaryTarget != null && primaryTargetDist in 620f..1600f)
         "SHATTER_CONE", "NOVA_RING" -> primaryTarget != null && primaryTargetDist < 480f
         "SEEKER_TORPEDO", "SWARM_DRONES", "PROX_SEEKER" -> primaryTarget != null && primaryTargetDist < 1200f
+        "CHAKRAM" -> primaryTarget != null && primaryTargetDist < 820f
+        "PLASMA_SHIELD" -> fluxRatio > 0.50f && primaryTarget != null && primaryTargetDist < 245f
+        "FLUX_REGEN_AOE" -> fluxRatio < 0.65f
         "TRACTOR_BEAM" ->
           fluxRatio > 0.55f &&
             primaryTarget != null &&
@@ -10796,7 +10871,9 @@ class RiftGameEngine(
           ships
             .filter { it.id != bot.id && areAllied(bot, it) && it.respawnTimer <= 0f && !(isInLobbyStaging && it.isLocalPlayer) }
             .minByOrNull { hypot(it.x - bot.x, it.y - bot.y) }
-        val wingCrate = if (bot.specialWeaponCharges == 0 || fluxRatio < 0.78f) findNearestSupplyCrateForBot(bot, maxSearchDist = 720f) else null
+        val wingCrate =
+          if (countHeldBuffs(bot) < 2 || fluxRatio < 0.55f) findNearestSupplyCrateForBot(bot, maxSearchDist = 720f)
+          else null
 
         val committedToDuel = nearestEnemy != null && nearestDist <= 520f && bot.flux > bot.maxFlux * 0.30f
         if (incomingThreatAngle != null) {
@@ -10849,10 +10926,14 @@ class RiftGameEngine(
       // BRAIN 5: SECTOR CONVERGENCE (HVT bounty hunting, aggressive crate stacking & safe standoff positioning)
       else -> {
         val ffaCrate =
-          findNearestSupplyCrateForBot(
-            bot,
-            maxSearchDist = if (bot.specialWeaponCharges < 2 || fluxRatio < 0.76f) 980f else 480f,
-          )
+          if (countHeldBuffs(bot) < 2 || fluxRatio < 0.55f) {
+            findNearestSupplyCrateForBot(
+              bot,
+              maxSearchDist = if (bot.specialWeaponCharges < 2 || fluxRatio < 0.55f) 980f else 480f,
+            )
+          } else {
+            null
+          }
         val nearbyEnemyCount =
           ships.count {
             !(isInLobbyStaging && it.isLocalPlayer) &&
@@ -11663,6 +11744,7 @@ class RiftGameEngine(
     }
 
     // Advance pending buff replacement spawns and maintain closed 2x-ships buff conservation budget
+    val totalBuffBudget = computeTotalRiftBuffBudget()
     val targetBuffCap = computeAvailablePlayfieldCrateSlots()
     if (pendingBuffSpawns.isNotEmpty()) {
       val spawnIter = pendingBuffSpawns.listIterator()
@@ -11678,12 +11760,22 @@ class RiftGameEngine(
         }
       }
     }
-    if (RiftCalibrationState.buffRespawnFrequency > 0.001f || greens.isEmpty()) {
-      while (greens.size + pendingBuffSpawns.size < targetBuffCap) {
-        if (!spawnGreenCrate()) break
+    while (pendingBuffSpawns.isNotEmpty() && greens.size + pendingBuffSpawns.size > targetBuffCap) {
+      pendingBuffSpawns.removeAt(pendingBuffSpawns.lastIndex)
+    }
+    if (greens.size + pendingBuffSpawns.size < targetBuffCap && RiftCalibrationState.buffRespawnFrequency > 0.001f) {
+      if (greens.isEmpty()) {
+        spawnGreenCrate()
+      }
+      val deficit = (targetBuffCap - (greens.size + pendingBuffSpawns.size)).coerceAtLeast(0)
+      repeat(deficit) {
+        val jitter = (Random.nextFloat() * 1.5f - 0.75f)
+        val baseDelay = (RiftCalibrationState.buffBaseRespawnDelay + jitter).coerceAtLeast(0.5f)
+        val effectiveDelay = (baseDelay / RiftCalibrationState.buffRespawnFrequency).coerceAtLeast(0.45f)
+        pendingBuffSpawns.add(effectiveDelay)
       }
     }
-    while (greens.size > targetBuffCap && greens.isNotEmpty()) {
+    while (greens.size > totalBuffBudget && greens.isNotEmpty()) {
       val removed = greens.removeAt(greens.size - 1)
       if (particles.size < 90) {
         for (i in 0 until 6) {
@@ -12460,12 +12552,6 @@ class RiftGameEngine(
         }
         if (hypot(s.x - gr.x, s.y - gr.y) < effectivePickupDist) {
           greens.removeAt(gIdx)
-          if (RiftCalibrationState.buffRespawnFrequency > 0.001f) {
-            val jitter = (Random.nextFloat() * 1.5f - 0.75f)
-            val baseDelay = (RiftCalibrationState.buffBaseRespawnDelay + jitter).coerceAtLeast(0.5f)
-            val effectiveDelay = baseDelay / RiftCalibrationState.buffRespawnFrequency
-            pendingBuffSpawns.add(effectiveDelay)
-          }
           val pickupBty =
             if (gr.buffType == 6) RiftCalibrationState.fullChargeCrateBounty else RiftCalibrationState.cratePickupBounty
           s.bounty += pickupBty
@@ -12533,6 +12619,15 @@ class RiftGameEngine(
               s.thrustOverchargeStacks = min(3, s.thrustOverchargeStacks + 1)
               s.turnOverchargeStacks = min(3, s.turnOverchargeStacks + 1)
             }
+          }
+          if (
+            RiftCalibrationState.buffRespawnFrequency > 0.001f &&
+              greens.size + pendingBuffSpawns.size < computeAvailablePlayfieldCrateSlots()
+          ) {
+            val jitter = (Random.nextFloat() * 1.5f - 0.75f)
+            val baseDelay = (RiftCalibrationState.buffBaseRespawnDelay + jitter).coerceAtLeast(0.5f)
+            val effectiveDelay = baseDelay / RiftCalibrationState.buffRespawnFrequency
+            pendingBuffSpawns.add(effectiveDelay)
           }
           s.lifeBuffsCollected++
           if (s.isLocalPlayer) {

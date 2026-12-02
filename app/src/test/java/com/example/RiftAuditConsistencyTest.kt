@@ -2008,6 +2008,137 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must contain Build #201", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 201 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build202_closedCrateEconomy_plasmaRiftDrop_practiceFloor_andBotAntiHoard() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+
+    // 1. Practice Rift enforces >= 12 buff budget floor and does NOT pop existing playfield crates mid-flight
+    testEngine.enterEphemeralPracticeRift(startTutorial = false)
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+    val practiceBudget = testEngine.computeTotalRiftBuffBudget()
+    assertTrue("Practice Rift must maintain at least a 12-buff floor (was $practiceBudget)", practiceBudget >= 12)
+    val player = testEngine.localPlayer
+    player.x = 1400f
+    player.y = 1400f
+    player.respawnTimer = 0f
+    player.specialWeaponType = "CHAKRAM"
+    player.specialWeaponCharges = 2
+    player.specialWeaponStacks = 2
+    player.hasBouncingBulletsUpgrade = true
+    player.speedOverchargeStacks = 2
+    player.thrustOverchargeStacks = 2
+    val cratesBeforeStep = testEngine.greens.size
+    assertTrue("Practice Rift should have playfield crates present before stepping", cratesBeforeStep > 0)
+    // Even if held + playfield temporarily exceeds budget, stepSimulation must never pop existing crates mid-flight
+    val excessBefore = testEngine.greens.size + testEngine.countTotalHeldBuffsInRift()
+    testEngine.stepSimulation(0.05f)
+    assertTrue(
+      "Existing playfield crates must not vanish mid-flight (before=$cratesBeforeStep, after=${testEngine.greens.size}, excessBefore=$excessBefore)",
+      testEngine.greens.size >= cratesBeforeStep - 1 && testEngine.greens.size > 0,
+    )
+
+    // 2. Pending buff spawns must not inflate when playfield is already at or above available slots
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+    val availableAtStart = testEngine.computeAvailablePlayfieldCrateSlots()
+    assertTrue("Ranked mode must expose positive available crate slots", availableAtStart >= 6)
+    testEngine.pendingBuffSpawns.clear()
+    repeat(6) { testEngine.pendingBuffSpawns.add(1.0f) }
+    testEngine.stepSimulation(0.05f)
+    assertTrue(
+      "pendingBuffSpawns (${testEngine.pendingBuffSpawns.size}) must be trimmed to remaining free slots",
+      testEngine.greens.size + testEngine.pendingBuffSpawns.size <= testEngine.computeAvailablePlayfieldCrateSlots() + 2,
+    )
+
+    // 3. Projectile kill drops first released crate visibly near wreckage
+    val projVictim = testEngine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
+    val vx = 1450f
+    val vy = 1450f
+    projVictim.x = vx
+    projVictim.y = vy
+    projVictim.phaseShieldTimer = 0f
+    projVictim.flux = 30f
+    projVictim.specialWeaponType = "PLASMA_SHIELD"
+    projVictim.specialWeaponCharges = 1
+    projVictim.specialWeaponStacks = 1
+    projVictim.hasBouncingBulletsUpgrade = true
+    testEngine.greens.clear()
+    testEngine.pendingBuffSpawns.clear()
+    testEngine.applyProjectileDamage(
+      target = projVictim,
+      attackerId = testEngine.localPlayer.id,
+      attackerIsHuman = true,
+      rawDamage = 600f,
+      impactAngle = 0f,
+    )
+    assertTrue(
+      "Projectile elimination of buffed ship must drop a visible crate near wreckage",
+      testEngine.greens.any { kotlin.math.hypot(it.x - vx, it.y - vy) < 260f },
+    )
+    assertEquals("Eliminated ship held buffs must reset to 0", 0, testEngine.countHeldBuffs(projVictim))
+
+    // 4. Plasma Rift shear kill resets held buffs and drops a visible crate near wreckage
+    val riftVictim = testEngine.ships.first { !it.isLocalPlayer && it.id != projVictim.id && it.respawnTimer <= 0f }
+    val rx = 1700f
+    val ry = 1700f
+    riftVictim.x = rx
+    riftVictim.y = ry
+    riftVictim.vx = 0f
+    riftVictim.vy = 0f
+    riftVictim.respawnTimer = 0f
+    riftVictim.phaseShieldTimer = 0f
+    riftVictim.plasmaRiftTickTimer = 0f
+    riftVictim.flux = 5f
+    riftVictim.specialWeaponType = "FLUX_REGEN_AOE"
+    riftVictim.specialWeaponCharges = 1
+    riftVictim.specialWeaponStacks = 1
+    riftVictim.speedOverchargeStacks = 2
+    testEngine.greens.clear()
+    testEngine.pendingBuffSpawns.clear()
+    testEngine.anomalies.clear()
+    testEngine.anomalies.add(
+      SpatialAnomalyEntity(
+        id = "test_plasma_rift_202",
+        type = AnomalyType.PLASMA_RIFT,
+        x = rx,
+        y = ry,
+        physicalRadius = 180f,
+        life = 20f,
+        maxLife = 20f,
+      )
+    )
+    testEngine.stepSimulation(0.05f)
+    assertTrue("Ship inside Plasma Rift at low Flux must be eliminated by shear", riftVictim.respawnTimer > 0f)
+    assertEquals("Plasma Rift kill must reset held buffs to 0", 0, testEngine.countHeldBuffs(riftVictim))
+    assertTrue(
+      "Plasma Rift kill of buffed ship must drop a visible crate safely outside the Plasma Rift rim (greens=${testEngine.greens.size})",
+      testEngine.greens.any { kotlin.math.hypot(it.x - rx, it.y - ry) < 420f },
+    )
+
+    // 5. Google Drive diagnostic uploader returns clean detail string when unconfigured
+    val uploadDiag =
+      kotlinx.coroutines.runBlocking {
+        com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDriveDetailed(
+          uid = "pilot_202",
+          payloadJson = "{}",
+          webhookUrl = "",
+          token = "",
+        )
+      }
+    assertFalse("Blank webhook URL must return ok=false", uploadDiag.ok)
+    assertTrue("Diagnostic detail must be non-blank", uploadDiag.detail.isNotBlank())
+
+    // 6. Version & cumulative changelog lockstep for Builds #202-#204
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 204", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 204)
+    assertTrue("Changelog must contain Build #202", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 202 })
+    assertTrue("Changelog must contain Build #203", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 203 })
+    assertTrue("Changelog must contain Build #204", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 204 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

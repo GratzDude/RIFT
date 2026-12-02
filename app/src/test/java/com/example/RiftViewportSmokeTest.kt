@@ -530,9 +530,43 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 7. Pilot Dossier Bay -> Return to Hub
+    // 7. Pilot Dossier Bay (Left Identity + 3-Tab Right: CAREER / HULLS / TELEMETRY) -> Return to Hub
     clickFirstTag("nexus_top_callsign")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_scoop_window_identifier",
+        "dossier_left_identity_bay",
+        "dossier_right_career_bay",
+        "dossier_right_tab_0",
+        "dossier_right_tab_1",
+        "dossier_right_tab_2",
+      ),
+    )
+    clickFirstTag("dossier_right_tab_0")
+    assertAllVisibleTagsInsideRoot(listOf("dossier_career_stats_grid"))
+    assertNoBannedCopyOrEmojis()
+
+    clickFirstTag("dossier_right_tab_1")
+    val perShipNodes =
+      composeTestRule.onAllNodesWithTag("dossier_per_ship_mastery", useUnmergedTree = true).fetchSemanticsNodes()
+    assertTrue("Expected dossier_per_ship_mastery in Dossier HULLS tab", perShipNodes.isNotEmpty())
+    val dossierRootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val dossierTolPx = 2f * dossierRootNode.layoutInfo.density.density
+    val perShipNode = perShipNodes.first()
+    assertTrue("dossier_per_ship_mastery must have positive bounds", perShipNode.size.width > 0 && perShipNode.size.height > 0)
+    assertTrue(
+      "dossier_per_ship_mastery clipped horizontally",
+      perShipNode.positionInRoot.x >= dossierRootNode.positionInRoot.x - dossierTolPx &&
+        perShipNode.positionInRoot.x + perShipNode.size.width <=
+          dossierRootNode.positionInRoot.x + dossierRootNode.size.width + dossierTolPx,
+    )
+    assertNoBannedCopyOrEmojis()
+
+    clickFirstTag("dossier_right_tab_2")
+    runCatching {
+      composeTestRule.onAllNodesWithTag("dossier_btn_survival_sheet", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    assertAllVisibleTagsInsideRoot(listOf("dossier_btn_survival_sheet"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
@@ -604,10 +638,14 @@ class RiftViewportSmokeTest {
     }
     assertNoBannedCopyOrEmojis()
 
-    for (codexIdx in 0..4) {
+    for (codexIdx in 0..3) {
       clickFirstTag("helm_codex_tab_$codexIdx")
       assertNoBannedCopyOrEmojis()
     }
+    assertTrue(
+      "helm_codex_tab_4 (removed SHIPS tab) must not exist in Helm Tactical Codex",
+      composeTestRule.onAllNodesWithTag("helm_codex_tab_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
 
     clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)

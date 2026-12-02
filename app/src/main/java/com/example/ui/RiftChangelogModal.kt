@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 201
+const val CURRENT_RIFT_BUILD_VERSION = 204
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 204,
+      versionTag = "v1.0.204 // BUILD #204",
+      releaseDate = "Dec 2, 2026",
+      headline = "Helm Systems & Tactical Codex Readability, Section Headers, HUD Text Relocation, Stale-Dial Auto-Dismiss & Live Rule Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Readable Helm Systems & HUD Text Relocation: Enlarged tab labels, toggles, buttons, and helper text across Controls, Audio, and System, grouped controls under clear section headers, and moved HUD Text scaling into Controls under HUD Layout & Sizing.",
+          "Stale-Dial Auto-Dismiss & Streamlined 4-Tab Codex: Switching Helm Systems or Tactical Codex tabs now automatically clears any active radial dial or center inspection card, and removed the redundant Codex Ships tab since Hangar Deck already serves as the live 3D ship showcase.",
+          "Live Rule Codex Sync & Larger Center Inspection Stage: Updated Tactical Codex entries to match live 3-tier Flux regeneration, universal Secondary drag-to-aim, Emergence Shield windows, Closed 2x Supply Crate Economy, Eclipse Stasis Domes, Crystal Asteroids, and enlarged center Overwatch info-stage typography.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 203,
+      versionTag = "v1.0.203 // BUILD #203",
+      releaseDate = "Dec 2, 2026",
+      headline = "Pilot Dossier Reorganization (Identity Left + 3-Tab Right: Career / Hulls / Telemetry), Enlarged Typography & Live Drive Diagnostics",
+      badgeLabel = "DOSSIER REORG",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Focused Left Identity Bay: Streamlined the left Dossier bay to spotlight Callsign, Conduit Rank Tier, Live/Peak/Start Resonance, and Account & Identity actions with larger, crisper typography.",
+          "Dedicated 3-Tab Right Career Bay: Organized Pilot Dossier data into Career, Hulls, and Telemetry tabs with automatic scroll reset, merged per-ship Resonance progress bars beside spinning 32dp ship previews, and readable labels across phones and tablets.",
+          "Live Google Drive Upload Diagnostics: Moved the Architect RSI Telemetry control card into the Telemetry tab and wired TEST UPLOAD TO DRIVE to surface exact uploaded, paused, or failure details inline.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 202,
+      versionTag = "v1.0.202 // BUILD #202",
+      releaseDate = "Dec 2, 2026",
+      headline = "Closed Supply Crate Economy & Bot Anti-Hoard Fix, Visible On-Death Crate Drops & Google Drive Upload Diagnostics",
+      badgeLabel = "CRATE ECONOMY",
+      accentColorHex = "#10B981",
+      highlights =
+        listOf(
+          "Closed Supply Crate Economy & Practice Floor: Added a 12-crate Practice Rift floor, prevented existing playfield crates from vanishing when ships pick up buffs, eliminated duplicate respawn timers, and ensured Crystal Asteroid shatters always drop a visible Supply Pod.",
+          "Visible On-Death Drops & Bot Anti-Hoard: Eliminated ships—including Plasma Rift shear kills—now drop their first released crate right beside their wreckage with an emerald ring, while bots skip extra crates once holding 2 buffs unless low on Flux and actively trigger Chakram, Plasma Shield, and Flux Regen AOE.",
+          "Detailed Google Drive Diagnostics: Upgraded RiftTelemetryUploader with structured upload results reporting exact configuration, HTTP, redirect, quota, or network causes without exposing secret tokens.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 201,
       versionTag = "v1.0.201 // BUILD #201",
       releaseDate = "Dec 2, 2026",
       headline = "CI Telemetry Secret Injection, Architect Drive Control in Pilot Dossier & Full RSI + Combat Continuity Tests",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "RSI & CI SECRETS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

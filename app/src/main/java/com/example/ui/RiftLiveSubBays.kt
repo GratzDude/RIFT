@@ -437,7 +437,7 @@ internal fun DossierLeftIdentityBay(
   onOpenRenamePrompt: () -> Unit,
   onOpenResetPrompt: () -> Unit,
   onOpenSwitchAccountPrompt: () -> Unit,
-  onOpenSurvivalSpreadsheet: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") onOpenSurvivalSpreadsheet: () -> Unit,
 ) {
   val uidOrNull = currentUserId.ifBlank { null }
   val effectivePeakResonance = max(liveResonance, peakResonance)
@@ -458,34 +458,11 @@ internal fun DossierLeftIdentityBay(
       RiftProgressionCatalog.computeStartingBountyForResonance(liveResonance)
     }
   val tierAccent = Color(conduitTier.accentColorHex)
-  val shipResonanceRows =
-    remember(currentUserId, liveResonance, dossierRefreshNonce) {
-      RiftCodex.getAllTenShips().map { ship ->
-        Triple(
-          ship.id,
-          cleanDisplayShipTitle(ship.id, ship.name),
-          localPrefs.getShipResonance(ship.id, uidOrNull),
-        )
-      }
-    }
-  val maxShipResonance =
-    remember(shipResonanceRows) {
-      (shipResonanceRows.maxOfOrNull { it.third } ?: 0).coerceAtLeast(100)
-    }
   val callsignChangeCount =
     remember(currentUserId, liveResonance, dossierRefreshNonce, callsign) {
       localPrefs.getCallsignChangeCount(uidOrNull)
     }
   val isFirstRenameFree = callsignChangeCount == 0
-  val isArchitectPilot =
-    remember(currentUserId, callsign) {
-      com.example.data.RiftCommunityRoles.isDeveloperArchitect(currentUserId, callsign)
-    }
-  val rsiContext = LocalContext.current
-  val rsiScope = rememberCoroutineScope()
-  var rsiStatusNonce by remember { mutableIntStateOf(0) }
-  var rsiUploadBusy by remember { mutableStateOf(false) }
-  var rsiActionBanner by remember { mutableStateOf("") }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("dossier_left_identity_bay"),
@@ -501,7 +478,11 @@ internal fun DossierLeftIdentityBay(
     )
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp, bottom = 10.dp).verticalScroll(rememberScrollState()),
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .padding(end = 18.dp, bottom = 10.dp)
+          .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
       // Pilot Identity + Conduit Rank Tier & Live Resonance Header Pod
@@ -513,8 +494,8 @@ internal fun DossierLeftIdentityBay(
               primaryBorder = Color(0xFF00F5D4),
               secondaryBorder = Color(0xFFFFD700),
             )
-            .padding(horizontal = 9.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -524,7 +505,7 @@ internal fun DossierLeftIdentityBay(
           Text(
             text = if (syndicateTag.isNotBlank()) "[$syndicateTag] $callsign" else callsign,
             color = Color.White,
-            fontSize = if (isTabletDeck) 10.6.sp else 9.4.sp,
+            fontSize = if (isTabletDeck) 13.5.sp else 12.5.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -537,15 +518,15 @@ internal fun DossierLeftIdentityBay(
                   accent = tierAccent,
                   isSelected = true,
                   drawCornerTicks = false,
-                  featherAlpha = 0.28f,
+                  featherAlpha = 0.30f,
                 )
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 7.dp, vertical = 3.dp)
                 .testTag("dossier_conduit_tier_badge"),
           ) {
             Text(
               text = conduitTier.title,
               color = tierAccent,
-              fontSize = 8.0.sp,
+              fontSize = 9.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -554,8 +535,8 @@ internal fun DossierLeftIdentityBay(
         }
 
         // Conduit Rank Tier Laser Filament Progress Bar + Next-Tier Threshold Readout
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-          Canvas(modifier = Modifier.fillMaxWidth().height(7.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
             val cy = size.height * 0.5f
             val fillFrac = conduitProgress.coerceIn(0.05f, 1f)
             val fillX = (size.width * fillFrac).coerceIn(4f, size.width)
@@ -563,19 +544,19 @@ internal fun DossierLeftIdentityBay(
               color = tierAccent.copy(alpha = 0.20f),
               start = Offset(0f, cy),
               end = Offset(size.width, cy),
-              strokeWidth = 1.6.dp.toPx(),
+              strokeWidth = 1.8.dp.toPx(),
               cap = StrokeCap.Round,
             )
             drawLine(
               brush = Brush.horizontalGradient(listOf(tierAccent, Color(0xFFFFD700))),
               start = Offset(0f, cy),
               end = Offset(fillX, cy),
-              strokeWidth = 2.8.dp.toPx(),
+              strokeWidth = 3.2.dp.toPx(),
               cap = StrokeCap.Round,
             )
             drawCircle(
               color = Color.White,
-              radius = 2.4.dp.toPx(),
+              radius = 2.6.dp.toPx(),
               center = Offset(fillX, cy),
             )
           }
@@ -587,7 +568,7 @@ internal fun DossierLeftIdentityBay(
                 "${String.format(Locale.US, "%,d", liveResonance)} / ${String.format(Locale.US, "%,d", nextTier.first)} TO ${nextTier.second}"
               },
             color = Color(0xFFCBD5E1),
-            fontSize = 7.2.sp,
+            fontSize = 9.0.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -597,14 +578,14 @@ internal fun DossierLeftIdentityBay(
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          ResonanceCrestIcon(sizeDp = 12.dp)
+          ResonanceCrestIcon(sizeDp = 14.dp)
           Text(
             text =
               "LIVE ${String.format(Locale.US, "%,d", liveResonance)} • PEAK ${String.format(Locale.US, "%,d", effectivePeakResonance)} • START $startingResonance",
             color = Color(0xFFFFD700),
-            fontSize = 7.8.sp,
+            fontSize = 9.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -613,90 +594,16 @@ internal fun DossierLeftIdentityBay(
         }
       }
 
-      // 8-Ship Resonance Breakdown across all 8 numberless hulls (including Rift Frame)
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = false,
-              primaryBorder = Color(0xFF38BDF8),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .padding(horizontal = 9.dp, vertical = 7.dp)
-            .testTag("dossier_ship_resonance_breakdown"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          ResonanceCrestIcon(sizeDp = 10.dp)
-          Text(
-            text = "8-SHIP RESONANCE BREAKDOWN",
-            color = Color(0xFF38BDF8),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        shipResonanceRows.forEach { (shipId, hullTitle, shipRes) ->
-          val barCol =
-            when {
-              shipId == 10 -> Color(0xFFFFD700)
-              shipRes > 0 -> Color(0xFF00F5D4)
-              else -> Color(0xFF475569)
-            }
-          val frac =
-            if (shipRes <= 0) 0.03f
-            else (shipRes.toFloat() / maxShipResonance.toFloat()).coerceIn(0.05f, 1f)
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = hullTitle,
-                color = if (shipId == 10) Color(0xFFFFD700) else Color(0xFFCBD5E1),
-                fontSize = 7.0.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = String.format(Locale.US, "%,d", shipRes),
-                color = if (shipRes > 0 || shipId == 10) barCol else Color(0xFF94A3B8),
-                fontSize = 7.2.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
-            }
-            Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
-              val cy = size.height * 0.5f
-              val fillX = (size.width * frac).coerceIn(3f, size.width)
-              drawLine(
-                color = barCol.copy(alpha = 0.18f),
-                start = Offset(0f, cy),
-                end = Offset(size.width, cy),
-                strokeWidth = 1.2.dp.toPx(),
-                cap = StrokeCap.Round,
-              )
-              drawLine(
-                color = barCol,
-                start = Offset(0f, cy),
-                end = Offset(fillX, cy),
-                strokeWidth = 2.2.dp.toPx(),
-                cap = StrokeCap.Round,
-              )
-            }
-          }
-        }
-      }
+      Text(
+        text = "ACCOUNT & IDENTITY",
+        color = Color(0xFF38BDF8),
+        fontSize = 9.4.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+      )
 
-      // Rename Callsign (1ST FREE vs 250 Shards with Crystal Icon)
+      // Rename Callsign (1ST FREE vs 50 Shards with Crystal Icon)
       Row(
         modifier =
           Modifier.fillMaxWidth()
@@ -708,7 +615,7 @@ internal fun DossierLeftIdentityBay(
               secondaryBorder = Color(0xFF091528),
             )
             .clickable { onOpenRenamePrompt() }
-            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("dossier_btn_rename_callsign"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -716,71 +623,42 @@ internal fun DossierLeftIdentityBay(
         Text(
           text = "RENAME CALLSIGN",
           color = Color.White,
-          fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+          fontSize = 10.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
         if (isFirstRenameFree) {
           Text(
             text = "1ST FREE >",
             color = Color(0xFF00F5D4),
-            fontSize = 8.0.sp,
+            fontSize = 9.8.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
           )
         } else {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            RiftShardGemIcon(sizeDp = 12.dp)
+            RiftShardGemIcon(sizeDp = 14.dp)
             Text(
               text = "50 >",
               color = Color(0xFFFACC15),
-              fontSize = 8.0.sp,
+              fontSize = 9.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
             )
           }
         }
       }
 
-      // Survival Sheet + Overwatch-Guarded Switch Account & Reset Record
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 48.dp)
-            .chamferedSciFiPodSurface(
-              isRightSide = false,
-              primaryBorder = Color(0xFFFFD700),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .clickable { onOpenSurvivalSpreadsheet() }
-            .padding(horizontal = 9.dp, vertical = 6.dp)
-            .testTag("dossier_btn_survival_sheet"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "SURVIVAL SHEET",
-          color = Color(0xFFFFD700),
-          fontSize = 8.0.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        Text(
-          text = "OPEN TABLE >",
-          color = Color(0xFF00F5D4),
-          fontSize = 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-      }
-
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Box(
           modifier =
@@ -793,17 +671,18 @@ internal fun DossierLeftIdentityBay(
                 secondaryBorder = Color(0xFF091528),
               )
               .clickable { onOpenSwitchAccountPrompt() }
-              .padding(horizontal = 6.dp)
+              .padding(horizontal = 4.dp)
               .testTag("dossier_btn_switch_account"),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = "SWITCH ACCOUNT",
             color = Color(0xFF38BDF8),
-            fontSize = 7.4.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         Box(
@@ -817,261 +696,19 @@ internal fun DossierLeftIdentityBay(
                 secondaryBorder = Color(0xFF091528),
               )
               .clickable { onOpenResetPrompt() }
-              .padding(horizontal = 6.dp)
+              .padding(horizontal = 4.dp)
               .testTag("dossier_btn_reset_record"),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = "RESET RECORD",
             color = Color(0xFFFB7185),
-            fontSize = 7.4.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
-          )
-        }
-      }
-
-      if (isArchitectPilot) {
-        val rsiGate =
-          remember(rsiStatusNonce, dossierRefreshNonce) {
-            localPrefs.evaluateRsiGateStatus(activeOnlinePilots = 1)
-          }
-        val dailyUploads =
-          remember(rsiStatusNonce, dossierRefreshNonce) {
-            localPrefs.getRsiDailyUploadCount()
-          }
-        val gateBadgeLabel =
-          when {
-            rsiGate.mode == com.example.data.RsiTelemetryMode.OFF -> "OFF"
-            !rsiGate.isUploadAllowed -> "PAUSED"
-            rsiGate.mode == com.example.data.RsiTelemetryMode.FORCE_ON -> "FORCE ON"
-            else -> "AUTO"
-          }
-        val gateBadgeColor =
-          when (gateBadgeLabel) {
-            "OFF" -> Color(0xFFFB7185)
-            "PAUSED" -> Color(0xFFFACC15)
-            "FORCE ON" -> Color(0xFF00F5D4)
-            else -> Color(0xFF38BDF8)
-          }
-        val lastOkText =
-          if (rsiGate.lastUploadOkMs > 0L) {
-            val mins = ((System.currentTimeMillis() - rsiGate.lastUploadOkMs).coerceAtLeast(0L) / 60_000L)
-            "${mins}M AGO"
-          } else {
-            "NONE"
-          }
-        val subtitleText =
-          buildString {
-            append("OUTBOX: ${if (rsiGate.hasPendingSession) "PENDING" else "EMPTY"}")
-            append(" • TODAY: $dailyUploads • LAST OK: $lastOkText")
-            if (rsiGate.pausedReason.isNotBlank()) {
-              append(" • ${rsiGate.pausedReason}")
-            } else if (rsiGate.lastUploadError.isNotBlank()) {
-              append(" • ${rsiGate.lastUploadError}")
-            }
-          }
-
-        Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .chamferedSciFiPodSurface(
-                isRightSide = false,
-                primaryBorder = gateBadgeColor,
-                secondaryBorder = Color(0xFF091528),
-              )
-              .padding(horizontal = 9.dp, vertical = 7.dp)
-              .testTag("dossier_rsi_control_card"),
-          verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "RSI TELEMETRY (DRIVE)",
-              color = Color.White,
-              fontSize = 7.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f).padding(end = 6.dp),
-            )
-            Box(
-              modifier =
-                Modifier.cockpitReticleSurface(
-                    accent = gateBadgeColor,
-                    isSelected = true,
-                    drawCornerTicks = false,
-                    featherAlpha = 0.28f,
-                  )
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-              Text(
-                text = gateBadgeLabel,
-                color = gateBadgeColor,
-                fontSize = 7.2.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-              )
-            }
-          }
-
-          Text(
-            text = subtitleText,
-            color = Color(0xFFCBD5E1),
-            fontSize = 6.8.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            val modeOptions =
-              listOf(
-                Triple(com.example.data.RsiTelemetryMode.AUTO, "AUTO", "dossier_rsi_mode_auto"),
-                Triple(com.example.data.RsiTelemetryMode.FORCE_ON, "ON", "dossier_rsi_mode_on"),
-                Triple(com.example.data.RsiTelemetryMode.OFF, "OFF", "dossier_rsi_mode_off"),
-              )
-            modeOptions.forEach { (mode, label, tag) ->
-              val selected = rsiGate.mode == mode
-              val accent =
-                when (mode) {
-                  com.example.data.RsiTelemetryMode.AUTO -> Color(0xFF38BDF8)
-                  com.example.data.RsiTelemetryMode.FORCE_ON -> Color(0xFF00F5D4)
-                  com.example.data.RsiTelemetryMode.OFF -> Color(0xFFFB7185)
-                }
-              Box(
-                modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .cockpitReticleSurface(
-                      accent = accent,
-                      isSelected = selected,
-                      drawCornerTicks = selected,
-                      featherAlpha = if (selected) 0.30f else 0.12f,
-                    )
-                    .clickable {
-                      localPrefs.setRsiTelemetryMode(mode)
-                      rsiActionBanner = "MODE SET: $label"
-                      rsiStatusNonce++
-                      rsiScope.launch {
-                        com.example.data.RiftRepository(rsiContext).saveCloudRsiGateMode(mode)
-                      }
-                    }
-                    .testTag(tag),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = label,
-                  color = if (selected) accent else Color(0xFF94A3B8),
-                  fontSize = 7.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .chamferedSciFiPodSurface(
-                  isRightSide = false,
-                  primaryBorder = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
-                  secondaryBorder = Color(0xFF091528),
-                )
-                .clickable(enabled = !rsiUploadBusy) {
-                  val webhookUrl = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL.trim()
-                  val token = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN.trim()
-                  if (webhookUrl.isEmpty()) {
-                    rsiActionBanner = "NO WEBHOOK CONFIGURED"
-                    rsiStatusNonce++
-                    return@clickable
-                  }
-                  rsiUploadBusy = true
-                  rsiActionBanner = "UPLOADING TO DRIVE..."
-                  rsiScope.launch {
-                    try {
-                      localPrefs.sealCurrentSessionForManualFlush(
-                        callsign = callsign,
-                        uid = uidOrNull ?: "",
-                        buildVersion = CURRENT_RIFT_BUILD_VERSION,
-                      )
-                      val payload = localPrefs.peekPendingRsiOutboxJson()
-                      if (payload.isNullOrBlank()) {
-                        rsiActionBanner = "NO SESSION DATA YET"
-                      } else {
-                        val (ok, quotaPause) =
-                          com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDrive(
-                            uid = uidOrNull ?: "architect",
-                            payloadJson = payload,
-                            webhookUrl = webhookUrl,
-                            token = token,
-                          )
-                        when {
-                          ok -> {
-                            localPrefs.clearPendingRsiOutboxOnAck()
-                            rsiActionBanner = "UPLOADED TO DRIVE OK"
-                          }
-                          quotaPause -> {
-                            localPrefs.tripRsiQuotaPauseUntilMidnightPt("DRIVE QUOTA PAUSED")
-                            rsiActionBanner = "DRIVE QUOTA PAUSED"
-                          }
-                          else -> {
-                            localPrefs.recordRsiUploadFailure("MANUAL_RETRY")
-                            rsiActionBanner = "UPLOAD FAILED — RETRY LATER"
-                          }
-                        }
-                      }
-                    } finally {
-                      rsiUploadBusy = false
-                      rsiStatusNonce++
-                    }
-                  }
-                }
-                .padding(horizontal = 8.dp)
-                .testTag("dossier_rsi_flush_now"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = if (rsiUploadBusy) "UPLOADING..." else "TEST UPLOAD TO DRIVE",
-              color = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
-              fontSize = 7.6.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-            )
-          }
-
-          if (rsiActionBanner.isNotBlank()) {
-            Text(
-              text = rsiActionBanner,
-              color =
-                when {
-                  rsiActionBanner.contains("OK") -> Color(0xFF00F5D4)
-                  rsiActionBanner.contains("PAUSED") || rsiActionBanner.contains("NO WEBHOOK") -> Color(0xFFFACC15)
-                  else -> Color(0xFFCBD5E1)
-                },
-              fontSize = 6.9.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
         }
       }
     }
@@ -1097,6 +734,14 @@ internal fun DossierRightCareerBay(
 ) {
   val context = LocalContext.current
   val uidOrNull = currentUserId.ifBlank { null }
+  val pilotCallsign =
+    remember(currentUserId, liveResonance, dossierRefreshNonce) {
+      localPrefs.getCallsign(uidOrNull)
+    }
+  val isArchitectPilot =
+    remember(currentUserId, pilotCallsign) {
+      com.example.data.RiftCommunityRoles.isDeveloperArchitect(currentUserId, pilotCallsign)
+    }
   val career =
     remember(currentUserId, liveResonance, dossierRefreshNonce) {
       localPrefs.getPilotCareerStatsSummary(uidOrNull)
@@ -1121,10 +766,23 @@ internal fun DossierRightCareerBay(
     remember(currentUserId, liveResonance, dossierRefreshNonce) {
       localPrefs.getSyndicateServiceHistory(uidOrNull)
     }
+  var activeDossierTab by remember { mutableIntStateOf(0) } // 0 = CAREER, 1 = HULLS, 2 = TELEMETRY
   var peakTabIdx by remember { mutableIntStateOf(0) }
   val allShips = remember(RiftSpriteBaker.customShip9Version) { RiftCodex.getAllTenShips() }
+  val maxShipResonance =
+    remember(allShips, currentUserId, liveResonance, dossierRefreshNonce) {
+      (allShips.maxOfOrNull { shipResonanceFor(it.id) } ?: 0).coerceAtLeast(100)
+    }
   val hallOfFame = remember(cloudLeaderboardEntries) { cloudLeaderboardEntries.take(5) }
   var exportBanner by remember { mutableStateOf<String?>(null) }
+
+  val rsiScope = rememberCoroutineScope()
+  var rsiStatusNonce by remember { mutableIntStateOf(0) }
+  var rsiUploadBusy by remember { mutableStateOf(false) }
+  var rsiActionBanner by remember { mutableStateOf("") }
+
+  val rightScrollState = rememberScrollState()
+  LaunchedEffect(activeDossierTab) { rightScrollState.scrollTo(0) }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("dossier_right_career_bay"),
@@ -1138,532 +796,918 @@ internal fun DossierRightCareerBay(
       accent = Color(0xFFFFD700),
     )
 
-    Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp, end = 6.dp, bottom = 10.dp).verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
-    ) {
-      // Full Career Stats Grid (Matches, Wins, Losses, Win %, Elims, Deaths, Assists, Accuracy, Crates, Rifts)
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = true,
-              primaryBorder = Color(0xFF38BDF8),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .padding(horizontal = 9.dp, vertical = 7.dp)
-            .testTag("dossier_career_stats_grid"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = "MATCH RECORD",
-          color = Color(0xFF38BDF8),
-          fontSize = 7.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        val statRows =
-          listOf(
-            "MATCHES" to "${career.matchesPlayed}",
-            "WINS / LOSSES" to "${career.wins} / ${career.losses}",
-            "WIN RATE" to "${career.winPercent}%",
-            "ELIMINATIONS" to "${career.eliminations}",
-            "DEATHS / ASSISTS" to "${career.deaths} / ${career.assists}",
-            "ACCURACY" to "${career.accuracyPercent}%",
-            "CRATES / RIFTS" to "${career.cratePickups} / ${career.riftCaptures}",
+    // 3-Tab Right Dossier Bar: CAREER | HULLS | TELEMETRY
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(start = 18.dp, end = 6.dp)
+          .height(48.dp)
+          .chamferedSciFiPodSurface(
+            isRightSide = true,
+            primaryBorder = Color(0xFF38BDF8),
+            secondaryBorder = Color(0xFF091528),
           )
-        statRows.forEach { (k, v) ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+          .padding(horizontal = 3.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      val dossierTabs =
+        listOf(
+          Triple(0, "CAREER", Color(0xFF38BDF8)),
+          Triple(1, "HULLS", Color(0xFFFFD700)),
+          Triple(2, "TELEMETRY", Color(0xFF00F5D4)),
+        )
+      dossierTabs.forEach { (idx, label, tabAccent) ->
+        val sel = activeDossierTab == idx
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .fillMaxHeight()
+              .minimumInteractiveComponentSize()
+              .clickable { activeDossierTab = idx }
+              .padding(vertical = 5.dp)
+              .testTag("dossier_right_tab_$idx"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier.fillMaxSize()
+                .cockpitReticleSurface(
+                  accent = tabAccent,
+                  isSelected = sel,
+                  drawCornerTicks = false,
+                  featherAlpha = if (sel) 0.44f else 0.14f,
+                ),
+            contentAlignment = Alignment.Center,
           ) {
             Text(
-              text = k,
-              color = Color(0xFF94A3B8),
-              fontSize = 7.2.sp,
-              fontWeight = FontWeight.Bold,
+              text = label,
+              color = if (sel) Color.White else Color(0xFF94A3B8),
+              fontSize = if (isTabletDeck) 10.2.sp else 9.4.sp,
+              fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
             )
+          }
+        }
+      }
+    }
+
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .padding(start = 18.dp, end = 6.dp, bottom = 10.dp)
+          .verticalScroll(rightScrollState),
+      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+    ) {
+      when (activeDossierTab) {
+        0 -> {
+          // TAB 0: CAREER — Match Record, Ship Survival Duration, Peak Sortie & Executioner, Syndicate Service Record
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFF38BDF8),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("dossier_career_stats_grid"),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
             Text(
-              text = v,
-              color = Color.White,
-              fontSize = 7.6.sp,
+              text = "MATCH RECORD",
+              color = Color(0xFF38BDF8),
+              fontSize = 9.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
             )
-          }
-        }
-      }
-
-      // Ship Survival Duration Readout
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = true,
-              primaryBorder = Color(0xFF00F5D4),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .padding(horizontal = 9.dp, vertical = 7.dp)
-            .testTag("dossier_survival_summary_card"),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-      ) {
-        Text(
-          text = "SHIP SURVIVAL DURATION (${survival.pilotCompletedLives} LIVES)",
-          color = Color(0xFF00F5D4),
-          fontSize = 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(
-            text = "AVG ${formatSurvivalDurationSec(survival.pilotAvgSurvivalSec)}",
-            color = Color.White,
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-          Text(
-            text = "LAST ${formatSurvivalDurationSec(survival.pilotLastSurvivalSec)}",
-            color = Color(0xFF38BDF8),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-          Text(
-            text = "MAX ${formatSurvivalDurationSec(survival.pilotMaxSurvivalSec)}",
-            color = Color(0xFFFFD700),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-
-      // Peak Resonance Sortie & Executioner Telemetry (ALL-TIME / PVP)
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = true,
-              primaryBorder = Color(0xFFFFD700),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .padding(horizontal = 9.dp, vertical = 7.dp)
-            .testTag("dossier_peak_run_card"),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-      ) {
-        Text(
-          text = "PEAK RESONANCE SORTIE & EXECUTIONER",
-          color = Color(0xFFFFD700),
-          fontSize = 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          listOf(0 to ("ALL-TIME" to "dossier_peak_tab_all"), 1 to ("PVP" to "dossier_peak_tab_pvp")).forEach { (idx, meta) ->
-            val sel = peakTabIdx == idx
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .clickable { peakTabIdx = idx }
-                  .padding(vertical = 5.dp)
-                  .testTag(meta.second),
-              contentAlignment = Alignment.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier.fillMaxSize()
-                    .cockpitReticleSurface(
-                      accent = if (idx == 0) Color(0xFFFFD700) else Color(0xFF00F5D4),
-                      isSelected = sel,
-                      drawCornerTicks = sel,
-                      featherAlpha = if (sel) 0.42f else 0.14f,
-                    ),
-                contentAlignment = Alignment.Center,
+            val statRows =
+              listOf(
+                "MATCHES" to "${career.matchesPlayed}",
+                "WINS / LOSSES" to "${career.wins} / ${career.losses}",
+                "WIN RATE" to "${career.winPercent}%",
+                "ELIMINATIONS" to "${career.eliminations}",
+                "DEATHS / ASSISTS" to "${career.deaths} / ${career.assists}",
+                "ACCURACY" to "${career.accuracyPercent}%",
+                "CRATES / RIFTS" to "${career.cratePickups} / ${career.riftCaptures}",
+              )
+            statRows.forEach { (k, v) ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = meta.first,
-                  color = if (sel) Color.White else Color(0xFF94A3B8),
-                  fontSize = 7.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                )
-              }
-            }
-          }
-        }
-        val activePeak = if (peakTabIdx == 0) allTimePeak else pvpPeak
-        if (activePeak == null) {
-          Text(
-            text =
-              if (peakTabIdx == 0) "No recorded Peak Resonance sorties yet — launch into a Rift to log your top run."
-              else "No recorded PvP Peak Resonance sorties yet — defeat rival pilots in ranked Rifts to log this record.",
-            color = Color(0xFFCBD5E1),
-            fontSize = 7.4.sp,
-            fontFamily = FontFamily.SansSerif,
-          )
-        } else {
-          val peakHullTitle =
-            cleanDisplayShipTitle(
-              activePeak.shipId.coerceIn(1, 10),
-              activePeak.shipFlown.ifBlank { RiftCodex.getShipById(activePeak.shipId.coerceIn(1, 10)).name },
-            )
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "PEAK RESONANCE",
-              color = Color(0xFF94A3B8),
-              fontSize = 7.2.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-            )
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-              ResonanceCrestIcon(sizeDp = 11.dp)
-              Text(
-                text = String.format(Locale.US, "%,d", activePeak.bountyReached.coerceAtLeast(0)),
-                color = Color(0xFFFFD700),
-                fontSize = 8.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
-            }
-          }
-          val peakRows =
-            listOf(
-              "HULL FLOWN" to peakHullTitle,
-              "TIME SURVIVED" to activePeak.formattedDuration(),
-              "PVP / BOT ELIMS" to "${activePeak.pvpKills} / ${activePeak.botKills}",
-              "ACCURACY" to "${activePeak.accuracyPercent()}%",
-            )
-          peakRows.forEach { (k, v) ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = k,
-                color = Color(0xFF94A3B8),
-                fontSize = 7.2.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-              )
-              Text(
-                text = v,
-                color = Color.White,
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              )
-            }
-          }
-          val exec = activePeak.executioner
-          val cleanKillerTag =
-            exec.killerSyndicateTag
-              .trim()
-              .uppercase(Locale.US)
-              .takeIf { it.isNotEmpty() && it !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS }
-              .orEmpty()
-          val execPrefix = if (cleanKillerTag.isNotEmpty()) "[$cleanKillerTag] " else ""
-          val (outcomeText, outcomeColor) =
-            when {
-              exec.survivedToConvergence -> "SURVIVED TO CONVERGENCE" to Color(0xFF00F5D4)
-              exec.killerCallsign.isBlank() -> "ACTIVE UNDEFEATED STREAK" to Color(0xFFFFD700)
-              else -> {
-                val killerHull = exec.killerShip.ifBlank { "UNKNOWN HULL" }.uppercase(Locale.US)
-                val killerWeapon = exec.killingWeapon.ifBlank { "WEAPON FIRE" }.uppercase(Locale.US)
-                "ELIMINATED BY $execPrefix${exec.killerCallsign.uppercase(Locale.US)} • $killerHull • $killerWeapon" to
-                  Color(0xFFFB7185)
-              }
-            }
-          Text(
-            text = outcomeText,
-            color = outcomeColor,
-            fontSize = 7.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-
-      if (syndicateHistory.isNotEmpty()) {
-        Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .chamferedSciFiPodSurface(
-                isRightSide = true,
-                primaryBorder = Color(0xFFC084FC),
-                secondaryBorder = Color(0xFF091528),
-              )
-              .padding(horizontal = 9.dp, vertical = 7.dp)
-              .testTag("dossier_syndicate_history_card"),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Text(
-            text = "SYNDICATE SERVICE RECORD",
-            color = Color(0xFFC084FC),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-          syndicateHistory.take(5).forEach { entry ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                Text(
-                  text = "[${entry.syndicateTag.uppercase(Locale.US)}] ${entry.syndicateName}",
-                  color = Color.White,
-                  fontSize = 7.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                  text = "${entry.role.uppercase(Locale.US)} • ${entry.formatTenure()}",
+                  text = k,
                   color = Color(0xFF94A3B8),
-                  fontSize = 6.8.sp,
+                  fontSize = 9.0.sp,
                   fontWeight = FontWeight.Bold,
                   fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = v,
+                  color = Color.White,
+                  fontSize = 9.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
                 )
               }
+            }
+          }
+
+          // Ship Survival Duration Readout
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFF00F5D4),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("dossier_survival_summary_card"),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Text(
+              text = "SHIP SURVIVAL DURATION (${survival.pilotCompletedLives} LIVES)",
+              color = Color(0xFF00F5D4),
+              fontSize = 9.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
               Text(
-                text = "${entry.totalKills} ELIMS • ${entry.publicGameWins}W",
-                color = Color(0xFF00F5D4),
-                fontSize = 7.0.sp,
+                text = "AVG ${formatSurvivalDurationSec(survival.pilotAvgSurvivalSec)}",
+                color = Color.White,
+                fontSize = 9.6.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
-                maxLines = 1,
+              )
+              Text(
+                text = "LAST ${formatSurvivalDurationSec(survival.pilotLastSurvivalSec)}",
+                color = Color(0xFF38BDF8),
+                fontSize = 9.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              Text(
+                text = "MAX ${formatSurvivalDurationSec(survival.pilotMaxSurvivalSec)}",
+                color = Color(0xFFFFD700),
+                fontSize = 9.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
               )
             }
           }
-        }
-      }
 
-      // Numberless Per-Ship Resonance Mastery Rows
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = true,
-              primaryBorder = Color(0xFFFFD700),
-              secondaryBorder = Color(0xFF091528),
+          // Peak Resonance Sortie & Executioner Telemetry (ALL-TIME / PVP)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFFFFD700),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("dossier_peak_run_card"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "PEAK RESONANCE SORTIE & EXECUTIONER",
+              color = Color(0xFFFFD700),
+              fontSize = 9.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-            .testTag("dossier_per_ship_mastery"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = "PER-SHIP RESONANCE (8 HULLS)",
-          color = Color(0xFFFFD700),
-          fontSize = 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        allShips.forEach { ship ->
-          val cleanShip = cleanDisplayShipTitle(ship.id, ship.name)
-          val shipRes = shipResonanceFor(ship.id)
-          val isBest = ship.id == bestShipId
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              listOf(0 to ("ALL-TIME" to "dossier_peak_tab_all"), 1 to ("PVP" to "dossier_peak_tab_pvp")).forEach { (idx, meta) ->
+                val sel = peakTabIdx == idx
+                Box(
+                  modifier =
+                    Modifier.weight(1f)
+                      .minimumInteractiveComponentSize()
+                      .height(48.dp)
+                      .clickable { peakTabIdx = idx }
+                      .padding(vertical = 5.dp)
+                      .testTag(meta.second),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Box(
+                    modifier =
+                      Modifier.fillMaxSize()
+                        .cockpitReticleSurface(
+                          accent = if (idx == 0) Color(0xFFFFD700) else Color(0xFF00F5D4),
+                          isSelected = sel,
+                          drawCornerTicks = sel,
+                          featherAlpha = if (sel) 0.42f else 0.14f,
+                        ),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = meta.first,
+                      color = if (sel) Color.White else Color(0xFF94A3B8),
+                      fontSize = 9.6.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                    )
+                  }
+                }
+              }
+            }
+            val activePeak = if (peakTabIdx == 0) allTimePeak else pvpPeak
+            if (activePeak == null) {
+              Text(
+                text =
+                  if (peakTabIdx == 0) "No recorded Peak Resonance sorties yet — launch into a Rift to log your top run."
+                  else "No recorded PvP Peak Resonance sorties yet — defeat rival pilots in ranked Rifts to log this record.",
+                color = Color(0xFFCBD5E1),
+                fontSize = 9.0.sp,
+                lineHeight = 12.2.sp,
+                fontFamily = FontFamily.SansSerif,
+              )
+            } else {
+              val peakHullTitle =
+                cleanDisplayShipTitle(
+                  activePeak.shipId.coerceIn(1, 10),
+                  activePeak.shipFlown.ifBlank { RiftCodex.getShipById(activePeak.shipId.coerceIn(1, 10)).name },
+                )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "PEAK RESONANCE",
+                  color = Color(0xFF94A3B8),
+                  fontSize = 9.0.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontFamily = FontFamily.Monospace,
+                )
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  ResonanceCrestIcon(sizeDp = 13.dp)
+                  Text(
+                    text = String.format(Locale.US, "%,d", activePeak.bountyReached.coerceAtLeast(0)),
+                    color = Color(0xFFFFD700),
+                    fontSize = 10.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                  )
+                }
+              }
+              val peakRows =
+                listOf(
+                  "HULL FLOWN" to peakHullTitle,
+                  "TIME SURVIVED" to activePeak.formattedDuration(),
+                  "PVP / BOT ELIMS" to "${activePeak.pvpKills} / ${activePeak.botKills}",
+                  "ACCURACY" to "${activePeak.accuracyPercent()}%",
+                )
+              peakRows.forEach { (k, v) ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = k,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 9.0.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                  )
+                  Text(
+                    text = v,
+                    color = Color.White,
+                    fontSize = 9.6.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                  )
+                }
+              }
+              val exec = activePeak.executioner
+              val cleanKillerTag =
+                exec.killerSyndicateTag
+                  .trim()
+                  .uppercase(Locale.US)
+                  .takeIf { it.isNotEmpty() && it !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS }
+                  .orEmpty()
+              val execPrefix = if (cleanKillerTag.isNotEmpty()) "[$cleanKillerTag] " else ""
+              val (outcomeText, outcomeColor) =
+                when {
+                  exec.survivedToConvergence -> "SURVIVED TO CONVERGENCE" to Color(0xFF00F5D4)
+                  exec.killerCallsign.isBlank() -> "ACTIVE UNDEFEATED STREAK" to Color(0xFFFFD700)
+                  else -> {
+                    val killerHull = exec.killerShip.ifBlank { "UNKNOWN HULL" }.uppercase(Locale.US)
+                    val killerWeapon = exec.killingWeapon.ifBlank { "WEAPON FIRE" }.uppercase(Locale.US)
+                    "ELIMINATED BY $execPrefix${exec.killerCallsign.uppercase(Locale.US)} • $killerHull • $killerWeapon" to
+                      Color(0xFFFB7185)
+                  }
+                }
+              Text(
+                text = outcomeText,
+                color = outcomeColor,
+                fontSize = 9.0.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+
+          if (syndicateHistory.isNotEmpty()) {
+            Column(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .chamferedSciFiPodSurface(
+                    isRightSide = true,
+                    primaryBorder = Color(0xFFC084FC),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .padding(horizontal = 10.dp, vertical = 8.dp)
+                  .testTag("dossier_syndicate_history_card"),
+              verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Text(
+                text = "SYNDICATE SERVICE RECORD",
+                color = Color(0xFFC084FC),
+                fontSize = 9.8.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              syndicateHistory.take(5).forEach { entry ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                    Text(
+                      text = "[${entry.syndicateTag.uppercase(Locale.US)}] ${entry.syndicateName}",
+                      color = Color.White,
+                      fontSize = 9.6.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = "${entry.role.uppercase(Locale.US)} • ${entry.formatTenure()}",
+                      color = Color(0xFF94A3B8),
+                      fontSize = 8.8.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  Text(
+                    text = "${entry.totalKills} ELIMS • ${entry.publicGameWins}W",
+                    color = Color(0xFF00F5D4),
+                    fontSize = 9.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                  )
+                }
+              }
+            }
+          }
+        }
+        1 -> {
+          // TAB 1: HULLS — Unified Per-Ship Resonance (8 Hulls with spinning ship + progress bar + value) & Hall of Fame
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFFFFD700),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .padding(horizontal = 9.dp, vertical = 8.dp)
+                .testTag("dossier_per_ship_mastery"),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Text(
+              text = "PER-SHIP RESONANCE (8 HULLS)",
+              color = Color(0xFFFFD700),
+              fontSize = 9.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+            )
+            allShips.forEach { ship ->
+              val cleanShip = cleanDisplayShipTitle(ship.id, ship.name)
+              val shipRes = shipResonanceFor(ship.id)
+              val isBest = ship.id == bestShipId
+              val barCol =
+                when {
+                  isBest || ship.id == 10 -> Color(0xFFFFD700)
+                  shipRes > 0 -> Color(0xFF00F5D4)
+                  else -> Color(0xFF475569)
+                }
+              val frac =
+                if (shipRes <= 0) 0.04f
+                else (shipRes.toFloat() / maxShipResonance.toFloat()).coerceIn(0.06f, 1f)
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .cockpitReticleSurface(
+                      accent = if (isBest) Color(0xFFFFD700) else Color(0xFF38BDF8),
+                      isSelected = isBest,
+                      drawCornerTicks = isBest,
+                      featherAlpha = if (isBest) 0.44f else 0.22f,
+                    )
+                    .clickable { onInspectShip(ship.id) }
+                    .padding(horizontal = 7.dp, vertical = 5.dp)
+                    .testTag("dossier_ship_mastery_${ship.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Spinning25dShipWithOrbitingFlux(
+                  shipId = ship.id,
+                  shipSpinDeg = shipSpinDeg,
+                  fluxOrbitRad = fluxOrbitRad,
+                  isCharged = false,
+                  isBestShip = isBest,
+                  sizeDp = 32.dp,
+                )
+                Column(
+                  modifier = Modifier.weight(1f),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    text = cleanShip,
+                    color = if (isBest) Color(0xFFFFD700) else Color.White,
+                    fontSize = 10.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+                    val cy = size.height * 0.5f
+                    val fillX = (size.width * frac).coerceIn(3f, size.width)
+                    drawLine(
+                      color = barCol.copy(alpha = 0.20f),
+                      start = Offset(0f, cy),
+                      end = Offset(size.width, cy),
+                      strokeWidth = 1.4.dp.toPx(),
+                      cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                      color = barCol,
+                      start = Offset(0f, cy),
+                      end = Offset(fillX, cy),
+                      strokeWidth = 2.4.dp.toPx(),
+                      cap = StrokeCap.Round,
+                    )
+                  }
+                }
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  ResonanceCrestIcon(sizeDp = 13.dp)
+                  Text(
+                    text = String.format(Locale.US, "%,d", shipRes),
+                    color = Color(0xFFFFD700),
+                    fontSize = 10.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                  )
+                }
+              }
+            }
+          }
+
+          if (hallOfFame.isNotEmpty()) {
+            Column(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .chamferedSciFiPodSurface(
+                    isRightSide = true,
+                    primaryBorder = Color(0xFF38BDF8),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Text(
+                text = "SECTOR HALL OF FAME",
+                color = Color(0xFF38BDF8),
+                fontSize = 9.8.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              hallOfFame.forEachIndexed { idx, entry ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "${idx + 1}. ${entry.callsign}",
+                    color = if (idx == 0) Color(0xFFFFD700) else Color.White,
+                    fontSize = 9.6.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                  )
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    ResonanceCrestIcon(sizeDp = 12.dp)
+                    Text(
+                      text = String.format(Locale.US, "%,d", entry.allTimeBounty.coerceAtLeast(0L)),
+                      color = Color(0xFF00F5D4),
+                      fontSize = 9.8.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+        else -> {
+          // TAB 2: TELEMETRY — Survival Sheet button, Export (HTML/CSV/JSON), and Architect RSI Telemetry (Drive)
           Row(
             modifier =
               Modifier.fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
-                .cockpitReticleSurface(
-                  accent = if (isBest) Color(0xFFFFD700) else Color(0xFF38BDF8),
-                  isSelected = isBest,
-                  drawCornerTicks = isBest,
-                  featherAlpha = if (isBest) 0.44f else 0.22f,
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFFFFD700),
+                  secondaryBorder = Color(0xFF091528),
                 )
-                .clickable { onInspectShip(ship.id) }
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-                .testTag("dossier_ship_mastery_${ship.id}"),
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable { onOpenSurvivalSpreadsheet() }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("dossier_btn_survival_sheet"),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
+            Text(
+              text = "SURVIVAL SHEET",
+              color = Color(0xFFFFD700),
+              fontSize = 10.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+            )
+            Text(
+              text = "OPEN TABLE >",
+              color = Color(0xFF00F5D4),
+              fontSize = 9.6.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+            )
+          }
+
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .chamferedSciFiPodSurface(
+                  isRightSide = true,
+                  primaryBorder = Color(0xFF00F5D4),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "TELEMETRY EXPORT ($hubTapCount HUB TAPS LOGGED)",
+              color = Color(0xFF00F5D4),
+              fontSize = 9.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
             Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Spinning25dShipWithOrbitingFlux(
-                shipId = ship.id,
-                shipSpinDeg = shipSpinDeg,
-                fluxOrbitRad = fluxOrbitRad,
-                isCharged = false,
-                isBestShip = isBest,
-                sizeDp = 28.dp,
+              HubTelemetryMiniExportBtn(
+                modifier = Modifier.weight(1f),
+                label = "HTML TABLE",
+                accent = Color(0xFF00F5D4),
+                testTag = "dossier_export_html",
+                onClick = onOpenSurvivalSpreadsheet,
               )
-              Text(
-                text = cleanShip,
-                color = if (isBest) Color(0xFFFFD700) else Color.White,
-                fontSize = 7.8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+              HubTelemetryMiniExportBtn(
+                modifier = Modifier.weight(1f),
+                label = "CSV",
+                accent = Color(0xFF38BDF8),
+                testTag = "dossier_export_csv",
+                onClick = {
+                  val payload =
+                    localPrefs.exportSurvivalTelemetryCsv(
+                      pilotCallsign,
+                      localPrefs.getLiveResonance(uidOrNull),
+                      uidOrNull,
+                    )
+                  exportBanner = copyTelemetryTextToClipboard(context, "CSV", payload)
+                },
+              )
+              HubTelemetryMiniExportBtn(
+                modifier = Modifier.weight(1f),
+                label = "JSON",
+                accent = Color(0xFFFFD700),
+                testTag = "dossier_export_json",
+                onClick = {
+                  val payload =
+                    localPrefs.exportSurvivalTelemetryJson(
+                      pilotCallsign,
+                      localPrefs.getLiveResonance(uidOrNull),
+                      uidOrNull,
+                    )
+                  exportBanner = copyTelemetryTextToClipboard(context, "JSON", payload)
+                },
               )
             }
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-              ResonanceCrestIcon(sizeDp = 11.dp)
+            if (!exportBanner.isNullOrBlank()) {
               Text(
-                text = String.format(Locale.US, "%,d", shipRes),
-                color = Color(0xFFFFD700),
-                fontSize = 7.8.sp,
-                fontWeight = FontWeight.Black,
+                text = exportBanner!!,
+                color = Color(0xFF00F5D4),
+                fontSize = 9.0.sp,
                 fontFamily = FontFamily.Monospace,
               )
             }
           }
-        }
-      }
 
-      // Hall of Fame Top Pilots
-      if (hallOfFame.isNotEmpty()) {
-        Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .chamferedSciFiPodSurface(
-                isRightSide = true,
-                primaryBorder = Color(0xFF38BDF8),
-                secondaryBorder = Color(0xFF091528),
-              )
-              .padding(horizontal = 8.dp, vertical = 7.dp),
-          verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-          Text(
-            text = "SECTOR HALL OF FAME",
-            color = Color(0xFF38BDF8),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-          hallOfFame.forEachIndexed { idx, entry ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+          if (isArchitectPilot) {
+            val rsiGate =
+              remember(rsiStatusNonce, dossierRefreshNonce) {
+                localPrefs.evaluateRsiGateStatus(activeOnlinePilots = 1)
+              }
+            val dailyUploads =
+              remember(rsiStatusNonce, dossierRefreshNonce) {
+                localPrefs.getRsiDailyUploadCount()
+              }
+            val gateBadgeLabel =
+              when {
+                rsiGate.mode == com.example.data.RsiTelemetryMode.OFF -> "OFF"
+                !rsiGate.isUploadAllowed -> "PAUSED"
+                rsiGate.mode == com.example.data.RsiTelemetryMode.FORCE_ON -> "FORCE ON"
+                else -> "AUTO"
+              }
+            val gateBadgeColor =
+              when (gateBadgeLabel) {
+                "OFF" -> Color(0xFFFB7185)
+                "PAUSED" -> Color(0xFFFACC15)
+                "FORCE ON" -> Color(0xFF00F5D4)
+                else -> Color(0xFF38BDF8)
+              }
+            val lastOkText =
+              if (rsiGate.lastUploadOkMs > 0L) {
+                val mins = ((System.currentTimeMillis() - rsiGate.lastUploadOkMs).coerceAtLeast(0L) / 60_000L)
+                "${mins}M AGO"
+              } else {
+                "NONE"
+              }
+            val subtitleText =
+              buildString {
+                append("OUTBOX: ${if (rsiGate.hasPendingSession) "PENDING" else "EMPTY"}")
+                append(" • TODAY: $dailyUploads • LAST OK: $lastOkText")
+                if (rsiGate.pausedReason.isNotBlank()) {
+                  append(" • ${rsiGate.pausedReason}")
+                } else if (rsiGate.lastUploadError.isNotBlank()) {
+                  append(" • ${rsiGate.lastUploadError}")
+                }
+              }
+
+            Column(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .chamferedSciFiPodSurface(
+                    isRightSide = true,
+                    primaryBorder = gateBadgeColor,
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .padding(horizontal = 10.dp, vertical = 8.dp)
+                  .testTag("dossier_rsi_control_card"),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = "${idx + 1}. ${entry.callsign}",
-                color = if (idx == 0) Color(0xFFFFD700) else Color.White,
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 6.dp),
-              )
               Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
               ) {
-                ResonanceCrestIcon(sizeDp = 10.dp)
                 Text(
-                  text = String.format(Locale.US, "%,d", entry.allTimeBounty.coerceAtLeast(0L)),
-                  color = Color(0xFF00F5D4),
-                  fontSize = 7.4.sp,
+                  text = "RSI TELEMETRY (DRIVE)",
+                  color = Color.White,
+                  fontSize = 9.6.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f).padding(end = 6.dp),
+                )
+                Box(
+                  modifier =
+                    Modifier.cockpitReticleSurface(
+                        accent = gateBadgeColor,
+                        isSelected = true,
+                        drawCornerTicks = false,
+                        featherAlpha = 0.28f,
+                      )
+                      .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                  Text(
+                    text = gateBadgeLabel,
+                    color = gateBadgeColor,
+                    fontSize = 9.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                  )
+                }
+              }
+
+              Text(
+                text = subtitleText,
+                color = Color(0xFFCBD5E1),
+                fontSize = 8.8.sp,
+                lineHeight = 11.8.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                val modeOptions =
+                  listOf(
+                    Triple(com.example.data.RsiTelemetryMode.AUTO, "AUTO", "dossier_rsi_mode_auto"),
+                    Triple(com.example.data.RsiTelemetryMode.FORCE_ON, "ON", "dossier_rsi_mode_on"),
+                    Triple(com.example.data.RsiTelemetryMode.OFF, "OFF", "dossier_rsi_mode_off"),
+                  )
+                modeOptions.forEach { (mode, label, tag) ->
+                  val selected = rsiGate.mode == mode
+                  val accent =
+                    when (mode) {
+                      com.example.data.RsiTelemetryMode.AUTO -> Color(0xFF38BDF8)
+                      com.example.data.RsiTelemetryMode.FORCE_ON -> Color(0xFF00F5D4)
+                      com.example.data.RsiTelemetryMode.OFF -> Color(0xFFFB7185)
+                    }
+                  Box(
+                    modifier =
+                      Modifier.weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .cockpitReticleSurface(
+                          accent = accent,
+                          isSelected = selected,
+                          drawCornerTicks = selected,
+                          featherAlpha = if (selected) 0.30f else 0.12f,
+                        )
+                        .clickable {
+                          localPrefs.setRsiTelemetryMode(mode)
+                          rsiActionBanner = "MODE SET: $label"
+                          rsiStatusNonce++
+                          rsiScope.launch {
+                            com.example.data.RiftRepository(context).saveCloudRsiGateMode(mode)
+                          }
+                        }
+                        .testTag(tag),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = label,
+                      color = if (selected) accent else Color(0xFF94A3B8),
+                      fontSize = 9.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                    )
+                  }
+                }
+              }
+
+              Box(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .chamferedSciFiPodSurface(
+                      isRightSide = true,
+                      primaryBorder = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                      secondaryBorder = Color(0xFF091528),
+                    )
+                    .clickable(enabled = !rsiUploadBusy) {
+                      val webhookUrl = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL.trim()
+                      val token = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN.trim()
+                      if (webhookUrl.isEmpty()) {
+                        localPrefs.recordRsiUploadFailure("NO WEBHOOK URL")
+                        rsiActionBanner = "FAILED: NO WEBHOOK URL"
+                        rsiStatusNonce++
+                        return@clickable
+                      }
+                      if (token.isEmpty()) {
+                        localPrefs.recordRsiUploadFailure("NO SECRET TOKEN")
+                        rsiActionBanner = "FAILED: NO SECRET TOKEN"
+                        rsiStatusNonce++
+                        return@clickable
+                      }
+                      rsiUploadBusy = true
+                      rsiActionBanner = "UPLOADING TO DRIVE..."
+                      rsiScope.launch {
+                        try {
+                          localPrefs.sealCurrentSessionForManualFlush(
+                            callsign = pilotCallsign,
+                            uid = uidOrNull ?: "",
+                            buildVersion = CURRENT_RIFT_BUILD_VERSION,
+                          )
+                          val payload = localPrefs.peekPendingRsiOutboxJson()
+                          if (payload.isNullOrBlank()) {
+                            rsiActionBanner = "NO SESSION DATA YET"
+                          } else {
+                            val res =
+                              com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDriveDetailed(
+                                uid = uidOrNull ?: "architect",
+                                payloadJson = payload,
+                                webhookUrl = webhookUrl,
+                                token = token,
+                              )
+                            when {
+                              res.ok -> {
+                                localPrefs.clearPendingRsiOutboxOnAck()
+                                rsiActionBanner = "UPLOADED: ${res.detail}"
+                              }
+                              res.quotaPause -> {
+                                localPrefs.tripRsiQuotaPauseUntilMidnightPt(res.detail)
+                                rsiActionBanner = "PAUSED: ${res.detail}"
+                              }
+                              else -> {
+                                localPrefs.recordRsiUploadFailure(res.detail)
+                                rsiActionBanner = "FAILED: ${res.detail}"
+                              }
+                            }
+                          }
+                        } finally {
+                          rsiUploadBusy = false
+                          rsiStatusNonce++
+                        }
+                      }
+                    }
+                    .padding(horizontal = 8.dp)
+                    .testTag("dossier_rsi_flush_now"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = if (rsiUploadBusy) "UPLOADING..." else "TEST UPLOAD TO DRIVE",
+                  color = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                  fontSize = 9.6.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                )
+              }
+
+              if (rsiActionBanner.isNotBlank()) {
+                Text(
+                  text = rsiActionBanner,
+                  color =
+                    when {
+                      rsiActionBanner.startsWith("UPLOADED:") -> Color(0xFF00F5D4)
+                      rsiActionBanner.startsWith("PAUSED:") -> Color(0xFFFACC15)
+                      rsiActionBanner.startsWith("FAILED:") -> Color(0xFFFB7185)
+                      else -> Color(0xFFCBD5E1)
+                    },
+                  fontSize = 8.8.sp,
+                  lineHeight = 11.8.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
             }
           }
-        }
-      }
-
-      // Filterable Export Row (HTML Table, CSV, JSON incl. Hub Tap Telemetry)
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .chamferedSciFiPodSurface(
-              isRightSide = true,
-              primaryBorder = Color(0xFF00F5D4),
-              secondaryBorder = Color(0xFF091528),
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = "TELEMETRY EXPORT ($hubTapCount HUB TAPS LOGGED)",
-          color = Color(0xFF00F5D4),
-          fontSize = 7.2.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          HubTelemetryMiniExportBtn(
-            modifier = Modifier.weight(1f),
-            label = "HTML TABLE",
-            accent = Color(0xFF00F5D4),
-            testTag = "dossier_export_html",
-            onClick = onOpenSurvivalSpreadsheet,
-          )
-          HubTelemetryMiniExportBtn(
-            modifier = Modifier.weight(1f),
-            label = "CSV",
-            accent = Color(0xFF38BDF8),
-            testTag = "dossier_export_csv",
-            onClick = {
-              val payload =
-                localPrefs.exportSurvivalTelemetryCsv(
-                  localPrefs.getCallsign(uidOrNull),
-                  localPrefs.getLiveResonance(uidOrNull),
-                  uidOrNull,
-                )
-              exportBanner = copyTelemetryTextToClipboard(context, "CSV", payload)
-            },
-          )
-          HubTelemetryMiniExportBtn(
-            modifier = Modifier.weight(1f),
-            label = "JSON",
-            accent = Color(0xFFFFD700),
-            testTag = "dossier_export_json",
-            onClick = {
-              val payload =
-                localPrefs.exportSurvivalTelemetryJson(
-                  localPrefs.getCallsign(uidOrNull),
-                  localPrefs.getLiveResonance(uidOrNull),
-                  uidOrNull,
-                )
-              exportBanner = copyTelemetryTextToClipboard(context, "JSON", payload)
-            },
-          )
-        }
-        if (!exportBanner.isNullOrBlank()) {
-          Text(
-            text = exportBanner!!,
-            color = Color(0xFF00F5D4),
-            fontSize = 7.0.sp,
-            fontFamily = FontFamily.Monospace,
-          )
         }
       }
     }
@@ -1697,16 +1741,17 @@ internal fun HubTelemetryMiniExportBtn(
             drawCornerTicks = true,
             featherAlpha = 0.36f,
           )
-          .padding(horizontal = 8.dp),
+          .padding(horizontal = 6.dp),
       contentAlignment = Alignment.Center,
     ) {
       Text(
         text = label,
         color = Color.White,
-        fontSize = 8.0.sp,
+        fontSize = 9.4.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -4346,6 +4391,7 @@ internal fun HelmLeftSystemsBay(
   onBackToHub: () -> Unit,
   onEnterHudDragArenaMode: () -> Unit = {},
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
+  onDismissSliderWorkbench: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val localPrefs = remember(context) { LocalPilotPrefs(context) }
@@ -4411,7 +4457,12 @@ internal fun HelmLeftSystemsBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .clickable { activeSubTab = idx }
+              .clickable {
+                if (activeSubTab != idx) {
+                  onDismissSliderWorkbench()
+                  activeSubTab = idx
+                }
+              }
               .padding(vertical = 5.dp)
               .testTag("helm_systems_tab_$idx"),
           contentAlignment = Alignment.Center,
@@ -4429,10 +4480,11 @@ internal fun HelmLeftSystemsBay(
           ) {
             Text(
               text = label,
-              color = if (sel) Color.White else Color(0xFF7C93B0),
-              fontSize = 8.4.sp,
+              color = if (sel) Color.White else Color(0xFF94A3B8),
+              fontSize = 9.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
             )
           }
         }
@@ -4448,7 +4500,16 @@ internal fun HelmLeftSystemsBay(
     ) {
       when (activeSubTab) {
         0 -> {
-          // CONTROLS: Touch Stick Mode, Deadzones, Sensitivity, HUD Scale & Opacity, Swap Left/Right, 5x2 Gamepad Grid
+          // CONTROLS: Grouped into TOUCH FLIGHT, HUD LAYOUT & SIZING, GAMEPAD & REMAPPING
+          Text(
+            text = "TOUCH FLIGHT",
+            color = Color(0xFF00F5D4),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+          )
+
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -4469,15 +4530,18 @@ internal fun HelmLeftSystemsBay(
                     RiftCalibrationState.touchFloatingJoystick = next
                     RiftCalibrationState.savePersistedLayout(context)
                   }
+                  .padding(horizontal = 4.dp)
                   .testTag("helm_toggle_stick_mode"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = if (touchFloating) "STICK: FLOATING" else "STICK: FIXED",
                 color = Color(0xFF00F5D4),
-                fontSize = 7.6.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             Box(
@@ -4496,43 +4560,20 @@ internal fun HelmLeftSystemsBay(
                     RiftCalibrationState.swapLeftRightControls = next
                     RiftCalibrationState.savePersistedLayout(context)
                   }
+                  .padding(horizontal = 4.dp)
                   .testTag("helm_toggle_swap_controls"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = if (swapControls) "SWAP L/R: ON" else "SWAP L/R: OFF",
                 color = if (swapControls) Color(0xFFFACC15) else Color(0xFF38BDF8),
-                fontSize = 7.6.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
-          }
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .cockpitReticleSurface(
-                  accent = Color(0xFF00F5D4),
-                  isSelected = true,
-                  drawCornerTicks = true,
-                  featherAlpha = 0.44f,
-                )
-                .clickable { onEnterHudDragArenaMode() }
-                .padding(horizontal = 10.dp)
-                .testTag("helm_btn_reposition_hud"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "REPOSITION ARENA HUD >>",
-              color = Color.White,
-              fontSize = 8.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-            )
           }
 
           HelmStepperControlRow(
@@ -4617,128 +4658,67 @@ internal fun HelmLeftSystemsBay(
             },
           )
 
-          HelmStepperControlRow(
-            label = "PAD L-DEADZONE",
-            valueText = "${(gpDeadLeft * 100f).roundToInt()}%",
-            onMinus = {
-              val v = (gpDeadLeft - 0.02f).coerceIn(0.04f, 0.36f)
-              gpDeadLeft = v
-              RiftCalibrationState.gamepadDeadzoneLeft = v
-              RiftCalibrationState.savePersistedLayout(context)
-            },
-            onPlus = {
-              val v = (gpDeadLeft + 0.02f).coerceIn(0.04f, 0.36f)
-              gpDeadLeft = v
-              RiftCalibrationState.gamepadDeadzoneLeft = v
-              RiftCalibrationState.savePersistedLayout(context)
-            },
-            onTapRow = {
-              onOpenSliderWorkbench(
-                OverwatchCircularPrompt.SliderWorkbench(
-                  key = "helm_pad_l_deadzone",
-                  title = "PAD L-DEADZONE",
-                  subtitle = "Left analog stick drift filter for hardware controllers.",
-                  currentValue = gpDeadLeft,
-                  minValue = 0.04f,
-                  maxValue = 0.36f,
-                  stepSize = 0.01f,
-                  defaultValue = 0.12f,
-                  unitSuffix = "%",
-                  accentHex = 0xFF00F5D4L,
-                  presets = listOf("8%" to 0.08f, "12%" to 0.12f, "18%" to 0.18f, "26%" to 0.26f),
-                  valueFormatter = { "${(it * 100f).roundToInt()}%" },
-                  onValueChange = {
-                    val v = it.coerceIn(0.04f, 0.36f)
-                    gpDeadLeft = v
-                    RiftCalibrationState.gamepadDeadzoneLeft = v
-                    RiftCalibrationState.savePersistedLayout(context)
-                  },
-                )
-              )
-            },
+          Text(
+            text = "HUD LAYOUT & SIZING",
+            color = Color(0xFF38BDF8),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
           )
 
-          HelmStepperControlRow(
-            label = "PAD R-DEADZONE",
-            valueText = "${(gpDeadRight * 100f).roundToInt()}%",
-            onMinus = {
-              val v = (gpDeadRight - 0.02f).coerceIn(0.04f, 0.36f)
-              gpDeadRight = v
-              RiftCalibrationState.gamepadDeadzoneRight = v
-              RiftCalibrationState.savePersistedLayout(context)
-            },
-            onPlus = {
-              val v = (gpDeadRight + 0.02f).coerceIn(0.04f, 0.36f)
-              gpDeadRight = v
-              RiftCalibrationState.gamepadDeadzoneRight = v
-              RiftCalibrationState.savePersistedLayout(context)
-            },
-            onTapRow = {
-              onOpenSliderWorkbench(
-                OverwatchCircularPrompt.SliderWorkbench(
-                  key = "helm_pad_r_deadzone",
-                  title = "PAD R-DEADZONE",
-                  subtitle = "Right analog aim stick deadzone before firing engages.",
-                  currentValue = gpDeadRight,
-                  minValue = 0.04f,
-                  maxValue = 0.36f,
-                  stepSize = 0.01f,
-                  defaultValue = 0.18f,
-                  unitSuffix = "%",
-                  accentHex = 0xFFFACC15L,
-                  presets = listOf("10%" to 0.10f, "18%" to 0.18f, "24%" to 0.24f, "30%" to 0.30f),
-                  valueFormatter = { "${(it * 100f).roundToInt()}%" },
-                  onValueChange = {
-                    val v = it.coerceIn(0.04f, 0.36f)
-                    gpDeadRight = v
-                    RiftCalibrationState.gamepadDeadzoneRight = v
-                    RiftCalibrationState.savePersistedLayout(context)
-                  },
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .cockpitReticleSurface(
+                  accent = Color(0xFF00F5D4),
+                  isSelected = true,
+                  drawCornerTicks = true,
+                  featherAlpha = 0.44f,
                 )
-              )
-            },
-          )
+                .clickable { onEnterHudDragArenaMode() }
+                .padding(horizontal = 10.dp)
+                .testTag("helm_btn_reposition_hud"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "REPOSITION ARENA HUD >>",
+              color = Color.White,
+              fontSize = 9.6.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+            )
+          }
 
-          Box(modifier = Modifier.fillMaxWidth().testTag("helm_pad_stick_sens")) {
-            HelmStepperControlRow(
-              label = "PAD STICK SENS",
-              valueText = String.format(Locale.US, "%.2fx", gpSens),
-              onMinus = {
-                val v = (gpSens - 0.05f).coerceIn(0.60f, 1.80f)
-                gpSens = v
-                RiftCalibrationState.gamepadStickSensitivity = v
-                RiftCalibrationState.savePersistedLayout(context)
-              },
-              onPlus = {
-                val v = (gpSens + 0.05f).coerceIn(0.60f, 1.80f)
-                gpSens = v
-                RiftCalibrationState.gamepadStickSensitivity = v
-                RiftCalibrationState.savePersistedLayout(context)
-              },
-              onTapRow = {
-                onOpenSliderWorkbench(
-                  OverwatchCircularPrompt.SliderWorkbench(
-                    key = "helm_pad_stick_sens",
-                    title = "PAD STICK SENS",
-                    subtitle = "Analog stick sensitivity curve for hardware controllers.",
-                    currentValue = gpSens,
-                    minValue = 0.60f,
-                    maxValue = 1.80f,
-                    stepSize = 0.05f,
-                    defaultValue = 1.00f,
-                    unitSuffix = "x",
-                    accentHex = 0xFFFACC15L,
-                    presets = listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f),
-                    valueFormatter = { String.format(Locale.US, "%.2fx", it) },
-                    onValueChange = {
-                      val v = it.coerceIn(0.60f, 1.80f)
-                      gpSens = v
-                      RiftCalibrationState.gamepadStickSensitivity = v
-                      RiftCalibrationState.savePersistedLayout(context)
-                    },
-                  )
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .chamferedSciFiPodSurface(
+                  isRightSide = false,
+                  primaryBorder = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                  secondaryBorder = Color(0xFF091528),
                 )
-              },
+                .clickable {
+                  val next = !minimapHidden
+                  minimapHidden = next
+                  RiftCalibrationState.minimapHidden = next
+                  RiftCalibrationState.savePersistedLayout(context)
+                }
+                .testTag("helm_toggle_minimap_hidden"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON",
+              color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+              fontSize = 9.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
             )
           }
 
@@ -4788,35 +4768,6 @@ internal fun HelmLeftSystemsBay(
                   )
                 )
               },
-            )
-          }
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .chamferedSciFiPodSurface(
-                  isRightSide = false,
-                  primaryBorder = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
-                  secondaryBorder = Color(0xFF091528),
-                )
-                .clickable {
-                  val next = !minimapHidden
-                  minimapHidden = next
-                  RiftCalibrationState.minimapHidden = next
-                  RiftCalibrationState.savePersistedLayout(context)
-                }
-                .testTag("helm_toggle_minimap_hidden"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON",
-              color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
-              fontSize = 8.0.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
             )
           }
 
@@ -4945,7 +4896,167 @@ internal fun HelmLeftSystemsBay(
             },
           )
 
-          // Hardware Controller Remapper (5x2 Non-Scrolling Bind Grid)
+          HelmStepperControlRow(
+            label = "HUD TEXT",
+            valueText = String.format(Locale.US, "%.2fx", playfieldTextScale),
+            onMinus = { onChangePlayfieldTextScale((playfieldTextScale - 0.08f).coerceIn(0.80f, 1.35f)) },
+            onPlus = { onChangePlayfieldTextScale((playfieldTextScale + 0.08f).coerceIn(0.80f, 1.35f)) },
+            onTapRow = {
+              onOpenSliderWorkbench(
+                OverwatchCircularPrompt.SliderWorkbench(
+                  key = "helm_hud_text",
+                  title = "HUD TEXT SCALE",
+                  subtitle = "Callsign, damage readout, and playfield telemetry text size.",
+                  currentValue = playfieldTextScale,
+                  minValue = 0.80f,
+                  maxValue = 1.35f,
+                  stepSize = 0.05f,
+                  defaultValue = 1.00f,
+                  unitSuffix = "x",
+                  accentHex = 0xFF38BDF8L,
+                  presets = listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f),
+                  valueFormatter = { String.format(Locale.US, "%.2fx", it) },
+                  onValueChange = { onChangePlayfieldTextScale(it.coerceIn(0.80f, 1.35f)) },
+                )
+              )
+            },
+          )
+
+          Text(
+            text = "GAMEPAD & REMAPPING",
+            color = Color(0xFFFACC15),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+          )
+
+          HelmStepperControlRow(
+            label = "PAD L-DEADZONE",
+            valueText = "${(gpDeadLeft * 100f).roundToInt()}%",
+            onMinus = {
+              val v = (gpDeadLeft - 0.02f).coerceIn(0.04f, 0.36f)
+              gpDeadLeft = v
+              RiftCalibrationState.gamepadDeadzoneLeft = v
+              RiftCalibrationState.savePersistedLayout(context)
+            },
+            onPlus = {
+              val v = (gpDeadLeft + 0.02f).coerceIn(0.04f, 0.36f)
+              gpDeadLeft = v
+              RiftCalibrationState.gamepadDeadzoneLeft = v
+              RiftCalibrationState.savePersistedLayout(context)
+            },
+            onTapRow = {
+              onOpenSliderWorkbench(
+                OverwatchCircularPrompt.SliderWorkbench(
+                  key = "helm_pad_l_deadzone",
+                  title = "PAD L-DEADZONE",
+                  subtitle = "Left analog stick drift filter for hardware controllers.",
+                  currentValue = gpDeadLeft,
+                  minValue = 0.04f,
+                  maxValue = 0.36f,
+                  stepSize = 0.01f,
+                  defaultValue = 0.12f,
+                  unitSuffix = "%",
+                  accentHex = 0xFF00F5D4L,
+                  presets = listOf("8%" to 0.08f, "12%" to 0.12f, "18%" to 0.18f, "26%" to 0.26f),
+                  valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                  onValueChange = {
+                    val v = it.coerceIn(0.04f, 0.36f)
+                    gpDeadLeft = v
+                    RiftCalibrationState.gamepadDeadzoneLeft = v
+                    RiftCalibrationState.savePersistedLayout(context)
+                  },
+                )
+              )
+            },
+          )
+
+          HelmStepperControlRow(
+            label = "PAD R-DEADZONE",
+            valueText = "${(gpDeadRight * 100f).roundToInt()}%",
+            onMinus = {
+              val v = (gpDeadRight - 0.02f).coerceIn(0.04f, 0.36f)
+              gpDeadRight = v
+              RiftCalibrationState.gamepadDeadzoneRight = v
+              RiftCalibrationState.savePersistedLayout(context)
+            },
+            onPlus = {
+              val v = (gpDeadRight + 0.02f).coerceIn(0.04f, 0.36f)
+              gpDeadRight = v
+              RiftCalibrationState.gamepadDeadzoneRight = v
+              RiftCalibrationState.savePersistedLayout(context)
+            },
+            onTapRow = {
+              onOpenSliderWorkbench(
+                OverwatchCircularPrompt.SliderWorkbench(
+                  key = "helm_pad_r_deadzone",
+                  title = "PAD R-DEADZONE",
+                  subtitle = "Right analog aim stick deadzone before firing engages.",
+                  currentValue = gpDeadRight,
+                  minValue = 0.04f,
+                  maxValue = 0.36f,
+                  stepSize = 0.01f,
+                  defaultValue = 0.18f,
+                  unitSuffix = "%",
+                  accentHex = 0xFFFACC15L,
+                  presets = listOf("10%" to 0.10f, "18%" to 0.18f, "24%" to 0.24f, "30%" to 0.30f),
+                  valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                  onValueChange = {
+                    val v = it.coerceIn(0.04f, 0.36f)
+                    gpDeadRight = v
+                    RiftCalibrationState.gamepadDeadzoneRight = v
+                    RiftCalibrationState.savePersistedLayout(context)
+                  },
+                )
+              )
+            },
+          )
+
+          Box(modifier = Modifier.fillMaxWidth().testTag("helm_pad_stick_sens")) {
+            HelmStepperControlRow(
+              label = "PAD STICK SENS",
+              valueText = String.format(Locale.US, "%.2fx", gpSens),
+              onMinus = {
+                val v = (gpSens - 0.05f).coerceIn(0.60f, 1.80f)
+                gpSens = v
+                RiftCalibrationState.gamepadStickSensitivity = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onPlus = {
+                val v = (gpSens + 0.05f).coerceIn(0.60f, 1.80f)
+                gpSens = v
+                RiftCalibrationState.gamepadStickSensitivity = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onTapRow = {
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_pad_stick_sens",
+                    title = "PAD STICK SENS",
+                    subtitle = "Analog stick sensitivity curve for hardware controllers.",
+                    currentValue = gpSens,
+                    minValue = 0.60f,
+                    maxValue = 1.80f,
+                    stepSize = 0.05f,
+                    defaultValue = 1.00f,
+                    unitSuffix = "x",
+                    accentHex = 0xFFFACC15L,
+                    presets = listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f),
+                    valueFormatter = { String.format(Locale.US, "%.2fx", it) },
+                    onValueChange = {
+                      val v = it.coerceIn(0.60f, 1.80f)
+                      gpSens = v
+                      RiftCalibrationState.gamepadStickSensitivity = v
+                      RiftCalibrationState.savePersistedLayout(context)
+                    },
+                  )
+                )
+              },
+            )
+          }
+
+          // Hardware Controller Remapper (Action Slot Bind Grid)
           Column(
             modifier =
               Modifier.fillMaxWidth()
@@ -4954,8 +5065,8 @@ internal fun HelmLeftSystemsBay(
                   primaryBorder = Color(0xFF38BDF8),
                   secondaryBorder = Color(0xFF091528),
                 )
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -4965,7 +5076,7 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = "GAMEPAD REMAPPING",
                 color = Color(0xFF38BDF8),
-                fontSize = 7.6.sp,
+                fontSize = 9.2.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
               )
@@ -4979,7 +5090,7 @@ internal fun HelmLeftSystemsBay(
                 Text(
                   text = "RESET DEFAULTS",
                   color = Color(0xFFFACC15),
-                  fontSize = 7.0.sp,
+                  fontSize = 8.8.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                 )
@@ -5002,7 +5113,7 @@ internal fun HelmLeftSystemsBay(
                     .clickable {
                       selectedBindSlotId = if (isEditing) null else slot.slotId
                     }
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 Row(
@@ -5013,14 +5124,14 @@ internal fun HelmLeftSystemsBay(
                   Text(
                     text = slot.title,
                     color = Color.White,
-                    fontSize = 8.0.sp,
+                    fontSize = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                   )
                   Text(
                     text = if (isEditing) "PICK INPUT v" else currentLabel,
                     color = slot.accentColor,
-                    fontSize = 8.0.sp,
+                    fontSize = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                   )
@@ -5059,7 +5170,7 @@ internal fun HelmLeftSystemsBay(
                             Text(
                               text = chipLabel,
                               color = Color.White,
-                              fontSize = 7.6.sp,
+                              fontSize = 9.0.sp,
                               fontWeight = FontWeight.Black,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
@@ -5075,7 +5186,16 @@ internal fun HelmLeftSystemsBay(
           }
         }
         1 -> {
-          // AUDIO: Volumes, BPM, Overwatch SliderWorkbench + Embedded 3-Track Procedural Music & SFX Synth Deck
+          // AUDIO: MASTER AUDIO, 3-TRACK SYNTH DECK, AUDITION COMBAT SFX
+          Text(
+            text = "MASTER AUDIO",
+            color = Color(0xFF00F5D4),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+          )
+
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -5097,7 +5217,7 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = if (musicEnabled) "MUSIC: ON" else "MUSIC: OFF",
                 color = if (musicEnabled) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                fontSize = 8.0.sp,
+                fontSize = 9.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
               )
@@ -5119,7 +5239,7 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = if (sfxEnabled) "SFX: ON" else "SFX: OFF",
                 color = if (sfxEnabled) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                fontSize = 8.0.sp,
+                fontSize = 9.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
               )
@@ -5202,6 +5322,15 @@ internal fun HelmLeftSystemsBay(
             },
           )
 
+          Text(
+            text = "3-TRACK SYNTH DECK",
+            color = Color(0xFFFFD700),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+          )
+
           // Embedded 3-Track Procedural Music & Weapon SFX Synthesizer Deck
           Column(
             modifier =
@@ -5211,18 +5340,10 @@ internal fun HelmLeftSystemsBay(
                   primaryBorder = Color(0xFFFFD700),
                   secondaryBorder = Color(0xFF00F5D4),
                 )
-                .padding(8.dp)
+                .padding(9.dp)
                 .testTag("helm_procedural_synth_deck"),
             verticalArrangement = Arrangement.spacedBy(5.dp),
           ) {
-            Text(
-              text = "3-TRACK PROCEDURAL SYNTH DECK",
-              color = Color(0xFFFFD700),
-              fontSize = 7.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-            )
-
             // Track A / Track B / Track C Selector Pills
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -5260,7 +5381,7 @@ internal fun HelmLeftSystemsBay(
                     Text(
                       text = slotLabel,
                       color = if (isTrackSel) Color.White else Color(0xFF94A3B8),
-                      fontSize = 7.8.sp,
+                      fontSize = 9.2.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                     )
@@ -5308,7 +5429,7 @@ internal fun HelmLeftSystemsBay(
                       Text(
                         text = arch.label.uppercase(Locale.US),
                         color = if (isArchActive) Color(0xFFFEF08A) else Color(0xFFCBD5E1),
-                        fontSize = 7.4.sp,
+                        fontSize = 9.0.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -5342,7 +5463,7 @@ internal fun HelmLeftSystemsBay(
                   Text(
                     text = "Describe mood or tempo (e.g. fast industrial 145)...",
                     color = Color(0xFF94A3B8),
-                    fontSize = 7.2.sp,
+                    fontSize = 8.6.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -5356,7 +5477,7 @@ internal fun HelmLeftSystemsBay(
                   textStyle =
                     TextStyle(
                       color = Color.White,
-                      fontSize = 8.0.sp,
+                      fontSize = 9.4.sp,
                       fontWeight = FontWeight.Bold,
                       fontFamily = FontFamily.Monospace,
                     ),
@@ -5391,12 +5512,12 @@ internal fun HelmLeftSystemsBay(
                         drawCornerTicks = true,
                         featherAlpha = 0.42f,
                       )
-                      .padding(horizontal = 7.dp, vertical = 7.dp),
+                      .padding(horizontal = 8.dp, vertical = 7.dp),
                 ) {
                   Text(
                     text = "FORGE",
                     color = Color(0xFF00F5D4),
-                    fontSize = 7.8.sp,
+                    fontSize = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                   )
@@ -5408,7 +5529,7 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = synthStatusNotice!!,
                 color = Color(0xFF00F5D4),
-                fontSize = 7.0.sp,
+                fontSize = 8.6.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -5435,7 +5556,7 @@ internal fun HelmLeftSystemsBay(
                   Text(
                     text = "Describe SFX tone (e.g. heavy cannon, crystal)...",
                     color = Color(0xFF94A3B8),
-                    fontSize = 7.2.sp,
+                    fontSize = 8.6.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -5449,7 +5570,7 @@ internal fun HelmLeftSystemsBay(
                   textStyle =
                     TextStyle(
                       color = Color.White,
-                      fontSize = 8.0.sp,
+                      fontSize = 9.4.sp,
                       fontWeight = FontWeight.Bold,
                       fontFamily = FontFamily.Monospace,
                     ),
@@ -5482,12 +5603,12 @@ internal fun HelmLeftSystemsBay(
                         drawCornerTicks = true,
                         featherAlpha = 0.42f,
                       )
-                      .padding(horizontal = 7.dp, vertical = 7.dp),
+                      .padding(horizontal = 8.dp, vertical = 7.dp),
                 ) {
                   Text(
                     text = "FORGE SFX",
                     color = Color(0xFFFB7185),
-                    fontSize = 7.6.sp,
+                    fontSize = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                   )
@@ -5524,7 +5645,7 @@ internal fun HelmLeftSystemsBay(
                 Text(
                   text = "RESET SYNTH",
                   color = Color(0xFFCBD5E1),
-                  fontSize = 7.6.sp,
+                  fontSize = 9.2.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                 )
@@ -5533,11 +5654,12 @@ internal fun HelmLeftSystemsBay(
 
             // 4 Instant Weapon & Combat SFX Audition Pads
             Text(
-              text = "AUDITION LIVE COMBAT SFX",
+              text = "AUDITION COMBAT SFX",
               color = Color(0xFF38BDF8),
-              fontSize = 7.2.sp,
+              fontSize = 9.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              modifier = Modifier.padding(top = 4.dp),
             )
             val sfxPads =
               listOf(
@@ -5576,7 +5698,7 @@ internal fun HelmLeftSystemsBay(
                       Text(
                         text = padLabel,
                         color = Color.White,
-                        fontSize = 7.4.sp,
+                        fontSize = 9.0.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -5587,14 +5709,13 @@ internal fun HelmLeftSystemsBay(
               }
             }
           }
-
         }
         else -> {
-          // SYSTEM: Display & Graphics + Tutorial, Cloud Sync Health, Check Update, Switch Account
+          // SYSTEM: DISPLAY & GRAPHICS (no HUD TEXT duplicate) + SYSTEM & ACCOUNT
           Text(
             text = "DISPLAY & GRAPHICS",
             color = Color(0xFF38BDF8),
-            fontSize = 7.8.sp,
+            fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(start = 2.dp, top = 2.dp),
@@ -5618,9 +5739,9 @@ internal fun HelmLeftSystemsBay(
                   RiftSpriteBaker.setLowGraphicsModeEnabled(next)
                   activeSynth?.playMutedClick()
                 }
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 9.dp, vertical = 7.dp)
                 .testTag("helm_low_graphics_toggle"),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -5630,14 +5751,14 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = "GRAPHICS MODE",
                 color = Color(0xFFE2E8F0),
-                fontSize = 7.8.sp,
+                fontSize = 9.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
               )
               Text(
                 text = if (isLowGraphics) "LOW • PROCEDURAL" else "HIGH • 3D ASSETS",
                 color = graphicsAccent,
-                fontSize = 7.6.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
               )
@@ -5645,8 +5766,8 @@ internal fun HelmLeftSystemsBay(
             Text(
               text = "High uses 3D ship & arena art with 2.5D relighting; Low switches to lightweight procedural graphics.",
               color = Color(0xFF94A3B8),
-              fontSize = 6.6.sp,
-              lineHeight = 8.6.sp,
+              fontSize = 8.4.sp,
+              lineHeight = 11.sp,
               fontFamily = FontFamily.Monospace,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
@@ -5694,15 +5815,18 @@ internal fun HelmLeftSystemsBay(
                     RiftVisualForgeState.visualRevision++
                     RiftCalibrationState.savePersistedLayout(context)
                   }
+                  .padding(horizontal = 4.dp)
                   .testTag("helm_toggle_graphics_tier"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = tierLabel,
                 color = Color(0xFF38BDF8),
-                fontSize = 7.4.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             Box(
@@ -5721,15 +5845,18 @@ internal fun HelmLeftSystemsBay(
                     RiftCalibrationState.preferMaxRefreshRate = next
                     RiftCalibrationState.savePersistedLayout(context)
                   }
+                  .padding(horizontal = 4.dp)
                   .testTag("helm_toggle_frame_pacing"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = if (preferMaxHz) "FPS: MAX HZ" else "FPS: 60 HZ",
                 color = Color(0xFFFACC15),
-                fontSize = 7.4.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -5759,36 +5886,11 @@ internal fun HelmLeftSystemsBay(
               )
             },
           )
-          HelmStepperControlRow(
-            label = "HUD TEXT",
-            valueText = String.format(Locale.US, "%.2fx", playfieldTextScale),
-            onMinus = { onChangePlayfieldTextScale((playfieldTextScale - 0.08f).coerceIn(0.80f, 1.35f)) },
-            onPlus = { onChangePlayfieldTextScale((playfieldTextScale + 0.08f).coerceIn(0.80f, 1.35f)) },
-            onTapRow = {
-              onOpenSliderWorkbench(
-                OverwatchCircularPrompt.SliderWorkbench(
-                  key = "helm_hud_text",
-                  title = "HUD TEXT SCALE",
-                  subtitle = "Callsign, damage readout, and playfield telemetry text size.",
-                  currentValue = playfieldTextScale,
-                  minValue = 0.80f,
-                  maxValue = 1.35f,
-                  stepSize = 0.05f,
-                  defaultValue = 1.00f,
-                  unitSuffix = "x",
-                  accentHex = 0xFF38BDF8L,
-                  presets = listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f),
-                  valueFormatter = { String.format(Locale.US, "%.2fx", it) },
-                  onValueChange = { onChangePlayfieldTextScale(it.coerceIn(0.80f, 1.35f)) },
-                )
-              )
-            },
-          )
 
           Text(
             text = "SYSTEM & ACCOUNT",
             color = Color(0xFF00F5D4),
-            fontSize = 7.8.sp,
+            fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(start = 2.dp, top = 4.dp),
@@ -5819,7 +5921,7 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = "TUTORIAL >>",
                 color = Color(0xFFFACC15),
-                fontSize = 8.8.sp,
+                fontSize = 9.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -5836,9 +5938,9 @@ internal fun HelmLeftSystemsBay(
                   primaryBorder = if (syncHealthy) Color(0xFF00F5D4) else Color(0xFFFACC15),
                   secondaryBorder = Color(0xFF091528),
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 9.dp, vertical = 7.dp)
                 .testTag("helm_cloud_sync_health_pod"),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
             Text(
               text =
@@ -5849,14 +5951,15 @@ internal fun HelmLeftSystemsBay(
                   else -> "CLOUD SYNC • LOCAL PILOT"
                 },
               color = if (syncHealthy) Color(0xFF00F5D4) else Color(0xFFFACC15),
-              fontSize = 7.8.sp,
+              fontSize = 9.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
             )
             Text(
               text = cloudSyncHealth.statusLabel.ifBlank { "Realtime sector presence & profile uplink." },
               color = Color(0xFF94A3B8),
-              fontSize = 7.0.sp,
+              fontSize = 8.4.sp,
+              lineHeight = 11.sp,
               fontFamily = FontFamily.Monospace,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
@@ -5890,7 +5993,7 @@ internal fun HelmLeftSystemsBay(
                     else -> "CHECK UPDATE"
                   },
                 color = if (hasUpdateAvailable) Color(0xFFFFD700) else Color(0xFF38BDF8),
-                fontSize = 7.4.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -5915,10 +6018,11 @@ internal fun HelmLeftSystemsBay(
               Text(
                 text = "SWITCH ACCOUNT",
                 color = Color(0xFFFACC15),
-                fontSize = 7.4.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -6005,6 +6109,22 @@ internal fun CodexBasicEmblem(
         drawPath(oct, color = Color(0xFF00F5D4), style = Stroke(width = strokeMed))
         drawCircle(Color(0xFF38BDF8), radius = r * 0.42f, center = Offset(cx, cy), style = Stroke(width = strokeThin))
         drawCircle(Color(0xFFFFD700), radius = r * 0.18f, center = Offset(cx, cy))
+      }
+      3 -> {
+        val crate =
+          Path().apply {
+            moveTo(cx, cy - r * 0.80f)
+            lineTo(cx + r * 0.72f, cy - r * 0.28f)
+            lineTo(cx + r * 0.72f, cy + r * 0.44f)
+            lineTo(cx, cy + r * 0.84f)
+            lineTo(cx - r * 0.72f, cy + r * 0.44f)
+            lineTo(cx - r * 0.72f, cy - r * 0.28f)
+            close()
+          }
+        drawPath(crate, color = Color(0x2E34D399))
+        drawPath(crate, color = Color(0xFF34D399), style = Stroke(width = strokeMed))
+        drawLine(Color(0xFF00F5D4), Offset(cx - r * 0.34f, cy), Offset(cx + r * 0.34f, cy), strokeWidth = strokeMed, cap = StrokeCap.Round)
+        drawLine(Color(0xFF00F5D4), Offset(cx, cy - r * 0.34f), Offset(cx, cy + r * 0.34f), strokeWidth = strokeMed, cap = StrokeCap.Round)
       }
       else -> {
         drawCircle(Color(0xFF38BDF8), radius = r * 0.84f, center = Offset(cx, cy), style = Stroke(width = strokeThin))
@@ -6174,7 +6294,7 @@ private data class CodexCardDescriptor(
 private fun cleanCodexBuffHeading(buffTypeIndex: Int, rawTitle: String): String =
   when (buffTypeIndex) {
     11 -> "SWARM DRONES"
-    10 -> "5-STAT HULL TUNING"
+    10 -> "THRUSTER OVERCLOCK"
     else -> rawTitle.replace(Regex("\\s*\\([^)]*\\)"), "").trim().uppercase(Locale.US)
   }
 
@@ -6190,12 +6310,16 @@ private fun cleanCodexBuffShortSubtitle(buffTypeIndex: Int): String =
     7 -> "Extra radial shockwave charge"
     8 -> "Angled side-barrel weapon split"
     9 -> "Wall-bouncing primary weapon bolts"
-    10 -> "Stacking hull stat upgrade"
+    10 -> "Stacking hull speed & thrust boost"
     11 -> "Five weaving hunter micro-drones"
     12 -> "Gravimetric snare laser toggle"
     13 -> "Re-locking corridor patrol warhead"
     14 -> "Stacking thermal cutting beam"
     15 -> "Four-bounce serrated ricochet disc"
+    16 -> "Toggleable thermal damage corona"
+    17 -> "Allied +110 Flux/s recharge zone"
+    18 -> "Expanded Supply Pod pull reach"
+    19 -> "Stacking DR + Max Flux armor"
     else -> "Tactical Supply Crate ordnance"
   }
 
@@ -6205,6 +6329,7 @@ private fun cleanCodexRiftShortSubtitle(riftId: String): String =
     "repulsor_rift" -> "Ice-blue radial knockback field"
     "gravity_rift" -> "Inward singularity pull vortex"
     "unstable_rift" -> "Collapsing shockwave blast hazard"
+    "chrono_rift" -> "45% bullet-time & 1.5x CD"
     else -> "Linked instant sector transit"
   }
 
@@ -6223,9 +6348,10 @@ internal fun HelmRightCodexBay(
   shipSpinDeg: Float,
   fluxOrbitRad: Float,
   onInspectCodexStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit,
-  onInspectShipStage: (Int) -> Unit,
+  @Suppress("UNUSED_PARAMETER") onInspectShipStage: (Int) -> Unit,
+  onDismissCodexInspect: () -> Unit = {},
 ) {
-  var selectedCategory by remember(initialSubDeck) { mutableIntStateOf(initialSubDeck.coerceIn(0, 4)) }
+  var selectedCategory by remember(initialSubDeck) { mutableIntStateOf(initialSubDeck.coerceIn(0, 3)) }
   var selectedCardIndex by remember(selectedCategory) { mutableIntStateOf(0) }
   val categories = remember {
     listOf(
@@ -6233,26 +6359,25 @@ internal fun HelmRightCodexBay(
       "MODES" to Color(0xFFFACC15),
       "BUFFS" to Color(0xFF34D399),
       "RIFTS" to Color(0xFF38BDF8),
-      "SHIPS" to Color(0xFFC084FC),
     )
   }
 
   val basicsCards = remember {
     listOf(
       CodexCardDescriptor(
-        heading = "TWIN-STICK FLIGHT & SHARED FLUX",
+        heading = "FLIGHT, DRAG-AIM & 3-TIER FLUX",
         badge = "FLIGHT",
-        shortSubtitle = "Zero-drift thrust and shared Flux",
-        fullSummary = "Left stick controls thrust and heading with zero momentum drift on release; right stick or action buttons fire primary weapons, secondary ordnance, brake, Repel, and Crate buffs. Your Flux ring powers both shields and weapons.",
-        tacticalNote = "Retreat briefly or dock at the Rift Station Sanctuary to recharge Flux before re-engaging.",
+        shortSubtitle = "Universal drag-aim & 3-tier Flux regen",
+        fullSummary = "Left stick drives zero-drift thrust while every Secondary button supports Universal Drag-to-Aim, including live 360-degree Lance Beam and Tractor Web steering. Your shared Flux core regenerates at 100% idle or inside Sanctuary, 50% while firing Primary weapons, and 25% while taking fire.",
+        tacticalNote = "Pause primary fire or duck behind cover to climb back into 100% Flux recovery before counter-striking.",
         accentColor = Color(0xFF00F5D4),
         accentHex = 0xFF00F5D4L,
       ),
       CodexCardDescriptor(
-        heading = "PER-SHIP RESONANCE & 100-PT PARITY",
+        heading = "100-PT PARITY & EMERGENCE SHIELD",
         badge = "PARITY",
-        shortSubtitle = "Identical 100-point hull balance",
-        fullSummary = "All 8 ships operate on an identical 100-Point stat and weapon budget from 0 Resonance. Ranked rewards unlock Frame C-E bays, Finishers, and Halos without ever granting paid or ranked stat advantages.",
+        shortSubtitle = "Equal 100-pt hulls & spawn protection",
+        fullSummary = "All 8 ships share an identical 100-Point stat and weapon budget from 0 Resonance, with zero paid or ranked combat advantages. Freshly warped ships emerge with a Hex Emergence Shield lasting 5.0 seconds for pilots and 2.5 seconds for AI bots.",
         tacticalNote = "Your highest-Resonance ship is highlighted in Solar Gold across Hangar and Pilot Dossier.",
         accentColor = Color(0xFFFFD700),
         accentHex = 0xFFFFD700L,
@@ -6261,10 +6386,19 @@ internal fun HelmRightCodexBay(
         heading = "5X RIFT STATION SANCTUARY",
         badge = "STATION",
         shortSubtitle = "Central disarm recharge sanctuary",
-        fullSummary = "Convergence and Flux Core anchor the map with a 5x ship-scale Rift Station Sanctuary. Weapons disarm inside while Flux rapidly recharges; staying past 15 seconds triggers an automatic sector eviction lockout.",
+        fullSummary = "Convergence and Flux Core anchor the sector with a 5x ship-scale Rift Station Sanctuary. Weapons disarm inside while Flux rapidly recharges at full speed; lingering past 15 seconds triggers an automatic sector eviction lockout.",
         tacticalNote = "Objective team modes disable the central Sanctuary to enforce continuous territory control.",
         accentColor = Color(0xFF38BDF8),
         accentHex = 0xFF38BDF8L,
+      ),
+      CodexCardDescriptor(
+        heading = "CLOSED 2X SUPPLY CRATE ECONOMY",
+        badge = "SUPPLIES",
+        shortSubtitle = "Conserved 2x pool & visible drops",
+        fullSummary = "Each sector conserves a closed Supply Crate pool scaled to 2x active ships (minimum 12 crates in Practice Rift). Eliminating a buffed ship or shattering a Crystal Asteroid visibly drops Supply Pods back onto the playfield.",
+        tacticalNote = "Hunt high-stack pilots and intact Crystal Asteroids to strip enemy buffs and claim fresh ordnance.",
+        accentColor = Color(0xFF34D399),
+        accentHex = 0xFF34D399L,
       ),
       CodexCardDescriptor(
         heading = "SYNDICATES, SQUADRONS & SHIP SKINS",
@@ -6294,7 +6428,7 @@ internal fun HelmRightCodexBay(
         badge = "OBJECTIVE",
         shortSubtitle = "Hold central Flux Core orb",
         fullSummary = "Capture and carry the golden Flux Core Singularity Orb at the center of the sector to generate continuous Resonance while fending off rival pilots and squads.",
-        tacticalNote = "Escort your Flux Core carrier with Stasis Barriers and Repulsor Rifts to extend hold streaks.",
+        tacticalNote = "Escort your Flux Core carrier with Eclipse Stasis Domes and Repulsor Rifts to extend hold streaks.",
         accentColor = Color(0xFFFACC15),
         accentHex = 0xFFFACC15L,
       ),
@@ -6321,7 +6455,7 @@ internal fun HelmRightCodexBay(
         badge = "RESCUE",
         shortSubtitle = "Breach rival Stasis Vault",
         fullSummary = "Eliminated pilots are detained inside the opposing Stasis Vault. Crack the enemy Stasis Vault shield to trigger a full-team breakout or eliminate every opposing pilot to sweep the round.",
-        tacticalNote = "Save heavy piercing ordnance like Lance Beam or Seeker Torpedo to crack the Stasis Vault fast.",
+        tacticalNote = "Save heavy piercing ordnance like Lance Beam, Chakram or Siege Warhead to crack the Stasis Vault fast.",
         accentColor = Color(0xFFC084FC),
         accentHex = 0xFFC084FCL,
       ),
@@ -6346,7 +6480,8 @@ internal fun HelmRightCodexBay(
     )
   }
 
-  val allShips = remember(RiftSpriteBaker.customShip9Version) { RiftCodex.getAllTenShips() }
+  val codexScrollState = rememberScrollState()
+  LaunchedEffect(selectedCategory) { codexScrollState.scrollTo(0) }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("helm_right_codex_bay"),
@@ -6381,7 +6516,12 @@ internal fun HelmRightCodexBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .clickable { selectedCategory = idx }
+              .clickable {
+                if (selectedCategory != idx) {
+                  onDismissCodexInspect()
+                  selectedCategory = idx
+                }
+              }
               .padding(vertical = 5.dp)
               .testTag("helm_codex_tab_$idx"),
           contentAlignment = Alignment.Center,
@@ -6399,8 +6539,8 @@ internal fun HelmRightCodexBay(
           ) {
             Text(
               text = label,
-              color = if (sel) Color.White else Color(0xFF7C93B0),
-              fontSize = if (isTabletDeck) 8.4.sp else 7.4.sp,
+              color = if (sel) Color.White else Color(0xFF94A3B8),
+              fontSize = if (isTabletDeck) 9.8.sp else 9.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -6411,7 +6551,7 @@ internal fun HelmRightCodexBay(
     }
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp).verticalScroll(rememberScrollState()),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp).verticalScroll(codexScrollState),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       when (selectedCategory) {
@@ -6538,7 +6678,7 @@ internal fun HelmRightCodexBay(
             )
           }
         }
-        3 -> {
+        else -> {
           RiftCodex.RIFT_ANOMALIES_CODEX.forEachIndexed { idx, rift ->
             val isSel = selectedCardIndex == idx
             val riftAccent =
@@ -6547,6 +6687,7 @@ internal fun HelmRightCodexBay(
                 "repulsor_rift" -> Color(0xFF38BDF8)
                 "gravity_rift" -> Color(0xFFA855F7)
                 "unstable_rift" -> Color(0xFFFACC15)
+                "chrono_rift" -> Color(0xFF38BDF8)
                 else -> Color(0xFF00F5D4)
               }
             val cleanRiftSummary = sanitizeCodexBodyCopy(rift.effectSummary)
@@ -6595,6 +6736,7 @@ internal fun HelmRightCodexBay(
                         "repulsor_rift" -> 0xFF38BDF8L
                         "gravity_rift" -> 0xFFA855F7L
                         "unstable_rift" -> 0xFFFACC15L
+                        "chrono_rift" -> 0xFF38BDF8L
                         else -> 0xFF00F5D4L
                       },
                     riftAnomalyId = rift.id,
@@ -6612,7 +6754,7 @@ internal fun HelmRightCodexBay(
           RiftVerticalCard(
             modifier = Modifier.fillMaxWidth(),
             title = "CRYSTAL ASTEROIDS",
-            subtitle = "2,400 Flux • Supply Pod Drop",
+            subtitle = "1,800 HP • Supply Pod Drop",
             accent = Color(0xFF38BDF8),
             isRightColumn = true,
             isHighlighted = crystalSelected,
@@ -6638,9 +6780,9 @@ internal fun HelmRightCodexBay(
                 OverwatchCircularPrompt.InfoStageInspect(
                   kicker = "ARENA HAZARD",
                   title = "CRYSTAL ASTEROIDS",
-                  badge = "2,400 FLUX",
+                  badge = "1,800 HP",
                   summary =
-                    "Shatters after 2,400 Flux damage to drop a guaranteed Supply Pod and respawns 20.0 seconds later. Gravity Rifts at 260px radius or larger pull nearby Crystal Asteroids inward.",
+                    "Shatters after 1,800 HP damage to drop a guaranteed Supply Pod and respawns 20.0 seconds later. Gravity Rifts at 260px radius or larger pull nearby Crystal Asteroids inward.",
                   tacticalNote =
                     "Break intact Crystal Asteroids between skirmishes for guaranteed Supply Pods, or force rivals near Gravity Rifts as asteroids implode.",
                   accentHex = 0xFF38BDF8L,
@@ -6696,43 +6838,6 @@ internal fun HelmRightCodexBay(
               )
             },
           )
-        }
-        else -> {
-          allShips.forEachIndexed { idx, ship ->
-            val isSel = selectedCardIndex == idx
-            val cleanName = cleanDisplayShipTitle(ship.id, ship.name)
-            val shipSubtitle =
-              if (ship.id == 10) "Modular 100-point custom hull"
-              else "${ship.role} • ${ship.primaryShortLabel}"
-            RiftVerticalCard(
-              modifier = Modifier.fillMaxWidth(),
-              title = cleanName,
-              subtitle = shipSubtitle,
-              accent = if (ship.id == 10) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-              isRightColumn = true,
-              isHighlighted = isSel,
-              isCompactPeer = !isSel,
-              badgeText = "100 PT",
-              badgeColor = Color(0xFF00F5D4),
-              isTabletDeck = isTabletDeck,
-              minHeightDp = if (isSel) 108.dp else 52.dp,
-              testTag = "codex_ship_card_${ship.id}",
-              visualContent = { sizeDp ->
-                Spinning25dShipWithOrbitingFlux(
-                  shipId = ship.id,
-                  shipSpinDeg = shipSpinDeg,
-                  fluxOrbitRad = fluxOrbitRad,
-                  isCharged = false,
-                  isSelected = isSel,
-                  sizeDp = if (isSel) 64.dp else (sizeDp * 0.92f).coerceAtLeast(34.dp),
-                )
-              },
-              onClick = {
-                selectedCardIndex = idx
-                onInspectShipStage(ship.id)
-              },
-            )
-          }
         }
       }
     }
