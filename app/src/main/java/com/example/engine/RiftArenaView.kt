@@ -426,33 +426,6 @@ class RiftArenaView(
       pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
     }
   private val aimGhostFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-  private val plasmaCoronaFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-  private val plasmaCoronaRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-  private val conduitFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-  private val conduitStrokePaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-    }
-  private val conduitArcRect = RectF()
-  private val hexShieldClipPath = Path()
-  private val hexShieldGridPath = Path()
-  private val hexShieldFillPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.FILL
-    }
-  private val hexShieldGridPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeWidth = 1.6f
-      strokeJoin = Paint.Join.ROUND
-    }
-  private val hexShieldArcPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-    }
-  private val hexShieldRect = RectF()
   private val chronoFieldRingPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -633,10 +606,6 @@ class RiftArenaView(
     }
   private val lightningPath = Path()
   private val lightningForkPath = Path()
-  private val stasisContainmentShaderPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.FILL
-    }
 
   private val stormBoundaryRuntimeShader: Any? =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -652,13 +621,6 @@ class RiftArenaView(
       null
     }
 
-  private val stasisContainmentShaderPool: Array<Any?> =
-    if (Build.VERSION.SDK_INT >= 33) {
-      Array(8) { runCatching { RuntimeShader(STASIS_CONTAINMENT_AGSL) }.getOrNull() }
-    } else {
-      emptyArray()
-    }
-  private var stasisContainmentShaderCursor: Int = 0
   private val shipShadowPaint =
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
       colorFilter =
@@ -1796,12 +1758,8 @@ class RiftArenaView(
 
     // 7c. Eclipse Stasis Bubbles (Two-Way Volumetric Storm-Cloud & Fracture-Lightning Containment Domes: 275px radius, 6.0s lifespan)
     val bubbleRec = RiftVisualForgeState.getRecipe(ForgeElementTarget.ECLIPSE_STASIS_BUBBLE)
-    val bubblePrimary = VisualElementRecipe.parseHexColorSafe(bubbleRec.primaryHex, Color.rgb(236, 72, 153))
-    val bubbleGlow = VisualElementRecipe.parseHexColorSafe(bubbleRec.glowHex, Color.rgb(0, 245, 212))
     val bubbleTrim = VisualElementRecipe.parseHexColorSafe(bubbleRec.trimHex, Color.rgb(244, 114, 182))
-    val bubbleTurb = bubbleRec.shaderTurbulence.coerceIn(0.15f, 2.2f)
-    val bubbleGlowMult = bubbleRec.glowIntensity.coerceIn(0.25f, 2.5f)
-    val bubbleBorderMult = bubbleRec.borderWeight.coerceIn(0.5f, 2.4f)
+    val bubbleOpacity = bubbleRec.surfaceOpacity.coerceIn(0.25f, 1f)
     for (ib in engine.interdictorBubbles) {
       val r = ib.radius * bubbleRec.pixelScale.coerceIn(0.6f, 1.6f)
       if (ib.x + r < viewLeft - 40f || ib.x - r > viewRight + 40f ||
@@ -1809,65 +1767,19 @@ class RiftArenaView(
       ) {
         continue
       }
-      val fadeAlpha = ((ib.life / 1.5f).coerceIn(0.25f, 1f) * bubbleRec.surfaceOpacity.coerceIn(0.25f, 1f))
-      val spinPhase = monoTimeSec * 1.55f * (0.65f + 0.35f * bubbleTurb)
-
-      drawVolumetricContainmentField(
+      val lifeFade = (ib.life / 1.5f).coerceIn(0.25f, 1f)
+      RiftPlayfieldEntityRenderer.drawStasisContainmentDome(
         canvas = canvas,
         cx = ib.x,
         cy = ib.y,
         radius = r,
         timeSec = monoTimeSec,
-        outerColor = bubblePrimary,
-        midColor = bubbleGlow,
-        coreColor = bubbleTrim,
-        opacity = fadeAlpha,
-        turbulence = bubbleTurb,
-        glowIntensity = bubbleGlowMult,
-        borderWeight = bubbleBorderMult,
+        fadeAlpha = lifeFade,
+        lastIngressAngle = ib.lastIngressAngle,
+        lastIngressTimer = ib.lastIngressTimer,
+        secondaryIngressAngle = ib.secondaryIngressAngle,
+        secondaryIngressTimer = ib.secondaryIngressTimer,
       )
-
-      // Localized inward-blooming Stasis plasma ingress wisps + contact reaction plumes (zero wire arcs, droplets, or orbs)
-      RiftSpriteBaker.drawLocalizedIngressPlumes(
-        canvas = canvas,
-        cx = ib.x,
-        cy = ib.y,
-        outerRimR = r * 0.985f,
-        innerReachR = r * 0.56f,
-        plumeCount = 6,
-        phaseRad = -spinPhase * 0.72f,
-        outerColor = bubblePrimary,
-        midColor = bubbleGlow,
-        coreColor = Color.WHITE,
-        fadeAlpha = (fadeAlpha * 0.82f).coerceIn(0.15f, 0.95f),
-        swirlBias = 0.18f,
-      )
-      if (ib.lastIngressTimer > 0.01f) {
-        RiftSpriteBaker.drawContactIngressBurstPlume(
-          canvas = canvas,
-          cx = ib.x,
-          cy = ib.y,
-          outerRimR = r * 0.99f,
-          ingressAngleRad = ib.lastIngressAngle,
-          intensity = (ib.lastIngressTimer / 0.58f).coerceIn(0f, 1f) * fadeAlpha,
-          outerColor = bubblePrimary,
-          midColor = bubbleGlow,
-          coreColor = Color.WHITE,
-        )
-      }
-      if (ib.secondaryIngressTimer > 0.01f) {
-        RiftSpriteBaker.drawContactIngressBurstPlume(
-          canvas = canvas,
-          cx = ib.x,
-          cy = ib.y,
-          outerRimR = r * 0.99f,
-          ingressAngleRad = ib.secondaryIngressAngle,
-          intensity = (ib.secondaryIngressTimer / 0.58f).coerceIn(0f, 1f) * fadeAlpha * 0.80f,
-          outerColor = bubbleTrim,
-          midColor = bubbleGlow,
-          coreColor = Color.WHITE,
-        )
-      }
 
       val safeScale = worldScale.coerceAtLeast(0.15f)
       drawWorldOverheadBanner(
@@ -1878,7 +1790,7 @@ class RiftArenaView(
         fillColor = bubbleTrim,
         worldScale = worldScale,
         sizeMultiplier = 1.20f,
-        alpha = (240 * fadeAlpha).toInt().coerceIn(0, 255),
+        alpha = (240 * lifeFade * bubbleOpacity).toInt().coerceIn(0, 255),
       )
     }
 
@@ -1896,34 +1808,18 @@ class RiftArenaView(
           (ownerShip != null && engine.areAllied(p, ownerShip)) ||
           (engine.isTeamBasedRankedMode() && zone.ownerFreq == p.freq)
       val fade = (zone.life / 1.4f).coerceIn(0.25f, 1f)
-      val rCol = if (isAlliedZone) 52 else 249
-      val gCol = if (isAlliedZone) 211 else 115
-      val bCol = if (isAlliedZone) 153 else 22
       val rimCol = if (isAlliedZone) Color.parseColor("#00F5D4") else Color.parseColor("#FB7185")
-
-      conduitFillPaint.color = Color.argb((38 * fade).roundToInt().coerceIn(0, 120), rCol, gCol, bCol)
-      canvas.drawCircle(zone.x, zone.y, r, conduitFillPaint)
-
-      conduitStrokePaint.strokeWidth = 3.2f
-      conduitStrokePaint.color = Color.argb((210 * fade).roundToInt().coerceIn(0, 255), rCol, gCol, bCol)
-      canvas.drawCircle(zone.x, zone.y, r, conduitStrokePaint)
-
-      // Pulsing inward concentric recharge ripples
-      for (wave in 0 until 2) {
-        val phase = ((monoTimeSec * 0.72f + wave * 0.5f) % 1.0f)
-        val rippleR = r * (1.0f - phase * 0.82f)
-        val rippleAlpha = ((1f - kotlin.math.abs(phase - 0.5f) * 2f) * 145f * fade).roundToInt().coerceIn(0, 180)
-        conduitStrokePaint.strokeWidth = 2.0f
-        conduitStrokePaint.color = Color.argb(rippleAlpha, Color.red(rimCol), Color.green(rimCol), Color.blue(rimCol))
-        canvas.drawCircle(zone.x, zone.y, rippleR, conduitStrokePaint)
-      }
-
-      // Remaining-duration perimeter sweep arc
       val lifeFrac = (zone.life / zone.maxLife.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
-      conduitArcRect.set(zone.x - r - 6f, zone.y - r - 6f, zone.x + r + 6f, zone.y + r + 6f)
-      conduitStrokePaint.strokeWidth = 4.2f
-      conduitStrokePaint.color = Color.argb((235 * fade).roundToInt().coerceIn(0, 255), Color.red(rimCol), Color.green(rimCol), Color.blue(rimCol))
-      canvas.drawArc(conduitArcRect, -90f, 360f * lifeFrac, false, conduitStrokePaint)
+
+      RiftPlayfieldEntityRenderer.drawFluxConduitField(
+        canvas = canvas,
+        cx = zone.x,
+        cy = zone.y,
+        radius = r,
+        lifeFrac = lifeFrac,
+        timeSec = monoTimeSec,
+        isAllied = isAlliedZone,
+      )
 
       val safeScale = worldScale.coerceAtLeast(0.15f)
       drawWorldOverheadBanner(
@@ -1941,15 +1837,15 @@ class RiftArenaView(
     // 8. Distinct Per-Ship Primary Projectiles + Station Defense Nova Bolts (scaled by engine.getEffectiveProjectileScale())
     val projScale = engine.getEffectiveProjectileScale()
     val nowSpinRad = engine.traumaTimeSec * (PI.toFloat() * 2f / 0.9f)
-    for (b in engine.bullets) {
+    val bulletsList = engine.bullets
+    for (bi in 0 until bulletsList.size) {
+      val b = bulletsList[bi]
       if (b.x < viewLeft - 40f || b.x > viewRight + 40f || b.y < viewTop - 40f || b.y > viewBottom + 40f) continue
-      val speed = hypot(b.vx, b.vy).coerceAtLeast(1f)
-      val dirX = b.vx / speed
-      val dirY = b.vy / speed
-      val perpX = -dirY
-      val perpY = dirX
 
       if (b.ownerId.startsWith("station_")) {
+        val speed = hypot(b.vx, b.vy).coerceAtLeast(1f)
+        val dirX = b.vx / speed
+        val dirY = b.vy / speed
         val isCascade = b.ownerId == "station_cascade"
         val len = (if (isCascade) 27f else 31f) * projScale
         val tailX = b.x - dirX * len
@@ -1964,138 +1860,20 @@ class RiftArenaView(
         continue
       }
 
-      when (b.ownerShipId) {
-        1 -> {
-          // 1-Viper: Elongated razor-thin cyan/white high-velocity rail beam (34f) + bright white diamond tip
-          val len = 34f * projScale
-          val tailX = b.x - dirX * len
-          val tailY = b.y - dirY * len
-          bulletPaint.color = b.color
-          bulletPaint.strokeWidth = 4.5f * projScale
-          bulletCorePaint.strokeWidth = 2.2f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletCorePaint)
-          val dSize = 4.8f * projScale
-          plumePath.reset()
-          plumePath.moveTo(b.x + dirX * dSize, b.y + dirY * dSize)
-          plumePath.lineTo(b.x + perpX * (dSize * 0.6f), b.y + perpY * (dSize * 0.6f))
-          plumePath.lineTo(b.x - dirX * dSize, b.y - dirY * dSize)
-          plumePath.lineTo(b.x - perpX * (dSize * 0.6f), b.y - perpY * (dSize * 0.6f))
-          plumePath.close()
-          bombPaint.color = Color.WHITE
-          canvas.drawPath(plumePath, bombPaint)
-        }
-        2 -> {
-          // 2-Ricochet: Spinning emerald-cyan plasma disc (6.5f) with outer bounce-energy ring
-          val r = 6.5f * projScale
-          bombRingPaint.strokeWidth = 2.2f * projScale
-          bombRingPaint.color = Color.parseColor("#10B981")
-          canvas.drawCircle(b.x, b.y, r * 1.35f, bombRingPaint)
-          bombPaint.color = b.color
-          canvas.drawCircle(b.x, b.y, r, bombPaint)
-          bombPaint.color = Color.WHITE
-          canvas.drawCircle(b.x, b.y, r * 0.48f, bombPaint)
-        }
-        3 -> {
-          // 3-Suppressor: Sharp golden-amber rapid-fire needle darts (22f)
-          val len = 22f * projScale
-          val tailX = b.x - dirX * len
-          val tailY = b.y - dirY * len
-          bulletPaint.color = Color.parseColor("#F59E0B")
-          bulletPaint.strokeWidth = 4.2f * projScale
-          bulletCorePaint.strokeWidth = 2.0f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletCorePaint)
-        }
-        4 -> {
-          // 4-Goliath: Massive heavy armor-piercing cannon shell (8.5f glowing orange-red plasma slug + wake + white-hot nose)
-          val r = 8.5f * projScale
-          val wakeX = b.x - dirX * (28f * projScale)
-          val wakeY = b.y - dirY * (28f * projScale)
-          bulletPaint.color = Color.argb(185, 234, 88, 12)
-          bulletPaint.strokeWidth = 11.5f * projScale
-          canvas.drawLine(b.x, b.y, wakeX, wakeY, bulletPaint)
-          bombPaint.color = Color.parseColor("#F97316")
-          canvas.drawCircle(b.x, b.y, r, bombPaint)
-          bombPaint.color = Color.parseColor("#FEF08A")
-          canvas.drawCircle(b.x + dirX * (r * 0.28f), b.y + dirY * (r * 0.28f), r * 0.56f, bombPaint)
-        }
-        5 -> {
-          // 5-Twinfang: High-speed dual-tone cyan/violet needle bolts (24f) with trailing spark
-          val len = 24f * projScale
-          val tailX = b.x - dirX * len
-          val tailY = b.y - dirY * len
-          bulletPaint.color = Color.parseColor("#38BDF8")
-          bulletPaint.strokeWidth = 4.0f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          bulletCorePaint.strokeWidth = 1.9f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletCorePaint)
-          bombPaint.color = Color.parseColor("#C084FC")
-          canvas.drawCircle(tailX, tailY, 3.0f * projScale, bombPaint)
-        }
-        6 -> {
-          // 6-Disruptor: Violet-magenta EMP crescent arc pulse (6.5f)
-          val r = 6.5f * projScale
-          val tailX = b.x - dirX * (16f * projScale)
-          val tailY = b.y - dirY * (16f * projScale)
-          bulletPaint.color = Color.parseColor("#C084FC")
-          bulletPaint.strokeWidth = 5.0f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          bombRingPaint.strokeWidth = 2.8f * projScale
-          bombRingPaint.color = Color.parseColor("#E879F9")
-          canvas.drawCircle(b.x, b.y, r, bombRingPaint)
-          bombPaint.color = Color.WHITE
-          canvas.drawCircle(b.x, b.y, r * 0.45f, bombPaint)
-        }
-        7 -> {
-          // 7-Valkyrie: Crimson-gold star-shaped flak bolts (6.0f with 4 crossed X-fins)
-          val r = 6.0f * projScale
-          bulletPaint.color = Color.parseColor("#FB7185")
-          bulletPaint.strokeWidth = 3.2f * projScale
-          val c1 = cos(nowSpinRad) * r * 1.35f
-          val s1 = sin(nowSpinRad) * r * 1.35f
-          canvas.drawLine(b.x - c1, b.y - s1, b.x + c1, b.y + s1, bulletPaint)
-          canvas.drawLine(b.x + s1, b.y - c1, b.x - s1, b.y + c1, bulletPaint)
-          bombPaint.color = Color.parseColor("#FACC15")
-          canvas.drawCircle(b.x, b.y, r * 0.65f, bombPaint)
-        }
-        8 -> {
-          // 8-Manta: Bio-luminescent green plasma spheres (6.8f) with soft outer halo
-          val r = 6.8f * projScale
-          bombPaint.color = Color.argb(95, 16, 185, 129)
-          canvas.drawCircle(b.x, b.y, r * 1.55f, bombPaint)
-          bombPaint.color = Color.parseColor("#34D399")
-          canvas.drawCircle(b.x, b.y, r, bombPaint)
-          bombPaint.color = Color.WHITE
-          canvas.drawCircle(b.x, b.y, r * 0.45f, bombPaint)
-        }
-        9 -> {
-          // 9-Eclipse: Heavy amethyst-cyan gravimetric lance bolts (28f, strokeWidth 5.8f)
-          val len = 28f * projScale
-          val tailX = b.x - dirX * len
-          val tailY = b.y - dirY * len
-          bulletPaint.color = Color.parseColor("#EC4899")
-          bulletPaint.strokeWidth = 5.8f * projScale
-          bulletCorePaint.strokeWidth = 2.6f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletCorePaint)
-          bombPaint.color = Color.parseColor("#00F5D4")
-          canvas.drawCircle(b.x, b.y, 4.2f * projScale, bombPaint)
-        }
-        else -> {
-          // 10-Rift Frame: Prismatic cyan-gold modular bolt (26f, strokeWidth 5.2f)
-          val len = 26f * projScale
-          val tailX = b.x - dirX * len
-          val tailY = b.y - dirY * len
-          bulletPaint.color = b.color
-          bulletPaint.strokeWidth = 5.2f * projScale
-          bulletCorePaint.strokeWidth = 2.4f * projScale
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletPaint)
-          canvas.drawLine(b.x, b.y, tailX, tailY, bulletCorePaint)
-          bombPaint.color = Color.parseColor("#FACC15")
-          canvas.drawCircle(b.x, b.y, 3.6f * projScale, bombPaint)
-        }
-      }
+      val archetype = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(b.ownerShipId)
+      RiftPlayfieldEntityRenderer.drawPrimaryProjectile(
+        canvas = canvas,
+        x = b.x,
+        y = b.y,
+        vx = b.vx,
+        vy = b.vy,
+        archetype = archetype,
+        colorInt = b.color,
+        projScale = projScale,
+        nowSpinRad = nowSpinRad,
+        isOvercharged = b.weaponLabel.contains("Overcharged"),
+        streamIndex = bi,
+      )
     }
 
     // 9. Distinct Per-Ship Secondary Warheads, Mines, Seeker Torpedoes & Infinite Proximity-Lock Missiles (scaled by projScale)
@@ -2106,35 +1884,18 @@ class RiftArenaView(
       }
       when (bm.type) {
         "SIEGE" -> {
-          // Goliath Siege Bomb: 26px Spiked Nuclear Core with 6 rotating outer reactor spikes & double shock-ring
-          val coreR = 24f * projScale
-          val spikeOuterR = 32f * projScale
-          bombRingPaint.strokeWidth = 3.0f * projScale
-          bombRingPaint.color = Color.argb(195, 249, 115, 22)
-          canvas.drawCircle(bm.x, bm.y, coreR * 1.25f, bombRingPaint)
-          bombRingPaint.strokeWidth = 1.8f * projScale
-          bombRingPaint.color = Color.argb(135, 254, 240, 138)
-          canvas.drawCircle(bm.x, bm.y, coreR * 1.48f, bombRingPaint)
-
-          // 6 rotating outer reactor spikes
-          bulletPaint.color = Color.parseColor("#EA580C")
-          bulletPaint.strokeWidth = 5.2f * projScale
-          for (i in 0 until 6) {
-            val a = nowSpinRad + i * (PI.toFloat() / 3f)
-            val sx0 = bm.x + cos(a) * (coreR * 0.7f)
-            val sy0 = bm.y + sin(a) * (coreR * 0.7f)
-            val sx1 = bm.x + cos(a) * spikeOuterR
-            val sy1 = bm.y + sin(a) * spikeOuterR
-            canvas.drawLine(sx0, sy0, sx1, sy1, bulletPaint)
-          }
-
-          // Dark-iron outer shell + solar-orange / molten yellow core
-          bombPaint.color = Color.parseColor("#431407")
-          canvas.drawCircle(bm.x, bm.y, coreR, bombPaint)
-          bombPaint.color = Color.parseColor("#F97316")
-          canvas.drawCircle(bm.x, bm.y, coreR * 0.76f, bombPaint)
-          bombPaint.color = Color.parseColor("#FEF08A")
-          canvas.drawCircle(bm.x, bm.y, coreR * 0.42f, bombPaint)
+          RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
+            canvas = canvas,
+            type = "SIEGE",
+            x = bm.x,
+            y = bm.y,
+            vx = bm.vx,
+            vy = bm.vy,
+            radius = bm.radius,
+            projScale = projScale,
+            tSec = tSec,
+            nowSpinRad = nowSpinRad,
+          )
         }
 
         "PROX" -> {
@@ -2192,39 +1953,18 @@ class RiftArenaView(
         }
 
         "MINE" -> {
-          // Manta Proximity Mine: #050A14 3D radial-shaded armored sphere + 6 beveled metallic contact prongs + pulsing #EF4444/#F59E0B core LED
-          val r = 20f * projScale
-          safeDashPaint.color = Color.argb(120, 239, 68, 68)
-          safeDashPaint.strokeWidth = 1.8f
-          canvas.drawCircle(bm.x, bm.y, 85f * projScale, safeDashPaint)
-
-          for (i in 0 until 6) {
-            val a = i * (PI.toFloat() / 3f)
-            val sx = bm.x + cos(a) * (r * 1.38f)
-            val sy = bm.y + sin(a) * (r * 1.38f)
-            bulletPaint.color = Color.parseColor("#0F172A")
-            bulletPaint.strokeWidth = 5.2f * projScale
-            canvas.drawLine(bm.x, bm.y, sx, sy, bulletPaint)
-            bulletPaint.color = Color.parseColor("#94A3B8")
-            bulletPaint.strokeWidth = 2.6f * projScale
-            canvas.drawLine(bm.x, bm.y, sx, sy, bulletPaint)
-            bombPaint.color = Color.parseColor("#F59E0B")
-            canvas.drawCircle(sx, sy, 2.5f * projScale, bombPaint)
-          }
-
-          bombPaint.color = Color.parseColor("#050A14")
-          canvas.drawCircle(bm.x, bm.y, r * 0.84f, bombPaint)
-          bombRingPaint.strokeWidth = 1.8f * projScale
-          bombRingPaint.color = Color.parseColor("#334155")
-          canvas.drawCircle(bm.x, bm.y, r * 0.84f, bombRingPaint)
-          bombPaint.color = Color.argb(95, 148, 163, 184)
-          canvas.drawCircle(bm.x - r * 0.22f, bm.y - r * 0.22f, r * 0.28f, bombPaint)
-
-          val pulseOn = sin(engine.traumaTimeSec * 15.7f) >= 0f
-          bombPaint.color = if (pulseOn) Color.parseColor("#EF4444") else Color.parseColor("#F59E0B")
-          canvas.drawCircle(bm.x, bm.y, r * 0.36f, bombPaint)
-          bombPaint.color = Color.WHITE
-          canvas.drawCircle(bm.x - r * 0.08f, bm.y - r * 0.08f, r * 0.11f, bombPaint)
+          RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
+            canvas = canvas,
+            type = "MINE",
+            x = bm.x,
+            y = bm.y,
+            vx = bm.vx,
+            vy = bm.vy,
+            radius = bm.radius,
+            projScale = projScale,
+            tSec = engine.traumaTimeSec,
+            nowSpinRad = nowSpinRad,
+          )
         }
 
         "MISSILE" -> {
@@ -2339,26 +2079,18 @@ class RiftArenaView(
         }
 
         "CHAKRAM" -> {
-          val discR = bm.radius.coerceAtLeast(22f) * projScale
-          val spinRad = tSec * 15.5f + ((bm.ownerId.hashCode() and 0xFF) * 0.07f)
-          // Motion wake arcs
-          val tailX = bm.x - bm.vx * 0.042f
-          val tailY = bm.y - bm.vy * 0.042f
-          bulletPaint.color = Color.argb(135, 245, 158, 11)
-          bulletPaint.strokeWidth = discR * 0.72f
-          canvas.drawLine(bm.x, bm.y, tailX, tailY, bulletPaint)
-          bombRingPaint.strokeWidth = 2.4f * projScale
-          bombRingPaint.color = Color.argb(165, 250, 204, 21)
-          arcRect.set(bm.x - discR * 1.18f, bm.y - discR * 1.18f, bm.x + discR * 1.18f, bm.y + discR * 1.18f)
-          val rotDeg = (spinRad * 180f / PI.toFloat()) % 360f
-          canvas.drawArc(arcRect, rotDeg, 105f, false, bombRingPaint)
-          canvas.drawArc(arcRect, rotDeg + 180f, 105f, false, bombRingPaint)
-          RiftSpriteBaker.drawChakramDiscOnCanvas(
-            c = canvas,
-            cx = bm.x,
-            cy = bm.y,
-            radius = discR,
-            spinAngleRad = spinRad,
+          RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
+            canvas = canvas,
+            type = "CHAKRAM",
+            x = bm.x,
+            y = bm.y,
+            vx = bm.vx,
+            vy = bm.vy,
+            radius = bm.radius,
+            projScale = projScale,
+            tSec = tSec,
+            nowSpinRad = nowSpinRad,
+            ownerHash = bm.ownerId.hashCode(),
           )
         }
 
@@ -2396,48 +2128,19 @@ class RiftArenaView(
         continue
       }
       val isFriendlyDrone = engine.isDroneAlliedWithShip(dr, p)
-      val trimCol = if (isFriendlyDrone) Color.parseColor("#00F5D4") else Color.parseColor("#FB7185")
-      val coreCol = if (isFriendlyDrone) Color.parseColor("#38BDF8") else Color.parseColor("#FACC15")
-      val dx = cos(dr.angle)
-      val dy = sin(dr.angle)
-      val px = -dy
-      val py = dx
-      val dScale = projScale.coerceIn(0.75f, 1.5f)
-      val noseLen = 17f * dScale
-      val wingSpan = 13f * dScale
-
-      // Twin plasma exhaust trails
-      for (side in listOf(-0.52f, 0.52f)) {
-        val ex0 = dr.x - dx * (noseLen * 0.45f) + px * (wingSpan * side)
-        val ey0 = dr.y - dy * (noseLen * 0.45f) + py * (wingSpan * side)
-        val ex1 = ex0 - dx * (22f * dScale)
-        val ey1 = ey0 - dy * (noseLen * 0.45f + 22f * dScale - noseLen * 0.45f)
-        bulletPaint.color = Color.argb(175, Color.red(trimCol), Color.green(trimCol), Color.blue(trimCol))
-        bulletPaint.strokeWidth = 3.2f * dScale
-        canvas.drawLine(ex0, ey0, ex0 - dx * (20f * dScale), ey0 - dy * (20f * dScale), bulletPaint)
-      }
-
-      // Outer energy halo
-      bombRingPaint.strokeWidth = 1.8f * dScale
-      bombRingPaint.color = Color.argb(115, Color.red(trimCol), Color.green(trimCol), Color.blue(trimCol))
-      canvas.drawCircle(dr.x, dr.y, 16f * dScale, bombRingPaint)
-
-      // 3D Delta Hunter Chassis
-      plumePath.reset()
-      plumePath.moveTo(dr.x + dx * noseLen, dr.y + dy * noseLen)
-      plumePath.lineTo(dr.x - dx * (noseLen * 0.55f) + px * wingSpan, dr.y - dy * (noseLen * 0.55f) + py * wingSpan)
-      plumePath.lineTo(dr.x - dx * (noseLen * 0.22f), dr.y - dy * (noseLen * 0.22f))
-      plumePath.lineTo(dr.x - dx * (noseLen * 0.55f) - px * wingSpan, dr.y - dy * (noseLen * 0.55f) - py * wingSpan)
-      plumePath.close()
-      bombPaint.color = Color.parseColor("#061224")
-      canvas.drawPath(plumePath, bombPaint)
-      bombRingPaint.strokeWidth = 2.2f * dScale
-      bombRingPaint.color = trimCol
-      canvas.drawPath(plumePath, bombRingPaint)
-      bombPaint.color = coreCol
-      canvas.drawCircle(dr.x + dx * (noseLen * 0.18f), dr.y + dy * (noseLen * 0.18f), 3.6f * dScale, bombPaint)
-      bombPaint.color = Color.WHITE
-      canvas.drawCircle(dr.x + dx * (noseLen * 0.22f), dr.y + dy * (noseLen * 0.22f), 1.7f * dScale, bombPaint)
+      RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
+        canvas = canvas,
+        type = "SWARM_DRONE",
+        x = dr.x,
+        y = dr.y,
+        vx = cos(dr.angle) * 320f,
+        vy = sin(dr.angle) * 320f,
+        radius = 16f,
+        projScale = projScale,
+        tSec = tSec,
+        nowSpinRad = nowSpinRad,
+        isFriendly = isFriendlyDrone,
+      )
     }
 
     // 9b. Decoy Hologram Clones (Render identically to real ships for enemies; subtle cyan ring for owner/allies)
@@ -2539,60 +2242,15 @@ class RiftArenaView(
             null
           }
         if (caught != null) {
-          val tx = caught.x
-          val ty = caught.y
-          val dx = tx - muzzleX
-          val dy = ty - muzzleY
-          val dist = hypot(dx, dy).coerceAtLeast(1f)
-          val ux = dx / dist
-          val uy = dy / dist
-          val px = -uy
-          val py = ux
-
-          // Soft gravimetric tether glow
-          bulletPaint.color = Color.argb(86, 16, 185, 129)
-          bulletPaint.strokeWidth = 18f
-          canvas.drawLine(muzzleX, muzzleY, tx, ty, bulletPaint)
-
-          // Dual braided laser-web strands + transverse harmonic web rungs
-          val segs = 12
-          var prevAx = muzzleX
-          var prevAy = muzzleY
-          var prevBx = muzzleX
-          var prevBy = muzzleY
-          for (step in 1..segs) {
-            val frac = step / segs.toFloat()
-            val env = sin(frac * PI.toFloat())
-            val wave = sin(frac * 9.5f - tSec * 12f) * (16f * env + 4f)
-            val cxPt = muzzleX + dx * frac
-            val cyPt = muzzleY + dy * frac
-            val ax = cxPt + px * wave
-            val ay = cyPt + py * wave
-            val bx = cxPt - px * wave
-            val by = cyPt - py * wave
-            anomalyRingPaint.strokeWidth = 2.6f
-            anomalyRingPaint.color = Color.argb(225, 52, 211, 153)
-            canvas.drawLine(prevAx, prevAy, ax, ay, anomalyRingPaint)
-            anomalyRingPaint.color = Color.argb(215, 0, 245, 212)
-            canvas.drawLine(prevBx, prevBy, bx, by, anomalyRingPaint)
-            if (step < segs && step % 2 == 0) {
-              anomalyRingPaint.strokeWidth = 1.6f
-              anomalyRingPaint.color = Color.argb(150, 167, 243, 208)
-              canvas.drawLine(ax, ay, bx, by, anomalyRingPaint)
-            }
-            prevAx = ax
-            prevAy = ay
-            prevBx = bx
-            prevBy = by
-          }
-          // Snare containment rings around the caught ship
-          val snareR = caught.radius * (1.16f + 0.06f * sin(tSec * 9f))
-          anomalyRingPaint.strokeWidth = 3.0f
-          anomalyRingPaint.color = Color.argb(225, 52, 211, 153)
-          canvas.drawCircle(tx, ty, snareR, anomalyRingPaint)
-          anomalyRingPaint.strokeWidth = 1.8f
-          anomalyRingPaint.color = Color.argb(180, 0, 245, 212)
-          canvas.drawCircle(tx, ty, snareR * 0.82f, anomalyRingPaint)
+          RiftPlayfieldEntityRenderer.drawTractorWeb(
+            canvas = canvas,
+            muzzleX = muzzleX,
+            muzzleY = muzzleY,
+            targetX = caught.x,
+            targetY = caught.y,
+            targetRadius = caught.radius,
+            tSec = tSec,
+          )
         } else {
           // Scanning laser-web emitter cone ahead of ship
           val scanRange = 540f
@@ -2633,38 +2291,15 @@ class RiftArenaView(
           } else {
             muzzleY + sin(aimRad) * 760f
           }
-        val wPx = beamOwner.lanceRenderWidthPx.coerceIn(12f, 54f)
-        val pulseW = 1f + 0.09f * sin(tSec * 24f)
-
-        // Outer violet-magenta plasma sheath
-        bulletPaint.color = Color.argb(115, 168, 85, 247)
-        bulletPaint.strokeWidth = wPx * 1.65f * pulseW
-        canvas.drawLine(muzzleX, muzzleY, endX, endY, bulletPaint)
-
-        // Mid focused amethyst-cyan lance body
-        bulletPaint.color = Color.argb(215, 217, 70, 239)
-        bulletPaint.strokeWidth = wPx * 0.92f * pulseW
-        canvas.drawLine(muzzleX, muzzleY, endX, endY, bulletPaint)
-
-        // White-cyan razor core
-        bulletCorePaint.color = Color.WHITE
-        bulletCorePaint.strokeWidth = (wPx * 0.36f).coerceAtLeast(3.4f)
-        canvas.drawLine(muzzleX, muzzleY, endX, endY, bulletCorePaint)
-
-        // Muzzle lens & non-penetrating impact flare
-        bombPaint.color = Color.parseColor("#E879F9")
-        canvas.drawCircle(muzzleX, muzzleY, wPx * 0.52f, bombPaint)
-        bombPaint.color = Color.WHITE
-        canvas.drawCircle(muzzleX, muzzleY, wPx * 0.24f, bombPaint)
-
-        val flareR = wPx * (0.68f + 0.16f * sin(tSec * 28f))
-        bombRingPaint.strokeWidth = 2.6f
-        bombRingPaint.color = Color.parseColor("#00F5D4")
-        canvas.drawCircle(endX, endY, flareR * 1.18f, bombRingPaint)
-        bombPaint.color = Color.parseColor("#D946EF")
-        canvas.drawCircle(endX, endY, flareR * 0.78f, bombPaint)
-        bombPaint.color = Color.WHITE
-        canvas.drawCircle(endX, endY, flareR * 0.38f, bombPaint)
+        RiftPlayfieldEntityRenderer.drawLanceBeam(
+          canvas = canvas,
+          muzzleX = muzzleX,
+          muzzleY = muzzleY,
+          endX = endX,
+          endY = endY,
+          widthPx = beamOwner.lanceRenderWidthPx,
+          tSec = tSec,
+        )
       }
     }
     // Compute the sector's top-Resonance Leader ship (strictly above match average) for Resonance Leader Halos
@@ -2764,17 +2399,14 @@ class RiftArenaView(
       // 10a-1. Active Plasma Shield Corona ONLY when Plasma Shield is engaged (orbiting passive Aegis/Magnet clutter stripped)
       if (s.plasmaShieldActive) {
         val stacks = s.plasmaShieldStacks.coerceIn(1, 3)
-        val auraR = 210f + 30f * (stacks - 1)
-        val pulse = 0.94f + 0.06f * sin(tSec * 11f)
-        val drawnR = auraR * pulse
-        plasmaCoronaFillPaint.color = Color.argb(34 + stacks * 8, 251, 113, 133)
-        canvas.drawCircle(s.x, s.y, drawnR, plasmaCoronaFillPaint)
-        plasmaCoronaRingPaint.strokeWidth = 3.2f + stacks * 0.6f
-        plasmaCoronaRingPaint.color = Color.argb(225, 251, 113, 133)
-        canvas.drawCircle(s.x, s.y, drawnR, plasmaCoronaRingPaint)
-        plasmaCoronaRingPaint.strokeWidth = 2.0f
-        plasmaCoronaRingPaint.color = Color.argb(175, 249, 115, 22)
-        canvas.drawCircle(s.x, s.y, drawnR * (0.76f + 0.05f * cos(tSec * 14f)), plasmaCoronaRingPaint)
+        RiftPlayfieldEntityRenderer.drawPlasmaShieldCorona(
+          canvas = canvas,
+          cx = s.x,
+          cy = s.y,
+          radius = 210f + 30f * (stacks - 1),
+          stacks = stacks,
+          timeSec = tSec,
+        )
       }
 
       // 10a. Offset 3D Silhouette Drop-Shadow beneath the banking/rolling ship
@@ -2864,7 +2496,7 @@ class RiftArenaView(
 
       // 10c-3. Live Resonance Leader Halo (equippedHvtHaloStyle 0..3) on the sector's top-Resonance ship
       if (topResonanceLeaderId != null && s.id == topResonanceLeaderId && !s.isCloaked) {
-        drawResonanceLeaderHalo(
+        RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
           canvas = canvas,
           cx = s.x,
           cy = s.y,
@@ -2890,7 +2522,16 @@ class RiftArenaView(
 
       // 10c-5. 5.0-Second Hexagonal Cyan-Blue Emergence Shield Dome & 360->0 Countdown Ring
       if (s.phaseShieldTimer > 0f && s.respawnTimer <= 0f) {
-        drawEmergenceHexShield(canvas, s, tSec)
+        val maxSec = RiftCalibrationState.exitPhaseShieldSec.coerceAtLeast(1f)
+        RiftPlayfieldEntityRenderer.drawEmergenceHexShield(
+          canvas = canvas,
+          cx = s.x,
+          cy = s.y,
+          domeR = (49f * RiftCalibrationState.shipScale).coerceAtLeast(32f),
+          frac = (s.phaseShieldTimer / maxSec).coerceIn(0f, 1f),
+          phaseShieldTimer = s.phaseShieldTimer,
+          tSec = tSec,
+        )
       }
 
       if (s.phaseDashTimer > 0f) {
@@ -3250,9 +2891,11 @@ class RiftArenaView(
     // Directional Shield Impact Ripples
     for (sr in engine.shieldRipples) {
       val targetShip = engine.ships.firstOrNull { it.id == sr.shipId && it.respawnTimer <= 0f } ?: continue
-      drawShieldImpactRipple(
+      RiftPlayfieldEntityRenderer.drawShieldImpactRipple(
         canvas = canvas,
-        ship = targetShip,
+        cx = targetShip.x,
+        cy = targetShip.y,
+        shipRadius = targetShip.radius,
         impactAngle = sr.impactAngle,
         intensity = ((sr.life / sr.maxLife).coerceIn(0f, 1f) * sr.intensity),
       )
@@ -3313,12 +2956,19 @@ class RiftArenaView(
     }
     shockwavePaint.alpha = 255
 
-    // 10d. Live Kill Finisher Cosmetic Bursts (styles 0..4, zero per-frame allocations)
+    // 10d. Live Kill Finisher Cosmetic Bursts (styles 0..5, zero per-frame allocations)
     for (fb in engine.finisherBursts) {
       if (fb.x < viewLeft - 240f || fb.x > viewRight + 240f || fb.y < viewTop - 240f || fb.y > viewBottom + 240f) {
         continue
       }
-      drawKillFinisherBurst(canvas, fb)
+      RiftPlayfieldEntityRenderer.drawKillFinisherBurst(
+        canvas = canvas,
+        cx = fb.x,
+        cy = fb.y,
+        style = fb.style,
+        progress = (fb.ageSec / fb.maxLifeSec.coerceAtLeast(0.01f)).coerceIn(0f, 1f),
+        scale = RiftCalibrationState.projectileScale,
+      )
     }
 
     if (overwatchLabelAlphaFactor > 0.02f) {
@@ -3463,7 +3113,7 @@ class RiftArenaView(
         }
 
       // 1. Unified Volumetric Storm-Cloud & Fractal Branching Lightning Containment Perimeter (zero jagged polylines or wire rims)
-      drawVolumetricContainmentField(
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
         canvas = canvas,
         cx = reactorX,
         cy = reactorY,
@@ -3613,7 +3263,7 @@ class RiftArenaView(
         }
 
       // 1. Unified Volumetric Storm-Cloud & Fractal Branching Lightning Capture Perimeter
-      drawVolumetricContainmentField(
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
         canvas = canvas,
         cx = cx,
         cy = cy,
@@ -5051,20 +4701,6 @@ class RiftArenaView(
         canvas.drawCircle(pt.x, pt.y, 6.5f, bombRingPaint)
       }
     }
-  }
-
-  private fun drawShieldImpactRipple(
-    canvas: Canvas,
-    ship: ShipEntity,
-    impactAngle: Float,
-    intensity: Float,
-  ) {
-    val r = ship.radius + 12f
-    arcRect.set(ship.x - r, ship.y - r, ship.x + r, ship.y + r)
-    val degCenter = impactAngle * (180f / PI.toFloat())
-    val alpha = (intensity.coerceIn(0f, 1f) * 255f).toInt()
-    shieldRipplePaint.color = Color.argb(alpha, 56, 189, 248)
-    canvas.drawArc(arcRect, degCenter - 30f, 60f, false, shieldRipplePaint)
   }
 
   private fun hasActiveAirborneSiegeBomb(p: ShipEntity): Boolean {
@@ -6833,153 +6469,6 @@ class RiftArenaView(
     }
   }
 
-  private fun drawVolumetricContainmentField(
-    canvas: Canvas,
-    cx: Float,
-    cy: Float,
-    radius: Float,
-    timeSec: Float,
-    outerColor: Int,
-    midColor: Int,
-    coreColor: Int,
-    opacity: Float,
-    turbulence: Float,
-    glowIntensity: Float,
-    borderWeight: Float,
-  ) {
-    if (radius <= 4f || opacity <= 0.02f) return
-    val op = opacity.coerceIn(0.10f, 1.0f)
-    val turb = turbulence.coerceIn(0.15f, 2.2f)
-    val glow = glowIntensity.coerceIn(0.25f, 2.4f)
-    var drewAgsl = false
-    if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && stasisContainmentShaderPool.isNotEmpty()) {
-      val slot = (stasisContainmentShaderCursor++ and 0x7FFFFFFF) % stasisContainmentShaderPool.size
-      val rt = stasisContainmentShaderPool[slot] as? RuntimeShader
-      if (rt != null) {
-        rt.setFloatUniform("uCenter", cx, cy)
-        rt.setFloatUniform("uRadius", radius)
-        rt.setFloatUniform("uTime", timeSec)
-        rt.setFloatUniform("uTurbulence", turb)
-        rt.setFloatUniform("uGlow", glow)
-        rt.setFloatUniform("uOpacity", op)
-        rt.setFloatUniform("uOuterRGB", Color.red(outerColor) / 255f, Color.green(outerColor) / 255f, Color.blue(outerColor) / 255f)
-        rt.setFloatUniform("uMidRGB", Color.red(midColor) / 255f, Color.green(midColor) / 255f, Color.blue(midColor) / 255f)
-        rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
-        stasisContainmentShaderPaint.shader = rt
-        val bound = radius * 1.24f
-        canvas.drawRect(cx - bound, cy - bound, cx + bound, cy + bound, stasisContainmentShaderPaint)
-        stasisContainmentShaderPaint.shader = null
-        drewAgsl = true
-      }
-    }
-    if (!drewAgsl) {
-      anomalyFillPaint.color =
-        Color.argb((28 * op).roundToInt().coerceIn(8, 64), Color.red(outerColor), Color.green(outerColor), Color.blue(outerColor))
-      canvas.drawCircle(cx, cy, radius * 0.94f, anomalyFillPaint)
-      RiftSpriteBaker.drawFeatheredStormRingClouds(
-        canvas = canvas,
-        cx = cx,
-        cy = cy,
-        ringRadius = radius * 0.92f,
-        puffBaseRadius = radius * 0.24f,
-        puffCount = 14,
-        timeSec = timeSec,
-        spinRad = -timeSec * 0.28f,
-        colorA = outerColor,
-        colorB = midColor,
-        alphaScale = (0.56f * op * glow.coerceIn(0.5f, 1.5f)).coerceIn(0.10f, 0.88f),
-      )
-    }
-
-    val deepCol =
-      Color.rgb(
-        (Color.red(outerColor) * 0.56f).roundToInt().coerceIn(0, 255),
-        (Color.green(outerColor) * 0.56f).roundToInt().coerceIn(0, 255),
-        (Color.blue(outerColor) * 0.56f).roundToInt().coerceIn(0, 255),
-      )
-    RiftSpriteBaker.drawFractalPerimeterLightningArcs(
-      canvas = canvas,
-      cx = cx,
-      cy = cy,
-      radius = radius,
-      timeSec = timeSec,
-      spinRad = timeSec * 0.26f,
-      arcCount = 6,
-      deepColor = deepCol,
-      midColor = outerColor,
-      brightColor = midColor,
-      coreColor = coreColor,
-      fadeAlpha = (op * 0.90f).coerceIn(0.18f, 1.0f),
-      strokeWeight = (borderWeight * 0.56f).coerceIn(0.45f, 1.15f),
-      seedOffset = ((outerColor shr 8) and 0xFF) * 0.041f + cx * 0.0017f,
-    )
-  }
-
-  private fun drawEmergenceHexShield(
-    canvas: Canvas,
-    s: ShipEntity,
-    tSec: Float,
-  ) {
-    val maxSec = RiftCalibrationState.exitPhaseShieldSec.coerceAtLeast(1f)
-    val frac = (s.phaseShieldTimer / maxSec).coerceIn(0f, 1f)
-    if (frac <= 0.005f) return
-    val pulse = 0.5f + 0.5f * sin(tSec * 7.2f + s.x * 0.01f)
-    val flicker = if (s.phaseShieldTimer < 1.15f) (0.45f + 0.55f * sin(tSec * 28f)) else 1f
-    val alphaScale = (0.35f + 0.65f * frac).coerceIn(0.22f, 1f) * flicker
-    val domeR = (49f * RiftCalibrationState.shipScale).coerceAtLeast(32f)
-
-    // 1. Semi-opaque translucent cyan-blue dome interior
-    hexShieldFillPaint.color = Color.argb((68f * alphaScale + 14f * pulse).roundToInt().coerceIn(14, 110), 14, 165, 233)
-    canvas.drawCircle(s.x, s.y, domeR, hexShieldFillPaint)
-
-    // 2. Clipped hexagonal honeycomb energy lattice (zero allocations)
-    canvas.save()
-    hexShieldClipPath.reset()
-    hexShieldClipPath.addCircle(s.x, s.y, domeR - 1.5f, Path.Direction.CW)
-    canvas.clipPath(hexShieldClipPath)
-
-    hexShieldGridPath.reset()
-    val hexR = (11.5f * RiftCalibrationState.shipScale).coerceAtLeast(8.5f)
-    val dxStep = hexR * 1.5f
-    val dyStep = hexR * 1.7320508f
-    val drift = (tSec * 10f) % dyStep
-    var colIdx = -4
-    while (colIdx <= 4) {
-      val cxCell = s.x + colIdx * dxStep
-      val yParity = if ((colIdx and 1) != 0) dyStep * 0.5f else 0f
-      var rowIdx = -4
-      while (rowIdx <= 4) {
-        val cyCell = s.y + rowIdx * dyStep + yParity - drift * 0.5f
-        val ddx = cxCell - s.x
-        val ddy = cyCell - s.y
-        if (ddx * ddx + ddy * ddy <= (domeR + hexR) * (domeR + hexR)) {
-          for (v in 0 until 6) {
-            val a = v * 1.0471976f
-            val vx = cxCell + cos(a) * hexR
-            val vy = cyCell + sin(a) * hexR
-            if (v == 0) hexShieldGridPath.moveTo(vx, vy) else hexShieldGridPath.lineTo(vx, vy)
-          }
-          hexShieldGridPath.close()
-        }
-        rowIdx++
-      }
-      colIdx++
-    }
-    hexShieldGridPaint.color = Color.argb((148f * alphaScale + 36f * pulse).roundToInt().coerceIn(28, 210), 103, 232, 249)
-    canvas.drawPath(hexShieldGridPath, hexShieldGridPaint)
-    canvas.restore()
-
-    // 3. Soft outer rim + crisp 360->0 countdown sweep arc
-    hexShieldRect.set(s.x - domeR, s.y - domeR, s.x + domeR, s.y + domeR)
-    hexShieldArcPaint.strokeWidth = 2.0f
-    hexShieldArcPaint.color = Color.argb((90f * alphaScale).roundToInt().coerceIn(20, 120), 56, 189, 248)
-    canvas.drawCircle(s.x, s.y, domeR, hexShieldArcPaint)
-
-    hexShieldArcPaint.strokeWidth = 3.8f
-    hexShieldArcPaint.color = Color.argb((235f * flicker).roundToInt().coerceIn(45, 255), 0, 245, 212)
-    canvas.drawArc(hexShieldRect, -90f, 360f * frac, false, hexShieldArcPaint)
-  }
-
   private fun drawWarpSignatureEffect(
     canvas: Canvas,
     cx: Float,
@@ -7056,231 +6545,6 @@ class RiftArenaView(
     }
   }
 
-  private fun drawResonanceLeaderHalo(
-    canvas: Canvas,
-    cx: Float,
-    cy: Float,
-    baseRadius: Float,
-    style: Int,
-    tSec: Float,
-    alphaScale: Float,
-  ) {
-    val aScale = alphaScale.coerceIn(0f, 1f)
-    if (aScale <= 0.02f) return
-    val spinDeg = (tSec * 44f) % 360f
-
-    when (style.coerceIn(0, 3)) {
-      1 -> {
-        val rOuter = baseRadius * 1.12f
-        val rInner = baseRadius * 0.94f
-        cosmeticStrokePaint.strokeWidth = 2.6f
-        cosmeticStrokePaint.color = Color.argb((235f * aScale).roundToInt(), 250, 204, 21)
-        canvas.drawCircle(cx, cy, rOuter, cosmeticStrokePaint)
-        cosmeticStrokePaint.strokeWidth = 1.6f
-        cosmeticStrokePaint.color = Color.argb((200f * aScale).roundToInt(), 254, 240, 138)
-        canvas.drawCircle(cx, cy, rInner, cosmeticStrokePaint)
-        for (i in 0 until 6) {
-          val a = (spinDeg + i * 60f) * PI.toFloat() / 180f
-          val ca = cos(a)
-          val sa = sin(a)
-          val px = -sa
-          val py = ca
-          val tipX = cx + ca * (rOuter + 12f)
-          val tipY = cy + sa * (rOuter + 12f)
-          val baseX = cx + ca * (rOuter + 2f)
-          val baseY = cy + sa * (rOuter + 2f)
-          cosmeticStrokePaint.strokeWidth = 2.5f
-          cosmeticStrokePaint.color = Color.argb((245f * aScale).roundToInt(), 254, 240, 138)
-          canvas.drawLine(baseX + px * 6f, baseY + py * 6f, tipX, tipY, cosmeticStrokePaint)
-          canvas.drawLine(baseX - px * 6f, baseY - py * 6f, tipX, tipY, cosmeticStrokePaint)
-        }
-      }
-      2 -> {
-        val rOrbit = baseRadius * 1.10f
-        cosmeticStrokePaint.strokeWidth = 2.2f
-        cosmeticStrokePaint.color = Color.argb((205f * aScale).roundToInt(), 168, 85, 247)
-        canvas.drawCircle(cx, cy, rOrbit, cosmeticStrokePaint)
-        for (i in 0 until 4) {
-          val a = (spinDeg * 1.15f + i * 90f) * PI.toFloat() / 180f
-          val nx = cx + cos(a) * rOrbit
-          val ny = cy + sin(a) * rOrbit
-          val d = 7.5f
-          cosmeticPath.reset()
-          cosmeticPath.moveTo(nx, ny - d)
-          cosmeticPath.lineTo(nx + d * 0.72f, ny)
-          cosmeticPath.lineTo(nx, ny + d)
-          cosmeticPath.lineTo(nx - d * 0.72f, ny)
-          cosmeticPath.close()
-          cosmeticFillPaint.color = Color.argb((235f * aScale).roundToInt(), 192, 132, 252)
-          canvas.drawPath(cosmeticPath, cosmeticFillPaint)
-          cosmeticFillPaint.color = Color.argb((245f * aScale).roundToInt(), 245, 208, 254)
-          canvas.drawCircle(nx, ny, 2.6f, cosmeticFillPaint)
-        }
-      }
-      3 -> {
-        val rCyan = baseRadius * 1.16f
-        val rCrimson = baseRadius * 0.98f
-        cosmeticRect.set(cx - rCyan, cy - rCyan, cx + rCyan, cy + rCyan)
-        cosmeticStrokePaint.strokeWidth = 2.8f
-        cosmeticStrokePaint.color = Color.argb((240f * aScale).roundToInt(), 0, 245, 212)
-        for (i in 0 until 3) {
-          canvas.drawArc(cosmeticRect, spinDeg + i * 120f, 68f, false, cosmeticStrokePaint)
-        }
-        cosmeticRect.set(cx - rCrimson, cy - rCrimson, cx + rCrimson, cy + rCrimson)
-        cosmeticStrokePaint.strokeWidth = 2.6f
-        cosmeticStrokePaint.color = Color.argb((235f * aScale).roundToInt(), 251, 113, 133)
-        for (i in 0 until 3) {
-          canvas.drawArc(cosmeticRect, -spinDeg * 1.35f + i * 120f + 24f, 62f, false, cosmeticStrokePaint)
-        }
-        cosmeticFillPaint.color = Color.argb((245f * aScale).roundToInt(), 248, 250, 252)
-        for (i in 0 until 3) {
-          val a = (spinDeg + i * 120f + 34f) * PI.toFloat() / 180f
-          canvas.drawCircle(cx + cos(a) * rCyan, cy + sin(a) * rCyan, 3.2f, cosmeticFillPaint)
-        }
-      }
-      else -> {
-        val rRet = baseRadius * 1.06f
-        cosmeticRect.set(cx - rRet, cy - rRet, cx + rRet, cy + rRet)
-        cosmeticStrokePaint.strokeWidth = 2.5f
-        cosmeticStrokePaint.color = Color.argb((230f * aScale).roundToInt(), 245, 158, 11)
-        for (i in 0 until 4) {
-          canvas.drawArc(cosmeticRect, spinDeg + i * 90f, 44f, false, cosmeticStrokePaint)
-        }
-      }
-    }
-  }
-
-  private fun drawKillFinisherBurst(canvas: Canvas, fb: FinisherBurstEntity) {
-    val prog = (fb.ageSec / fb.maxLifeSec.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-    val inv = (1f - prog).coerceIn(0f, 1f)
-    if (inv <= 0.01f) return
-    val cx = fb.x
-    val cy = fb.y
-    val scale = RiftCalibrationState.projectileScale
-
-    when (fb.style.coerceIn(0, 4)) {
-      1 -> {
-        if (prog < 0.48f) {
-          val pIn = prog / 0.48f
-          val pullR = (165f * (1f - pIn * 0.82f)) * scale
-          cosmeticFillPaint.color = Color.argb((125f * (0.4f + 0.6f * pIn)).roundToInt(), 79, 70, 229)
-          canvas.drawCircle(cx, cy, pullR * 0.42f, cosmeticFillPaint)
-          cosmeticStrokePaint.strokeWidth = 4.2f
-          cosmeticStrokePaint.color = Color.argb(225, 129, 140, 248)
-          canvas.drawCircle(cx, cy, pullR, cosmeticStrokePaint)
-          cosmeticStrokePaint.strokeWidth = 2.2f
-          cosmeticStrokePaint.color = Color.argb(230, 192, 132, 252)
-          for (i in 0 until 8) {
-            val a = i * (PI.toFloat() * 0.25f) + pIn * 1.6f
-            canvas.drawLine(
-              cx + cos(a) * pullR,
-              cy + sin(a) * pullR,
-              cx + cos(a) * (pullR * 0.34f),
-              cy + sin(a) * (pullR * 0.34f),
-              cosmeticStrokePaint,
-            )
-          }
-        } else {
-          val pOut = ((prog - 0.48f) / 0.52f).coerceIn(0f, 1f)
-          val fadeOut = 1f - pOut
-          val snapR = (28f + 225f * pOut) * scale
-          cosmeticStrokePaint.strokeWidth = 6.5f * fadeOut + 1.5f
-          cosmeticStrokePaint.color = Color.argb((235f * fadeOut).roundToInt(), 0, 245, 212)
-          canvas.drawCircle(cx, cy, snapR, cosmeticStrokePaint)
-          cosmeticStrokePaint.strokeWidth = 3.2f * fadeOut + 1f
-          cosmeticStrokePaint.color = Color.argb((220f * fadeOut).roundToInt(), 168, 85, 247)
-          canvas.drawCircle(cx, cy, snapR * 0.78f, cosmeticStrokePaint)
-        }
-      }
-      2 -> {
-        val coronaR = (28f + 195f * prog) * scale
-        cosmeticFillPaint.color = Color.argb((110f * inv).roundToInt(), 250, 204, 21)
-        canvas.drawCircle(cx, cy, coronaR * 0.44f, cosmeticFillPaint)
-        cosmeticStrokePaint.strokeWidth = 5.4f * inv + 1.4f
-        cosmeticStrokePaint.color = Color.argb((240f * inv).roundToInt(), 250, 204, 21)
-        canvas.drawCircle(cx, cy, coronaR, cosmeticStrokePaint)
-        cosmeticStrokePaint.strokeWidth = 2.6f * inv + 0.9f
-        cosmeticStrokePaint.color = Color.argb((245f * inv).roundToInt(), 254, 240, 138)
-        for (i in 0 until 12) {
-          val a = i * (PI.toFloat() / 6f) + prog * 0.85f
-          val r0 = coronaR * 0.32f
-          val r1 = coronaR * (if (i % 2 == 0) 1.32f else 1.05f)
-          canvas.drawLine(cx + cos(a) * r0, cy + sin(a) * r0, cx + cos(a) * r1, cy + sin(a) * r1, cosmeticStrokePaint)
-        }
-      }
-      3 -> {
-        val shatterR = (24f + 205f * prog) * scale
-        cosmeticStrokePaint.strokeWidth = 4.2f * inv + 1.2f
-        cosmeticStrokePaint.color = Color.argb((220f * inv).roundToInt(), 168, 85, 247)
-        canvas.drawCircle(cx, cy, shatterR * 0.78f, cosmeticStrokePaint)
-        for (i in 0 until 8) {
-          val a = i * (PI.toFloat() * 0.25f) + prog * 1.15f
-          val sx = cx + cos(a) * shatterR
-          val sy = cy + sin(a) * shatterR
-          val len = (24f * inv + 7f) * scale
-          val wid = (8.5f * inv + 2.5f) * scale
-          val ca = cos(a)
-          val sa = sin(a)
-          cosmeticPath.reset()
-          cosmeticPath.moveTo(sx + ca * len, sy + sa * len)
-          cosmeticPath.lineTo(sx - sa * wid, sy + ca * wid)
-          cosmeticPath.lineTo(sx - ca * len * 0.65f, sy - sa * len * 0.65f)
-          cosmeticPath.lineTo(sx + sa * wid, sy - ca * wid)
-          cosmeticPath.close()
-          cosmeticFillPaint.color = Color.argb((230f * inv).roundToInt(), 192, 132, 252)
-          canvas.drawPath(cosmeticPath, cosmeticFillPaint)
-          cosmeticStrokePaint.strokeWidth = 1.6f
-          cosmeticStrokePaint.color = Color.argb((245f * inv).roundToInt(), 245, 208, 254)
-          canvas.drawPath(cosmeticPath, cosmeticStrokePaint)
-        }
-      }
-      4 -> {
-        val apexR = (26f + 220f * prog) * scale
-        val rotDeg = prog * 260f
-        cosmeticFillPaint.color = Color.argb((145f * inv).roundToInt(), 255, 255, 255)
-        canvas.drawCircle(cx, cy, apexR * 0.26f, cosmeticFillPaint)
-
-        cosmeticRect.set(cx - apexR, cy - apexR, cx + apexR, cy + apexR)
-        cosmeticStrokePaint.strokeWidth = 5.2f * inv + 1.4f
-        cosmeticStrokePaint.color = Color.argb((240f * inv).roundToInt(), 251, 113, 133)
-        canvas.drawArc(cosmeticRect, rotDeg, 130f, false, cosmeticStrokePaint)
-        canvas.drawArc(cosmeticRect, rotDeg + 180f, 130f, false, cosmeticStrokePaint)
-
-        val innerR = apexR * 0.76f
-        cosmeticRect.set(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
-        cosmeticStrokePaint.strokeWidth = 4.4f * inv + 1.2f
-        cosmeticStrokePaint.color = Color.argb((245f * inv).roundToInt(), 0, 245, 212)
-        canvas.drawArc(cosmeticRect, -rotDeg * 1.25f + 40f, 120f, false, cosmeticStrokePaint)
-        canvas.drawArc(cosmeticRect, -rotDeg * 1.25f + 220f, 120f, false, cosmeticStrokePaint)
-
-        cosmeticStrokePaint.strokeWidth = 2.4f * inv + 0.8f
-        for (i in 0 until 8) {
-          val a = i * (PI.toFloat() * 0.25f) + prog * 1.4f
-          cosmeticStrokePaint.color =
-            if (i % 2 == 0) Color.argb((235f * inv).roundToInt(), 0, 245, 212)
-            else Color.argb((235f * inv).roundToInt(), 251, 113, 133)
-          canvas.drawLine(
-            cx + cos(a) * (apexR * 0.25f),
-            cy + sin(a) * (apexR * 0.25f),
-            cx + cos(a) * (apexR * 1.18f),
-            cy + sin(a) * (apexR * 1.18f),
-            cosmeticStrokePaint,
-          )
-        }
-      }
-      else -> {
-        val novaR = (24f + 185f * prog) * scale
-        cosmeticFillPaint.color = Color.argb((120f * inv).roundToInt(), 245, 158, 11)
-        canvas.drawCircle(cx, cy, novaR * 0.36f, cosmeticFillPaint)
-        cosmeticStrokePaint.strokeWidth = 5.0f * inv + 1.2f
-        cosmeticStrokePaint.color = Color.argb((235f * inv).roundToInt(), 0, 245, 212)
-        canvas.drawCircle(cx, cy, novaR, cosmeticStrokePaint)
-        cosmeticStrokePaint.strokeWidth = 3.0f * inv + 1.0f
-        cosmeticStrokePaint.color = Color.argb((230f * inv).roundToInt(), 250, 204, 21)
-        canvas.drawCircle(cx, cy, novaR * 0.68f, cosmeticStrokePaint)
-      }
-    }
-  }
 }
 
 private const val SAFE_NEXUS_RIFT_AGSL =
@@ -7367,85 +6631,6 @@ private const val SAFE_NEXUS_RIFT_AGSL =
     float calmAlpha = calmMask * 0.48;
     float3 col = mix(calmCol, stormCol, clamp(stormBand * 1.15, 0.0, 1.0));
     float alpha = clamp(max(calmAlpha, stormAlpha) * uOpacity, 0.0, 0.94);
-    return half4(half3(col * alpha), half(alpha));
-  }
-  """
-
-private const val STASIS_CONTAINMENT_AGSL =
-  """
-  uniform float2 uCenter;
-  uniform float uRadius;
-  uniform float uTime;
-  uniform float uTurbulence;
-  uniform float uGlow;
-  uniform float uOpacity;
-  uniform float3 uOuterRGB;
-  uniform float3 uMidRGB;
-  uniform float3 uCoreRGB;
-
-  float hash21c(float2 p) {
-    p = fract(p * float2(141.37, 289.19));
-    p += dot(p, p + 37.81);
-    return fract(p.x * p.y);
-  }
-
-  float noise2dc(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float a = hash21c(i);
-    float b = hash21c(i + float2(1.0, 0.0));
-    float c = hash21c(i + float2(0.0, 1.0));
-    float d = hash21c(i + float2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-  }
-
-  float fbmc3(float2 p) {
-    float v = 0.0;
-    float amp = 0.54;
-    for (int i = 0; i < 3; i++) {
-      v += amp * noise2dc(p);
-      p = float2(p.x * 1.62 - p.y * 1.21, p.x * 1.21 + p.y * 1.62) + float2(-1.5, 1.7);
-      amp *= 0.5;
-    }
-    return v;
-  }
-
-  half4 main(float2 fragCoord) {
-    float safeR = max(uRadius, 1.0);
-    float2 rel = (fragCoord - uCenter) / safeR;
-    float r = length(rel);
-    if (r > 1.22) {
-      return half4(0.0);
-    }
-
-    float turb = clamp(uTurbulence, 0.15, 2.2);
-    float glow = clamp(uGlow, 0.25, 2.4);
-
-    float twist = (1.10 - clamp(r, 0.0, 1.15)) * 0.72 * turb + uTime * 0.16;
-    float ct = cos(twist);
-    float st = sin(twist);
-    float2 rotRel = float2(rel.x * ct - rel.y * st, rel.x * st + rel.y * ct);
-    float cA = fbmc3(rotRel * (2.5 + 0.75 * turb) + float2(-uTime * 0.20, uTime * 0.17));
-    float cB = fbmc3(rotRel * (3.9 + 0.95 * turb) + float2(uTime * 0.24 + cA * 1.25, -uTime * 0.21 - cA * 1.10));
-    float billow = clamp(cA * 0.56 + cB * 0.56, 0.0, 1.0);
-
-    // Soft smoothstep radial cloud feathering (zero hard jagged lip)
-    float pertR = r + (cA - 0.5) * 0.09 + (cB - 0.5) * 0.05;
-    float outerFade = 1.0 - smoothstep(0.92, 1.18, pertR);
-    float rimShelf = smoothstep(0.60, 0.94, pertR) * outerFade;
-    float ridge = clamp(1.0 - abs(cA - cB) * 3.0, 0.0, 1.0);
-    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.5 + cA * 4.0);
-    float lightningVein = pow(ridge, 3.5) * rimShelf * (0.55 + 0.45 * sin(uTime * 4.9 + cB * 5.2));
-
-    float3 interiorMist = mix(float3(0.010, 0.020, 0.046), uOuterRGB * 0.42, billow * 0.58);
-    float3 rimStorm = mix(uOuterRGB * 0.78, uMidRGB, clamp(billow * 0.75 + paletteShift * 0.30, 0.0, 1.0));
-    float3 col = mix(interiorMist, rimStorm, clamp(rimShelf * 1.18, 0.0, 1.0));
-    col += uCoreRGB * (lightningVein * 1.05 * glow);
-
-    float interiorAlpha = (1.0 - smoothstep(0.0, 0.98, pertR)) * (0.10 + 0.07 * billow);
-    float rimAlpha = rimShelf * (0.30 + 0.58 * billow) + lightningVein * 0.38;
-    float alpha = clamp((interiorAlpha + rimAlpha) * uOpacity, 0.0, 0.94);
     return half4(half3(col * alpha), half(alpha));
   }
   """

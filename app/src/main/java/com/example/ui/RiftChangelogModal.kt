@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 197
+const val CURRENT_RIFT_BUILD_VERSION = 198
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 198,
+      versionTag = "v1.0.198 // BUILD #198",
+      releaseDate = "Dec 2, 2026",
+      headline = "Single-Source Playfield Entity Renderer & Full Purge of Duplicated Hangar Mini-Playfield Graphics",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Single-Source Entity Renderer (RiftPlayfieldEntityRenderer): Extracted one zero-allocation Android Canvas renderer for all 8 primary weapon archetypes, Siege/Mine/Chakram/Swarm/Shatter ordnance, API 33+ volumetric Stasis Containment Domes with contact ingress plumes and fractal lightning, Flux Conduits, Plasma Shield coronas, Lance beams, Tractor webs, Hex Emergence shields, directional shield impact ripples, Resonance leader halos, and Kill Finishers.",
+          "Live Arena Weapon Parity & Cleanup: Wired RiftArenaView directly to RiftPlayfieldEntityRenderer for primary bolts, secondaries, volumetric containment fields, and combat effects, resolving legacy Solaris and custom Rift Frame primary visual parity on the live playfield.",
+          "Hangar Overwatch 1:1 Native World-Space Rendering: Purged all duplicated Compose projectile, dome, beam, field, and target-dummy renderers from HangarOverwatchLiveMiniRift; the preview now pits the selected hull against a real hostile roster ship inside a unified world-space native Canvas call using the exact live playfield renderer.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 197,
       versionTag = "v1.0.197 // BUILD #197",
       releaseDate = "Dec 1, 2026",
       headline = "1:1 Playfield Parity for Hangar & Rift Frame Overwatch Preview Duels: Canonical Bolts, Volumetric Stasis Dome & All 15 Secondaries",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PREVIEW PREP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

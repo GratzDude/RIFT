@@ -180,6 +180,7 @@ import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftCodex
 import com.example.engine.RiftGameEngine
+import com.example.engine.RiftPlayfieldEntityRenderer
 import com.example.engine.RiftProgressionCatalog
 import com.example.engine.RiftSoundSynthesizer
 import com.example.engine.RiftSpriteBaker
@@ -11697,7 +11698,6 @@ private class MiniRiftBulletSlot {
   var visualKind: String = ""
   var isMine: Boolean = false
   var burstOnExpireOrProx: Boolean = false
-  var spinAngle: Float = 0f
   var isOvercharged: Boolean = false
   var streamIndex: Int = 0
 }
@@ -11707,39 +11707,6 @@ private class MiniRiftDashEchoSlot {
   var y = 0f
   var angle = 0f
   var alpha = 0f
-}
-
-private class MiniRiftBounceSparkSlot {
-  var x = 0f
-  var y = 0f
-  var timer = 0f
-  var colorArgb: Long = 0xFF00F5D4L
-}
-
-private fun resolveMiniRiftPrimaryVisualKind(ship: ShipSpec, primaryArchetypeId: String): String {
-  val normOverride = primaryArchetypeId.trim().uppercase(Locale.US)
-  if (normOverride.isNotEmpty()) {
-    return when (normOverride) {
-      "SNIPER_RAIL" -> "SNIPER_RAIL"
-      "HEAVY_PLASMA" -> "HEAVY_PLASMA"
-      "PARALLEL_AUTOCANNON" -> "PARALLEL_AUTOCANNON"
-      "ION_NEEDLER", "NEEDLER" -> "ION_NEEDLER"
-      "TRI_PRISM" -> "TRI_PRISM"
-      "TWIN_SCATTER" -> "TWIN_SCATTER"
-      "ANGLED_PULSE" -> "ANGLED_PULSE"
-      else -> "LIGHT_PULSE"
-    }
-  }
-  return when (ship.id) {
-    1 -> "SNIPER_RAIL"
-    4 -> "HEAVY_PLASMA"
-    5 -> "PARALLEL_AUTOCANNON"
-    6 -> "ION_NEEDLER"
-    7 -> "TRI_PRISM"
-    8 -> "TWIN_SCATTER"
-    9 -> "ANGLED_PULSE"
-    else -> "LIGHT_PULSE"
-  }
 }
 
 private class MiniRiftSimState(ship: ShipSpec) {
@@ -11754,7 +11721,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
   var pFlux = ship.maxFlux
   var pPriCd = 0.25f
   var pSecCd = 1.4f
-  var pAbilityTimer = 0f
   var pCloakTimer = 0f
   var pendingDecloakEmp = false
   var pDashTimer = 0f
@@ -11771,7 +11737,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
   var phantomY = 0f
   var phantomAng = 0f
 
-  // Target Stock Bot (Dark Gunmetal Chassis)
+  // Real Hostile Opponent Bot (Live Roster Ship)
   var tX = 115f
   var tY = -105f
   var tVx = 0f
@@ -11783,7 +11749,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
   var tFireCd = 0.95f
   var tHitFlash = 0f
   var tHitAngle = 0f
-  var tHitIsSecondary = false
   var tEmpTimer = 0f
   var tWanderSeed = 1.37f
 
@@ -11799,6 +11764,8 @@ private class MiniRiftSimState(ship: ShipSpec) {
   var fieldX = 0f
   var fieldY = 0f
   var fieldKind = ""
+  var lastDomeIngressAngle = 0f
+  var lastDomeIngressTimer = 0f
 
   // Siege / Mine Air-Burst Shockwave Ring
   var siegeShockTimer: Float = 0f
@@ -11808,9 +11775,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
   // Phase Dash 3 Pre-Allocated Afterimage Echo Slots
   val dashEchoes = Array(3) { MiniRiftDashEchoSlot() }
 
-  // Ricochet reflection spark pool (zero per-frame allocations)
-  val bounceSparks = Array(10) { MiniRiftBounceSparkSlot() }
-
   // Pre-allocated bullet pool (zero per-frame allocations)
   val bullets = Array(64) { MiniRiftBulletSlot() }
 
@@ -11819,28 +11783,11 @@ private class MiniRiftSimState(ship: ShipSpec) {
     finisherY = if (tRespawnTimer <= 0f) tY else -88f
     finisherTimer = finisherDuration
     tHitFlash = 1f
-    tHitIsSecondary = true
   }
 
-  private fun spawnBounceSpark(x: Float, y: Float, colorArgb: Long = 0xFF00F5D4L) {
-    var chosen = bounceSparks[0]
-    for (sp in bounceSparks) {
-      if (sp.timer <= 0f) {
-        chosen = sp
-        break
-      }
-      if (sp.timer < chosen.timer) chosen = sp
-    }
-    chosen.x = x
-    chosen.y = y
-    chosen.timer = 0.24f
-    chosen.colorArgb = colorArgb
-  }
-
-  private fun recordTargetHit(fromX: Float, fromY: Float, isSecondary: Boolean) {
+  private fun recordTargetHit(fromX: Float, fromY: Float) {
     tHitFlash = 1f
     tHitAngle = atan2(fromY - tY, fromX - tX)
-    tHitIsSecondary = isSecondary
   }
 
   fun spawnBullet(
@@ -11878,7 +11825,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
         b.visualKind = visualKind
         b.isMine = isMine
         b.burstOnExpireOrProx = burstOnExpireOrProx
-        b.spinAngle = 0f
         b.isOvercharged = isOvercharged
         b.streamIndex = streamIndex
         return
@@ -11921,7 +11867,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
     pFlux = ship.maxFlux
     pPriCd = 0.22f
     pSecCd = 0.95f
-    pAbilityTimer = 0f
     pCloakTimer = 0f
     pendingDecloakEmp = false
     pDashTimer = 0f
@@ -11944,21 +11889,22 @@ private class MiniRiftSimState(ship: ShipSpec) {
     tFireCd = 0.90f
     tHitFlash = 0f
     tHitAngle = PI.toFloat()
-    tHitIsSecondary = false
     tEmpTimer = 0f
     finisherTimer = 0f
     fieldTimer = 0f
     fieldDuration = 2.0f
     fieldKind = ""
+    lastDomeIngressAngle = 0f
+    lastDomeIngressTimer = 0f
     siegeShockTimer = 0f
     for (e in dashEchoes) e.alpha = 0f
-    for (sp in bounceSparks) sp.timer = 0f
     for (b in bullets) b.active = false
   }
 
   fun step(
     dt: Float,
     ship: ShipSpec,
+    opponentShipId: Int,
     primaryArchetypeId: String,
     worldRadius: Float,
     combatFloorWorldY: Float,
@@ -11977,25 +11923,23 @@ private class MiniRiftSimState(ship: ShipSpec) {
         !ship.hasBomb || rawBombKey == "NONE" -> "NONE"
         else -> CustomShipLoadoutSlot.normalizeLegacySecondaryCode(rawBombKey)
       }
-    val primaryVisual = resolveMiniRiftPrimaryVisualKind(ship, primaryArchetypeId)
+    val primaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(ship.id, primaryArchetypeId)
+    val opponentPrimaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(opponentShipId)
 
     // Recharge Selected Ship Flux + decay timers
     pFlux = (pFlux + ship.rechargeRate * dt).coerceAtMost(ship.maxFlux)
     pPriCd = (pPriCd - dt).coerceAtLeast(0f)
     pSecCd = (pSecCd - dt).coerceAtLeast(0f)
-    pAbilityTimer = (pAbilityTimer - dt).coerceAtLeast(0f)
     pDashTimer = (pDashTimer - dt).coerceAtLeast(0f)
     pPhaseOverchargeTimer = (pPhaseOverchargeTimer - dt).coerceAtLeast(0f)
     tHitFlash = (tHitFlash - dt * 4.2f).coerceAtLeast(0f)
     if (tEmpTimer > 0f) tEmpTimer = (tEmpTimer - dt).coerceAtLeast(0f)
     if (finisherTimer > 0f) finisherTimer = (finisherTimer - dt).coerceAtLeast(0f)
     if (fieldTimer > 0f) fieldTimer = (fieldTimer - dt).coerceAtLeast(0f)
+    if (lastDomeIngressTimer > 0f) lastDomeIngressTimer = (lastDomeIngressTimer - dt).coerceAtLeast(0f)
     if (siegeShockTimer > 0f) siegeShockTimer = (siegeShockTimer - dt).coerceAtLeast(0f)
     for (e in dashEchoes) {
       if (e.alpha > 0f) e.alpha = (e.alpha - dt * 1.85f).coerceAtLeast(0f)
-    }
-    for (sp in bounceSparks) {
-      if (sp.timer > 0f) sp.timer = (sp.timer - dt).coerceAtLeast(0f)
     }
 
     // Shatter Cone staggered 2nd 7-shard wave
@@ -12033,12 +11977,12 @@ private class MiniRiftSimState(ship: ShipSpec) {
         if (tRespawnTimer <= 0f && hypot(tX - pX, tY - pY) < 285f) {
           tFlux -= 220f
           tEmpTimer = 0.90f
-          recordTargetHit(pX, pY, isSecondary = true)
+          recordTargetHit(pX, pY)
         }
       }
     }
 
-    // Target Stock Bot Respawn + Slow Wandering Drift
+    // Hostile Opponent Bot Respawn + Slow Wandering Drift
     if (tRespawnTimer > 0f) {
       tRespawnTimer -= dt
       if (tRespawnTimer <= 0f) {
@@ -12060,7 +12004,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       tVx = tVx * (1f - 1.6f * dt).coerceAtLeast(0.5f) + cos(toGoalAng) * 145f * empSlow * dt
       tVy = tVy * (1f - 1.6f * dt).coerceAtLeast(0.5f) + sin(toGoalAng) * 145f * empSlow * dt
 
-      // Tractor Beam actively pulls the Target Bot inward toward caster
+      // Tractor Beam actively pulls the Opponent Bot inward toward caster
       if (fieldTimer > 0f && fieldKind == "TRACTOR_BEAM") {
         val pullAng = atan2(pY - tY, pX - tX)
         tVx += cos(pullAng) * 320f * dt
@@ -12076,7 +12020,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       tX += tVx * dt
       tY += tVy * dt
       tAng = atan2(pY - tY, pX - tX)
-      // Occasional slow inaccurate return fire from Stock Target Bot (silenced briefly during EMP)
+      // Occasional inaccurate return fire from Hostile Opponent Bot (silenced briefly during EMP)
       tFireCd -= dt
       if (tFireCd <= 0f && tEmpTimer <= 0f) {
         tFireCd = 1.45f
@@ -12085,16 +12029,16 @@ private class MiniRiftSimState(ship: ShipSpec) {
         spawnBullet(
           fromPlayer = false,
           isSecondary = false,
-          x = tX + cos(fireAng) * 20f,
-          y = tY + sin(fireAng) * 20f,
-          vx = cos(fireAng) * 360f,
-          vy = sin(fireAng) * 360f,
+          x = tX + cos(fireAng) * 28f,
+          y = tY + sin(fireAng) * 28f,
+          vx = cos(fireAng) * 420f,
+          vy = sin(fireAng) * 420f,
           damage = 45f,
           life = 1.25f,
           bounces = 0,
           radius = 3.2f,
           colorArgb = 0xFFFB7185L,
-          visualKind = "TARGET_BOLT",
+          visualKind = opponentPrimaryVisual,
         )
       }
     }
@@ -12292,7 +12236,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
           fieldX = pX
           fieldY = pY
           tFlux -= if (effectiveSecKey == "LANCE_BEAM") 140f else 60f
-          recordTargetHit(pX, pY, isSecondary = true)
+          recordTargetHit(pX, pY)
         }
         "SIEGE" -> {
           spawnBullet(
@@ -12305,7 +12249,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
             damage = ship.bombDamage.coerceIn(260f, 440f),
             life = 1.35f,
             bounces = 0,
-            radius = 8.2f,
+            radius = 24f,
             colorArgb = 0xFFEF4444L,
             visualKind = "SIEGE",
             burstOnExpireOrProx = true,
@@ -12322,7 +12266,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
             damage = 250f,
             life = 5.5f,
             bounces = 0,
-            radius = 7.4f,
+            radius = 20f,
             colorArgb = 0xFFEF4444L,
             visualKind = "MINE",
             isMine = true,
@@ -12339,7 +12283,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
             damage = 230f,
             life = 2.35f,
             bounces = 4,
-            radius = 8.0f,
+            radius = 22f,
             colorArgb = 0xFFF59E0BL,
             visualKind = "CHAKRAM",
           )
@@ -12357,7 +12301,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
               damage = 80f,
               life = 2.2f,
               bounces = 1,
-              radius = 4.2f,
+              radius = 16f,
               colorArgb = 0xFF00F5D4L,
               visualKind = "SWARM_DRONE",
               streamIndex = k,
@@ -12377,12 +12321,12 @@ private class MiniRiftSimState(ship: ShipSpec) {
       when (fieldKind) {
         "LANCE_BEAM" -> {
           tFlux -= 220f * dt
-          recordTargetHit(pX, pY, isSecondary = true)
+          recordTargetHit(pX, pY)
         }
         "PLASMA_SHIELD" -> {
           if (hypot(tX - pX, tY - pY) < 215f) {
             tFlux -= 240f * dt
-            recordTargetHit(pX, pY, isSecondary = true)
+            recordTargetHit(pX, pY)
           }
         }
       }
@@ -12395,7 +12339,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
     for (b in bullets) {
       if (!b.active) continue
       b.life -= dt
-      b.spinAngle += dt * 7.8f
       if (b.life <= 0f) {
         if (b.burstOnExpireOrProx && b.visualKind == "SIEGE") {
           siegeShockX = b.x
@@ -12439,7 +12382,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       b.x += b.vx * dt
       b.y += b.vy * dt
 
-      // Two-way Stasis Dome rim ricochet (both inbound and outbound containment!)
+      // Two-way Stasis Dome rim ricochet (both inbound and outbound containment + contact ingress plume!)
       if (stasisDomeActive && !b.isMine) {
         val prevDist = hypot(prevX - fieldX, prevY - fieldY)
         val newDist = hypot(b.x - fieldX, b.y - fieldY)
@@ -12457,11 +12400,12 @@ private class MiniRiftSimState(ship: ShipSpec) {
           val pushR = if (crossedInbound) stasisDomeR + 4f else stasisDomeR - 4f
           b.x = fieldX + nx * pushR
           b.y = fieldY + ny * pushR
-          spawnBounceSpark(fieldX + nx * stasisDomeR, fieldY + ny * stasisDomeR, 0xFF00F5D4L)
+          lastDomeIngressAngle = atan2(ry, rx)
+          lastDomeIngressTimer = 0.58f
         }
       }
 
-      // Proximity air-burst for SIEGE near Target Bot
+      // Proximity air-burst for SIEGE near Hostile Ship
       if (b.fromPlayer && b.burstOnExpireOrProx && b.visualKind == "SIEGE" && tRespawnTimer <= 0f) {
         val td = hypot(b.x - tX, b.y - tY)
         if (td < 74f) {
@@ -12470,7 +12414,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
           siegeShockY = b.y
           siegeShockTimer = 0.58f
           tFlux -= b.damage
-          recordTargetHit(b.x, b.y, isSecondary = true)
+          recordTargetHit(b.x, b.y)
           continue
         }
       }
@@ -12483,7 +12427,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
           if (b.y > floorY + 14f) {
             b.y = floorY + 14f
             b.vy = -abs(b.vy)
-            spawnBounceSpark(b.x, b.y, b.colorArgb)
           } else {
             val nx = b.x / r
             val ny = b.y / r
@@ -12492,7 +12435,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
             b.vy -= 2f * dot * ny
             b.x = nx * (worldRadius - 10f)
             b.y = ny * (worldRadius - 10f)
-            spawnBounceSpark(b.x, b.y, b.colorArgb)
           }
         } else {
           b.active = false
@@ -12504,7 +12446,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
         if (hypot(b.x - tX, b.y - tY) < 44f) {
           b.active = false
           tFlux -= b.damage
-          recordTargetHit(b.x, b.y, isSecondary = b.isSecondary)
+          recordTargetHit(b.x, b.y)
           if (b.isMine) {
             siegeShockX = b.x
             siegeShockY = b.y
@@ -12554,6 +12496,7 @@ private fun HangarOverwatchLiveMiniRift(
     RiftSpriteBaker.initHubAssetContext(context)
     true
   }
+  val opponentShipId = remember(ship.id) { if (ship.id == 5) 1 else 5 }
   val shipBmp =
     remember(
       ship.id,
@@ -12567,31 +12510,39 @@ private fun HangarOverwatchLiveMiniRift(
         isAllied = true,
         isHitFlashing = false,
         trimStyleOverride = skinId.coerceIn(0, 5),
-      ).asImageBitmap()
+      )
     }
-  val targetHullBmp =
-    remember(RiftSpriteBaker.spriteVisualRevision) {
-      RiftSpriteBaker.getTacticalTargetHullSprite().asImageBitmap()
+  val opponentBmp =
+    remember(opponentShipId, RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getShipSprite(
+        shipId = opponentShipId,
+        isAllied = false,
+        isHitFlashing = false,
+        trimStyleOverride = 0,
+      )
     }
   val simState = remember(ship.id, forceFrequentFinisherDemo) { MiniRiftSimState(ship) }
   var frameTick by remember(ship.id, forceFrequentFinisherDemo, isHeadless) { mutableIntStateOf(0) }
   var measuredSizePx by remember { mutableStateOf(IntSize.Zero) }
-  val scratchPath = remember { Path() }
-  val proxDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f) }
-  val triPrismColors = remember { arrayOf(Color(0xFF38BDF8), Color(0xFFFACC15), Color(0xFFC084FC)) }
-  val prismFinisherColors =
+  val fluxBarBgPaint =
     remember {
-      arrayOf(
-        Color(0xFF00F5D4),
-        Color(0xFF38BDF8),
-        Color(0xFFC084FC),
-        Color(0xFFF43F5E),
-        Color(0xFFFACC15),
-        Color(0xFF34D399),
-      )
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeWidth = 6.5f
+        color = 0x661E293B
+      }
+    }
+  val fluxBarFillPaint =
+    remember {
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeWidth = 6.5f
+      }
     }
 
-  // Immediately fire the selected Kill Finisher burst on the Target Bot when tapped in Cosmetics
+  // Immediately fire the selected Kill Finisher burst on the Opponent Ship when tapped in Cosmetics
   LaunchedEffect(previewFinisherTriggerNonce) {
     if (previewFinisherTriggerNonce > 0) {
       simState.triggerPreviewFinisherBurst()
@@ -12601,6 +12552,7 @@ private fun HangarOverwatchLiveMiniRift(
 
   LaunchedEffect(
     ship.id,
+    opponentShipId,
     primaryArchetypeId,
     ship.bombType,
     ship.primaryStreams,
@@ -12620,7 +12572,7 @@ private fun HangarOverwatchLiveMiniRift(
       }
     if (isHeadless) {
       simState.resetForShip(ship, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
-      simState.step(0.045f, ship, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
+      simState.step(0.045f, ship, opponentShipId, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
       frameTick++
       return@LaunchedEffect
     }
@@ -12633,7 +12585,7 @@ private fun HangarOverwatchLiveMiniRift(
         } else {
           val dt = ((frameNs - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
           lastNs = frameNs
-          simState.step(dt, ship, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
+          simState.step(dt, ship, opponentShipId, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
           frameTick++
         }
       }
@@ -12659,7 +12611,7 @@ private fun HangarOverwatchLiveMiniRift(
     val rimR = min(w, h) * 0.485f
     val t = simState.elapsed
 
-    // 1. Seamless Deep-Space Playfield Background
+    // 1. Clean Deep-Space Starfield Backdrop
     drawCircle(
       brush =
         Brush.radialGradient(
@@ -12724,652 +12676,244 @@ private fun HangarOverwatchLiveMiniRift(
 
     val minDim = min(w, h)
     val worldScale = if (minDim > 32f) (minDim / 1180f) else 0.30f
-    fun wx(x: Float): Float = cx + x * worldScale
-    fun wy(y: Float): Float = cy + y * worldScale
+    val nowSpinRad = t * (PI.toFloat() * 2f / 0.9f)
 
-    val pScrX = wx(simState.pX)
-    val pScrY = wy(simState.pY)
-    val tScrX = wx(simState.tX)
-    val tScrY = wy(simState.tY)
-    val shipDrawPx = (88f * worldScale).coerceIn(22.dp.toPx(), 44.dp.toPx())
-    val halfPx = (shipDrawPx * 0.5f).roundToInt()
+    // 2. 100% Native World-Space Single-Source Playfield Entity Renderer Pass (1:1 playfield world coordinates)
+    drawIntoCanvas { canvas ->
+      val nc = canvas.nativeCanvas
+      nc.save()
+      nc.translate(cx, cy)
+      nc.scale(worldScale, worldScale)
 
-    // 2. Active Secondary Field / Volumetric Stasis Dome / Beam / Air-Burst Effects (1:1 worldScale)
-    if (simState.siegeShockTimer > 0f) {
-      val prog = (1f - simState.siegeShockTimer / 0.58f).coerceIn(0f, 1f)
-      val sx = wx(simState.siegeShockX)
-      val sy = wy(simState.siegeShockY)
-      val shockR = ((62f + prog * 185f) * worldScale).coerceAtLeast(6f)
-      val sAlpha = (1f - prog).coerceIn(0.06f, 0.96f)
-      // Fiery plasma core flash + multi-ring shockwave
-      drawCircle(Color(0xFFEF4444).copy(alpha = sAlpha * 0.28f), shockR * 0.86f, Offset(sx, sy))
-      drawCircle(Color(0xFFFEF08A).copy(alpha = sAlpha * 0.55f), (shockR * 0.36f * (1f - prog * 0.5f)).coerceAtLeast(3f), Offset(sx, sy))
-      drawCircle(Color(0xFFEF4444).copy(alpha = sAlpha), shockR, Offset(sx, sy), style = Stroke(2.8.dp.toPx()))
-      drawCircle(Color(0xFFF97316).copy(alpha = sAlpha * 0.92f), shockR * 0.76f, Offset(sx, sy), style = Stroke(1.8.dp.toPx()))
-      drawCircle(Color(0xFFFEF08A).copy(alpha = sAlpha * 0.85f), shockR * 0.50f, Offset(sx, sy), style = Stroke(1.2.dp.toPx()))
-    }
+      // 2a. Siege / Mine Air-Burst Shockwave Rings
+      if (simState.siegeShockTimer > 0f) {
+        val prog = (1f - simState.siegeShockTimer / 0.58f).coerceIn(0f, 1f)
+        val shockR = 62f + prog * 185f
+        RiftPlayfieldEntityRenderer.drawShockwaveRing(nc, simState.siegeShockX, simState.siegeShockY, shockR, 248f, 0xFFEF4444.toInt())
+        RiftPlayfieldEntityRenderer.drawShockwaveRing(nc, simState.siegeShockX, simState.siegeShockY, shockR * 0.72f, 248f, 0xFFFACC15.toInt())
+      }
 
-    if (simState.fieldTimer > 0f) {
-      val fx = wx(simState.fieldX)
-      val fy = wy(simState.fieldY)
-      val fAlpha = (simState.fieldTimer / simState.fieldDuration.coerceAtLeast(0.5f)).coerceIn(0.22f, 1.0f)
-      when (simState.fieldKind) {
-        "INTERDICTOR_DOME" -> {
-          val domeR = (RiftCalibrationState.interdictorBubbleRadius * worldScale).coerceAtLeast(22.dp.toPx())
-          drawCircle(Color(0x220EA5E9).copy(alpha = 0.22f * fAlpha + 0.08f), domeR, Offset(fx, fy))
-          drawIntoCanvas { canvas ->
-            val nc = canvas.nativeCanvas
-            RiftSpriteBaker.drawFeatheredStormRingClouds(
+      // 2b. Active Secondary Fields, Beams & Volumetric Stasis Dome
+      if (simState.fieldTimer > 0f) {
+        val lifeFrac = (simState.fieldTimer / simState.fieldDuration.coerceAtLeast(0.5f)).coerceIn(0f, 1f)
+        val muzzleX = simState.pX + cos(simState.pAng) * 38f
+        val muzzleY = simState.pY + sin(simState.pAng) * 38f
+        when (simState.fieldKind) {
+          "INTERDICTOR_DOME" -> {
+            RiftPlayfieldEntityRenderer.drawStasisContainmentDome(
               canvas = nc,
-              cx = fx,
-              cy = fy,
-              ringRadius = domeR * 0.92f,
-              puffBaseRadius = domeR * 0.24f,
-              puffCount = 12,
+              cx = simState.fieldX,
+              cy = simState.fieldY,
+              radius = RiftCalibrationState.interdictorBubbleRadius,
               timeSec = t,
-              spinRad = -t * 0.28f,
-              colorA = 0xFF38BDF8.toInt(),
-              colorB = 0xFF00F5D4.toInt(),
-              alphaScale = (0.62f * fAlpha).coerceIn(0.18f, 0.72f),
+              fadeAlpha = (lifeFrac * 1.4f).coerceIn(0.25f, 1f),
+              lastIngressAngle = simState.lastDomeIngressAngle,
+              lastIngressTimer = simState.lastDomeIngressTimer,
             )
-            RiftSpriteBaker.drawFractalPerimeterLightningArcs(
+          }
+          "FLUX_REGEN_AOE" -> {
+            RiftPlayfieldEntityRenderer.drawFluxConduitField(
               canvas = nc,
-              cx = fx,
-              cy = fy,
-              radius = domeR,
+              cx = simState.pX,
+              cy = simState.pY,
+              radius = 240f,
+              lifeFrac = lifeFrac,
               timeSec = t,
-              spinRad = t * 0.26f,
-              arcCount = 6,
-              deepColor = 0xFF0284C7.toInt(),
-              midColor = 0xFF38BDF8.toInt(),
-              brightColor = 0xFF00F5D4.toInt(),
-              coreColor = 0xFFE0F2FE.toInt(),
-              fadeAlpha = (0.92f * fAlpha).coerceIn(0.24f, 0.96f),
-              strokeWeight = 0.72f,
-              seedOffset = 1.7f,
+              isAllied = true,
             )
           }
-        }
-        "FLUX_REGEN_AOE" -> {
-          val dR = (240f * worldScale).coerceAtLeast(20.dp.toPx())
-          drawCircle(Color(0x1E34D399).copy(alpha = 0.20f * fAlpha), dR, Offset(pScrX, pScrY))
-          drawIntoCanvas { canvas ->
-            RiftSpriteBaker.drawFeatheredStormRingClouds(
-              canvas = canvas.nativeCanvas,
-              cx = pScrX,
-              cy = pScrY,
-              ringRadius = dR * 0.88f,
-              puffBaseRadius = dR * 0.22f,
-              puffCount = 10,
+          "PLASMA_SHIELD" -> {
+            RiftPlayfieldEntityRenderer.drawPlasmaShieldCorona(
+              canvas = nc,
+              cx = simState.pX,
+              cy = simState.pY,
+              radius = 210f,
+              stacks = 1,
               timeSec = t,
-              spinRad = t * 0.30f,
-              colorA = 0xFF00F5D4.toInt(),
-              colorB = 0xFF34D399.toInt(),
-              alphaScale = (0.58f * fAlpha).coerceIn(0.16f, 0.68f),
             )
           }
-          // Soft inward healing pulse ripples + crisp outer arc around caster
-          for (rp in 0..1) {
-            val ripplePhase = ((t * 1.35f + rp * 0.5f) % 1f)
-            val ripR = (dR * (1f - ripplePhase * 0.78f)).coerceAtLeast(4f)
-            val ripAlpha = sin(ripplePhase * PI.toFloat()) * 0.72f * fAlpha
-            drawCircle(Color(0xFF00F5D4).copy(alpha = ripAlpha), ripR, Offset(pScrX, pScrY), style = Stroke(1.3.dp.toPx()))
+          "EMP" -> {
+            val prog = (1f - simState.fieldTimer / simState.fieldDuration.coerceAtLeast(0.4f)).coerceIn(0f, 1f)
+            val empR = (prog * RiftCalibrationState.empPulseRadius).coerceAtLeast(12f)
+            RiftPlayfieldEntityRenderer.drawShockwaveRing(nc, simState.fieldX, simState.fieldY, empR, RiftCalibrationState.empPulseRadius, 0xFFA855F7.toInt())
+            RiftPlayfieldEntityRenderer.drawShockwaveRing(nc, simState.fieldX, simState.fieldY, empR * 0.78f, RiftCalibrationState.empPulseRadius, 0xFF00F5D4.toInt())
           }
-          val arcStart = Math.toDegrees((t * 1.4).toDouble()).toFloat()
-          drawArc(
-            color = Color(0xFF34D399).copy(alpha = fAlpha * 0.90f),
-            startAngle = arcStart,
-            sweepAngle = 210f,
-            useCenter = false,
-            topLeft = Offset(pScrX - dR, pScrY - dR),
-            size = Size(dR * 2f, dR * 2f),
-            style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round),
-          )
-          drawArc(
-            color = Color(0xFF00F5D4).copy(alpha = fAlpha * 0.78f),
-            startAngle = arcStart + 235f,
-            sweepAngle = 95f,
-            useCenter = false,
-            topLeft = Offset(pScrX - dR, pScrY - dR),
-            size = Size(dR * 2f, dR * 2f),
-            style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round),
-          )
-        }
-        "PLASMA_SHIELD" -> {
-          val pulse = 0.90f + 0.10f * sin(t * 13f)
-          val dR = (210f * worldScale * pulse).coerceAtLeast(18.dp.toPx())
-          drawCircle(Color(0x28FB7185).copy(alpha = 0.24f * fAlpha), dR, Offset(pScrX, pScrY))
-          drawCircle(Color(0xFFFB7185).copy(alpha = fAlpha * 0.85f), dR, Offset(pScrX, pScrY), style = Stroke(2.0.dp.toPx()))
-          drawCircle(Color(0xFFF97316).copy(alpha = fAlpha * 0.75f), dR * 0.78f, Offset(pScrX, pScrY), style = Stroke(1.2.dp.toPx()))
-          drawIntoCanvas { canvas ->
-            RiftSpriteBaker.drawFractalPerimeterLightningArcs(
-              canvas = canvas.nativeCanvas,
-              cx = pScrX,
-              cy = pScrY,
-              radius = dR * 0.96f,
-              timeSec = t,
-              spinRad = -t * 0.42f,
-              arcCount = 5,
-              deepColor = 0xFFBE123C.toInt(),
-              midColor = 0xFFFB7185.toInt(),
-              brightColor = 0xFFF97316.toInt(),
-              coreColor = 0xFFFEF08A.toInt(),
-              fadeAlpha = (0.90f * fAlpha).coerceIn(0.22f, 0.95f),
-              strokeWeight = 0.68f,
-              seedOffset = 3.1f,
-            )
+          "LANCE_BEAM" -> {
+            if (simState.tRespawnTimer <= 0f) {
+              RiftPlayfieldEntityRenderer.drawLanceBeam(
+                canvas = nc,
+                muzzleX = muzzleX,
+                muzzleY = muzzleY,
+                endX = simState.tX,
+                endY = simState.tY,
+                widthPx = 22f,
+                tSec = t,
+              )
+            }
           }
-        }
-        "EMP" -> {
-          val prog = (1f - simState.fieldTimer / simState.fieldDuration.coerceAtLeast(0.4f)).coerceIn(0f, 1f)
-          val empR = (prog * RiftCalibrationState.empPulseRadius * worldScale).coerceAtLeast(6f)
-          val eAlpha = (1f - prog).coerceIn(0.06f, 0.96f)
-          drawCircle(Color(0xFFA855F7).copy(alpha = eAlpha * 0.22f), empR * 0.92f, Offset(fx, fy))
-          drawCircle(Color(0xFFA855F7).copy(alpha = eAlpha * 0.95f), empR, Offset(fx, fy), style = Stroke(2.8.dp.toPx()))
-          drawCircle(Color(0xFF00F5D4).copy(alpha = eAlpha * 0.88f), empR * 0.80f, Offset(fx, fy), style = Stroke(1.6.dp.toPx()))
-          drawCircle(Color(0xFFE0F2FE).copy(alpha = eAlpha * 0.75f), empR * 0.60f, Offset(fx, fy), style = Stroke(1.0.dp.toPx()))
-        }
-        "LANCE_BEAM" -> {
-          if (simState.tRespawnTimer <= 0f) {
-            val pulseW = 1f + 0.10f * sin(t * 24f)
-            drawLine(Color(0x77A855F7), Offset(pScrX, pScrY), Offset(tScrX, tScrY), 8.2.dp.toPx() * pulseW, StrokeCap.Round)
-            drawLine(Color(0xFFE879F9), Offset(pScrX, pScrY), Offset(tScrX, tScrY), 4.0.dp.toPx() * pulseW, StrokeCap.Round)
-            drawLine(Color.White, Offset(pScrX, pScrY), Offset(tScrX, tScrY), 1.6.dp.toPx(), StrokeCap.Round)
-            // Muzzle lens & blazing target hit sparks
-            drawCircle(Color(0xFFE879F9), 3.6.dp.toPx(), Offset(pScrX, pScrY))
-            drawCircle(Color.White, 1.6.dp.toPx(), Offset(pScrX, pScrY))
-            val flareR = (5.2f + 1.2f * sin(t * 28f)).dp.toPx()
-            drawCircle(Color(0xFF00F5D4), flareR, Offset(tScrX, tScrY), style = Stroke(1.3.dp.toPx()))
-            drawCircle(Color(0xFFD946EF), flareR * 0.65f, Offset(tScrX, tScrY))
-            drawCircle(Color.White, flareR * 0.30f, Offset(tScrX, tScrY))
-            for (sp in 0 until 4) {
-              val sa = t * 14f + sp * (PI.toFloat() * 0.5f)
-              val sLen = flareR * 1.45f
-              drawLine(
-                Color(0xFFFEF08A),
-                Offset(tScrX + cos(sa) * flareR * 0.4f, tScrY + sin(sa) * flareR * 0.4f),
-                Offset(tScrX + cos(sa) * sLen, tScrY + sin(sa) * sLen),
-                1.1.dp.toPx(),
-                StrokeCap.Round,
+          "TRACTOR_BEAM" -> {
+            if (simState.tRespawnTimer <= 0f) {
+              RiftPlayfieldEntityRenderer.drawTractorWeb(
+                canvas = nc,
+                muzzleX = muzzleX,
+                muzzleY = muzzleY,
+                targetX = simState.tX,
+                targetY = simState.tY,
+                targetRadius = 44f,
+                tSec = t,
               )
             }
           }
         }
-        "TRACTOR_BEAM" -> {
-          if (simState.tRespawnTimer <= 0f) {
-            val segs = 10
-            val bdx = tScrX - pScrX
-            val bdy = tScrY - pScrY
-            val bLen = hypot(bdx, bdy).coerceAtLeast(1f)
-            val nx = -bdy / bLen
-            val ny = bdx / bLen
-            drawLine(Color(0x4400F5D4), Offset(pScrX, pScrY), Offset(tScrX, tScrY), 5.4.dp.toPx(), StrokeCap.Round)
-            for (strandIdx in 0..1) {
-              val strand = if (strandIdx == 0) -1f else 1f
-              scratchPath.reset()
-              for (k in 0..segs) {
-                val frac = k / segs.toFloat()
-                val amp = sin(frac * PI.toFloat()) * 5.2.dp.toPx() * sin(frac * 12f - t * 14f) * strand
-                val sx = pScrX + bdx * frac + nx * amp
-                val sy = pScrY + bdy * frac + ny * amp
-                if (k == 0) scratchPath.moveTo(sx, sy) else scratchPath.lineTo(sx, sy)
-              }
-              drawPath(
-                scratchPath,
-                if (strandIdx == 0) Color(0xFF00F5D4).copy(alpha = 0.92f) else Color(0xFF34D399).copy(alpha = 0.88f),
-                style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round),
-              )
-            }
-            // Transverse harmonic web rungs + snare rings around target
-            for (k in 2 until segs step 2) {
-              val frac = k / segs.toFloat()
-              val amp = sin(frac * PI.toFloat()) * 5.2.dp.toPx() * sin(frac * 12f - t * 14f)
-              val bxPt = pScrX + bdx * frac
-              val byPt = pScrY + bdy * frac
-              drawLine(
-                Color(0x99A7F3D0),
-                Offset(bxPt - nx * amp, byPt - ny * amp),
-                Offset(bxPt + nx * amp, byPt + ny * amp),
-                1.0.dp.toPx(),
-                StrokeCap.Round,
-              )
-            }
-            val snareR = shipDrawPx * (0.58f + 0.04f * sin(t * 10f))
-            drawCircle(Color(0xFF00F5D4).copy(alpha = 0.88f), snareR, Offset(tScrX, tScrY), style = Stroke(1.5.dp.toPx()))
-            drawCircle(Color(0xFF34D399).copy(alpha = 0.72f), snareR * 0.80f, Offset(tScrX, tScrY), style = Stroke(1.0.dp.toPx()))
-          }
-        }
       }
-    }
 
-    // Ricochet reflection sparks on rim & Stasis Dome
-    for (sp in simState.bounceSparks) {
-      if (sp.timer > 0f) {
-        val spProg = (sp.timer / 0.24f).coerceIn(0f, 1f)
-        val spx = wx(sp.x)
-        val spy = wy(sp.y)
-        val spCol = Color(sp.colorArgb)
-        val spR = (4.5f + (1f - spProg) * 6.5f).dp.toPx()
-        drawCircle(spCol.copy(alpha = spProg * 0.85f), spR, Offset(spx, spy), style = Stroke(1.4.dp.toPx()))
-        drawCircle(Color.White.copy(alpha = spProg), (2.2f * spProg).dp.toPx(), Offset(spx, spy))
-      }
-    }
-
-    // 3. Active Projectiles (1:1 Elongated Multi-Layer Plasma Bolts & Secondary Ordnance)
-    for (b in simState.bullets) {
-      if (!b.active) continue
-      val bx = wx(b.x)
-      val by = wy(b.y)
-      val spd = hypot(b.vx, b.vy).coerceAtLeast(1f)
-      val ux = b.vx / spd
-      val uy = b.vy / spd
-      val px = -uy
-      val py = ux
-
-      when (b.visualKind) {
-        "SNIPER_RAIL" -> {
-          val len = ((if (b.isOvercharged) 48f else 36f) * worldScale).coerceAtLeast(if (b.isOvercharged) 9.5.dp.toPx() else 7.0.dp.toPx())
-          val outerW = ((if (b.isOvercharged) 11.5f else 8.2f) * worldScale).coerceAtLeast(if (b.isOvercharged) 3.4.dp.toPx() else 2.4.dp.toPx())
-          val midW = (outerW * 0.56f).coerceAtLeast(1.4.dp.toPx())
-          val outerCol = if (b.isOvercharged) Color(0xBBFACC15) else Color(0x8800F5D4)
-          val coreCol = if (b.isOvercharged) Color(0xFF00F5D4) else Color(0xFFE0F2FE)
-          drawLine(outerCol, Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(coreCol, Offset(bx - ux * (len * 0.90f), by - uy * (len * 0.90f)), Offset(bx, by), midW, StrokeCap.Round)
-          drawLine(Color.White, Offset(bx - ux * (len * 0.72f), by - uy * (len * 0.72f)), Offset(bx, by), 1.0.dp.toPx(), StrokeCap.Round)
-          val d = ((if (b.isOvercharged) 7.8f else 5.8f) * worldScale).coerceAtLeast(2.0.dp.toPx())
-          scratchPath.reset()
-          scratchPath.moveTo(bx + ux * d, by + uy * d)
-          scratchPath.lineTo(bx + px * (d * 0.58f), by + py * (d * 0.58f))
-          scratchPath.lineTo(bx - ux * d, by - uy * d)
-          scratchPath.lineTo(bx - px * (d * 0.58f), by - py * (d * 0.58f))
-          scratchPath.close()
-          drawPath(scratchPath, Color.White)
-        }
-        "HEAVY_PLASMA" -> {
-          val wake = (30f * worldScale).coerceAtLeast(6.5.dp.toPx())
-          val orbR = (8.8f * worldScale).coerceAtLeast(2.5.dp.toPx())
-          drawLine(Color(0x6638BDF8), Offset(bx - ux * wake, by - uy * wake), Offset(bx, by), orbR * 2.1f, StrokeCap.Round)
-          drawLine(Color(0xCCF59E0B), Offset(bx - ux * (wake * 0.72f), by - uy * (wake * 0.72f)), Offset(bx, by), orbR * 1.25f, StrokeCap.Round)
-          drawCircle(Color(0x7738BDF8), orbR * 1.45f, Offset(bx, by))
-          drawCircle(Color(0xFFF59E0B), orbR * 0.96f, Offset(bx, by))
-          drawCircle(Color(0xFFE0F2FE), orbR * 0.62f, Offset(bx + ux * (orbR * 0.16f), by + uy * (orbR * 0.16f)))
-          drawCircle(Color.White, orbR * 0.34f, Offset(bx + ux * (orbR * 0.22f), by + uy * (orbR * 0.22f)))
-        }
-        "PARALLEL_AUTOCANNON" -> {
-          val len = (28f * worldScale).coerceAtLeast(6.0.dp.toPx())
-          val outerW = (6.8f * worldScale).coerceAtLeast(2.2.dp.toPx())
-          drawLine(Color(0x7738BDF8), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(Color(0xFF00F5D4), Offset(bx - ux * (len * 0.78f), by - uy * (len * 0.78f)), Offset(bx, by), outerW * 0.54f, StrokeCap.Round)
-          drawLine(Color.White, Offset(bx - ux * (len * 0.45f), by - uy * (len * 0.45f)), Offset(bx, by), 0.9.dp.toPx(), StrokeCap.Round)
-          drawCircle(Color(0xFFC084FC), 1.3.dp.toPx(), Offset(bx - ux * len, by - uy * len))
-        }
-        "ION_NEEDLER" -> {
-          val len = (24f * worldScale).coerceAtLeast(5.2.dp.toPx())
-          val outerW = (6.2f * worldScale).coerceAtLeast(2.0.dp.toPx())
-          drawLine(Color(0x88A855F7), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(Color(0xFF38BDF8), Offset(bx - ux * (len * 0.75f), by - uy * (len * 0.75f)), Offset(bx, by), outerW * 0.52f, StrokeCap.Round)
-          drawLine(Color(0xFFE0F2FE), Offset(bx - ux * (len * 0.50f), by - uy * (len * 0.50f)), Offset(bx, by), 0.95.dp.toPx(), StrokeCap.Round)
-        }
-        "TRI_PRISM" -> {
-          val len = (30f * worldScale).coerceAtLeast(6.2.dp.toPx())
-          val outerW = (7.4f * worldScale).coerceAtLeast(2.3.dp.toPx())
-          val pCol = triPrismColors[b.streamIndex % triPrismColors.size]
-          drawLine(pCol.copy(alpha = 0.52f), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW * 1.25f, StrokeCap.Round)
-          drawLine(pCol, Offset(bx - ux * (len * 0.85f), by - uy * (len * 0.85f)), Offset(bx, by), outerW * 0.62f, StrokeCap.Round)
-          drawLine(Color.White, Offset(bx - ux * (len * 0.48f), by - uy * (len * 0.48f)), Offset(bx, by), 1.0.dp.toPx(), StrokeCap.Round)
-          drawCircle(Color.White, 1.4.dp.toPx(), Offset(bx, by))
-        }
-        "TWIN_SCATTER" -> {
-          val len = (20f * worldScale).coerceAtLeast(4.4.dp.toPx())
-          val outerW = (6.4f * worldScale).coerceAtLeast(2.1.dp.toPx())
-          val pelCol = if ((b.streamIndex and 1) == 0) Color(0xFF38BDF8) else Color(0xFFFACC15)
-          drawLine(pelCol.copy(alpha = 0.58f), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(pelCol, Offset(bx - ux * (len * 0.68f), by - uy * (len * 0.68f)), Offset(bx, by), outerW * 0.56f, StrokeCap.Round)
-          drawCircle(Color.White, 1.3.dp.toPx(), Offset(bx, by))
-        }
-        "ANGLED_PULSE" -> {
-          val len = (30f * worldScale).coerceAtLeast(6.4.dp.toPx())
-          val outerW = (7.6f * worldScale).coerceAtLeast(2.4.dp.toPx())
-          drawLine(Color(0x7738BDF8), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(Color(0xFF00F5D4), Offset(bx - ux * (len * 0.82f), by - uy * (len * 0.82f)), Offset(bx, by), outerW * 0.54f, StrokeCap.Round)
-          drawLine(Color.White, Offset(bx - ux * (len * 0.48f), by - uy * (len * 0.48f)), Offset(bx, by), 0.95.dp.toPx(), StrokeCap.Round)
-          drawCircle(Color.White, 1.4.dp.toPx(), Offset(bx, by))
-        }
-        "LIGHT_PULSE" -> {
-          val len = (26f * worldScale).coerceAtLeast(5.6.dp.toPx())
-          val outerW = (6.6f * worldScale).coerceAtLeast(2.1.dp.toPx())
-          drawLine(Color(0x7700F5D4), Offset(bx - ux * len, by - uy * len), Offset(bx, by), outerW, StrokeCap.Round)
-          drawLine(Color(0xFFE0F2FE), Offset(bx - ux * (len * 0.72f), by - uy * (len * 0.72f)), Offset(bx, by), outerW * 0.48f, StrokeCap.Round)
-          drawCircle(Color(0xFFFACC15), 1.5.dp.toPx(), Offset(bx, by))
-        }
-        "SIEGE" -> {
-          val coreR = (22f * worldScale).coerceAtLeast(4.4.dp.toPx())
-          val wakeLen = (34f * worldScale).coerceAtLeast(7.dp.toPx())
-          drawLine(Color(0x77EF4444), Offset(bx - ux * wakeLen, by - uy * wakeLen), Offset(bx, by), coreR * 1.15f, StrokeCap.Round)
-          drawLine(Color(0xCCFACC15), Offset(bx - ux * (wakeLen * 0.60f), by - uy * (wakeLen * 0.60f)), Offset(bx, by), coreR * 0.60f, StrokeCap.Round)
-          val spikeOuter = coreR * 1.42f
-          drawCircle(Color(0xBBEF4444), coreR * 1.28f, Offset(bx, by), style = Stroke(1.2.dp.toPx()))
-          for (i in 0 until 6) {
-            val a = b.spinAngle + i * (PI.toFloat() / 3f)
-            drawLine(
-              color = Color(0xFFF97316),
-              start = Offset(bx + cos(a) * (coreR * 0.65f), by + sin(a) * (coreR * 0.65f)),
-              end = Offset(bx + cos(a) * spikeOuter, by + sin(a) * spikeOuter),
-              strokeWidth = 1.6.dp.toPx(),
-              cap = StrokeCap.Round,
-            )
-          }
-          drawCircle(Color(0xFF7F1D1D), coreR, Offset(bx, by))
-          drawCircle(Color(0xFFEF4444), coreR * 0.76f, Offset(bx, by))
-          drawCircle(Color(0xFFFEF08A), coreR * 0.42f, Offset(bx, by))
-        }
-        "MINE" -> {
-          val r = (19f * worldScale).coerceAtLeast(3.8.dp.toPx())
-          val ringR = (165f * worldScale).coerceAtLeast(r * 2.8f)
-          drawCircle(Color(0x58EF4444), ringR, Offset(bx, by), style = Stroke(1.0.dp.toPx(), pathEffect = proxDashEffect))
-          scratchPath.reset()
-          for (i in 0 until 8) {
-            val a = b.spinAngle * 0.25f + i * (PI.toFloat() * 0.25f)
-            val ox = bx + cos(a) * r
-            val oy = by + sin(a) * r
-            if (i == 0) scratchPath.moveTo(ox, oy) else scratchPath.lineTo(ox, oy)
-          }
-          scratchPath.close()
-          drawPath(scratchPath, Color(0xFF0F172A))
-          drawPath(scratchPath, Color(0xFFFB7185), style = Stroke(1.3.dp.toPx()))
-          val pulseOn = sin(t * 14f) >= 0f
-          drawCircle(if (pulseOn) Color(0xFFEF4444) else Color(0xFFF59E0B), r * 0.42f, Offset(bx, by))
-          drawCircle(Color.White, r * 0.16f, Offset(bx, by))
-        }
-        "CHAKRAM" -> {
-          val discR = (22f * worldScale).coerceAtLeast(4.4.dp.toPx())
-          drawIntoCanvas { canvas ->
-            RiftSpriteBaker.drawChakramDiscOnCanvas(
-              c = canvas.nativeCanvas,
-              cx = bx,
-              cy = by,
-              radius = discR,
-              spinAngleRad = b.spinAngle * 1.6f,
-            )
-          }
-        }
-        "SWARM_DRONE" -> {
-          val dLen = (18f * worldScale).coerceAtLeast(3.6.dp.toPx())
-          val dWid = dLen * 0.66f
-          drawLine(Color(0x6600F5D4), Offset(bx - ux * (dLen * 1.6f), by - uy * (dLen * 1.6f)), Offset(bx, by), 1.6.dp.toPx(), StrokeCap.Round)
-          scratchPath.reset()
-          scratchPath.moveTo(bx + ux * dLen, by + uy * dLen)
-          scratchPath.lineTo(bx - ux * (dLen * 0.55f) + px * dWid, by - uy * (dLen * 0.55f) + py * dWid)
-          scratchPath.lineTo(bx - ux * (dLen * 0.20f), by - uy * (dLen * 0.20f))
-          scratchPath.lineTo(bx - ux * (dLen * 0.55f) - px * dWid, by - uy * (dLen * 0.55f) - py * dWid)
-          scratchPath.close()
-          drawPath(scratchPath, Color(0xFF00F5D4))
-          drawCircle(Color(0xFFE0F2FE), 1.2.dp.toPx(), Offset(bx + ux * (dLen * 0.25f), by + uy * (dLen * 0.25f)))
-        }
-        "SHATTER_SHARD" -> {
-          val len = (22f * worldScale).coerceAtLeast(4.8.dp.toPx())
-          drawLine(Color(0x77FB7185), Offset(bx - ux * len, by - uy * len), Offset(bx, by), 2.8.dp.toPx(), StrokeCap.Round)
-          drawLine(Color(0xFFFACC15), Offset(bx - ux * (len * 0.65f), by - uy * (len * 0.65f)), Offset(bx, by), 1.5.dp.toPx(), StrokeCap.Round)
-          drawCircle(Color.White, 1.1.dp.toPx(), Offset(bx, by))
-        }
-        else -> {
-          val bCol = Color(b.colorArgb)
-          val tail = ((if (b.isSecondary) 22f else 18f) * worldScale).coerceAtLeast(4.0.dp.toPx())
-          drawLine(bCol.copy(alpha = 0.55f), Offset(bx - ux * tail, by - uy * tail), Offset(bx, by), 3.0.dp.toPx(), StrokeCap.Round)
-          drawLine(bCol.copy(alpha = 0.95f), Offset(bx - ux * (tail * 0.80f), by - uy * (tail * 0.80f)), Offset(bx, by), 1.6.dp.toPx(), StrokeCap.Round)
-          drawCircle(Color.White, 1.1.dp.toPx(), Offset(bx, by))
-        }
-      }
-    }
-
-    // 4. Target Stock Bot (Dark Gunmetal Chassis + Directional Shield Impact Ripples + EMP Arcs + Overhead Flux Bar)
-    if (simState.tRespawnTimer <= 0f) {
-      val tDeg = Math.toDegrees(simState.tAng.toDouble()).toFloat()
-      rotate(degrees = tDeg, pivot = Offset(tScrX, tScrY)) {
-        drawImage(
-          image = targetHullBmp,
-          dstOffset = IntOffset(tScrX.roundToInt() - halfPx, tScrY.roundToInt() - halfPx),
-          dstSize = IntSize(halfPx * 2, halfPx * 2),
-          alpha = 1.0f,
-          filterQuality = FilterQuality.High,
-        )
-      }
-      // Directional cyan/amber impact shield ripples along hit side (zero solid-white flash!)
-      if (simState.tHitFlash > 0.06f) {
-        val hitProg = (1f - simState.tHitFlash).coerceIn(0f, 1f)
-        val hitDeg = Math.toDegrees(simState.tHitAngle.toDouble()).toFloat()
-        val ripR = shipDrawPx * (0.48f + hitProg * 0.14f)
-        val ripCol = if (simState.tHitIsSecondary) Color(0xFFFACC15) else Color(0xFF00F5D4)
-        drawArc(
-          color = ripCol.copy(alpha = simState.tHitFlash * 0.92f),
-          startAngle = hitDeg - 58f,
-          sweepAngle = 116f,
-          useCenter = false,
-          topLeft = Offset(tScrX - ripR, tScrY - ripR),
-          size = Size(ripR * 2f, ripR * 2f),
-          style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round),
-        )
-        val innerRipR = ripR * 0.84f
-        drawArc(
-          color = Color(0xFFE0F2FE).copy(alpha = simState.tHitFlash * 0.78f),
-          startAngle = hitDeg - 42f,
-          sweepAngle = 84f,
-          useCenter = false,
-          topLeft = Offset(tScrX - innerRipR, tScrY - innerRipR),
-          size = Size(innerRipR * 2f, innerRipR * 2f),
-          style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round),
-        )
-      }
-      // EMP disruption arcs on Target Bot after Umbra decloak shockwave
-      if (simState.tEmpTimer > 0f) {
-        val empAlpha = (simState.tEmpTimer / 0.90f).coerceIn(0.15f, 1f)
-        val empArcR = shipDrawPx * 0.56f
-        val spinDeg = Math.toDegrees((t * 5.2).toDouble()).toFloat()
-        drawArc(
-          color = Color(0xFFA855F7).copy(alpha = empAlpha * 0.92f),
-          startAngle = spinDeg,
-          sweepAngle = 95f,
-          useCenter = false,
-          topLeft = Offset(tScrX - empArcR, tScrY - empArcR),
-          size = Size(empArcR * 2f, empArcR * 2f),
-          style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round),
-        )
-        drawArc(
-          color = Color(0xFF00F5D4).copy(alpha = empAlpha * 0.86f),
-          startAngle = spinDeg + 180f,
-          sweepAngle = 95f,
-          useCenter = false,
-          topLeft = Offset(tScrX - empArcR, tScrY - empArcR),
-          size = Size(empArcR * 2f, empArcR * 2f),
-          style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round),
-        )
-      }
-      val barW = shipDrawPx * 0.82f
-      val barY = tScrY - shipDrawPx * 0.60f
-      val tFrac = (simState.tFlux / simState.tMaxFlux).coerceIn(0f, 1f)
-      drawLine(Color(0x661E293B), Offset(tScrX - barW * 0.5f, barY), Offset(tScrX + barW * 0.5f, barY), 2.2.dp.toPx(), StrokeCap.Round)
-      drawLine(Color(0xFFFB7185), Offset(tScrX - barW * 0.5f, barY), Offset(tScrX - barW * 0.5f + barW * tFrac, barY), 2.2.dp.toPx(), StrokeCap.Round)
-    }
-
-    // 5. Holo Phantom Decoy + Phase Dash Afterimages + Hex Phase Shield + Selected Ship Bot + Leader Halos
-    if (simState.phantomTimer > 0f) {
-      val phX = wx(simState.phantomX)
-      val phY = wy(simState.phantomY)
-      val phDeg = Math.toDegrees(simState.phantomAng.toDouble()).toFloat()
-      val phFade = (simState.phantomTimer / 0.6f).coerceIn(0.25f, 1f)
-      drawCircle(Color(0x2800F5D4).copy(alpha = 0.25f * phFade), shipDrawPx * 0.54f, Offset(phX, phY))
-      drawCircle(Color(0xAA00F5D4).copy(alpha = 0.72f * phFade), shipDrawPx * 0.54f, Offset(phX, phY), style = Stroke(1.2.dp.toPx(), pathEffect = proxDashEffect))
-      rotate(degrees = phDeg, pivot = Offset(phX, phY)) {
-        drawImage(
-          image = shipBmp,
-          dstOffset = IntOffset(phX.roundToInt() - halfPx, phY.roundToInt() - halfPx),
-          dstSize = IntSize(halfPx * 2, halfPx * 2),
-          alpha = 0.42f * phFade,
-          filterQuality = FilterQuality.High,
-        )
-      }
-    }
-
-    for (e in simState.dashEchoes) {
-      if (e.alpha > 0.03f) {
-        val ex = wx(e.x)
-        val ey = wy(e.y)
-        val eDeg = Math.toDegrees(e.angle.toDouble()).toFloat()
-        drawCircle(Color(0xFF00F5D4).copy(alpha = e.alpha * 0.30f), shipDrawPx * 0.46f, Offset(ex, ey))
-        rotate(degrees = eDeg, pivot = Offset(ex, ey)) {
-          drawImage(
-            image = shipBmp,
-            dstOffset = IntOffset(ex.roundToInt() - halfPx, ey.roundToInt() - halfPx),
-            dstSize = IntSize(halfPx * 2, halfPx * 2),
-            alpha = e.alpha * 0.55f,
-            filterQuality = FilterQuality.High,
+      // 2c. All Primary Bullets & Secondary Ordnance (Mines, Siege, Chakram, Swarm Drones, Shatter Shards)
+      for (b in simState.bullets) {
+        if (!b.active) continue
+        if (b.isSecondary) {
+          RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
+            canvas = nc,
+            type = b.visualKind,
+            x = b.x,
+            y = b.y,
+            vx = b.vx,
+            vy = b.vy,
+            radius = b.radius,
+            projScale = 1.0f,
+            tSec = t,
+            nowSpinRad = nowSpinRad,
+            isFriendly = true,
+            ownerHash = ship.id,
+          )
+        } else {
+          RiftPlayfieldEntityRenderer.drawPrimaryProjectile(
+            canvas = nc,
+            x = b.x,
+            y = b.y,
+            vx = b.vx,
+            vy = b.vy,
+            archetype = b.visualKind,
+            colorInt = b.colorArgb.toInt(),
+            projScale = 1.0f,
+            nowSpinRad = nowSpinRad,
+            isOvercharged = b.isOvercharged,
+            streamIndex = b.streamIndex,
           )
         }
       }
-    }
 
-    // Translucent cyan hexagonal Phase / Emergence Shield shell during Phase Dash
-    if (simState.pDashTimer > 0f) {
-      val sAlpha = (simState.pDashTimer / 0.72f).coerceIn(0.24f, 0.94f)
-      val shieldR = (52f * worldScale).coerceAtLeast(shipDrawPx * 0.58f)
-      drawCircle(Color(0x2A0EA5E9).copy(alpha = 0.28f * sAlpha), shieldR, Offset(pScrX, pScrY))
-      scratchPath.reset()
-      for (i in 0 until 6) {
-        val a = t * 0.9f + i * (PI.toFloat() / 3f)
-        val hx = pScrX + cos(a) * shieldR
-        val hy = pScrY + sin(a) * shieldR
-        if (i == 0) scratchPath.moveTo(hx, hy) else scratchPath.lineTo(hx, hy)
+      // 2d. Real Hostile Opponent Ship + Drop Shadow + Directional Shield Impact Ripple + Flux Bar
+      if (simState.tRespawnTimer <= 0f) {
+        RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = nc,
+          bmp = opponentBmp,
+          cx = simState.tX,
+          cy = simState.tY,
+          headingRad = simState.tAng,
+          drawSize = 88f,
+        )
+        if (simState.tHitFlash > 0.04f) {
+          RiftPlayfieldEntityRenderer.drawShieldImpactRipple(
+            canvas = nc,
+            cx = simState.tX,
+            cy = simState.tY,
+            shipRadius = 44f,
+            impactAngle = simState.tHitAngle,
+            intensity = simState.tHitFlash,
+          )
+        }
+        val tBarW = 72f
+        val tBarY = simState.tY - 56f
+        val tFrac = (simState.tFlux / simState.tMaxFlux).coerceIn(0f, 1f)
+        nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX + tBarW * 0.5f, tBarY, fluxBarBgPaint)
+        fluxBarFillPaint.color = 0xFFFB7185.toInt()
+        nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX - tBarW * 0.5f + tBarW * tFrac, tBarY, fluxBarFillPaint)
       }
-      scratchPath.close()
-      drawPath(scratchPath, Color(0xFF00F5D4).copy(alpha = sAlpha * 0.92f), style = Stroke(1.7.dp.toPx()))
-      drawCircle(Color(0xFFE0F2FE).copy(alpha = sAlpha * 0.55f), shieldR * 0.72f, Offset(pScrX, pScrY), style = Stroke(0.9.dp.toPx()))
-    }
 
-    val haloId = activeHaloStyleId.coerceIn(0, 4)
-    if (haloId > 0) {
-      val haloR = shipDrawPx * 0.62f
-      val hDeg = Math.toDegrees((t * 1.8).toDouble()).toFloat()
-      when (haloId) {
-        1 -> {
-          drawArc(Color(0xFFFFD700), hDeg, 125f, false, Offset(pScrX - haloR, pScrY - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round))
-          drawArc(Color(0xFFFFD700), hDeg + 180f, 125f, false, Offset(pScrX - haloR, pScrY - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round))
-          val inR = haloR * 0.80f
-          drawArc(Color(0xFFFEF08A), -hDeg + 40f, 110f, false, Offset(pScrX - inR, pScrY - inR), Size(inR * 2f, inR * 2f), style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round))
-          drawArc(Color(0xFFFEF08A), -hDeg + 220f, 110f, false, Offset(pScrX - inR, pScrY - inR), Size(inR * 2f, inR * 2f), style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round))
-        }
-        2 -> {
-          drawCircle(Color(0xFFA855F7).copy(alpha = 0.72f), haloR, Offset(pScrX, pScrY), style = Stroke(1.5.dp.toPx()))
-          for (n in 0 until 4) {
-            val ang = t * 2.4f + n * (PI.toFloat() * 0.5f)
-            drawCircle(Color(0xFFE879F9), 2.8.dp.toPx(), Offset(pScrX + cos(ang) * haloR, pScrY + sin(ang) * haloR))
-            drawCircle(Color.White, 1.3.dp.toPx(), Offset(pScrX + cos(ang) * haloR, pScrY + sin(ang) * haloR))
-          }
-        }
-        3 -> {
-          drawArc(Color(0xFF00F5D4), hDeg, 145f, false, Offset(pScrX - haloR, pScrY - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round))
-          drawArc(Color(0xFFF43F5E), hDeg + 180f, 145f, false, Offset(pScrX - haloR, pScrY - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round))
-        }
-        else -> {
-          drawCircle(Color(0xFF0F172A), haloR * 1.04f, Offset(pScrX, pScrY), style = Stroke(3.0.dp.toPx()))
-          drawCircle(Color(0xFF38BDF8), haloR, Offset(pScrX, pScrY), style = Stroke(1.6.dp.toPx()))
-          for (n in 0 until 6) {
-            val ang = -t * 1.5f + n * (PI.toFloat() / 3f)
-            drawLine(Color(0xFF00F5D4), Offset(pScrX + cos(ang) * haloR * 0.84f, pScrY + sin(ang) * haloR * 0.84f), Offset(pScrX + cos(ang) * haloR * 1.12f, pScrY + sin(ang) * haloR * 1.12f), 1.8.dp.toPx(), StrokeCap.Round)
-          }
+      // 2e. Holo Phantom Decoy & Phase Dash Afterimages
+      if (simState.phantomTimer > 0f) {
+        val phAlpha = ((simState.phantomTimer / 0.6f).coerceIn(0.25f, 1f) * 185f).roundToInt()
+        RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = nc,
+          bmp = shipBmp,
+          cx = simState.phantomX,
+          cy = simState.phantomY,
+          headingRad = simState.phantomAng,
+          drawSize = 88f,
+          alphaInt = phAlpha,
+        )
+      }
+      for (e in simState.dashEchoes) {
+        if (e.alpha > 0.03f) {
+          RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = nc,
+            bmp = shipBmp,
+            cx = e.x,
+            cy = e.y,
+            headingRad = e.angle,
+            drawSize = 88f,
+            alphaInt = (e.alpha * 175f).roundToInt(),
+          )
         }
       }
-    }
 
-    val pDeg = Math.toDegrees(simState.pAng.toDouble()).toFloat()
-    if (simState.pCloakTimer > 0f) {
-      drawCircle(Color(0x55A855F7), shipDrawPx * 0.50f, Offset(pScrX, pScrY), style = Stroke(1.1.dp.toPx(), pathEffect = proxDashEffect))
-    }
-    rotate(degrees = pDeg, pivot = Offset(pScrX, pScrY)) {
-      drawImage(
-        image = shipBmp,
-        dstOffset = IntOffset(pScrX.roundToInt() - halfPx, pScrY.roundToInt() - halfPx),
-        dstSize = IntSize(halfPx * 2, halfPx * 2),
-        alpha = if (simState.pCloakTimer > 0f) 0.18f else 1.0f,
-        filterQuality = FilterQuality.High,
+      // 2f. Selected Ship + Drop Shadow + Cloak + Resonance Leader Halo + Hex Emergence Phase Shield + Flux Bar
+      RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = nc,
+        bmp = shipBmp,
+        cx = simState.pX,
+        cy = simState.pY,
+        headingRad = simState.pAng,
+        drawSize = 88f,
+        isCloaked = simState.pCloakTimer > 0f,
       )
-    }
-    val pBarW = shipDrawPx * 0.82f
-    val pBarY = pScrY - shipDrawPx * 0.60f
-    val pFrac = (simState.pFlux / ship.maxFlux).coerceIn(0f, 1f)
-    drawLine(Color(0x661E293B), Offset(pScrX - pBarW * 0.5f, pBarY), Offset(pScrX + pBarW * 0.5f, pBarY), 2.5.dp.toPx(), StrokeCap.Round)
-    drawLine(Color(0xFF00F5D4), Offset(pScrX - pBarW * 0.5f, pBarY), Offset(pScrX - pBarW * 0.5f + pBarW * pFrac, pBarY), 2.5.dp.toPx(), StrokeCap.Round)
-
-    // 6. Live Kill Finisher Detonation Burst (Distinct VFX for Finishers 0..5)
-    if (simState.finisherTimer > 0f) {
-      val finProg = (1f - simState.finisherTimer / simState.finisherDuration).coerceIn(0f, 1f)
-      val fx = wx(simState.finisherX)
-      val fy = wy(simState.finisherY)
-      val finAlpha = (1f - finProg).coerceIn(0.08f, 0.96f)
-      val maxBurstR = shipDrawPx * 2.0f
-      when (activeFinisherId.coerceIn(0, 5)) {
-        0 -> {
-          val r1 = (finProg * maxBurstR).coerceAtLeast(4f)
-          val r2 = (finProg * maxBurstR * 0.68f).coerceAtLeast(3f)
-          drawCircle(Color(0xFF00E5FF).copy(alpha = finAlpha), r1, Offset(fx, fy), style = Stroke(2.8.dp.toPx()))
-          drawCircle(Color(0xFFF59E0B).copy(alpha = finAlpha * 0.90f), r2, Offset(fx, fy), style = Stroke(2.0.dp.toPx()))
-          drawCircle(Color.White.copy(alpha = finAlpha), (shipDrawPx * 0.35f * finAlpha).coerceAtLeast(2f), Offset(fx, fy))
-        }
-        1 -> {
-          val collapseR = ((1f - finProg * 0.82f) * maxBurstR).coerceAtLeast(4f)
-          drawCircle(Color(0xFF818CF8).copy(alpha = 0.35f + finProg * 0.60f), collapseR, Offset(fx, fy), style = Stroke(2.6.dp.toPx()))
-          drawCircle(Color(0xFFA855F7).copy(alpha = 0.45f + finProg * 0.45f), collapseR * 0.62f, Offset(fx, fy), style = Stroke(1.6.dp.toPx()))
-          for (ray in 0 until 8) {
-            val ra = ray * (PI.toFloat() * 0.25f) + t * 2.6f
-            drawLine(Color(0xFFC084FC).copy(alpha = 0.85f), Offset(fx + cos(ra) * collapseR * 1.15f, fy + sin(ra) * collapseR * 1.15f), Offset(fx + cos(ra) * collapseR * 0.32f, fy + sin(ra) * collapseR * 0.32f), 1.8.dp.toPx(), StrokeCap.Round)
-          }
-        }
-        2 -> {
-          val crownR = (finProg * maxBurstR).coerceAtLeast(4f)
-          drawCircle(Color(0xFFFFD700).copy(alpha = finAlpha), crownR * 0.78f, Offset(fx, fy), style = Stroke(2.4.dp.toPx()))
-          for (ray in 0 until 12) {
-            val ra = ray * (PI.toFloat() / 6f) + t * 1.4f
-            val tip = if (ray % 2 == 0) crownR * 1.18f else crownR * 0.70f
-            drawLine(if (ray % 2 == 0) Color(0xFFFFD700).copy(alpha = finAlpha) else Color(0xFFF59E0B).copy(alpha = finAlpha * 0.85f), Offset(fx + cos(ra) * crownR * 0.22f, fy + sin(ra) * crownR * 0.22f), Offset(fx + cos(ra) * tip, fy + sin(ra) * tip), 2.2.dp.toPx(), StrokeCap.Round)
-          }
-        }
-        3 -> {
-          val shardR = (finProg * maxBurstR).coerceAtLeast(4f)
-          drawCircle(Color(0xFFC084FC).copy(alpha = finAlpha * 0.75f), shardR * 0.74f, Offset(fx, fy), style = Stroke(1.8.dp.toPx()))
-          for (ray in 0 until 6) {
-            val ra = ray * (PI.toFloat() / 3f) - t * 1.6f
-            val sx = fx + cos(ra) * shardR
-            val sy = fy + sin(ra) * shardR
-            val cpx = -sin(ra) * shipDrawPx * 0.22f
-            val cpy = cos(ra) * shipDrawPx * 0.22f
-            scratchPath.reset()
-            scratchPath.moveTo(sx, sy)
-            scratchPath.lineTo(fx + cos(ra) * (shardR * 0.45f) + cpx, fy + sin(ra) * (shardR * 0.45f) + cpy)
-            scratchPath.lineTo(fx + cos(ra) * (shardR * 0.24f), fy + sin(ra) * (shardR * 0.24f))
-            scratchPath.lineTo(fx + cos(ra) * (shardR * 0.45f) - cpx, fy + sin(ra) * (shardR * 0.45f) - cpy)
-            scratchPath.close()
-            drawPath(scratchPath, Color(0xFFE879F9).copy(alpha = finAlpha * 0.90f))
-          }
-        }
-        4 -> {
-          val outR = (finProg * maxBurstR).coerceAtLeast(4f)
-          val inR = ((1f - finProg * 0.75f) * maxBurstR * 0.88f).coerceAtLeast(4f)
-          drawCircle(Color(0xFFF43F5E).copy(alpha = finAlpha), outR, Offset(fx, fy), style = Stroke(2.8.dp.toPx()))
-          drawCircle(Color(0xFF00F5D4).copy(alpha = 0.40f + finProg * 0.55f), inR, Offset(fx, fy), style = Stroke(2.0.dp.toPx()))
-          drawCircle(Color(0xFF050A14), shipDrawPx * 0.30f, Offset(fx, fy))
-          drawCircle(Color(0xFF00F5D4), shipDrawPx * 0.14f, Offset(fx, fy))
-        }
-        else -> {
-          val burstR = (finProg * maxBurstR).coerceAtLeast(4f)
-          for (ray in 0 until 12) {
-            val ra = ray * (PI.toFloat() / 6f) + t * 2.0f
-            drawLine(prismFinisherColors[ray % prismFinisherColors.size].copy(alpha = finAlpha), Offset(fx + cos(ra) * burstR * 0.20f, fy + sin(ra) * burstR * 0.20f), Offset(fx + cos(ra) * burstR, fy + sin(ra) * burstR), 2.3.dp.toPx(), StrokeCap.Round)
-          }
-          drawCircle(Color.White.copy(alpha = finAlpha), shipDrawPx * 0.28f * finAlpha, Offset(fx, fy))
-        }
+      val haloId = activeHaloStyleId.coerceIn(0, 4)
+      if (haloId > 0 && simState.pCloakTimer <= 0f) {
+        RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
+          canvas = nc,
+          cx = simState.pX,
+          cy = simState.pY,
+          baseRadius = 50f,
+          style = if (haloId == 4) 0 else haloId,
+          tSec = t,
+          alphaScale = 1.0f,
+        )
       }
+      if (simState.pDashTimer > 0f) {
+        RiftPlayfieldEntityRenderer.drawEmergenceHexShield(
+          canvas = nc,
+          cx = simState.pX,
+          cy = simState.pY,
+          domeR = 49f,
+          frac = (simState.pDashTimer / 0.72f).coerceIn(0f, 1f),
+          phaseShieldTimer = simState.pDashTimer,
+          tSec = t,
+        )
+      }
+      val pBarW = 72f
+      val pBarY = simState.pY - 56f
+      val pFrac = (simState.pFlux / ship.maxFlux).coerceIn(0f, 1f)
+      nc.drawLine(simState.pX - pBarW * 0.5f, pBarY, simState.pX + pBarW * 0.5f, pBarY, fluxBarBgPaint)
+      fluxBarFillPaint.color = 0xFF00F5D4.toInt()
+      nc.drawLine(simState.pX - pBarW * 0.5f, pBarY, simState.pX - pBarW * 0.5f + pBarW * pFrac, pBarY, fluxBarFillPaint)
+
+      // 2g. Live Kill Finisher Detonation Burst (Styles 0..5)
+      if (simState.finisherTimer > 0f) {
+        val finProg = (1f - simState.finisherTimer / simState.finisherDuration).coerceIn(0f, 1f)
+        RiftPlayfieldEntityRenderer.drawKillFinisherBurst(
+          canvas = nc,
+          cx = simState.finisherX,
+          cy = simState.finisherY,
+          style = activeFinisherId.coerceIn(0, 5),
+          progress = finProg,
+          scale = 0.85f,
+        )
+      }
+
+      nc.restore()
     }
 
-    // 7. Gentle Radial Bottom Feather for Legible Floating Lower Telemetry
+    // 3. Gentle Radial Bottom Feather for Legible Floating Lower Telemetry
     drawRect(
       brush =
         Brush.verticalGradient(
