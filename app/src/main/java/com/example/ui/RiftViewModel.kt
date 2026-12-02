@@ -1231,6 +1231,69 @@ class RiftViewModel(
     return root.toString()
   }
 
+  fun flushPreviousSessionRsiTelemetryOnLaunch(
+    localPrefs: LocalPilotPrefs,
+    uid: String,
+    callsign: String,
+    buildVersion: Int,
+    activeOnlinePilots: Int,
+    onStatusUpdated: () -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      try {
+        val uidOrNull = uid.trim().ifBlank { null }
+        localPrefs.sealPreviousSessionForNextLaunch(
+          callsign = callsign,
+          uid = uidOrNull ?: "",
+          buildVersion = buildVersion,
+        )
+        if (isCloudSessionReady()) {
+          val remoteMode =
+            try {
+              repository.fetchCloudRsiGateMode()
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              null
+            }
+          if (remoteMode != null) {
+            localPrefs.setRsiTelemetryMode(remoteMode)
+          }
+        }
+        val gate = localPrefs.evaluateRsiGateStatus(activeOnlinePilots = activeOnlinePilots)
+        if (!gate.isUploadAllowed) {
+          onStatusUpdated()
+          return@launch
+        }
+        val pendingPayload = localPrefs.peekPendingRsiOutboxJson()
+        val webhookUrl = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL.trim()
+        val token = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN.trim()
+        if (pendingPayload.isNullOrBlank() || webhookUrl.isEmpty()) {
+          onStatusUpdated()
+          return@launch
+        }
+        val (ok, quotaPause) =
+          com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDrive(
+            uid = uidOrNull ?: "local",
+            payloadJson = pendingPayload,
+            webhookUrl = webhookUrl,
+            token = token,
+          )
+        when {
+          ok -> localPrefs.clearPendingRsiOutboxOnAck()
+          quotaPause -> localPrefs.tripRsiQuotaPauseUntilMidnightPt("DRIVE QUOTA BACKOFF")
+          else -> localPrefs.recordRsiUploadFailure("NEXT_LAUNCH_RETRY")
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "RSI next-launch flush deferred cleanly", e)
+      } finally {
+        onStatusUpdated()
+      }
+    }
+  }
+
   companion object {
     private const val TAG = "RiftViewModel"
     private const val STOP_TIMEOUT_MILLIS = 5000L

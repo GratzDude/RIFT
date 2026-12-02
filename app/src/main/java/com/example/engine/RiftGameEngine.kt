@@ -346,6 +346,26 @@ data class ShipEntity(
   var damagedRegenTimer: Float = 0f,
   var netLocalBotDamageGraceSec: Float = 0f,
   var lastShieldFctElapsedMs: Long = 0L,
+  var lifeShotsFired: Int = 0,
+  var lifeShotsHit: Int = 0,
+  var lifePvpKills: Int = 0,
+  var lifeBotKills: Int = 0,
+  var lifeSecondaryUses: Int = 0,
+  var lifeSpecialUses: Int = 0,
+  var lifeRepelUses: Int = 0,
+  var lifeBankShotHits: Int = 0,
+  var lifeBuffsCollected: Int = 0,
+  var lifeFluxStarvedSec: Float = 0f,
+  var lifeRegenIdleSec: Float = 0f,
+  var lifeRegenAttackSec: Float = 0f,
+  var lifeRegenDamagedSec: Float = 0f,
+  var lifeRegenEmpSec: Float = 0f,
+  var lifeFirstDamageTakenMs: Long = 0L,
+  var lifeDuelSumSec: Float = 0f,
+  var lifeDuelCount: Int = 0,
+  var lifeLastKillerShipId: Int = 0,
+  var lifeLastKillerShipName: String = "",
+  var lifeLastKillerWeaponLabel: String = "",
 ) {
   var empDisableTimer: Float
     get() = empTimer
@@ -1928,22 +1948,76 @@ class RiftGameEngine(
   fun customWeaponFluxCostScaleMultiplier(): Float =
     currentCustomGame?.weaponFluxCostScale ?: 1.0f
 
+  var netSnapBackCount: Int = 0
+  var netHostMigrationCount: Int = 0
+  var netSnapshotStallCount: Int = 0
+
+  fun drainNetcodeTelemetryDeltas(): Triple<Int, Int, Int> {
+    val out = Triple(netSnapBackCount, netHostMigrationCount, netSnapshotStallCount)
+    netSnapBackCount = 0
+    netHostMigrationCount = 0
+    netSnapshotStallCount = 0
+    return out
+  }
+
   private fun resetShipLifeTelemetryCounters(ship: ShipEntity) {
     ship.currentLifeAliveSec = 0f
     ship.currentLifeKills = 0
     ship.currentLifeDamageDealt = 0f
     ship.currentLifeDamageTaken = 0f
+    ship.lifeShotsFired = 0
+    ship.lifeShotsHit = 0
+    ship.lifePvpKills = 0
+    ship.lifeBotKills = 0
+    ship.lifeSecondaryUses = 0
+    ship.lifeSpecialUses = 0
+    ship.lifeRepelUses = 0
+    ship.lifeBankShotHits = 0
+    ship.lifeBuffsCollected = 0
+    ship.lifeFluxStarvedSec = 0f
+    ship.lifeRegenIdleSec = 0f
+    ship.lifeRegenAttackSec = 0f
+    ship.lifeRegenDamagedSec = 0f
+    ship.lifeRegenEmpSec = 0f
+    ship.lifeFirstDamageTakenMs = 0L
+    ship.lifeDuelSumSec = 0f
+    ship.lifeDuelCount = 0
+    ship.lifeLastKillerShipId = 0
+    ship.lifeLastKillerShipName = ""
+    ship.lifeLastKillerWeaponLabel = ""
   }
 
   private fun recordAndResetShipLife(
     ship: ShipEntity,
     endReason: String,
     minDurationSec: Float = 0.5f,
+    heldBuffsSnapshot: Int = -1,
   ) {
     val aliveSec = ship.currentLifeAliveSec
     val kills = ship.currentLifeKills
     val dealt = ship.currentLifeDamageDealt
     val taken = ship.currentLifeDamageTaken
+    val shotsFired = ship.lifeShotsFired
+    val shotsHit = ship.lifeShotsHit.coerceAtMost(shotsFired.coerceAtLeast(ship.lifeShotsHit))
+    val accuracyPct =
+      if (shotsFired > 0) ((shotsHit.toFloat() / shotsFired.toFloat()) * 100f).roundToInt().coerceIn(0, 100) else 0
+    val pvpKills = ship.lifePvpKills
+    val botKills = ship.lifeBotKills
+    val secUses = ship.lifeSecondaryUses
+    val specUses = ship.lifeSpecialUses
+    val repUses = ship.lifeRepelUses
+    val bankHits = ship.lifeBankShotHits
+    val buffsCollected = ship.lifeBuffsCollected
+    val heldBuffsAtDeath = if (heldBuffsSnapshot >= 0) heldBuffsSnapshot else countHeldBuffs(ship)
+    val avgDuelSec = if (ship.lifeDuelCount > 0) (ship.lifeDuelSumSec / ship.lifeDuelCount.toFloat()) else 0f
+    val fluxStarvedSec = ship.lifeFluxStarvedSec
+    val regenIdleSec = ship.lifeRegenIdleSec
+    val regenAttackSec = ship.lifeRegenAttackSec
+    val regenDamagedSec = ship.lifeRegenDamagedSec
+    val regenEmpSec = ship.lifeRegenEmpSec
+    val killerShipId = ship.lifeLastKillerShipId
+    val killerShipName = ship.lifeLastKillerShipName
+    val killerWeaponLabel = ship.lifeLastKillerWeaponLabel
     resetShipLifeTelemetryCounters(ship)
 
     if (!hasJoinedMatch || isHubOverwatchActive || isInLobbyStaging || isEphemeralPracticeRift) {
@@ -1955,10 +2029,25 @@ class RiftGameEngine(
     val customCfg = currentCustomGame
     val dtPct = customCfg?.let { com.example.data.snapCustomFivePercentScale(it.damageTakenScalePct) } ?: 100
     val fcPct = customCfg?.let { com.example.data.snapCustomFivePercentScale(it.weaponFluxCostScalePct) } ?: 100
+    val sid = ship.spec.id.coerceIn(1, 10)
+    val primaryArchetype = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(sid)
+    val frameCode =
+      if (sid == 10) {
+        val slot = RiftCodex.activeCustomShipSlot
+        "S${slot.speedPts}/T${slot.thrustPts}/R${slot.turnPts}/F${slot.maxFluxPts}/G${slot.rechargePts}"
+      } else {
+        ""
+      }
+    var humansInMatch = 0
+    var botsInMatch = 0
+    for (mShip in ships) {
+      if (mShip.isHuman) humansInMatch++ else botsInMatch++
+    }
+    val resBracket = (ship.liveResonanceRating.coerceAtLeast(0) / 100) * 100
     val record =
       com.example.data.CompletedShipLifeRecord(
         timestampMs = System.currentTimeMillis(),
-        shipId = ship.spec.id.coerceIn(1, 10),
+        shipId = sid,
         shipName = formatShipLabel(ship),
         isLocalPilot = ship.isLocalPlayer,
         isHuman = ship.isHuman,
@@ -1972,6 +2061,33 @@ class RiftGameEngine(
         killsInLife = kills,
         damageDealtInLife = dealt,
         damageTakenInLife = taken,
+        buildVersion = com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+        primaryArchetype = primaryArchetype,
+        secondaryType = ship.spec.bombType,
+        riftFrameBuildCode = frameCode,
+        shotsFired = shotsFired,
+        shotsHit = shotsHit,
+        accuracyPct = accuracyPct,
+        pvpKillsInLife = pvpKills,
+        botKillsInLife = botKills,
+        secondaryUses = secUses,
+        specialUses = specUses,
+        repelUses = repUses,
+        bankShotHits = bankHits,
+        buffsCollectedInLife = buffsCollected,
+        heldBuffsAtDeath = heldBuffsAtDeath,
+        avgDuelSec = avgDuelSec,
+        fluxStarvedSec = fluxStarvedSec,
+        regenIdleSec = regenIdleSec,
+        regenAttackSec = regenAttackSec,
+        regenDamagedSec = regenDamagedSec,
+        regenEmpSec = regenEmpSec,
+        killerShipId = killerShipId,
+        killerShipName = killerShipName,
+        killerWeaponLabel = killerWeaponLabel,
+        humanCountInMatch = humansInMatch.coerceAtLeast(1),
+        botCountInMatch = botsInMatch,
+        resonanceBracket = resBracket,
       )
     if (ship.isLocalPlayer) {
       sessionPilotLivesCompleted++
@@ -4567,6 +4683,9 @@ class RiftGameEngine(
         }
 
         val jumpDist = hypot(targetX - existing.x, targetY - existing.y)
+        if (existing.hasNetTarget && !justFinishedRespawn && !st.isRespawning && jumpDist > 580f) {
+          netSnapBackCount++
+        }
         val shouldSnapImmediately =
           !existing.hasNetTarget ||
             justFinishedRespawn ||
@@ -4835,8 +4954,15 @@ class RiftGameEngine(
     if (hostUid.isBlank() || hostUid == currentUid) return
     if (!matchesCurrentInstanceSector(sectorId)) return
 
+    val nowWorldElapsedMs = android.os.SystemClock.elapsedRealtime()
+    if (activeWorldHostUid.isNotBlank() && activeWorldHostUid != hostUid) {
+      netHostMigrationCount++
+    }
+    if (lastWorldSnapshotReceivedElapsedMs > 0L && (nowWorldElapsedMs - lastWorldSnapshotReceivedElapsedMs) > 2_000L) {
+      netSnapshotStallCount++
+    }
     activeWorldHostUid = hostUid
-    lastWorldSnapshotReceivedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    lastWorldSnapshotReceivedElapsedMs = nowWorldElapsedMs
     if (isLocalObjectiveHost(currentUid)) return
 
     val arenaSeed = root.optInt("arenaSeed", 0)
@@ -4899,6 +5025,9 @@ class RiftGameEngine(
           val justRespawned = !preservedLocalBotKill && wasRespawning && existing.respawnTimer <= 0f
           existing.isInStasisBrig = bBrig
           val jumpDist = hypot(bx - existing.x, by - existing.y)
+          if (existing.hasNetTarget && !justRespawned && bRespawn <= 0f && jumpDist > 580f) {
+            netSnapBackCount++
+          }
           if (jumpDist > 580f || justRespawned || bRespawn > 0f || !existing.hasNetTarget) {
             existing.x = bx
             existing.y = by
@@ -5460,6 +5589,7 @@ class RiftGameEngine(
     }
     ship.gunTimer = spec.primaryCooldown
     ship.primaryAttackRegenTimer = 0.85f
+    ship.lifeShotsFired++
 
     if (ship.isLocalPlayer) {
       currentLifeStats.shotsFired++
@@ -5834,6 +5964,7 @@ class RiftGameEngine(
     if (spec.bombType == "NATIVE_MULTI") {
       ship.multifireOn = !ship.multifireOn
       ship.bombTimer = spec.bombCooldown.coerceAtLeast(0.25f)
+      ship.lifeSecondaryUses++
       if (ship.isLocalPlayer) {
         localSecondaryFireSeq++
         buffVersion++
@@ -5856,6 +5987,7 @@ class RiftGameEngine(
         }
         ship.isCloaked = true
         ship.bombTimer = 0.35f
+        ship.lifeSecondaryUses++
         val cloakInitCost = 20f * wCostMult
         if (cloakInitCost > 0f) {
           selfDrainFlux(ship, cloakInitCost)
@@ -5871,6 +6003,7 @@ class RiftGameEngine(
       } else {
         // Already cloaked: tapping EMP PULSE breaks stealth and unleashes a 360° radial AoE EMP centered on Disruptor's hull at 0 Flux!
         ship.isCloaked = false
+        ship.lifeSecondaryUses++
         if (ship.isLocalPlayer) {
           localSecondaryFireSeq++
           buffVersion++
@@ -5893,6 +6026,7 @@ class RiftGameEngine(
       }
       return
     }
+    ship.lifeSecondaryUses++
 
     // 1b. Eclipse Stasis (Two-Way Containment Field: 275px radius, 6.0s duration, 320 Flux cost, 8.5s CD)
     if (spec.bombType == "INTERDICTOR_DOME") {
@@ -7032,6 +7166,7 @@ class RiftGameEngine(
     if (ship.phaseShieldTimer > 0f) {
       ship.phaseShieldTimer = 0f
     }
+    ship.lifeSpecialUses++
 
     val activeType = RiftCodex.normalizeSpecialBuffId(ship.specialWeaponType)
     val aimAngle =
@@ -7437,6 +7572,7 @@ class RiftGameEngine(
         return
       }
       localPlayer.repels--
+      localPlayer.lifeRepelUses++
       buffVersion++
       selfDrainFlux(localPlayer, rCost)
       sfx.playRepel()
@@ -8400,6 +8536,7 @@ class RiftGameEngine(
     weaponLabel: String = "Primary Blaster",
     stationTriggeredByShipId: String = "",
     forceUnstableRiftInstaKill: Boolean = false,
+    isBankShot: Boolean = false,
   ) {
     if (target.respawnTimer > 0f) return
     if (isInLobbyStaging && target.isLocalPlayer) return
@@ -8515,9 +8652,17 @@ class RiftGameEngine(
       }
     }
 
+    val nowCombatElapsedMs = android.os.SystemClock.elapsedRealtime()
+    if (target.lifeFirstDamageTakenMs == 0L && effectiveDamage > 0.001f) {
+      target.lifeFirstDamageTakenMs = nowCombatElapsedMs
+    }
     val attackerEntityForLife = ships.firstOrNull { it.id == attackerId }
     if (attackerEntityForLife != null && attackerEntityForLife.id != target.id) {
       attackerEntityForLife.currentLifeDamageDealt += effectiveDamage
+      attackerEntityForLife.lifeShotsHit++
+      if (isBankShot) {
+        attackerEntityForLife.lifeBankShotHits++
+      }
     }
     target.currentLifeDamageTaken += effectiveDamage
 
@@ -8646,9 +8791,36 @@ class RiftGameEngine(
       val isSelfStationTriggerDeath =
         isStationKill && stationTriggeredByShipId.isNotEmpty() && stationTriggeredByShipId == target.id
 
+      val duelElapsedSec =
+        if (target.lifeFirstDamageTakenMs > 0L) {
+          ((nowCombatElapsedMs - target.lifeFirstDamageTakenMs).coerceIn(100L, 60_000L) / 1000f)
+        } else {
+          0f
+        }
+      if (duelElapsedSec > 0f) {
+        target.lifeDuelSumSec += duelElapsedSec
+        target.lifeDuelCount++
+      }
+      target.lifeLastKillerShipId = attacker?.spec?.id?.coerceIn(0, 10) ?: 0
+      target.lifeLastKillerShipName =
+        attacker?.let { formatShipLabel(it) }
+          ?: attackerShipLabel.ifBlank {
+            when {
+              isUnstableRiftKill -> "Unstable Rift"
+              isStationKill -> "Rift Station"
+              else -> ""
+            }
+          }
+      target.lifeLastKillerWeaponLabel = weaponLabel
+
       if (attacker != null) {
         attacker.kills++
         attacker.currentLifeKills++
+        if (target.isHuman) attacker.lifePvpKills++ else attacker.lifeBotKills++
+        if (duelElapsedSec > 0f) {
+          attacker.lifeDuelSumSec += duelElapsedSec
+          attacker.lifeDuelCount++
+        }
         attacker.bounty += bountyAward
         if (!attacker.isHuman) {
           attacker.liveResonanceRating =
@@ -8660,6 +8832,7 @@ class RiftGameEngine(
         ship = target,
         endReason = if (isUnstableRiftKill) "UNSTABLE_RIFT" else "ELIMINATED",
         minDurationSec = 0.35f,
+        heldBuffsSnapshot = releasedBuffs,
       )
 
       // Station Counter-Attack Trigger Credit: 10% of normal kill Bounty & Live Resonance
@@ -9814,6 +9987,7 @@ class RiftGameEngine(
       }
     if (!chasersNearby) return false
     bot.repels--
+    bot.lifeRepelUses++
     selfDrainFlux(bot, rCost)
     sfx.playRepel()
     shockwaves.add(
@@ -11916,6 +12090,17 @@ class RiftGameEngine(
         (1f + s.rechargeOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
           fluxCoreRchMult *
           (currentCustomGame?.rechargeMult ?: 1.0f)
+      if (!currentlyInSafe) {
+        if (s.maxFlux > 1f && s.flux < s.maxFlux * 0.15f) {
+          s.lifeFluxStarvedSec += dt
+        }
+        when {
+          s.empTimer > 0f -> s.lifeRegenEmpSec += dt
+          s.damagedRegenTimer > 0f -> s.lifeRegenDamagedSec += dt
+          s.primaryAttackRegenTimer > 0f -> s.lifeRegenAttackSec += dt
+          else -> s.lifeRegenIdleSec += dt
+        }
+      }
       val combatRegenMult =
         when {
           currentlyInSafe -> 1.0f
@@ -11934,6 +12119,9 @@ class RiftGameEngine(
       } else if (!s.isIdleDraining && !s.isCloaked && !s.tractorBeamActive && !s.lanceBeamActive && !s.plasmaShieldActive) {
         val safeBonus = if (currentlyInSafe) RiftCalibrationState.safeZoneRechargeMult else 1.0f
         s.flux = min(s.maxFlux, s.flux + s.spec.rechargeRate * rechargeSurgeMult * safeBonus * combatRegenMult * dt)
+      }
+      if (s.maxFlux > 1f && s.flux >= s.maxFlux * 0.98f && s.damagedRegenTimer <= 0f) {
+        s.lifeFirstDamageTakenMs = 0L
       }
 
       if (s.phaseDashTimer > 0f) {
@@ -12346,6 +12534,7 @@ class RiftGameEngine(
               s.turnOverchargeStacks = min(3, s.turnOverchargeStacks + 1)
             }
           }
+          s.lifeBuffsCollected++
           if (s.isLocalPlayer) {
             buffVersion++
             sfx.playPrize()
@@ -12722,6 +12911,7 @@ class RiftGameEngine(
               attackerShipLabel = b.ownerShipLabel,
               weaponLabel = b.weaponLabel,
               stationTriggeredByShipId = b.triggeredByShipId,
+              isBankShot = b.bouncesUsed > 0,
             )
             bullets.removeAt(i)
             break

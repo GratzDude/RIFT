@@ -202,6 +202,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val NEXUS_STARTER_CHIPS =
@@ -2412,10 +2413,56 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     )
 
   val gateDeployShipId = uiState.resolveGateDeployShipId(params)
+  val tapScope = androidx.compose.runtime.rememberCoroutineScope()
+  val latestParams by androidx.compose.runtime.rememberUpdatedState(params)
+  val currentUiStateSignature: () -> String = {
+    val pNow = latestParams
+    "${pNow.activeNode.name}|${uiState.sideBayMode.name}|${uiState.overwatchPrompt::class.simpleName}|${uiState.selectedChannelKey}|${pNow.activeShipId}|${uiState.chargedShipId}|${uiState.showWarpOffConfirmModal}|${uiState.showHubSurvivalSpreadsheetModal}"
+  }
 
   Box(
     modifier =
       Modifier.fillMaxSize()
+        .pointerInput(Unit) {
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val w = size.width.toFloat().coerceAtLeast(1f)
+            val h = size.height.toFloat().coerceAtLeast(1f)
+            val xNorm = (down.position.x / w).coerceIn(0f, 1f)
+            val yNorm = (down.position.y / h).coerceIn(0f, 1f)
+            val pNow = latestParams
+            val activeViewLabel =
+              if (pNow.activeNode == NexusCoreNode.ORBITAL_HUB) {
+                uiState.sideBayMode.name
+              } else {
+                "${pNow.activeNode.name}:${uiState.selectedChannelKey.take(20)}"
+              }
+            val controlTag =
+              if (pNow.activeNode == NexusCoreNode.ORBITAL_HUB) {
+                resolveHubTapControlTag(xNorm, yNorm, uiState.sideBayMode, uiState.overwatchPrompt)
+              } else {
+                val band =
+                  when {
+                    yNorm < 0.16f -> "TOP"
+                    yNorm > 0.84f -> "BOTTOM"
+                    else -> "BODY"
+                  }
+                "DECK_${pNow.activeNode.name}_$band"
+              }
+            val beforeSig = currentUiStateSignature()
+            tapScope.launch {
+              delay(220L)
+              val stateChanged = currentUiStateSignature() != beforeSig
+              uiState.localPrefs.recordHubTapWithOutcome(
+                tapXNorm = xNorm,
+                tapYNorm = yNorm,
+                activeHubView = activeViewLabel,
+                targetControlTag = controlTag,
+                stateChanged = stateChanged,
+              )
+            }
+          }
+        }
         .onGloballyPositioned { coords ->
           uiState.modalRootOrigin = coords.positionInRoot()
         }
@@ -2580,22 +2627,6 @@ private fun NexusOrbitalHubStageHost(
   Box(
     modifier =
       Modifier.fillMaxSize()
-        .pointerInput(uiState.sideBayMode, uiState.overwatchPrompt) {
-          awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val w = size.width.toFloat().coerceAtLeast(1f)
-            val h = size.height.toFloat().coerceAtLeast(1f)
-            val xNorm = (down.position.x / w).coerceIn(0f, 1f)
-            val yNorm = (down.position.y / h).coerceIn(0f, 1f)
-            uiState.localPrefs.recordHubTapTelemetry(
-              tapXNorm = xNorm,
-              tapYNorm = yNorm,
-              activeHubView = uiState.sideBayMode.name,
-              targetControlTag =
-                resolveHubTapControlTag(xNorm, yNorm, uiState.sideBayMode, uiState.overwatchPrompt),
-            )
-          }
-        }
         .graphicsLayer {
           alpha = hubStageAlpha
         }
@@ -3649,6 +3680,11 @@ private fun OrbitalHubSpatialStage(
     }
   }
   LaunchedEffect(hubTutorialStep) {
+    if (hubTutorialStep in 1..6) {
+      localPrefs.mergePerfSnapshotIntoActiveRsiSession(
+        com.example.data.RsiControlAndPerfSnapshot(maxHubGuideStep = hubTutorialStep)
+      )
+    }
     when (hubTutorialStep) {
       1 -> {
         onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
@@ -5768,6 +5804,9 @@ private fun OrbitalHubSpatialStage(
             }
           },
           onSkipToFlight = {
+            localPrefs.mergePerfSnapshotIntoActiveRsiSession(
+              com.example.data.RsiControlAndPerfSnapshot(welcomeChoice = "PRACTICE_RIFT")
+            )
             hubTutorialStep = 0
             onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
             onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
@@ -5777,6 +5816,12 @@ private fun OrbitalHubSpatialStage(
             if (hubTutorialStep < 6) {
               hubTutorialStep++
             } else {
+              localPrefs.mergePerfSnapshotIntoActiveRsiSession(
+                com.example.data.RsiControlAndPerfSnapshot(
+                  welcomeChoice = "PRACTICE_RIFT",
+                  maxHubGuideStep = 6,
+                )
+              )
               hubTutorialStep = 0
               onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
               onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
@@ -5796,10 +5841,16 @@ private fun OrbitalHubSpatialStage(
           isTabletDeck = isTabletDeck,
           pulseAlpha = tutorialPulseAlpha,
           onStartTutorial = {
+            localPrefs.mergePerfSnapshotIntoActiveRsiSession(
+              com.example.data.RsiControlAndPerfSnapshot(welcomeChoice = "GUIDED_TUTORIAL")
+            )
             onDismissStartupWelcomePrompt()
             hubTutorialStep = 1
           },
           onSkipWelcome = {
+            localPrefs.mergePerfSnapshotIntoActiveRsiSession(
+              com.example.data.RsiControlAndPerfSnapshot(welcomeChoice = "DISMISSED")
+            )
             onDismissStartupWelcomePrompt()
           },
         )

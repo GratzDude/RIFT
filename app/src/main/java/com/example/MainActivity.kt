@@ -1550,6 +1550,27 @@ fun RiftArenaScreen(
     isNexusShellOpen = true
   }
 
+  var arenaViewRef by remember { mutableStateOf<RiftArenaView?>(null) }
+
+  val drainArenaRsiPerfSnapshotNow: () -> Unit = {
+    arenaViewRef?.drainCombatAndPerfSnapshot(engine, context)?.let { snap ->
+      localPrefs.mergePerfSnapshotIntoActiveRsiSession(snap)
+    }
+  }
+
+  var rsiLaunchFlushAttempted by remember(currentUserId) { mutableStateOf(false) }
+  LaunchedEffect(currentUserId, isDeviceOnline) {
+    if (!isDeviceOnline || rsiLaunchFlushAttempted) return@LaunchedEffect
+    rsiLaunchFlushAttempted = true
+    viewModel.flushPreviousSessionRsiTelemetryOnLaunch(
+      localPrefs = localPrefs,
+      uid = currentUserId,
+      callsign = callsign,
+      buildVersion = CURRENT_RIFT_BUILD_VERSION,
+      activeOnlinePilots = allOnlineHumansState.size,
+    )
+  }
+
   DisposableEffect(engine, viewModel) {
     syncEquippedCosmeticsToEngine(engine)
     engine.onShipResonanceChanged = { shipId, shipRes, overallRes ->
@@ -1667,6 +1688,7 @@ fun RiftArenaScreen(
       }
     }
     engine.onShipLifeCompleted = { completedRecord ->
+      drainArenaRsiPerfSnapshotNow()
       if (!engine.isEphemeralPracticeRift) {
         localPrefs.recordCompletedShipLife(
           record = completedRecord,
@@ -2355,7 +2377,6 @@ fun RiftArenaScreen(
     }
   }
 
-  var arenaViewRef by remember { mutableStateOf<RiftArenaView?>(null) }
   val orderedNexusNodes = remember {
     listOf(
       NexusCoreNode.ORBITAL_HUB,
@@ -2633,6 +2654,9 @@ fun RiftArenaScreen(
         Lifecycle.Event.ON_PAUSE,
         Lifecycle.Event.ON_STOP,
         Lifecycle.Event.ON_DESTROY -> {
+          if (event == Lifecycle.Event.ON_PAUSE) {
+            drainArenaRsiPerfSnapshotNow()
+          }
           RiftSoundSynthesizer.notifyAppForegroundState(false)
           sfx.setAppForeground(false)
           arenaViewRef?.onHostForegroundChanged(false)
@@ -2657,6 +2681,9 @@ fun RiftArenaScreen(
     effectiveOverwatchInstance.key,
     engine.hasJoinedMatch,
   ) {
+    if (isHubOverwatchVisible) {
+      drainArenaRsiPerfSnapshotNow()
+    }
     arenaViewRef?.isHubOverwatchMode = isHubOverwatchVisible
     if (isHubOverwatchVisible && !engine.hasJoinedMatch) {
       engine.configureHubOverwatchInstance(
@@ -3624,6 +3651,7 @@ fun RiftArenaScreen(
                 deployDirectlyWithHangarShip(mode, bracket, null)
               },
               onLeaveMatch = {
+                drainArenaRsiPerfSnapshotNow()
                 pendingStagedLaunch = null
                 suspendedActiveMatch = null
                 engine.leaveActiveMatchToNexusOrbit()

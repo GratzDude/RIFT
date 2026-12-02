@@ -682,6 +682,33 @@ data class CompletedShipLifeRecord(
   val killsInLife: Int = 0,
   val damageDealtInLife: Float = 0f,
   val damageTakenInLife: Float = 0f,
+  val buildVersion: Int = 199,
+  val primaryArchetype: String = "",
+  val secondaryType: String = "",
+  val riftFrameBuildCode: String = "",
+  val shotsFired: Int = 0,
+  val shotsHit: Int = 0,
+  val accuracyPct: Int = 0,
+  val pvpKillsInLife: Int = 0,
+  val botKillsInLife: Int = 0,
+  val secondaryUses: Int = 0,
+  val specialUses: Int = 0,
+  val repelUses: Int = 0,
+  val bankShotHits: Int = 0,
+  val buffsCollectedInLife: Int = 0,
+  val heldBuffsAtDeath: Int = 0,
+  val avgDuelSec: Float = 0f,
+  val fluxStarvedSec: Float = 0f,
+  val regenIdleSec: Float = 0f,
+  val regenAttackSec: Float = 0f,
+  val regenDamagedSec: Float = 0f,
+  val regenEmpSec: Float = 0f,
+  val killerShipId: Int = 0,
+  val killerShipName: String = "",
+  val killerWeaponLabel: String = "",
+  val humanCountInMatch: Int = 1,
+  val botCountInMatch: Int = 0,
+  val resonanceBracket: Int = 0,
 ) {
   fun toJson(): JSONObject =
     JSONObject().apply {
@@ -700,11 +727,43 @@ data class CompletedShipLifeRecord(
       put("killsInLife", killsInLife)
       put("damageDealtInLife", damageDealtInLife.toDouble())
       put("damageTakenInLife", damageTakenInLife.toDouble())
+      put("buildVersion", buildVersion)
+      put("primaryArchetype", primaryArchetype.take(32))
+      put("secondaryType", secondaryType.take(32))
+      put("riftFrameBuildCode", riftFrameBuildCode.take(40))
+      put("shotsFired", shotsFired.coerceAtLeast(0))
+      put("shotsHit", shotsHit.coerceAtLeast(0))
+      put("accuracyPct", accuracyPct.coerceIn(0, 100))
+      put("pvpKillsInLife", pvpKillsInLife.coerceAtLeast(0))
+      put("botKillsInLife", botKillsInLife.coerceAtLeast(0))
+      put("secondaryUses", secondaryUses.coerceAtLeast(0))
+      put("specialUses", specialUses.coerceAtLeast(0))
+      put("repelUses", repelUses.coerceAtLeast(0))
+      put("bankShotHits", bankShotHits.coerceAtLeast(0))
+      put("buffsCollectedInLife", buffsCollectedInLife.coerceAtLeast(0))
+      put("heldBuffsAtDeath", heldBuffsAtDeath.coerceAtLeast(0))
+      put("avgDuelSec", avgDuelSec.coerceAtLeast(0f).toDouble())
+      put("fluxStarvedSec", fluxStarvedSec.coerceAtLeast(0f).toDouble())
+      put("regenIdleSec", regenIdleSec.coerceAtLeast(0f).toDouble())
+      put("regenAttackSec", regenAttackSec.coerceAtLeast(0f).toDouble())
+      put("regenDamagedSec", regenDamagedSec.coerceAtLeast(0f).toDouble())
+      put("regenEmpSec", regenEmpSec.coerceAtLeast(0f).toDouble())
+      put("killerShipId", killerShipId.coerceIn(0, 10))
+      put("killerShipName", killerShipName.take(28))
+      put("killerWeaponLabel", killerWeaponLabel.take(48))
+      put("humanCountInMatch", humanCountInMatch.coerceAtLeast(0))
+      put("botCountInMatch", botCountInMatch.coerceAtLeast(0))
+      put("resonanceBracket", resonanceBracket.coerceAtLeast(0))
     }
 
   companion object {
-    fun fromJson(obj: JSONObject): CompletedShipLifeRecord =
-      CompletedShipLifeRecord(
+    fun fromJson(obj: JSONObject): CompletedShipLifeRecord {
+      val shotsF = obj.optInt("shotsFired", 0).coerceAtLeast(0)
+      val shotsH = obj.optInt("shotsHit", 0).coerceIn(0, shotsF.coerceAtLeast(0))
+      val derivedAcc =
+        if (obj.has("accuracyPct")) obj.optInt("accuracyPct", 0).coerceIn(0, 100)
+        else if (shotsF > 0) ((shotsH.toFloat() / shotsF.toFloat()) * 100f).toInt().coerceIn(0, 100) else 0
+      return CompletedShipLifeRecord(
         timestampMs = obj.optLong("ts", System.currentTimeMillis()),
         shipId = obj.optInt("shipId", 1).coerceIn(1, 10),
         shipName = stripShipNumberPrefix(obj.optString("shipName", "Viper")).ifEmpty { "Viper" },
@@ -720,7 +779,35 @@ data class CompletedShipLifeRecord(
         killsInLife = obj.optInt("killsInLife", 0).coerceAtLeast(0),
         damageDealtInLife = obj.optDouble("damageDealtInLife", 0.0).toFloat().coerceAtLeast(0f),
         damageTakenInLife = obj.optDouble("damageTakenInLife", 0.0).toFloat().coerceAtLeast(0f),
+        buildVersion = obj.optInt("buildVersion", 199),
+        primaryArchetype = obj.optString("primaryArchetype", "").take(32),
+        secondaryType = obj.optString("secondaryType", "").take(32),
+        riftFrameBuildCode = obj.optString("riftFrameBuildCode", "").take(40),
+        shotsFired = shotsF,
+        shotsHit = shotsH,
+        accuracyPct = derivedAcc,
+        pvpKillsInLife = obj.optInt("pvpKillsInLife", 0).coerceAtLeast(0),
+        botKillsInLife = obj.optInt("botKillsInLife", 0).coerceAtLeast(0),
+        secondaryUses = obj.optInt("secondaryUses", 0).coerceAtLeast(0),
+        specialUses = obj.optInt("specialUses", 0).coerceAtLeast(0),
+        repelUses = obj.optInt("repelUses", 0).coerceAtLeast(0),
+        bankShotHits = obj.optInt("bankShotHits", 0).coerceAtLeast(0),
+        buffsCollectedInLife = obj.optInt("buffsCollectedInLife", 0).coerceAtLeast(0),
+        heldBuffsAtDeath = obj.optInt("heldBuffsAtDeath", 0).coerceAtLeast(0),
+        avgDuelSec = obj.optDouble("avgDuelSec", 0.0).toFloat().coerceAtLeast(0f),
+        fluxStarvedSec = obj.optDouble("fluxStarvedSec", 0.0).toFloat().coerceAtLeast(0f),
+        regenIdleSec = obj.optDouble("regenIdleSec", 0.0).toFloat().coerceAtLeast(0f),
+        regenAttackSec = obj.optDouble("regenAttackSec", 0.0).toFloat().coerceAtLeast(0f),
+        regenDamagedSec = obj.optDouble("regenDamagedSec", 0.0).toFloat().coerceAtLeast(0f),
+        regenEmpSec = obj.optDouble("regenEmpSec", 0.0).toFloat().coerceAtLeast(0f),
+        killerShipId = obj.optInt("killerShipId", 0).coerceIn(0, 10),
+        killerShipName = stripShipNumberPrefix(obj.optString("killerShipName", "")).take(28),
+        killerWeaponLabel = obj.optString("killerWeaponLabel", "").take(48),
+        humanCountInMatch = obj.optInt("humanCountInMatch", 1).coerceAtLeast(0),
+        botCountInMatch = obj.optInt("botCountInMatch", 0).coerceAtLeast(0),
+        resonanceBracket = obj.optInt("resonanceBracket", 0).coerceAtLeast(0),
       )
+    }
   }
 }
 
@@ -760,6 +847,10 @@ data class HubTapTelemetryRecord(
   val tapYNorm: Float = 0.5f,
   val activeHubView: String = "HUB_MAIN",
   val targetControlTag: String = "BACKGROUND",
+  val stateChanged: Boolean = true,
+  val isDeadTap: Boolean = false,
+  val rageRepeatCount: Int = 1,
+  val tapSequenceString: String = "",
 ) {
   fun toJson(): JSONObject =
     JSONObject().apply {
@@ -768,17 +859,155 @@ data class HubTapTelemetryRecord(
       put("y", ((tapYNorm.coerceIn(0f, 1f) * 1000f).toInt() / 1000.0))
       put("view", activeHubView.take(32))
       put("tag", targetControlTag.take(40))
+      put("stateChanged", stateChanged)
+      put("isDeadTap", isDeadTap)
+      put("rageRepeatCount", rageRepeatCount.coerceIn(1, 99))
+      put("tapSeq", tapSequenceString.take(220))
     }
 
   companion object {
-    fun fromJson(obj: JSONObject): HubTapTelemetryRecord =
-      HubTapTelemetryRecord(
+    fun fromJson(obj: JSONObject): HubTapTelemetryRecord {
+      val changed = obj.optBoolean("stateChanged", true)
+      val dead = if (obj.has("isDeadTap")) obj.optBoolean("isDeadTap", !changed) else !changed
+      return HubTapTelemetryRecord(
         timestampMs = obj.optLong("ts", System.currentTimeMillis()),
         tapXNorm = obj.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f),
         tapYNorm = obj.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f),
         activeHubView = obj.optString("view", "HUB_MAIN").take(32).ifEmpty { "HUB_MAIN" },
         targetControlTag = obj.optString("tag", "BACKGROUND").take(40).ifEmpty { "BACKGROUND" },
+        stateChanged = changed,
+        isDeadTap = dead,
+        rageRepeatCount = obj.optInt("rageRepeatCount", 1).coerceIn(1, 99),
+        tapSequenceString = obj.optString("tapSeq", "").take(220),
       )
+    }
+  }
+}
+
+enum class RsiTelemetryMode {
+  AUTO,
+  FORCE_ON,
+  OFF,
+}
+
+data class RsiControlAndPerfSnapshot(
+  val combatMissTaps: Int = 0,
+  val secondaryDragAims: Int = 0,
+  val secondaryQuickTaps: Int = 0,
+  val secondaryCancels: Int = 0,
+  val avgFps: Float = 0f,
+  val minFps: Int = 0,
+  val lowFpsPct: Float = 0f,
+  val netSnapBacks: Int = 0,
+  val netHostMigrations: Int = 0,
+  val netStallEvents: Int = 0,
+  val welcomeChoice: String = "",
+  val maxHubGuideStep: Int = 0,
+  val maxPracticeStep: Int = 0,
+  val abandonedFlowsCsv: String = "",
+  val hudOverridesSummary: String = "",
+  val deviceModel: String = "",
+  val androidSdk: Int = 0,
+  val screenBucket: String = "phone",
+  val lastNonFatalErrorTag: String = "",
+) {
+  fun toJson(): JSONObject =
+    JSONObject().apply {
+      put("combatMissTaps", combatMissTaps.coerceAtLeast(0))
+      put("secondaryDragAims", secondaryDragAims.coerceAtLeast(0))
+      put("secondaryQuickTaps", secondaryQuickTaps.coerceAtLeast(0))
+      put("secondaryCancels", secondaryCancels.coerceAtLeast(0))
+      put("avgFps", avgFps.coerceAtLeast(0f).toDouble())
+      put("minFps", minFps.coerceAtLeast(0))
+      put("lowFpsPct", lowFpsPct.coerceIn(0f, 100f).toDouble())
+      put("netSnapBacks", netSnapBacks.coerceAtLeast(0))
+      put("netHostMigrations", netHostMigrations.coerceAtLeast(0))
+      put("netStallEvents", netStallEvents.coerceAtLeast(0))
+      put("welcomeChoice", welcomeChoice.take(32))
+      put("maxHubGuideStep", maxHubGuideStep.coerceAtLeast(0))
+      put("maxPracticeStep", maxPracticeStep.coerceAtLeast(0))
+      put("abandonedFlowsCsv", abandonedFlowsCsv.take(120))
+      put("hudOverridesSummary", hudOverridesSummary.take(160))
+      put("deviceModel", deviceModel.take(28))
+      put("androidSdk", androidSdk.coerceAtLeast(0))
+      put("screenBucket", screenBucket.take(16).ifEmpty { "phone" })
+      put("lastNonFatalErrorTag", lastNonFatalErrorTag.take(64))
+    }
+
+  companion object {
+    fun fromJson(obj: JSONObject?): RsiControlAndPerfSnapshot {
+      if (obj == null) return RsiControlAndPerfSnapshot()
+      return RsiControlAndPerfSnapshot(
+        combatMissTaps = obj.optInt("combatMissTaps", 0).coerceAtLeast(0),
+        secondaryDragAims = obj.optInt("secondaryDragAims", 0).coerceAtLeast(0),
+        secondaryQuickTaps = obj.optInt("secondaryQuickTaps", 0).coerceAtLeast(0),
+        secondaryCancels = obj.optInt("secondaryCancels", 0).coerceAtLeast(0),
+        avgFps = obj.optDouble("avgFps", 0.0).toFloat().coerceAtLeast(0f),
+        minFps = obj.optInt("minFps", 0).coerceAtLeast(0),
+        lowFpsPct = obj.optDouble("lowFpsPct", 0.0).toFloat().coerceIn(0f, 100f),
+        netSnapBacks = obj.optInt("netSnapBacks", 0).coerceAtLeast(0),
+        netHostMigrations = obj.optInt("netHostMigrations", 0).coerceAtLeast(0),
+        netStallEvents = obj.optInt("netStallEvents", 0).coerceAtLeast(0),
+        welcomeChoice = obj.optString("welcomeChoice", "").take(32),
+        maxHubGuideStep = obj.optInt("maxHubGuideStep", 0).coerceAtLeast(0),
+        maxPracticeStep = obj.optInt("maxPracticeStep", 0).coerceAtLeast(0),
+        abandonedFlowsCsv = obj.optString("abandonedFlowsCsv", "").take(120),
+        hudOverridesSummary = obj.optString("hudOverridesSummary", "").take(160),
+        deviceModel = obj.optString("deviceModel", "").take(28),
+        androidSdk = obj.optInt("androidSdk", 0).coerceAtLeast(0),
+        screenBucket = obj.optString("screenBucket", "phone").take(16).ifEmpty { "phone" },
+        lastNonFatalErrorTag = obj.optString("lastNonFatalErrorTag", "").take(64),
+      )
+    }
+  }
+}
+
+data class RsiTelemetryGateStatus(
+  val mode: RsiTelemetryMode,
+  val isUploadAllowed: Boolean,
+  val pausedReason: String,
+  val pausedUntilMs: Long,
+  val hasPendingSession: Boolean,
+  val lastUploadOkMs: Long,
+  val lastUploadError: String,
+) {
+  fun toJson(): JSONObject =
+    JSONObject().apply {
+      put("mode", mode.name)
+      put("isUploadAllowed", isUploadAllowed)
+      put("pausedReason", pausedReason.take(64))
+      put("pausedUntilMs", pausedUntilMs.coerceAtLeast(0L))
+      put("hasPendingSession", hasPendingSession)
+      put("lastUploadOkMs", lastUploadOkMs.coerceAtLeast(0L))
+      put("lastUploadError", lastUploadError.take(96))
+    }
+
+  companion object {
+    fun fromJson(obj: JSONObject?): RsiTelemetryGateStatus {
+      if (obj == null) {
+        return RsiTelemetryGateStatus(
+          mode = RsiTelemetryMode.AUTO,
+          isUploadAllowed = true,
+          pausedReason = "",
+          pausedUntilMs = 0L,
+          hasPendingSession = false,
+          lastUploadOkMs = 0L,
+          lastUploadError = "",
+        )
+      }
+      val parsedMode =
+        runCatching { RsiTelemetryMode.valueOf(obj.optString("mode", "AUTO")) }
+          .getOrDefault(RsiTelemetryMode.AUTO)
+      return RsiTelemetryGateStatus(
+        mode = parsedMode,
+        isUploadAllowed = obj.optBoolean("isUploadAllowed", true),
+        pausedReason = obj.optString("pausedReason", "").take(64),
+        pausedUntilMs = obj.optLong("pausedUntilMs", 0L).coerceAtLeast(0L),
+        hasPendingSession = obj.optBoolean("hasPendingSession", false),
+        lastUploadOkMs = obj.optLong("lastUploadOkMs", 0L).coerceAtLeast(0L),
+        lastUploadError = obj.optString("lastUploadError", "").take(96),
+      )
+    }
   }
 }
 

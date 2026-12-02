@@ -50,7 +50,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -475,6 +477,15 @@ internal fun DossierLeftIdentityBay(
       localPrefs.getCallsignChangeCount(uidOrNull)
     }
   val isFirstRenameFree = callsignChangeCount == 0
+  val isArchitectPilot =
+    remember(currentUserId, callsign) {
+      com.example.data.RiftCommunityRoles.isDeveloperArchitect(currentUserId, callsign)
+    }
+  val rsiContext = LocalContext.current
+  val rsiScope = rememberCoroutineScope()
+  var rsiStatusNonce by remember { mutableIntStateOf(0) }
+  var rsiUploadBusy by remember { mutableStateOf(false) }
+  var rsiActionBanner by remember { mutableStateOf("") }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("dossier_left_identity_bay"),
@@ -818,6 +829,249 @@ internal fun DossierLeftIdentityBay(
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
           )
+        }
+      }
+
+      if (isArchitectPilot) {
+        val rsiGate =
+          remember(rsiStatusNonce, dossierRefreshNonce) {
+            localPrefs.evaluateRsiGateStatus(activeOnlinePilots = 1)
+          }
+        val dailyUploads =
+          remember(rsiStatusNonce, dossierRefreshNonce) {
+            localPrefs.getRsiDailyUploadCount()
+          }
+        val gateBadgeLabel =
+          when {
+            rsiGate.mode == com.example.data.RsiTelemetryMode.OFF -> "OFF"
+            !rsiGate.isUploadAllowed -> "PAUSED"
+            rsiGate.mode == com.example.data.RsiTelemetryMode.FORCE_ON -> "FORCE ON"
+            else -> "AUTO"
+          }
+        val gateBadgeColor =
+          when (gateBadgeLabel) {
+            "OFF" -> Color(0xFFFB7185)
+            "PAUSED" -> Color(0xFFFACC15)
+            "FORCE ON" -> Color(0xFF00F5D4)
+            else -> Color(0xFF38BDF8)
+          }
+        val lastOkText =
+          if (rsiGate.lastUploadOkMs > 0L) {
+            val mins = ((System.currentTimeMillis() - rsiGate.lastUploadOkMs).coerceAtLeast(0L) / 60_000L)
+            "${mins}M AGO"
+          } else {
+            "NONE"
+          }
+        val subtitleText =
+          buildString {
+            append("OUTBOX: ${if (rsiGate.hasPendingSession) "PENDING" else "EMPTY"}")
+            append(" • TODAY: $dailyUploads • LAST OK: $lastOkText")
+            if (rsiGate.pausedReason.isNotBlank()) {
+              append(" • ${rsiGate.pausedReason}")
+            } else if (rsiGate.lastUploadError.isNotBlank()) {
+              append(" • ${rsiGate.lastUploadError}")
+            }
+          }
+
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .chamferedSciFiPodSurface(
+                isRightSide = false,
+                primaryBorder = gateBadgeColor,
+                secondaryBorder = Color(0xFF091528),
+              )
+              .padding(horizontal = 9.dp, vertical = 7.dp)
+              .testTag("dossier_rsi_control_card"),
+          verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "RSI TELEMETRY (DRIVE)",
+              color = Color.White,
+              fontSize = 7.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f).padding(end = 6.dp),
+            )
+            Box(
+              modifier =
+                Modifier.cockpitReticleSurface(
+                    accent = gateBadgeColor,
+                    isSelected = true,
+                    drawCornerTicks = false,
+                    featherAlpha = 0.28f,
+                  )
+                  .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+              Text(
+                text = gateBadgeLabel,
+                color = gateBadgeColor,
+                fontSize = 7.2.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+              )
+            }
+          }
+
+          Text(
+            text = subtitleText,
+            color = Color(0xFFCBD5E1),
+            fontSize = 6.8.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            val modeOptions =
+              listOf(
+                Triple(com.example.data.RsiTelemetryMode.AUTO, "AUTO", "dossier_rsi_mode_auto"),
+                Triple(com.example.data.RsiTelemetryMode.FORCE_ON, "ON", "dossier_rsi_mode_on"),
+                Triple(com.example.data.RsiTelemetryMode.OFF, "OFF", "dossier_rsi_mode_off"),
+              )
+            modeOptions.forEach { (mode, label, tag) ->
+              val selected = rsiGate.mode == mode
+              val accent =
+                when (mode) {
+                  com.example.data.RsiTelemetryMode.AUTO -> Color(0xFF38BDF8)
+                  com.example.data.RsiTelemetryMode.FORCE_ON -> Color(0xFF00F5D4)
+                  com.example.data.RsiTelemetryMode.OFF -> Color(0xFFFB7185)
+                }
+              Box(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .cockpitReticleSurface(
+                      accent = accent,
+                      isSelected = selected,
+                      drawCornerTicks = selected,
+                      featherAlpha = if (selected) 0.30f else 0.12f,
+                    )
+                    .clickable {
+                      localPrefs.setRsiTelemetryMode(mode)
+                      rsiActionBanner = "MODE SET: $label"
+                      rsiStatusNonce++
+                      rsiScope.launch {
+                        com.example.data.RiftRepository(rsiContext).saveCloudRsiGateMode(mode)
+                      }
+                    }
+                    .testTag(tag),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = label,
+                  color = if (selected) accent else Color(0xFF94A3B8),
+                  fontSize = 7.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .chamferedSciFiPodSurface(
+                  isRightSide = false,
+                  primaryBorder = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .clickable(enabled = !rsiUploadBusy) {
+                  val webhookUrl = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL.trim()
+                  val token = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN.trim()
+                  if (webhookUrl.isEmpty()) {
+                    rsiActionBanner = "NO WEBHOOK CONFIGURED"
+                    rsiStatusNonce++
+                    return@clickable
+                  }
+                  rsiUploadBusy = true
+                  rsiActionBanner = "UPLOADING TO DRIVE..."
+                  rsiScope.launch {
+                    try {
+                      localPrefs.sealCurrentSessionForManualFlush(
+                        callsign = callsign,
+                        uid = uidOrNull ?: "",
+                        buildVersion = CURRENT_RIFT_BUILD_VERSION,
+                      )
+                      val payload = localPrefs.peekPendingRsiOutboxJson()
+                      if (payload.isNullOrBlank()) {
+                        rsiActionBanner = "NO SESSION DATA YET"
+                      } else {
+                        val (ok, quotaPause) =
+                          com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDrive(
+                            uid = uidOrNull ?: "architect",
+                            payloadJson = payload,
+                            webhookUrl = webhookUrl,
+                            token = token,
+                          )
+                        when {
+                          ok -> {
+                            localPrefs.clearPendingRsiOutboxOnAck()
+                            rsiActionBanner = "UPLOADED TO DRIVE OK"
+                          }
+                          quotaPause -> {
+                            localPrefs.tripRsiQuotaPauseUntilMidnightPt("DRIVE QUOTA PAUSED")
+                            rsiActionBanner = "DRIVE QUOTA PAUSED"
+                          }
+                          else -> {
+                            localPrefs.recordRsiUploadFailure("MANUAL_RETRY")
+                            rsiActionBanner = "UPLOAD FAILED — RETRY LATER"
+                          }
+                        }
+                      }
+                    } finally {
+                      rsiUploadBusy = false
+                      rsiStatusNonce++
+                    }
+                  }
+                }
+                .padding(horizontal = 8.dp)
+                .testTag("dossier_rsi_flush_now"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (rsiUploadBusy) "UPLOADING..." else "TEST UPLOAD TO DRIVE",
+              color = if (rsiUploadBusy) Color(0xFFFACC15) else Color(0xFF00F5D4),
+              fontSize = 7.6.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+            )
+          }
+
+          if (rsiActionBanner.isNotBlank()) {
+            Text(
+              text = rsiActionBanner,
+              color =
+                when {
+                  rsiActionBanner.contains("OK") -> Color(0xFF00F5D4)
+                  rsiActionBanner.contains("PAUSED") || rsiActionBanner.contains("NO WEBHOOK") -> Color(0xFFFACC15)
+                  else -> Color(0xFFCBD5E1)
+                },
+              fontSize = 6.9.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
         }
       }
     }

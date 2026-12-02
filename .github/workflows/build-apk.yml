@@ -553,6 +553,8 @@ jobs:
       - name: Build Debug APK & Signed Release AAB
         env:
           GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+          RIFT_TELEMETRY_WEBHOOK_URL: ${{ secrets.RIFT_TELEMETRY_WEBHOOK_URL }}
+          RIFT_TELEMETRY_TOKEN: ${{ secrets.RIFT_TELEMETRY_TOKEN }}
         run: |
           set -o pipefail
           gradle assembleDebug bundleRelease --no-daemon 2>&1 | tee gradle-build.log

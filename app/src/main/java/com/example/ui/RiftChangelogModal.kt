@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 198
+const val CURRENT_RIFT_BUILD_VERSION = 201
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 201,
+      versionTag = "v1.0.201 // BUILD #201",
+      releaseDate = "Dec 2, 2026",
+      headline = "CI Telemetry Secret Injection, Architect Drive Control in Pilot Dossier & Full RSI + Combat Continuity Tests",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Build-Time CI Telemetry Secret Injection: Wired RIFT_TELEMETRY_WEBHOOK_URL and RIFT_TELEMETRY_TOKEN securely from GitHub Actions secrets into BuildConfig during APK and AAB builds without exposing credentials in logs or source files.",
+          "Architect RSI Telemetry Control in Pilot Dossier: Added an Architect-only RSI Telemetry card inside Pilot Dossier with cloud-synced AUTO, ON, and OFF controls, live outbox and daily upload status, and a one-tap TEST UPLOAD TO DRIVE button.",
+          "Automated Combat & RSI Regression Tests: Added deterministic unit tests covering 3-tier Flux regeneration, closed 2x-ships supply buff conservation, Flux Core entity-ID attribution, multiplayer bot damage sync, dead-tap rage clustering, next-launch outbox sealing, and automatic free-tier quota backoff.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 200,
+      versionTag = "v1.0.200 // BUILD #200",
+      releaseDate = "Dec 2, 2026",
+      headline = "Live Dead-Tap & Tap-String Capture (Hub + Comms), Combat Ergonomics, FPS/Netcode Health & Next-Launch Drive Flush",
+      badgeLabel = "NEXT-LAUNCH RSI",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Root-Level Dead-Tap & Tap-String Capture: Elevated non-blocking tap instrumentation across both the Orbital Hub and Subspace Comms deck, comparing UI state 220ms after each tap to flag dead taps, rapid repeat taps, and compact 6-tap navigation trails with zero chat text or personal data.",
+          "Zero-Allocation Combat Ergonomics & FPS Telemetry: Added primitive frame-rate, low-FPS percentage, right-cluster miss-tap, secondary drag-aim vs quick-tap vs cancel, HUD layout drift, and netcode snap-back/stall snapshot drains on life end, Hub return, and app pause.",
+          "Foreground Next-Launch Google Drive Flush: Wired RiftViewModel and MainActivity to seal the previous session locally, check the cloud Architect mode switch, and flush one compact JSON snapshot to Google Drive on next launch with automatic midnight Pacific backoff.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 199,
+      versionTag = "v1.0.199 // BUILD #199",
+      releaseDate = "Dec 2, 2026",
+      headline = "RSI Per-Life Balance Schema, Dead-Tap/Rage-Tap Engine, Local Session Outbox, Auto Free-Tier Failsafe & Google Drive Transport",
+      badgeLabel = "RSI SCHEMA & DRIVE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Per-Life Combat Balance Schema: Expanded CompletedShipLifeRecord and RiftGameEngine with primary/secondary loadouts, Rift Frame build codes, shot accuracy, PvP vs bot eliminations, bank-shot hits, duel duration, 3-tier Flux regen splits, Flux starvation time, killer attribution, and Resonance brackets.",
+          "Dead-Tap Clustering & Local-First Session Outbox: Added rolling 6-tap trail recording, 1.8-second repeat-tap clustering, a 26 KB capped previous-session outbox, and upgraded Pilot Dossier CSV, JSON, and HTML exports.",
+          "Google Drive Uploader & Automatic Free-Tier Failsafe: Added an Apps Script HTTPS uploader with redirect handling, a single-read cloud mode switch, multiplayer bot combat event validation, and automatic pause until midnight Pacific whenever active traffic or quota caps trip.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 198,
       versionTag = "v1.0.198 // BUILD #198",
       releaseDate = "Dec 2, 2026",
       headline = "Single-Source Playfield Entity Renderer & Full Purge of Duplicated Hangar Mini-Playfield Graphics",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "1:1 RENDER PARITY",
       accentColorHex = "#38BDF8",
       highlights =
         listOf(

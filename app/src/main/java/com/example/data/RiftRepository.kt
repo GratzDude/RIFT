@@ -20,10 +20,16 @@ import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +40,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 
 object NetworkConnectivityMonitor {
   fun isCurrentlyOnline(context: Context): Boolean {
@@ -1081,7 +1089,13 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
         buildSortableEventDocId("ce", now, uid.take(8))
       }
     val docRef = db.collection("sector_combat_events").document(docId)
-    val safeType = if (event.eventType == "ELIMINATED") "ELIMINATED" else "HIT"
+    val safeType =
+      when (event.eventType.trim().uppercase(Locale.US)) {
+        "ELIMINATED" -> "ELIMINATED"
+        "BOT_HIT" -> "BOT_HIT"
+        "BOT_ELIMINATED" -> "BOT_ELIMINATED"
+        else -> "HIT"
+      }
     val payload =
       mapOf(
         "senderUid" to uid,
@@ -2096,6 +2110,50 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     }
   }
 
+  suspend fun saveCloudRsiGateMode(mode: RsiTelemetryMode): Boolean {
+    if (!isAuthenticatedNonGuest()) return false
+    val fs = firestore ?: return false
+    val uid = auth.currentUser?.uid?.trim().orEmpty()
+    if (uid.isEmpty()) return false
+    val payload =
+      mapOf(
+        "mode" to mode.name,
+        "updatedByUid" to uid,
+        "updatedAtMs" to System.currentTimeMillis(),
+      )
+    return try {
+      fs.collection("global_state")
+        .document("rsi_telemetry_config")
+        .set(payload)
+        .await()
+      markHeartbeatSuccess()
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  suspend fun fetchCloudRsiGateMode(): RsiTelemetryMode? {
+    val fs = firestore ?: return null
+    return try {
+      val snap =
+        fs.collection("global_state")
+          .document("rsi_telemetry_config")
+          .get()
+          .await()
+      if (!snap.exists()) return null
+      val rawMode = snap.getString("mode")?.trim()?.uppercase(Locale.US).orEmpty()
+      if (rawMode.isEmpty()) return null
+      runCatching { RsiTelemetryMode.valueOf(rawMode) }.getOrNull()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+  }
+
   companion object {
     internal fun buildSortableEventDocId(
       prefix: String,
@@ -2108,6 +2166,119 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       val rand = (100..999).random()
       return if (cleanSalt.isNotEmpty()) "${cleanPrefix}_${paddedTs}_${cleanSalt}_${rand}"
       else "${cleanPrefix}_${paddedTs}_${rand}"
+    }
+  }
+}
+
+object RiftTelemetryUploader {
+  suspend fun uploadSessionToGoogleDrive(
+    uid: String,
+    payloadJson: String,
+    webhookUrl: String = com.example.BuildConfig.RIFT_TELEMETRY_WEBHOOK_URL,
+    token: String = com.example.BuildConfig.RIFT_TELEMETRY_TOKEN,
+  ): Pair<Boolean, Boolean> =
+    withContext(Dispatchers.IO) {
+      val cleanUrl = webhookUrl.trim()
+      val cleanToken = token.trim()
+      val cleanPayload = payloadJson.trim()
+      if (cleanUrl.isBlank() || cleanToken.isBlank() || cleanPayload.isBlank()) {
+        return@withContext false to false
+      }
+      var postConn: HttpURLConnection? = null
+      var followConn: HttpURLConnection? = null
+      try {
+        val body =
+          JSONObject()
+            .apply {
+              put("token", cleanToken)
+              put("uid", uid.trim().take(64))
+              put("payload", cleanPayload)
+            }
+            .toString()
+
+        postConn =
+          (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 7000
+            readTimeout = 9000
+            instanceFollowRedirects = false
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+          }
+        OutputStreamWriter(postConn.outputStream, Charsets.UTF_8).use { writer ->
+          writer.write(body)
+          writer.flush()
+        }
+
+        val initialCode = postConn.responseCode
+        val finalCode: Int
+        val responseBody: String
+        if (initialCode in listOf(301, 302, 303, 307, 308)) {
+          val location = postConn.getHeaderField("Location")?.trim().orEmpty()
+          postConn.disconnect()
+          postConn = null
+          if (location.isBlank()) {
+            return@withContext false to false
+          }
+          followConn =
+            (URL(location).openConnection() as HttpURLConnection).apply {
+              requestMethod = "GET"
+              connectTimeout = 7000
+              readTimeout = 9000
+              instanceFollowRedirects = true
+              setRequestProperty("Accept", "application/json")
+            }
+          finalCode = followConn.responseCode
+          responseBody = readResponseBodySafe(followConn, finalCode)
+        } else {
+          finalCode = initialCode
+          responseBody = readResponseBodySafe(postConn, initialCode)
+        }
+
+        if (finalCode == 429 || finalCode == 503) {
+          return@withContext false to true
+        }
+        val parsed = runCatching { JSONObject(responseBody) }.getOrNull()
+        if (parsed != null) {
+          if (parsed.optBoolean("quotaPause", false)) {
+            return@withContext false to true
+          }
+          if (parsed.optBoolean("ok", false)) {
+            return@withContext true to false
+          }
+        }
+        val lower = responseBody.lowercase(Locale.US)
+        val looksLikeQuota =
+          lower.contains("quota") ||
+            lower.contains("rate limit") ||
+            lower.contains("too many times") ||
+            lower.contains("exceeded")
+        if (looksLikeQuota) {
+          return@withContext false to true
+        }
+        false to false
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Throwable) {
+        false to false
+      } finally {
+        runCatching { postConn?.disconnect() }
+        runCatching { followConn?.disconnect() }
+      }
+    }
+
+  private fun readResponseBodySafe(conn: HttpURLConnection, code: Int): String {
+    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+    if (stream == null) return ""
+    return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+      val sb = StringBuilder()
+      var line = reader.readLine()
+      while (line != null && sb.length < 16_384) {
+        sb.append(line)
+        line = reader.readLine()
+      }
+      sb.toString()
     }
   }
 }

@@ -2,9 +2,12 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.ceil
+import kotlin.math.hypot
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -3513,14 +3516,16 @@ class LocalPilotPrefs(context: Context) {
       ed.putFloat(survivalKey("bot_max", sid, uid), kotlin.math.max(prevBotMax, cleanDuration))
     }
 
+    val savedRecord = record.copy(shipId = sid, shipName = cleanShipNameForId(sid), aliveDurationSec = cleanDuration)
     val recentKey = uidKey(KEY_RECENT_SHIP_LIVES_JSON, uid)
     val existingRecent = getRecentCompletedShipLives(uid).toMutableList()
-    existingRecent.add(0, record.copy(shipId = sid, shipName = cleanShipNameForId(sid), aliveDurationSec = cleanDuration))
+    existingRecent.add(0, savedRecord)
     val trimmed = existingRecent.take(60)
     val arr = JSONArray()
     trimmed.forEach { arr.put(it.toJson()) }
     ed.putString(recentKey, arr.toString())
     ed.apply()
+    appendLifeToActiveRsiSession(savedRecord)
   }
 
   fun getRecentCompletedShipLives(uid: String? = null): List<CompletedShipLifeRecord> {
@@ -3730,7 +3735,7 @@ class LocalPilotPrefs(context: Context) {
       )
     }
     sb.appendLine()
-    sb.appendLine("RecentLifeTimestampMs,Actor,Callsign,ShipId,ShipName,Mode,CustomGame,DamageTakenScalePct,WeaponFluxCostScalePct,AliveSec,EndReason,Elims,DamageDealt,DamageTaken")
+    sb.appendLine("RecentLifeTimestampMs,Actor,Callsign,ShipId,ShipName,Mode,CustomGame,DamageTakenScalePct,WeaponFluxCostScalePct,AliveSec,EndReason,Elims,DamageDealt,DamageTaken,AccuracyPct,RiftFrameBuild,KillerShip")
     for (rec in summary.recentLives) {
       val actor = when {
         rec.isLocalPilot -> "PILOT"
@@ -3740,7 +3745,7 @@ class LocalPilotPrefs(context: Context) {
       sb.appendLine(
         java.lang.String.format(
           java.util.Locale.US,
-          "%d,%s,%s,%d,%s,%s,%s,%d,%d,%.2f,%s,%d,%.1f,%.1f",
+          "%d,%s,%s,%d,%s,%s,%s,%d,%d,%.2f,%s,%d,%.1f,%.1f,%d,%s,%s",
           rec.timestampMs,
           actor,
           rec.callsign.replace(",", " "),
@@ -3755,22 +3760,28 @@ class LocalPilotPrefs(context: Context) {
           rec.killsInLife,
           rec.damageDealtInLife,
           rec.damageTakenInLife,
+          rec.accuracyPct,
+          rec.riftFrameBuildCode.replace(",", " "),
+          rec.killerShipName.replace(",", " "),
         )
       )
     }
     val hubTaps = getHubTapTelemetryHistory()
     sb.appendLine()
-    sb.appendLine("HubTapTimestampMs,TapXNorm,TapYNorm,ActiveHubView,TargetControlTag")
+    sb.appendLine("HubTapTimestampMs,TapXNorm,TapYNorm,ActiveHubView,TargetControlTag,IsDeadTap,RageCount,TapSequence")
     for (tap in hubTaps) {
       sb.appendLine(
         java.lang.String.format(
           java.util.Locale.US,
-          "%d,%.3f,%.3f,%s,%s",
+          "%d,%.3f,%.3f,%s,%s,%s,%d,%s",
           tap.timestampMs,
           tap.tapXNorm,
           tap.tapYNorm,
           tap.activeHubView.replace(",", " "),
           tap.targetControlTag.replace(",", " "),
+          if (tap.isDeadTap) "YES" else "NO",
+          tap.rageRepeatCount,
+          tap.tapSequenceString.replace(",", ";"),
         )
       )
     }
@@ -3850,6 +3861,7 @@ class LocalPilotPrefs(context: Context) {
     val tapsArr = JSONArray()
     hubTaps.forEach { tapsArr.put(it.toJson()) }
     root.put("hubTapTelemetry", tapsArr)
+    root.put("rsiGateStatus", evaluateRsiGateStatus().toJson())
     return root.toString(2)
   }
 
@@ -3955,7 +3967,7 @@ class LocalPilotPrefs(context: Context) {
     }
     sb.appendLine("</tbody></table>")
     sb.appendLine("<h2>RECENT COMPLETED LIVES LOG (LATEST ${summary.recentLives.size})</h2>")
-    sb.appendLine("<table id=\"lifeTable\"><thead><tr><th>TIME</th><th>ACTOR</th><th>HULL</th><th>MODE</th><th class=\"num\">DMG TAKEN %</th><th class=\"num\">FLUX COST %</th><th class=\"num\">ALIVE</th><th>END REASON</th><th class=\"num\">ELIMS</th><th class=\"num\">DMG DEALT</th><th class=\"num\">DMG TAKEN</th></tr></thead><tbody>")
+    sb.appendLine("<table id=\"lifeTable\"><thead><tr><th>TIME</th><th>ACTOR</th><th>HULL</th><th>MODE</th><th class=\"num\">DMG TAKEN %</th><th class=\"num\">FLUX COST %</th><th class=\"num\">ALIVE</th><th>END REASON</th><th class=\"num\">ELIMS</th><th class=\"num\">ACC %</th><th>FRAME BUILD</th><th>KILLER SHIP</th><th class=\"num\">DMG DEALT</th><th class=\"num\">DMG TAKEN</th></tr></thead><tbody>")
     for (rec in summary.recentLives) {
       val actor = when {
         rec.isLocalPilot -> "PILOT"
@@ -3974,18 +3986,25 @@ class LocalPilotPrefs(context: Context) {
           "<td class=\"num$aliveCls\">${formatSurvivalDurationSec(rec.aliveDurationSec)}</td>" +
           "<td>${esc(rec.endReason)}</td>" +
           "<td class=\"num\">${rec.killsInLife}</td>" +
+          "<td class=\"num\">${rec.accuracyPct}%</td>" +
+          "<td>${esc(rec.riftFrameBuildCode.ifBlank { "-" })}</td>" +
+          "<td>${esc(rec.killerShipName.ifBlank { "-" })}</td>" +
           "<td class=\"num\">${rec.damageDealtInLife.toInt()}</td>" +
           "<td class=\"num\">${rec.damageTakenInLife.toInt()}</td></tr>"
       )
     }
     sb.appendLine("</tbody></table>")
     sb.appendLine("<h2>RIFT HUB NON-TEXT TAP TELEMETRY (LATEST ${hubTaps.size})</h2>")
-    sb.appendLine("<table id=\"tapTable\"><thead><tr><th>TIME</th><th>ACTIVE HUB VIEW</th><th>TARGET CONTROL TAG</th><th class=\"num\">TAP X (0..1)</th><th class=\"num\">TAP Y (0..1)</th></tr></thead><tbody>")
+    sb.appendLine("<table id=\"tapTable\"><thead><tr><th>TIME</th><th>ACTIVE HUB VIEW</th><th>TARGET CONTROL TAG</th><th>DEAD TAP</th><th class=\"num\">RAGE</th><th>TAP SEQUENCE</th><th class=\"num\">TAP X (0..1)</th><th class=\"num\">TAP Y (0..1)</th></tr></thead><tbody>")
     for (tap in hubTaps) {
       val tStr = fmt.format(java.util.Date(tap.timestampMs))
       val vKey = esc(tap.activeHubView.uppercase(java.util.Locale.US))
+      val deadCls = if (tap.isDeadTap) " warn" else ""
       sb.appendLine(
         "<tr data-hubview=\"$vKey\"><td>${esc(tStr)}</td><td>${esc(tap.activeHubView)}</td><td>${esc(tap.targetControlTag)}</td>" +
+          "<td class=\"$deadCls\">${if (tap.isDeadTap) "YES" else "NO"}</td>" +
+          "<td class=\"num$deadCls\">x${tap.rageRepeatCount}</td>" +
+          "<td>${esc(tap.tapSequenceString.ifBlank { "-" })}</td>" +
           "<td class=\"num\">${String.format(java.util.Locale.US, "%.3f", tap.tapXNorm)}</td>" +
           "<td class=\"num\">${String.format(java.util.Locale.US, "%.3f", tap.tapYNorm)}</td></tr>"
       )
@@ -4160,6 +4179,454 @@ class LocalPilotPrefs(context: Context) {
     return existing.takeLast(12).joinToString(";").take(235)
   }
 
+  // ==================== BUILD #199 RSI TELEMETRY GATE, DEAD-TAP ENGINE & LOCAL OUTBOX ====================
+
+  private fun pacificDayStamp(nowMs: Long = System.currentTimeMillis()): Int {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("America/Los_Angeles"))
+    cal.timeInMillis = nowMs
+    return cal.get(Calendar.YEAR) * 10_000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+  }
+
+  fun computeNextMidnightPacificMs(nowMs: Long = System.currentTimeMillis()): Long {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("America/Los_Angeles"))
+    cal.timeInMillis = nowMs
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    cal.add(Calendar.DAY_OF_YEAR, 1)
+    return cal.timeInMillis
+  }
+
+  fun getRsiTelemetryMode(): RsiTelemetryMode {
+    val raw = userSettingsPrefs.getString(KEY_RSI_TELEMETRY_MODE, RsiTelemetryMode.AUTO.name) ?: RsiTelemetryMode.AUTO.name
+    return runCatching { RsiTelemetryMode.valueOf(raw.trim().uppercase(Locale.US)) }
+      .getOrDefault(RsiTelemetryMode.AUTO)
+  }
+
+  fun setRsiTelemetryMode(mode: RsiTelemetryMode) {
+    userSettingsPrefs.edit().putString(KEY_RSI_TELEMETRY_MODE, mode.name).apply()
+  }
+
+  fun getRsiDailyUploadCount(nowMs: Long = System.currentTimeMillis()): Int {
+    val today = pacificDayStamp(nowMs)
+    val storedDay = userSettingsPrefs.getInt(KEY_RSI_DAILY_UPLOAD_DAY, 0)
+    if (storedDay != today) {
+      userSettingsPrefs
+        .edit()
+        .putInt(KEY_RSI_DAILY_UPLOAD_DAY, today)
+        .putInt(KEY_RSI_DAILY_UPLOAD_COUNT, 0)
+        .apply()
+      return 0
+    }
+    return userSettingsPrefs.getInt(KEY_RSI_DAILY_UPLOAD_COUNT, 0).coerceAtLeast(0)
+  }
+
+  fun tripRsiQuotaPauseUntilMidnightPt(reason: String, nowMs: Long = System.currentTimeMillis()) {
+    val untilMs = computeNextMidnightPacificMs(nowMs)
+    val cleanReason = reason.trim().take(64).ifEmpty { "AUTO-PAUSED UNTIL PT RESET" }
+    userSettingsPrefs
+      .edit()
+      .putLong(KEY_RSI_QUOTA_PAUSED_UNTIL_MS, untilMs)
+      .putString(KEY_RSI_LAST_UPLOAD_ERROR, cleanReason)
+      .apply()
+  }
+
+  fun recordRsiUploadFailure(errorMsg: String) {
+    userSettingsPrefs
+      .edit()
+      .putString(KEY_RSI_LAST_UPLOAD_ERROR, errorMsg.trim().take(96))
+      .apply()
+  }
+
+  fun evaluateRsiGateStatus(
+    nowMs: Long = System.currentTimeMillis(),
+    activeOnlinePilots: Int = 1,
+  ): RsiTelemetryGateStatus {
+    val mode = getRsiTelemetryMode()
+    val rawPausedUntil = userSettingsPrefs.getLong(KEY_RSI_QUOTA_PAUSED_UNTIL_MS, 0L)
+    val isQuotaPaused = rawPausedUntil > nowMs
+    val effectivePausedUntil = if (isQuotaPaused) rawPausedUntil else 0L
+    val lastOkMs = userSettingsPrefs.getLong(KEY_RSI_LAST_UPLOAD_OK_MS, 0L).coerceAtLeast(0L)
+    val lastErr = userSettingsPrefs.getString(KEY_RSI_LAST_UPLOAD_ERROR, "") ?: ""
+    val hasPending = !peekPendingRsiOutboxJson().isNullOrBlank()
+    val (allowed, reason) =
+      when (mode) {
+        RsiTelemetryMode.OFF -> false to "OFF BY ARCHITECT"
+        RsiTelemetryMode.FORCE_ON ->
+          if (isQuotaPaused) false to "AUTO-PAUSED UNTIL PT RESET"
+          else true to ""
+        RsiTelemetryMode.AUTO ->
+          when {
+            isQuotaPaused -> false to "AUTO-PAUSED UNTIL PT RESET"
+            activeOnlinePilots > 25 -> false to "AUTO-PAUSED HIGH CONCURRENCY"
+            else -> true to ""
+          }
+      }
+    return RsiTelemetryGateStatus(
+      mode = mode,
+      isUploadAllowed = allowed,
+      pausedReason = reason,
+      pausedUntilMs = effectivePausedUntil,
+      hasPendingSession = hasPending,
+      lastUploadOkMs = lastOkMs,
+      lastUploadError = lastErr,
+    )
+  }
+
+  fun recordHubTapWithOutcome(
+    tapXNorm: Float,
+    tapYNorm: Float,
+    activeHubView: String,
+    targetControlTag: String,
+    stateChanged: Boolean,
+  ): HubTapTelemetryRecord {
+    val nowMs = System.currentTimeMillis()
+    val clampedX = tapXNorm.coerceIn(0f, 1f)
+    val clampedY = tapYNorm.coerceIn(0f, 1f)
+    val cleanView = activeHubView.trim().replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(24).ifEmpty { "HUB_MAIN" }
+    val cleanTag = targetControlTag.trim().replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(32).ifEmpty { "BACKGROUND" }
+    val existing = getHubTapTelemetryHistory().toMutableList()
+
+    var priorClusterCount = 0
+    for (prev in existing) {
+      if (nowMs - prev.timestampMs > 1800L) break
+      val dist = hypot((clampedX - prev.tapXNorm).toDouble(), (clampedY - prev.tapYNorm).toDouble()).toFloat()
+      if (dist <= 0.045f) {
+        priorClusterCount++
+      }
+    }
+    val rageCount = (priorClusterCount + 1).coerceIn(1, 99)
+    val isDeadTap = !stateChanged
+
+    val recentChain = existing.take(5).reversed()
+    val seqParts = mutableListOf<String>()
+    var prevTs = recentChain.firstOrNull()?.timestampMs ?: nowMs
+    for (item in recentChain) {
+      val delta = (item.timestampMs - prevTs).coerceAtLeast(0L)
+      prevTs = item.timestampMs
+      val token =
+        if (item.isDeadTap) {
+          String.format(
+            Locale.US,
+            "%s:DEAD@%.2f,%.2fx%d(%dms)",
+            item.activeHubView.take(14),
+            item.tapXNorm,
+            item.tapYNorm,
+            item.rageRepeatCount,
+            delta,
+          )
+        } else {
+          String.format(
+            Locale.US,
+            "%s:%s(%dms)",
+            item.activeHubView.take(14),
+            item.targetControlTag.take(14),
+            delta,
+          )
+        }
+      seqParts.add(token)
+    }
+    val currentDelta = if (recentChain.isEmpty()) 0L else (nowMs - prevTs).coerceAtLeast(0L)
+    val currentToken =
+      if (isDeadTap) {
+        String.format(
+          Locale.US,
+          "%s:DEAD@%.2f,%.2fx%d(%dms)",
+          cleanView.take(14),
+          clampedX,
+          clampedY,
+          rageCount,
+          currentDelta,
+        )
+      } else {
+        String.format(
+          Locale.US,
+          "%s:%s(%dms)",
+          cleanView.take(14),
+          cleanTag.take(14),
+          currentDelta,
+        )
+      }
+    seqParts.add(currentToken)
+    val rawSeq = seqParts.joinToString("->")
+    val tapSequence = if (rawSeq.length > 220) rawSeq.takeLast(220) else rawSeq
+
+    val cleanRecord =
+      HubTapTelemetryRecord(
+        timestampMs = nowMs,
+        tapXNorm = clampedX,
+        tapYNorm = clampedY,
+        activeHubView = cleanView,
+        targetControlTag = cleanTag,
+        stateChanged = stateChanged,
+        isDeadTap = isDeadTap,
+        rageRepeatCount = rageCount,
+        tapSequenceString = tapSequence,
+      )
+    existing.add(0, cleanRecord)
+    val capped = existing.take(120)
+    val arr = JSONArray()
+    capped.forEach { arr.put(it.toJson()) }
+    userSettingsPrefs.edit().putString(KEY_HUB_TAP_HISTORY_JSON, arr.toString()).apply()
+    appendTapToActiveRsiSession(cleanRecord)
+    return cleanRecord
+  }
+
+  private fun readActiveRsiSessionJsonObject(): JSONObject {
+    val raw = userSettingsPrefs.getString(KEY_RSI_ACTIVE_SESSION_JSON, null)
+    if (raw.isNullOrBlank()) return JSONObject()
+    return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+  }
+
+  private fun writeActiveRsiSessionJsonObject(obj: JSONObject) {
+    val existingSid = userSettingsPrefs.getString(KEY_RSI_ACTIVE_SESSION_ID, "") ?: ""
+    val activeSid = existingSid.ifBlank { SESSION_INSTANCE_ID }
+    userSettingsPrefs
+      .edit()
+      .putString(KEY_RSI_ACTIVE_SESSION_ID, activeSid)
+      .putString(KEY_RSI_ACTIVE_SESSION_JSON, obj.toString())
+      .apply()
+  }
+
+  fun appendLifeToActiveRsiSession(record: CompletedShipLifeRecord) {
+    val root = readActiveRsiSessionJsonObject()
+    val prevArr = root.optJSONArray("lives") ?: JSONArray()
+    val list = mutableListOf<JSONObject>()
+    for (i in 0 until prevArr.length()) {
+      prevArr.optJSONObject(i)?.let { list.add(it) }
+    }
+    list.add(record.toJson())
+    val trimmed = if (list.size > 35) list.takeLast(35) else list
+    val nextArr = JSONArray()
+    trimmed.forEach { nextArr.put(it) }
+    root.put("lives", nextArr)
+    writeActiveRsiSessionJsonObject(root)
+  }
+
+  private fun appendTapToActiveRsiSession(record: HubTapTelemetryRecord) {
+    val root = readActiveRsiSessionJsonObject()
+    val prevArr = root.optJSONArray("taps") ?: JSONArray()
+    val list = mutableListOf<JSONObject>()
+    for (i in 0 until prevArr.length()) {
+      prevArr.optJSONObject(i)?.let { list.add(it) }
+    }
+    list.add(record.toJson())
+    val trimmed = if (list.size > 48) list.takeLast(48) else list
+    val nextArr = JSONArray()
+    trimmed.forEach { nextArr.put(it) }
+    root.put("taps", nextArr)
+    writeActiveRsiSessionJsonObject(root)
+  }
+
+  fun mergePerfSnapshotIntoActiveRsiSession(snap: RsiControlAndPerfSnapshot) {
+    val root = readActiveRsiSessionJsonObject()
+    val existing = RsiControlAndPerfSnapshot.fromJson(root.optJSONObject("perf"))
+    val mergedAvgFps =
+      when {
+        existing.avgFps > 0f && snap.avgFps > 0f -> (existing.avgFps + snap.avgFps) * 0.5f
+        snap.avgFps > 0f -> snap.avgFps
+        else -> existing.avgFps
+      }
+    val mergedMinFps =
+      when {
+        existing.minFps > 0 && snap.minFps > 0 -> kotlin.math.min(existing.minFps, snap.minFps)
+        snap.minFps > 0 -> snap.minFps
+        else -> existing.minFps
+      }
+    val mergedLowFpsPct =
+      when {
+        existing.avgFps > 0f && snap.avgFps > 0f -> (existing.lowFpsPct + snap.lowFpsPct) * 0.5f
+        snap.avgFps > 0f -> snap.lowFpsPct
+        else -> existing.lowFpsPct
+      }
+    val mergedAbandoned =
+      (existing.abandonedFlowsCsv.split(",") + snap.abandonedFlowsCsv.split(","))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .joinToString(",")
+        .take(120)
+
+    val merged =
+      RsiControlAndPerfSnapshot(
+        combatMissTaps = existing.combatMissTaps + snap.combatMissTaps.coerceAtLeast(0),
+        secondaryDragAims = existing.secondaryDragAims + snap.secondaryDragAims.coerceAtLeast(0),
+        secondaryQuickTaps = existing.secondaryQuickTaps + snap.secondaryQuickTaps.coerceAtLeast(0),
+        secondaryCancels = existing.secondaryCancels + snap.secondaryCancels.coerceAtLeast(0),
+        avgFps = mergedAvgFps,
+        minFps = mergedMinFps,
+        lowFpsPct = mergedLowFpsPct,
+        netSnapBacks = existing.netSnapBacks + snap.netSnapBacks.coerceAtLeast(0),
+        netHostMigrations = existing.netHostMigrations + snap.netHostMigrations.coerceAtLeast(0),
+        netStallEvents = existing.netStallEvents + snap.netStallEvents.coerceAtLeast(0),
+        welcomeChoice = snap.welcomeChoice.ifBlank { existing.welcomeChoice },
+        maxHubGuideStep = kotlin.math.max(existing.maxHubGuideStep, snap.maxHubGuideStep),
+        maxPracticeStep = kotlin.math.max(existing.maxPracticeStep, snap.maxPracticeStep),
+        abandonedFlowsCsv = mergedAbandoned,
+        hudOverridesSummary = snap.hudOverridesSummary.ifBlank { existing.hudOverridesSummary },
+        deviceModel = snap.deviceModel.ifBlank { existing.deviceModel },
+        androidSdk = if (snap.androidSdk > 0) snap.androidSdk else existing.androidSdk,
+        screenBucket = if (snap.deviceModel.isNotBlank() || snap.androidSdk > 0) snap.screenBucket else existing.screenBucket,
+        lastNonFatalErrorTag = snap.lastNonFatalErrorTag.ifBlank { existing.lastNonFatalErrorTag },
+      )
+    root.put("perf", merged.toJson())
+    writeActiveRsiSessionJsonObject(root)
+  }
+
+  private fun buildCappedOutboxBundleJson(
+    callsign: String,
+    uid: String,
+    buildVersion: Int,
+    activeObj: JSONObject,
+    sealedAtMs: Long,
+  ): String {
+    val livesList = mutableListOf<JSONObject>()
+    activeObj.optJSONArray("lives")?.let { arr ->
+      for (i in 0 until arr.length()) {
+        arr.optJSONObject(i)?.let { livesList.add(it) }
+      }
+    }
+    val tapsList = mutableListOf<JSONObject>()
+    activeObj.optJSONArray("taps")?.let { arr ->
+      for (i in 0 until arr.length()) {
+        arr.optJSONObject(i)?.let { tapsList.add(it) }
+      }
+    }
+    val perfObj = activeObj.optJSONObject("perf") ?: RsiControlAndPerfSnapshot().toJson()
+
+    fun encode(): String {
+      val bundle = JSONObject()
+      bundle.put("schemaVersion", 1)
+      bundle.put("buildVersion", buildVersion)
+      bundle.put("uid", uid.trim().take(64))
+      bundle.put("callsign", callsign.trim().take(24))
+      bundle.put("sealedAtMs", sealedAtMs)
+      val lArr = JSONArray()
+      livesList.forEach { lArr.put(it) }
+      bundle.put("lives", lArr)
+      val tArr = JSONArray()
+      tapsList.forEach { tArr.put(it) }
+      bundle.put("taps", tArr)
+      bundle.put("perf", perfObj)
+      return bundle.toString()
+    }
+
+    var encoded = encode()
+    while (encoded.toByteArray(Charsets.UTF_8).size > 26_000 && (livesList.isNotEmpty() || tapsList.isNotEmpty())) {
+      if (tapsList.size > livesList.size && tapsList.isNotEmpty()) {
+        tapsList.removeAt(0)
+      } else if (livesList.isNotEmpty()) {
+        livesList.removeAt(0)
+      } else if (tapsList.isNotEmpty()) {
+        tapsList.removeAt(0)
+      }
+      encoded = encode()
+    }
+    return encoded
+  }
+
+  private fun hasAnyRsiSessionSamples(obj: JSONObject): Boolean {
+    val livesCount = obj.optJSONArray("lives")?.length() ?: 0
+    val tapsCount = obj.optJSONArray("taps")?.length() ?: 0
+    val hasPerf = obj.optJSONObject("perf") != null
+    return livesCount > 0 || tapsCount > 0 || hasPerf
+  }
+
+  fun sealPreviousSessionForNextLaunch(
+    callsign: String,
+    uid: String,
+    buildVersion: Int,
+    currentSessionId: String = SESSION_INSTANCE_ID,
+  ): Boolean {
+    val storedSid = userSettingsPrefs.getString(KEY_RSI_ACTIVE_SESSION_ID, "") ?: ""
+    if (storedSid.isBlank() || storedSid == currentSessionId) {
+      return false
+    }
+    val activeObj = readActiveRsiSessionJsonObject()
+    if (!hasAnyRsiSessionSamples(activeObj)) {
+      userSettingsPrefs
+        .edit()
+        .putString(KEY_RSI_ACTIVE_SESSION_ID, currentSessionId)
+        .remove(KEY_RSI_ACTIVE_SESSION_JSON)
+        .apply()
+      return false
+    }
+    val payload =
+      buildCappedOutboxBundleJson(
+        callsign = callsign,
+        uid = uid,
+        buildVersion = buildVersion,
+        activeObj = activeObj,
+        sealedAtMs = System.currentTimeMillis(),
+      )
+    userSettingsPrefs
+      .edit()
+      .putString(KEY_RSI_PENDING_OUTBOX_JSON, payload)
+      .putString(KEY_RSI_ACTIVE_SESSION_ID, currentSessionId)
+      .remove(KEY_RSI_ACTIVE_SESSION_JSON)
+      .apply()
+    return true
+  }
+
+  fun sealCurrentSessionForManualFlush(
+    callsign: String,
+    uid: String,
+    buildVersion: Int,
+  ): Boolean {
+    val activeObj = readActiveRsiSessionJsonObject()
+    if (hasAnyRsiSessionSamples(activeObj)) {
+      val payload =
+        buildCappedOutboxBundleJson(
+          callsign = callsign,
+          uid = uid,
+          buildVersion = buildVersion,
+          activeObj = activeObj,
+          sealedAtMs = System.currentTimeMillis(),
+        )
+      userSettingsPrefs
+        .edit()
+        .putString(KEY_RSI_PENDING_OUTBOX_JSON, payload)
+        .putString(KEY_RSI_ACTIVE_SESSION_ID, SESSION_INSTANCE_ID)
+        .remove(KEY_RSI_ACTIVE_SESSION_JSON)
+        .apply()
+      return true
+    }
+    if (!peekPendingRsiOutboxJson().isNullOrBlank()) {
+      return true
+    }
+    val emptyProbe =
+      buildCappedOutboxBundleJson(
+        callsign = callsign,
+        uid = uid,
+        buildVersion = buildVersion,
+        activeObj = JSONObject(),
+        sealedAtMs = System.currentTimeMillis(),
+      )
+    userSettingsPrefs
+      .edit()
+      .putString(KEY_RSI_PENDING_OUTBOX_JSON, emptyProbe)
+      .putString(KEY_RSI_ACTIVE_SESSION_ID, SESSION_INSTANCE_ID)
+      .apply()
+    return true
+  }
+
+  fun peekPendingRsiOutboxJson(): String? =
+    userSettingsPrefs.getString(KEY_RSI_PENDING_OUTBOX_JSON, null)?.takeIf { it.isNotBlank() }
+
+  fun clearPendingRsiOutboxOnAck(ackMs: Long = System.currentTimeMillis()) {
+    val today = pacificDayStamp(ackMs)
+    val prevCount = getRsiDailyUploadCount(ackMs)
+    userSettingsPrefs
+      .edit()
+      .remove(KEY_RSI_PENDING_OUTBOX_JSON)
+      .putLong(KEY_RSI_LAST_UPLOAD_OK_MS, ackMs)
+      .putString(KEY_RSI_LAST_UPLOAD_ERROR, "")
+      .putInt(KEY_RSI_DAILY_UPLOAD_DAY, today)
+      .putInt(KEY_RSI_DAILY_UPLOAD_COUNT, prevCount + 1)
+      .apply()
+  }
+
   companion object {
     val NON_PLAYER_SYNDICATE_TAGS: Set<String> =
       setOf(
@@ -4298,6 +4765,15 @@ class LocalPilotPrefs(context: Context) {
     private const val KEY_RIFT_CAPTURES = "career_rift_captures_v115"
     private const val KEY_PROG_UPDATED_AT_MS = "pilot_prog_updated_at_ms"
     private const val KEY_LOW_GRAPHICS_MODE = "rift_low_graphics_mode"
+    private const val KEY_RSI_TELEMETRY_MODE = "rsi_telemetry_mode_v199"
+    private const val KEY_RSI_QUOTA_PAUSED_UNTIL_MS = "rsi_quota_paused_until_ms_v199"
+    private const val KEY_RSI_LAST_UPLOAD_OK_MS = "rsi_last_upload_ok_ms_v199"
+    private const val KEY_RSI_LAST_UPLOAD_ERROR = "rsi_last_upload_error_v199"
+    private const val KEY_RSI_DAILY_UPLOAD_COUNT = "rsi_daily_upload_count_v199"
+    private const val KEY_RSI_DAILY_UPLOAD_DAY = "rsi_daily_upload_day_v199"
+    private const val KEY_RSI_ACTIVE_SESSION_ID = "rsi_active_session_id_v199"
+    private const val KEY_RSI_ACTIVE_SESSION_JSON = "rsi_active_session_json_v199"
+    private const val KEY_RSI_PENDING_OUTBOX_JSON = "rsi_pending_outbox_json_v199"
 
     val SESSION_INSTANCE_ID: String = UUID.randomUUID().toString()
 

@@ -23,6 +23,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1758,6 +1761,252 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must contain Build #192", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 192 })
     assertTrue("Changelog must contain Build #193", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 193 })
     assertTrue("Changelog must contain Build #194", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 194 })
+  }
+
+  @Test
+  fun build195_threeTierCombatRegen_closedBuffConservation_andFluxCoreBotSync() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+
+    // 1. Verify 3-tier combat Flux regen: 100% idle > 50% attacking > 25% taking fire
+    val p = testEngine.localPlayer
+    p.x = 1200f
+    p.y = 1200f
+    p.respawnTimer = 0f
+    p.empTimer = 0f
+    p.phaseShieldTimer = 0f
+    p.canFire = true
+    p.primaryAttackRegenTimer = 0f
+    p.damagedRegenTimer = 0f
+    p.flux = p.maxFlux * 0.40f
+    val beforeIdle = p.flux
+    testEngine.stepSimulation(0.10f)
+    val idleGain = p.flux - beforeIdle
+
+    p.primaryAttackRegenTimer = 0.85f
+    p.damagedRegenTimer = 0f
+    p.flux = p.maxFlux * 0.40f
+    val beforeAttack = p.flux
+    testEngine.stepSimulation(0.10f)
+    val attackGain = p.flux - beforeAttack
+
+    p.primaryAttackRegenTimer = 0f
+    p.damagedRegenTimer = 1.50f
+    p.flux = p.maxFlux * 0.40f
+    val beforeDamaged = p.flux
+    testEngine.stepSimulation(0.10f)
+    val damagedGain = p.flux - beforeDamaged
+
+    assertTrue("Idle Flux regen ($idleGain) must exceed 50% attacking regen ($attackGain)", idleGain > attackGain * 1.5f)
+    assertTrue("Attacking 50% regen ($attackGain) must exceed 25% damaged regen ($damagedGain)", attackGain > damagedGain * 1.5f)
+    assertTrue("Damaged 25% regen ($damagedGain) must remain positive", damagedGain > 0f)
+
+    // 2. Verify closed 2x-ships buff conservation & drop-on-death release
+    val victimBot = testEngine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
+    victimBot.x = 1350f
+    victimBot.y = 1350f
+    victimBot.phaseShieldTimer = 0f
+    victimBot.flux = 40f
+    victimBot.specialWeaponType = "SWARM_DRONES"
+    victimBot.specialWeaponCharges = 2
+    victimBot.specialWeaponStacks = 2
+    victimBot.hasBouncingBulletsUpgrade = true
+    assertEquals(testEngine.ships.size * 2, testEngine.computeTotalRiftBuffBudget())
+    assertTrue("Victim bot must hold >= 3 counted buffs before death", testEngine.countHeldBuffs(victimBot) >= 3)
+    testEngine.greens.clear()
+    testEngine.pendingBuffSpawns.clear()
+    testEngine.applyProjectileDamage(
+      target = victimBot,
+      attackerId = p.id,
+      attackerIsHuman = true,
+      rawDamage = 600f,
+      impactAngle = 0f,
+    )
+    assertTrue(
+      "Eliminated buff-carrying ship must release crates back into the playfield (greens=${testEngine.greens.size})",
+      testEngine.greens.size >= 2,
+    )
+    assertTrue(
+      "Released playfield crates (${testEngine.greens.size}) must obey 2x-ships conservation cap (${testEngine.computeTotalRiftBuffBudget()})",
+      testEngine.greens.size + testEngine.countTotalHeldBuffsInRift() <= testEngine.computeTotalRiftBuffBudget(),
+    )
+
+    // 3. Verify Flux Core carrier strict entity-ID matching (no shipId aliasing) & host BOT_HIT relay
+    testEngine.deployToRankedMode(RankedGameMode.FLUX_CORE)
+    val carrier = testEngine.localPlayer
+    val sameHullBot = testEngine.ships.first { !it.isLocalPlayer }
+    sameHullBot.x = 1350f
+    sameHullBot.y = 1350f
+    sameHullBot.shipId = carrier.shipId
+    sameHullBot.spec = carrier.spec
+    sameHullBot.respawnTimer = 0f
+    sameHullBot.phaseShieldTimer = 0f
+    testEngine.fluxCoreCarrierEntityId = carrier.id
+    testEngine.fluxCoreOrb.overchargeTier = 10
+    assertNotEquals("Carrier and same-hull bot must have distinct entity IDs", carrier.id, sameHullBot.id)
+    assertEquals(carrier.id, testEngine.fluxCoreCarrierEntityId)
+
+    val botFluxBefore = sameHullBot.flux
+    testEngine.applyIncomingCombatEvents(
+      events =
+        listOf(
+          com.example.data.SectorCombatEvent(
+            id = "evt_bot_hit_195",
+            sectorId = testEngine.activeMatchSectorTag(),
+            senderUid = "remote_human_alpha",
+            senderCallsign = "ALLY_TEST",
+            targetUid = sameHullBot.id,
+            eventType = "BOT_HIT",
+            damage = 180L,
+            weaponLabel = "Plasma Cannon",
+            createdAtMs = System.currentTimeMillis(),
+          )
+        ),
+      currentUid = "local_host_uid",
+    )
+    assertTrue(
+      "Host engine must apply inbound BOT_HIT damage to matching bot entity",
+      sameHullBot.flux < botFluxBefore - 100f,
+    )
+  }
+
+  @Test
+  fun build201_rsiNextLaunchOutbox_deadTapRageClustering_andFailsafeGate() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val prefs = LocalPilotPrefs(ctx)
+
+    // 1. Verify CompletedShipLifeRecord & RsiControlAndPerfSnapshot JSON round-trips
+    val lifeRecord =
+      com.example.data.CompletedShipLifeRecord(
+        timestampMs = 1_760_000_000_000L,
+        shipId = 10,
+        shipName = "RIFT FRAME",
+        isLocalPilot = true,
+        isHuman = true,
+        callsign = "TESTPILOT",
+        modeId = "SECTOR_CONVERGENCE",
+        aliveDurationSec = 95f,
+        endReason = "ELIMINATED",
+        killsInLife = 4,
+        damageDealtInLife = 3400f,
+        damageTakenInLife = 1900f,
+        buildVersion = 201,
+        primaryArchetype = "RAIL_BEAM",
+        secondaryType = "SWARM_DRONES",
+        riftFrameBuildCode = "S12/T10/R10/F18/G14",
+        shotsFired = 40,
+        shotsHit = 22,
+        accuracyPct = 55,
+        pvpKillsInLife = 2,
+        botKillsInLife = 2,
+        secondaryUses = 3,
+        specialUses = 1,
+        repelUses = 2,
+        bankShotHits = 4,
+        buffsCollectedInLife = 3,
+        heldBuffsAtDeath = 1,
+        avgDuelSec = 6.4f,
+        fluxStarvedSec = 2.1f,
+        regenIdleSec = 41.0f,
+        regenAttackSec = 29.0f,
+        regenDamagedSec = 18.0f,
+        regenEmpSec = 1.2f,
+        killerShipId = 6,
+        killerShipName = "UMBRA",
+        killerWeaponLabel = "Rail Cannon",
+        humanCountInMatch = 3,
+        botCountInMatch = 5,
+        resonanceBracket = 300,
+      )
+    val parsedLife = com.example.data.CompletedShipLifeRecord.fromJson(lifeRecord.toJson())
+    assertNotNull(parsedLife)
+    assertEquals(201, parsedLife.buildVersion)
+    assertEquals("S12/T10/R10/F18/G14", parsedLife.riftFrameBuildCode)
+    assertEquals(55, parsedLife.accuracyPct)
+    assertEquals("UMBRA", parsedLife.killerShipName)
+    assertEquals(4, parsedLife.bankShotHits)
+
+    // 2. Verify dead-tap detection, rage-tap clustering, and compact <= 220 char rolling tap sequence
+    val t1 = prefs.recordHubTapWithOutcome(0.42f, 0.51f, "HANGAR_BAY", "LEFT_SHELF_UPPER_HANGAR_BAY", stateChanged = false)
+    val t2 = prefs.recordHubTapWithOutcome(0.43f, 0.52f, "HANGAR_BAY", "LEFT_SHELF_UPPER_HANGAR_BAY", stateChanged = false)
+    val t3 = prefs.recordHubTapWithOutcome(0.425f, 0.515f, "HANGAR_BAY", "LEFT_SHELF_UPPER_HANGAR_BAY", stateChanged = true)
+    assertTrue("Unchanged UI state tap must be flagged as dead tap", t1.isDeadTap)
+    assertTrue("Second rapid tap near same coordinate must increment rageRepeatCount", t2.rageRepeatCount >= 2)
+    assertTrue("Third rapid tap near same coordinate must cluster rageRepeatCount >= 3", t3.rageRepeatCount >= 3)
+    assertFalse("State-changing tap must not be flagged as dead tap", t3.isDeadTap)
+    assertTrue("Rolling tap sequence must be populated and <= 220 chars", t3.tapSequenceString.isNotBlank() && t3.tapSequenceString.length <= 220)
+
+    // 3. Verify local-first session sealing on simulated next launch, <= 26 KB cap, and clear on ack
+    prefs.recordCompletedShipLife(lifeRecord, uid = "pilot_201")
+    prefs.mergePerfSnapshotIntoActiveRsiSession(
+      com.example.data.RsiControlAndPerfSnapshot(
+        combatMissTaps = 3,
+        secondaryDragAims = 5,
+        secondaryQuickTaps = 2,
+        secondaryCancels = 1,
+        avgFps = 59.2f,
+        minFps = 51,
+        lowFpsPct = 2.0f,
+        welcomeChoice = "GUIDED_TUTORIAL",
+        maxHubGuideStep = 4,
+      )
+    )
+    val sealed =
+      prefs.sealPreviousSessionForNextLaunch(
+        callsign = "TESTPILOT",
+        uid = "pilot_201",
+        buildVersion = 201,
+        currentSessionId = "simulated_next_launch_session_201",
+      )
+    assertTrue("Previous active session with data must seal into next-launch outbox", sealed)
+    val outboxJson = prefs.peekPendingRsiOutboxJson()
+    assertNotNull("Pending RSI outbox JSON must exist after sealing", outboxJson)
+    assertTrue(
+      "Sealed RSI outbox JSON must stay <= 26,000 UTF-8 bytes",
+      outboxJson!!.toByteArray(Charsets.UTF_8).size <= 26_000,
+    )
+    val parsedOutbox = org.json.JSONObject(outboxJson)
+    assertEquals(201, parsedOutbox.optInt("buildVersion"))
+    assertTrue("Outbox must contain lives array", parsedOutbox.optJSONArray("lives")!!.length() >= 1)
+    assertTrue("Outbox must contain taps array", parsedOutbox.optJSONArray("taps")!!.length() >= 1)
+
+    val nowMs = System.currentTimeMillis()
+    prefs.clearPendingRsiOutboxOnAck(nowMs)
+    assertNull("Pending outbox must clear after Drive ACK", prefs.peekPendingRsiOutboxJson())
+    assertTrue("Daily upload counter must increment after ACK", prefs.getRsiDailyUploadCount(nowMs) >= 1)
+
+    // 4. Verify RsiTelemetryGate AUTO (<= 25 pilots vs > 25), OFF, FORCE_ON, and midnight PT quota pause
+    prefs.setRsiTelemetryMode(com.example.data.RsiTelemetryMode.AUTO)
+    val gateAutoOk = prefs.evaluateRsiGateStatus(nowMs = nowMs, activeOnlinePilots = 12)
+    assertTrue("AUTO mode must allow upload at 12 online pilots", gateAutoOk.isUploadAllowed)
+
+    val gateAutoHighTraffic = prefs.evaluateRsiGateStatus(nowMs = nowMs, activeOnlinePilots = 26)
+    assertFalse("AUTO mode must auto-pause above 25 online pilots", gateAutoHighTraffic.isUploadAllowed)
+
+    prefs.setRsiTelemetryMode(com.example.data.RsiTelemetryMode.OFF)
+    val gateOff = prefs.evaluateRsiGateStatus(nowMs = nowMs, activeOnlinePilots = 1)
+    assertFalse("OFF mode must block uploads", gateOff.isUploadAllowed)
+    assertEquals("OFF BY ARCHITECT", gateOff.pausedReason)
+
+    prefs.setRsiTelemetryMode(com.example.data.RsiTelemetryMode.FORCE_ON)
+    val gateForceOn = prefs.evaluateRsiGateStatus(nowMs = nowMs, activeOnlinePilots = 40)
+    assertTrue("FORCE_ON must override high-traffic auto pause", gateForceOn.isUploadAllowed)
+
+    prefs.tripRsiQuotaPauseUntilMidnightPt("DRIVE QUOTA BACKOFF", nowMs = nowMs)
+    val gateQuotaPaused = prefs.evaluateRsiGateStatus(nowMs = nowMs, activeOnlinePilots = 1)
+    assertFalse("Quota pause must halt uploads until midnight PT even under FORCE_ON", gateQuotaPaused.isUploadAllowed)
+    assertTrue("Quota pause timestamp must be in the future", gateQuotaPaused.pausedUntilMs > nowMs)
+
+    // 5. Verify version lockstep & cumulative changelog preservation
+    assertTrue("Build version must be at least 201", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 201)
+    assertTrue("Changelog must contain Build #198", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 198 })
+    assertTrue("Changelog must contain Build #199", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 199 })
+    assertTrue("Changelog must contain Build #200", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 200 })
+    assertTrue("Changelog must contain Build #201", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 201 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
 }
 

@@ -182,6 +182,16 @@ class RiftArenaView(
   var currentFps: Int = 60
     private set
 
+  // Build #200: Zero-allocation RSI combat ergonomics & FPS counters
+  private var combatMissTapCount: Int = 0
+  private var secondaryDragAimCount: Int = 0
+  private var secondaryQuickTapCount: Int = 0
+  private var secondaryCancelCount: Int = 0
+  private var fpsSampleSum: Int = 0
+  private var fpsSampleCount: Int = 0
+  private var minFpsObserved: Int = Int.MAX_VALUE
+  private var lowFpsSampleCount: Int = 0
+
   // Camera state (stationary on death)
   private var camX: Float = engine.localPlayer.x
   private var camY: Float = engine.localPlayer.y
@@ -1058,6 +1068,12 @@ class RiftArenaView(
     fpsAccumSec += dt
     if (fpsAccumSec >= 0.35f) {
       currentFps = ((fpsFrameCount / fpsAccumSec).toInt()).coerceIn(30, 120)
+      if (!isHubOverwatchMode && !isModalOverlayOpen) {
+        fpsSampleSum += currentFps
+        fpsSampleCount++
+        if (currentFps < minFpsObserved) minFpsObserved = currentFps
+        if (currentFps < 50) lowFpsSampleCount++
+      }
       fpsFrameCount = 0
       fpsAccumSec = 0f
       onHudTelemetryTick(currentFps)
@@ -5553,6 +5569,17 @@ class RiftArenaView(
           engine.autoBraking = false
           return true
         }
+
+        // Build #200: Right-half combat cluster miss-tap ergonomics counter (zero heap allocation)
+        val inCombatClusterHalf = if (swappedControls) x < width * 0.48f else x > width * 0.52f
+        if (
+          !isHubOverwatchMode &&
+            !isModalOverlayOpen &&
+            !RiftCalibrationState.isUiUnlockedForDragging &&
+            inCombatClusterHalf
+        ) {
+          combatMissTapCount++
+        }
       }
 
       MotionEvent.ACTION_MOVE -> {
@@ -5730,7 +5757,10 @@ class RiftArenaView(
         }
         if (pointerId == bombPointerId || action == MotionEvent.ACTION_CANCEL) {
           val isBeamBomb = p.spec.bombType == "LANCE_BEAM" || p.spec.bombType == "TRACTOR_BEAM"
-          if (action != MotionEvent.ACTION_CANCEL && !engine.isBombCancelActive) {
+          if (action == MotionEvent.ACTION_CANCEL || engine.isBombCancelActive) {
+            secondaryCancelCount++
+          } else {
+            if (bombHasExitedDeadzone) secondaryDragAimCount++ else secondaryQuickTapCount++
             if (isBeamBomb) {
               // Crisp tap toggles Lance/Tractor ON or OFF; dragging already fired & steered the beam live
               if (!bombHasExitedDeadzone) {
@@ -5763,7 +5793,10 @@ class RiftArenaView(
               else -> RiftCodex.normalizeSpecialBuffId(p.specialWeaponType)
             }
           val isBeamSpecial = normSpec == "LANCE_BEAM" || normSpec == "TRACTOR_BEAM"
-          if (action != MotionEvent.ACTION_CANCEL && !engine.isSpecialCancelActive) {
+          if (action == MotionEvent.ACTION_CANCEL || engine.isSpecialCancelActive) {
+            secondaryCancelCount++
+          } else {
+            if (specialHasExitedDeadzone) secondaryDragAimCount++ else secondaryQuickTapCount++
             if (isBeamSpecial) {
               if (!specialHasExitedDeadzone) {
                 val tapAim = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
@@ -5784,6 +5817,68 @@ class RiftArenaView(
       }
     }
     return true
+  }
+
+  fun drainCombatAndPerfSnapshot(
+    engine: RiftGameEngine,
+    context: Context,
+  ): com.example.data.RsiControlAndPerfSnapshot {
+    val missTaps = combatMissTapCount
+    val dragAims = secondaryDragAimCount
+    val quickTaps = secondaryQuickTapCount
+    val cancels = secondaryCancelCount
+    val sampleCnt = fpsSampleCount
+    val avgFps = if (sampleCnt > 0) fpsSampleSum.toFloat() / sampleCnt.toFloat() else 0f
+    val minFps = if (sampleCnt > 0 && minFpsObserved != Int.MAX_VALUE) minFpsObserved else 0
+    val lowFpsPct = if (sampleCnt > 0) (lowFpsSampleCount.toFloat() * 100f) / sampleCnt.toFloat() else 0f
+
+    combatMissTapCount = 0
+    secondaryDragAimCount = 0
+    secondaryQuickTapCount = 0
+    secondaryCancelCount = 0
+    fpsSampleSum = 0
+    fpsSampleCount = 0
+    minFpsObserved = Int.MAX_VALUE
+    lowFpsSampleCount = 0
+
+    val (snapBacks, hostMigrations, stallEvents) = engine.drainNetcodeTelemetryDeltas()
+    val mmHide = if (RiftCalibrationState.minimapHidden) 1 else 0
+    val mmScale = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.bottomConsoleScale)
+    val arcScale = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.combatArcScale)
+    val lStick = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.leftStickScale)
+    val tSens = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.touchJoystickSensitivity)
+    val pSens = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.gamepadStickSensitivity)
+    val zoom = String.format(java.util.Locale.US, "%.2f", RiftCalibrationState.cameraZoomScale)
+    val pad = if (RiftCalibrationState.gamepadConnected) 1 else 0
+    val lowGfx = if (RiftSpriteBaker.lowGraphicsMode) 1 else 0
+    val hudSummary =
+      "mmHide=$mmHide,mmScale=$mmScale,arcScale=$arcScale,lStick=$lStick,tSens=$tSens,pSens=$pSens,zoom=$zoom,pad=$pad,lowGfx=$lowGfx"
+    val smallestWidthDp = context.resources.configuration.smallestScreenWidthDp
+    val screenBucket = if (smallestWidthDp >= 600) "tablet" else "phone"
+    val maxPracticeStep =
+      if (engine.practiceTutorialActive || engine.practiceTutorialStepIndex > 0) {
+        engine.practiceTutorialStepIndex + 1
+      } else {
+        0
+      }
+
+    return com.example.data.RsiControlAndPerfSnapshot(
+      combatMissTaps = missTaps,
+      secondaryDragAims = dragAims,
+      secondaryQuickTaps = quickTaps,
+      secondaryCancels = cancels,
+      avgFps = avgFps,
+      minFps = minFps,
+      lowFpsPct = lowFpsPct,
+      netSnapBacks = snapBacks,
+      netHostMigrations = hostMigrations,
+      netStallEvents = stallEvents,
+      maxPracticeStep = maxPracticeStep,
+      hudOverridesSummary = hudSummary.take(160),
+      deviceModel = (android.os.Build.MODEL ?: "UNKNOWN").take(28),
+      androidSdk = android.os.Build.VERSION.SDK_INT,
+      screenBucket = screenBucket,
+    )
   }
 
   private fun drawAbilityAimGhost(
