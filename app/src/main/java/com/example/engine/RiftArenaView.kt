@@ -432,19 +432,7 @@ class RiftArenaView(
       style = Paint.Style.STROKE
       strokeCap = Paint.Cap.ROUND
     }
-  private val aegisArcPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-    }
-  private val magnetTetherPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeWidth = 2.0f
-      pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
-    }
   private val conduitArcRect = RectF()
-  private val aegisArcRect = RectF()
   private val hexShieldClipPath = Path()
   private val hexShieldGridPath = Path()
   private val hexShieldFillPaint =
@@ -2738,85 +2726,30 @@ class RiftArenaView(
       val lateralScaleY = kotlin.math.abs(cosRoll).coerceAtLeast(0.28f) * drawScale
       val rollSkewY = sinRoll * 0.14f
 
-      // 10a-0. Grounded 2.5D Under-Ship Tactical Readability Ring (Self / Ally / Enemy + Leader Crown)
-      if (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f) {
+      // 10a-0. Crisp Local-Ship Forward Heading Chevron only (stripped heavy concentric round rings for clean fighter silhouettes)
+      if (s.isLocalPlayer && (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f)) {
         val ringAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor else 1.0f
-        val groundY = s.y + 4.5f * RiftCalibrationState.shipScale
-        val isResLeader = s.bounty >= RiftCalibrationState.hvtBountyThreshold
-        canvas.save()
-        canvas.translate(s.x, groundY)
-        // Perspective 2.5D ground-plane foreshortening beneath the banking ship
-        canvas.scale(1.0f, 0.80f)
-        if (s.isLocalPlayer) {
-          val outerR = 45f * RiftCalibrationState.shipScale
-          val innerR = 37f * RiftCalibrationState.shipScale
-          anomalyFillPaint.color = Color.argb((26 * ringAlphaScale).roundToInt().coerceIn(0, 80), 0, 245, 212)
-          canvas.drawCircle(0f, 0f, outerR + 3f, anomalyFillPaint)
-          bombRingPaint.strokeWidth = 2.4f
-          bombRingPaint.color = Color.argb((220 * ringAlphaScale).roundToInt().coerceIn(0, 255), 0, 245, 212)
-          canvas.drawCircle(0f, 0f, outerR, bombRingPaint)
-          bombRingPaint.strokeWidth = 1.4f
-          bombRingPaint.color = Color.argb((150 * ringAlphaScale).roundToInt().coerceIn(0, 255), 56, 189, 248)
-          canvas.drawCircle(0f, 0f, innerR, bombRingPaint)
-
-          // Crisp Forward Heading Chevron anchored to local hull nose
-          val noseX = cos(renderHeadingRad)
-          val noseY = sin(renderHeadingRad)
-          val perpX = -noseY
-          val perpY = noseX
-          val tipDist = outerR + 11.5f * RiftCalibrationState.shipScale
-          val baseDist = outerR + 3.0f * RiftCalibrationState.shipScale
-          val wingHalf = 7.5f * RiftCalibrationState.shipScale
-          val tipX = noseX * tipDist
-          val tipY = noseY * tipDist
-          val leftX = noseX * baseDist + perpX * wingHalf
-          val leftY = noseY * baseDist + perpY * wingHalf
-          val rightX = noseX * baseDist - perpX * wingHalf
-          val rightY = noseY * baseDist - perpY * wingHalf
-          bombRingPaint.strokeWidth = 2.8f
-          bombRingPaint.color = Color.argb((245 * ringAlphaScale).roundToInt().coerceIn(0, 255), 0, 245, 212)
-          canvas.drawLine(leftX, leftY, tipX, tipY, bombRingPaint)
-          canvas.drawLine(rightX, rightY, tipX, tipY, bombRingPaint)
-          bombRingPaint.strokeWidth = 2.2f
-        } else if (isFriendly) {
-          val allyR = 41f * RiftCalibrationState.shipScale
-          anomalyFillPaint.color = Color.argb((22 * ringAlphaScale).roundToInt().coerceIn(0, 70), 56, 189, 248)
-          canvas.drawCircle(0f, 0f, allyR + 2f, anomalyFillPaint)
-          bombRingPaint.strokeWidth = 2.1f
-          bombRingPaint.color = Color.argb((205 * ringAlphaScale).roundToInt().coerceIn(0, 255), 56, 189, 248)
-          canvas.drawCircle(0f, 0f, allyR, bombRingPaint)
-          val tickIn = allyR - 3.5f * RiftCalibrationState.shipScale
-          val tickOut = allyR + 3.5f * RiftCalibrationState.shipScale
-          bombRingPaint.strokeWidth = 1.8f
-          bombRingPaint.color = Color.argb((185 * ringAlphaScale).roundToInt().coerceIn(0, 255), 96, 165, 250)
-          canvas.drawLine(tickIn, 0f, tickOut, 0f, bombRingPaint)
-          canvas.drawLine(-tickOut, 0f, -tickIn, 0f, bombRingPaint)
-          canvas.drawLine(0f, tickIn, 0f, tickOut, bombRingPaint)
-          canvas.drawLine(0f, -tickOut, 0f, -tickIn, bombRingPaint)
-          bombRingPaint.strokeWidth = 2.2f
-        } else {
-          val enemyR = 41f * RiftCalibrationState.shipScale
-          anomalyFillPaint.color = Color.argb((20 * ringAlphaScale).roundToInt().coerceIn(0, 68), 251, 113, 133)
-          canvas.drawCircle(0f, 0f, enemyR + 2f, anomalyFillPaint)
-          bombRingPaint.strokeWidth = 2.0f
-          bombRingPaint.color = Color.argb((200 * ringAlphaScale).roundToInt().coerceIn(0, 255), 251, 113, 133)
-          canvas.drawCircle(0f, 0f, enemyR, bombRingPaint)
-          if (isResLeader) {
-            val crownR = enemyR + 5.8f * RiftCalibrationState.shipScale
-            arcRect.set(-crownR, -crownR, crownR, crownR)
-            val crownSpin = (tSec * 38f) % 360f
-            bombRingPaint.strokeWidth = 2.3f
-            bombRingPaint.color = Color.argb((230 * ringAlphaScale).roundToInt().coerceIn(0, 255), 250, 204, 21)
-            for (seg in 0 until 4) {
-              canvas.drawArc(arcRect, crownSpin + seg * 90f, 46f, false, bombRingPaint)
-            }
-          }
-          bombRingPaint.strokeWidth = 2.2f
-        }
-        canvas.restore()
+        val noseX = cos(renderHeadingRad)
+        val noseY = sin(renderHeadingRad)
+        val perpX = -noseY
+        val perpY = noseX
+        val tipDist = 52f * RiftCalibrationState.shipScale
+        val baseDist = 44f * RiftCalibrationState.shipScale
+        val wingHalf = 6.5f * RiftCalibrationState.shipScale
+        val tipX = s.x + noseX * tipDist
+        val tipY = s.y + noseY * tipDist
+        val leftX = s.x + noseX * baseDist + perpX * wingHalf
+        val leftY = s.y + noseY * baseDist + perpY * wingHalf
+        val rightX = s.x + noseX * baseDist - perpX * wingHalf
+        val rightY = s.y + noseY * baseDist - perpY * wingHalf
+        bombRingPaint.strokeWidth = 2.4f
+        bombRingPaint.color = Color.argb((225 * ringAlphaScale).roundToInt().coerceIn(0, 255), 0, 245, 212)
+        canvas.drawLine(leftX, leftY, tipX, tipY, bombRingPaint)
+        canvas.drawLine(rightX, rightY, tipX, tipY, bombRingPaint)
+        bombRingPaint.strokeWidth = 2.2f
       }
 
-      // 10a-1. Plasma Shield Corona, Aegis Plating Orbital Armor Arcs & Magnet Field Crate Tethers
+      // 10a-1. Active Plasma Shield Corona ONLY when Plasma Shield is engaged (orbiting passive Aegis/Magnet clutter stripped)
       if (s.plasmaShieldActive) {
         val stacks = s.plasmaShieldStacks.coerceIn(1, 3)
         val auraR = 210f + 30f * (stacks - 1)
@@ -2830,38 +2763,6 @@ class RiftArenaView(
         plasmaCoronaRingPaint.strokeWidth = 2.0f
         plasmaCoronaRingPaint.color = Color.argb(175, 249, 115, 22)
         canvas.drawCircle(s.x, s.y, drawnR * (0.76f + 0.05f * cos(tSec * 14f)), plasmaCoronaRingPaint)
-      }
-
-      if (s.damageShieldStacks > 0) {
-        val stacks = s.damageShieldStacks.coerceIn(1, 3)
-        val plateR = 52f * RiftCalibrationState.shipScale
-        aegisArcRect.set(s.x - plateR, s.y - plateR, s.x + plateR, s.y + plateR)
-        val segCount = stacks * 2
-        val stepDeg = 360f / segCount
-        val sweepDeg = stepDeg * 0.58f
-        val spinDeg = (tSec * 34f) % 360f
-        aegisArcPaint.strokeWidth = 3.0f + stacks * 0.45f
-        for (seg in 0 until segCount) {
-          aegisArcPaint.color = if (seg % 2 == 0) Color.argb(220, 250, 204, 21) else Color.argb(205, 56, 189, 248)
-          canvas.drawArc(aegisArcRect, spinDeg + seg * stepDeg, sweepDeg, false, aegisArcPaint)
-        }
-      }
-
-      if (s.pickupMagnetStacks > 0) {
-        val basePickupDist = if (s.isLocalPlayer) s.radius + 60f else s.radius + 20f
-        val magnetMult =
-          when (s.pickupMagnetStacks) {
-            1 -> 1.55f
-            2 -> 2.10f
-            else -> 2.70f
-          }
-        val pullRange = basePickupDist * magnetMult * 2.1f
-        magnetTetherPaint.color = Color.argb(125, 56, 189, 248)
-        for (gr in engine.greens) {
-          if (hypot(gr.x - s.x, gr.y - s.y) <= pullRange) {
-            canvas.drawLine(s.x, s.y, gr.x, gr.y, magnetTetherPaint)
-          }
-        }
       }
 
       // 10a. Offset 3D Silhouette Drop-Shadow beneath the banking/rolling ship
@@ -2985,14 +2886,6 @@ class RiftArenaView(
         bombRingPaint.color = Color.argb(235, 0, 245, 212)
         canvas.drawCircle(s.x, s.y, 50f * RiftCalibrationState.shipScale, bombRingPaint)
         bombRingPaint.strokeWidth = 2.2f
-      }
-      if (s.sniperOverchargeReady) {
-        bombRingPaint.color = Color.argb(210, 56, 189, 248)
-        canvas.drawCircle(s.x, s.y, 46f * RiftCalibrationState.shipScale, bombRingPaint)
-      }
-      if (s.rocketBoostTimer > 0f) {
-        bombRingPaint.color = Color.argb(215, 249, 115, 22)
-        canvas.drawCircle(s.x, s.y, 48f * RiftCalibrationState.shipScale, bombRingPaint)
       }
       if (engine.isFluxCoreRulesActive() && engine.fluxCoreCarrierEntityId == s.id) {
         val pulse = 0.5f + 0.5f * sin(engine.fluxCoreOrb.pulsePhase * 1.6f)
@@ -4932,8 +4825,8 @@ class RiftArenaView(
     shadowMatrix.postTranslate(wCx + ex, wCy + ey)
     canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
 
-    // 2. Crisp 224x224 Normal-Mapped 5-Stop Metallic / Sunlit-Basalt Obstacle Sprite centered at (wCx, wCy)
-    val obsAlpha = (255f * obsRec.surfaceOpacity.coerceIn(0.35f, 1.0f)).roundToInt().coerceIn(90, 255)
+    // 2. Crisp 224x224 Normal-Mapped Obstacle Sprite at calmer luminance (alpha 228) so ships & projectiles pop cleanly
+    val obsAlpha = (228f * obsRec.surfaceOpacity.coerceIn(0.35f, 1.0f)).roundToInt().coerceIn(85, 228)
     selectTopTwoLightsAt(wCx, wCy)
     RiftSpriteBaker.drawNormalMappedSprite(
       canvas = canvas,

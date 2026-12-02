@@ -495,10 +495,19 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 3. Active Rifts Bay -> Return to Hub
+    // 3. Active Rifts Bay -> Inspect Rift Skirmish direct RIFT IN >> CTA -> Return to Hub
     clickFirstTag("nexus_node_convergence_gate")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier", "game_mode_card_RIFT_SKIRMISH"))
+    clickFirstTag("game_mode_card_RIFT_SKIRMISH", scrollFirst = true)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_scoop_window_identifier",
+        "overwatch_mode_rift_in_btn",
+        "overwatch_info_close_button",
+      ),
+    )
     assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_info_close_button")
     clickFirstTag("nexus_scoop_window_identifier")
 
     // 4. Full-Screen Subspace Comms -> Return to Hub

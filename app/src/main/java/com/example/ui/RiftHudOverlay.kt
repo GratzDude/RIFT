@@ -2461,15 +2461,8 @@ private fun ActivePowerupsDock(
  uiUnlocked: Boolean,
  buffRec: VisualElementRecipe = RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_BUFF_STRIP),
 ) {
- val unusedTick = frameTick + buffVersion
- val pctPerStack = RiftCalibrationState.overchargeSurgePctPerStack
- val spdPct = (player.speedOverchargeStacks * pctPerStack * 100f).roundToInt()
- val thrPct = (player.thrustOverchargeStacks * pctPerStack * 100f).roundToInt()
- val turnPct = player.turnOverchargeStacks * 12
- val maxFluxPct = player.maxFluxOverchargeStacks * 10
- val rchPct = (player.rechargeOverchargeStacks * pctPerStack * 100f).roundToInt()
- val dockBg = if (buffRec.isFactoryDefault) Color(0xD9080E18) else Color(buffRec.primaryColorInt).copy(alpha = buffRec.surfaceOpacity.coerceIn(0.25f, 0.98f))
- val dockBorder = if (buffRec.isFactoryDefault) Color(0x4D38BDF8) else Color(buffRec.trimColorInt)
+ val liveReadTick = frameTick + buffVersion
+ if (liveReadTick < Int.MIN_VALUE) return
 
  val activeSpecialReg =
   when {
@@ -2490,56 +2483,110 @@ private fun ActivePowerupsDock(
    add(
     PermanentUpgradeSlot(
      iconType = activeSpecialReg.buffTypeIndex.coerceAtLeast(0),
-     label = activeSpecialReg.shortLabel.take(5),
+     label = activeSpecialReg.shortLabel.take(6),
      valueText = specVal,
      isActive = true,
      accentColor = Color(activeSpecialReg.strokeColorInt),
     )
    )
   }
-  add(PermanentUpgradeSlot(9, "BNC", when { player.hasBouncingBulletsUpgrade -> "ON"; player.spec.primaryBounces > 0 -> "NAT"; else -> "OFF" }, player.hasBouncingBulletsUpgrade || player.spec.primaryBounces > 0, Color(0xFFA855F7)))
-  add(PermanentUpgradeSlot(18, "MAG", if (player.pickupMagnetStacks > 0) "x${player.pickupMagnetStacks}" else "OFF", player.pickupMagnetStacks > 0, Color(0xFF38BDF8)))
-  val aegLabel = when (player.damageShieldStacks) { 1 -> "-10%"; 2 -> "-18%"; 3 -> "-25%"; else -> "OFF" }
-  add(PermanentUpgradeSlot(19, "AEG", aegLabel, player.damageShieldStacks > 0, Color(0xFFFACC15)))
-  add(PermanentUpgradeSlot(-10, "SPD", "+$spdPct%", player.speedOverchargeStacks > 0, Color(0xFF38BDF8)))
-  add(PermanentUpgradeSlot(-11, "THR", "+$thrPct%", player.thrustOverchargeStacks > 0, Color(0xFFF59E0B)))
-  add(PermanentUpgradeSlot(-13, "TURN", "+$turnPct%", player.turnOverchargeStacks > 0, Color(0xFFEC4899)))
-  add(PermanentUpgradeSlot(-14, "MAX", "+$maxFluxPct%", player.maxFluxOverchargeStacks > 0, Color(0xFF00F5D4)))
-  add(PermanentUpgradeSlot(-12, "RCH", "+$rchPct%", player.rechargeOverchargeStacks > 0, Color(0xFF10B981)))
+  if (player.multiShotCharges > 0) {
+   add(PermanentUpgradeSlot(10, "MULTI", "x${player.multiShotCharges}", true, Color(0xFFFACC15)))
+  }
+  if (player.hasBouncingBulletsUpgrade) {
+   add(PermanentUpgradeSlot(9, "RICOCHET", "+1", true, Color(0xFFA855F7)))
+  }
+  if (player.speedOverchargeStacks > 0) {
+   add(PermanentUpgradeSlot(-10, "OVERCLOCK", "x${player.speedOverchargeStacks}", true, Color(0xFF38BDF8)))
+  }
+  if (player.damageShieldStacks > 0) {
+   add(PermanentUpgradeSlot(19, "AEGIS", "x${player.damageShieldStacks}", true, Color(0xFFFACC15)))
+  }
+  if (player.pickupMagnetStacks > 0) {
+   add(PermanentUpgradeSlot(18, "MAGNET", "x${player.pickupMagnetStacks}", true, Color(0xFF38BDF8)))
+  }
+  if (player.thrustOverchargeStacks > 0) {
+   add(PermanentUpgradeSlot(-11, "THRUST", "x${player.thrustOverchargeStacks}", true, Color(0xFFF59E0B)))
+  }
+  if (player.turnOverchargeStacks > 0) {
+   add(PermanentUpgradeSlot(-13, "AGILITY", "x${player.turnOverchargeStacks}", true, Color(0xFFEC4899)))
+  }
+  if (player.maxFluxOverchargeStacks > 0) {
+   add(PermanentUpgradeSlot(-14, "MAX FLUX", "x${player.maxFluxOverchargeStacks}", true, Color(0xFF00F5D4)))
+  }
+  if (player.rechargeOverchargeStacks > 0) {
+   add(PermanentUpgradeSlot(-12, "RECHARGE", "x${player.rechargeOverchargeStacks}", true, Color(0xFF10B981)))
+  }
+  if (player.rocketBoostTimer > 0f) {
+   val surgeIcon = RiftCodex.BUFF_REGISTRY["ROCKET_BOOST"]?.buffTypeIndex ?: 6
+   add(PermanentUpgradeSlot(surgeIcon, "SURGE", "", true, Color(0xFFF97316)))
+  }
+  if (player.empTimer > 0f) {
+   val empIcon = RiftCodex.BUFF_REGISTRY["EMP_PULSE"]?.buffTypeIndex ?: 11
+   add(PermanentUpgradeSlot(empIcon, "EMP LOCK", "", true, Color(0xFFC084FC)))
+  }
  }
 
+ if (slots.isEmpty()) return
+
+ val pillBg =
+  if (buffRec.isFactoryDefault) Color(0xC807101E)
+  else Color(buffRec.primaryColorInt).copy(alpha = buffRec.surfaceOpacity.coerceIn(0.30f, 0.92f))
+
  Row(
-  modifier = Modifier.wrapContentSize().clip(RoundedCornerShape(9.dp)).background(dockBg)
-   .border((0.85f * buffRec.borderWeight).dp, dockBorder, RoundedCornerShape(9.dp))
-   .wysiwygUnlockOutline(enabled = uiUnlocked, cornerRadius = 9.dp)
-   .padding(horizontal = (6.5f * textScale).dp, vertical = (2.8f * textScale).dp),
-  verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((5.5f * textScale).dp),
+  modifier = Modifier.wrapContentSize()
+   .wysiwygUnlockOutline(enabled = uiUnlocked, cornerRadius = 11.dp),
+  verticalAlignment = Alignment.CenterVertically,
+  horizontalArrangement = Arrangement.spacedBy(4.dp),
  ) {
-  slots.forEach { slot -> PermanentUpgradeBadge(slot = slot, textScale = textScale) }
+  slots.forEach { slot ->
+   PermanentUpgradeBadge(
+    slot = slot,
+    textScale = textScale,
+    pillBg = pillBg,
+    borderWeight = buffRec.borderWeight,
+   )
+  }
  }
 }
 
 @Composable
-private fun PermanentUpgradeBadge(slot: PermanentUpgradeSlot, textScale: Float) {
- val bmp = remember(slot.iconType) { RiftSpriteBaker.getBuffIconBitmap(slot.iconType).asImageBitmap() }
- val labelColor = if (slot.isActive) slot.accentColor else Color(0xFF64748B)
- Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((2.5f * textScale).dp)) {
-  Box(modifier = Modifier.size((14.0f * textScale).dp), contentAlignment = Alignment.Center) {
-   Canvas(modifier = Modifier.fillMaxSize()) {
-    val strokeWidthPx = (if (slot.isActive) 1.1.dp else 0.7.dp).toPx()
-    val radius = (size.minDimension - strokeWidthPx) / 2f
-    if (slot.isActive) {
-     drawCircle(slot.accentColor.copy(alpha = 0.25f), radius, style = Stroke(strokeWidthPx * 1.4f))
-     drawCircle(slot.accentColor, radius, style = Stroke(strokeWidthPx))
-    } else drawCircle(Color(0x3D475569), radius, style = Stroke(strokeWidthPx))
-   }
-   if (slot.iconType == -14) FluxEmblem(sizeDp = (9.5f * textScale).dp)
-   else {
-    Canvas(modifier = Modifier.size((10.0f * textScale).dp)) {
-     drawImage(bmp, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), alpha = if (slot.isActive) 1.0f else 0.28f)
+private fun PermanentUpgradeBadge(
+ slot: PermanentUpgradeSlot,
+ textScale: Float,
+ pillBg: Color,
+ borderWeight: Float,
+) {
+ val spriteRev = RiftSpriteBaker.spriteVisualRevision
+ val bmp = remember(slot.iconType, spriteRev) { RiftSpriteBaker.getBuffIconBitmap(slot.iconType).asImageBitmap() }
+ val badgeText = if (slot.valueText.isNotBlank()) "${slot.label} ${slot.valueText}" else slot.label
+ Row(
+  modifier = Modifier
+   .height(22.dp)
+   .clip(RoundedCornerShape(11.dp))
+   .background(pillBg)
+   .border((0.85f * borderWeight).dp, slot.accentColor.copy(alpha = 0.65f), RoundedCornerShape(11.dp))
+   .padding(horizontal = 6.dp),
+  verticalAlignment = Alignment.CenterVertically,
+  horizontalArrangement = Arrangement.spacedBy(4.dp),
+ ) {
+  Box(modifier = Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+   if (slot.iconType == -14) {
+    FluxEmblem(sizeDp = 12.dp)
+   } else {
+    Canvas(modifier = Modifier.size(14.dp)) {
+     drawImage(bmp, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), alpha = 1.0f)
     }
    }
   }
-  Text("${slot.label} ${slot.valueText}", color = labelColor, fontSize = (6.8f * textScale).sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
+  Text(
+   text = badgeText,
+   color = slot.accentColor,
+   fontSize = (8.5f * textScale.coerceIn(0.85f, 1.15f)).sp,
+   fontWeight = FontWeight.Bold,
+   fontFamily = FontFamily.Monospace,
+   style = WingTelemetryTextStyle,
+   maxLines = 1,
+  )
  }
 }

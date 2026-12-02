@@ -4,9 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.CornerPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -3809,6 +3812,70 @@ object RiftSpriteBaker {
     return tinted
   }
 
+  private fun enhancePlayfieldShipContrast(
+    source: Bitmap,
+    isAllied: Boolean,
+    accentColor: Int,
+  ): Bitmap {
+    val w = source.width
+    val h = source.height
+    if (w <= 0 || h <= 0) return source
+    val enhanced = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(enhanced)
+
+    // 1. Subtle 2.5px team/class silhouette rim-edge pop behind the hull so fighters separate cleanly from deep space
+    val alphaMask = source.extractAlpha()
+    val rimColor =
+      if (isAllied) {
+        val skyR = 56
+        val skyG = 189
+        val skyB = 248
+        val accR = Color.red(accentColor)
+        val accG = Color.green(accentColor)
+        val accB = Color.blue(accentColor)
+        Color.argb(
+          118,
+          (skyR * 0.65f + accR * 0.35f).roundToInt().coerceIn(0, 255),
+          (skyG * 0.65f + accG * 0.35f).roundToInt().coerceIn(0, 255),
+          (skyB * 0.65f + accB * 0.35f).roundToInt().coerceIn(0, 255),
+        )
+      } else {
+        Color.argb(134, 251, 113, 133)
+      }
+    val rimGlowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        color = rimColor
+        maskFilter = BlurMaskFilter(2.5f, BlurMaskFilter.Blur.OUTER)
+      }
+    canvas.drawBitmap(alphaMask, 0f, 0f, rimGlowPaint)
+    val rimEdgePaint =
+      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        color = Color.argb((Color.alpha(rimColor) * 0.45f).roundToInt().coerceIn(28, 96), Color.red(rimColor), Color.green(rimColor), Color.blue(rimColor))
+      }
+    canvas.drawBitmap(alphaMask, -1.6f, 0f, rimEdgePaint)
+    canvas.drawBitmap(alphaMask, 1.6f, 0f, rimEdgePaint)
+    canvas.drawBitmap(alphaMask, 0f, -1.6f, rimEdgePaint)
+    canvas.drawBitmap(alphaMask, 0f, 1.6f, rimEdgePaint)
+    alphaMask.recycle()
+
+    // 2. Lift midtone and metallic highlight contrast without washing out hull shadows
+    val contrastMatrix =
+      ColorMatrix(
+        floatArrayOf(
+          1.18f, 0f, 0f, 0f, 10f,
+          0f, 1.18f, 0f, 0f, 10f,
+          0f, 0f, 1.18f, 0f, 10f,
+          0f, 0f, 0f, 1.0f, 0f,
+        ),
+      )
+    val fgPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(contrastMatrix)
+      }
+    canvas.drawBitmap(source, 0f, 0f, fgPaint)
+    return enhanced
+  }
+
   private fun tryDecodeAuthoredShipBitmap(
     normalizedShip: Int,
     isAllied: Boolean,
@@ -3816,31 +3883,61 @@ object RiftSpriteBaker {
   ): Bitmap? {
     if (lowGraphicsMode || hubAssetContext == null) return null
     val slug = shipSlugForId(normalizedShip)
-    if (!isAllied) {
-      tryDecodeAuthoredDrawable(
-        listOf(
-          "ship_${slug}_skin${effectiveTrim}_hostile_3d",
-          "ship_${slug}_hostile_3d",
-        ),
-        256,
-      )?.let { return it }
-      val dedicatedSkin =
-        if (effectiveTrim > 0) {
-          tryDecodeAuthoredDrawable(
-            listOf(
-              "ship_${slug}_skin${effectiveTrim}_3d",
-              "ship_${slug}_skin${effectiveTrim}",
-            ),
-            256,
-          )
-        } else {
-          null
+    val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
+    val rawBitmap: Bitmap =
+      if (!isAllied) {
+        tryDecodeAuthoredDrawable(
+          listOf(
+            "ship_${slug}_skin${effectiveTrim}_hostile_3d",
+            "ship_${slug}_hostile_3d",
+          ),
+          256,
+        ) ?: run {
+          val dedicatedSkin =
+            if (effectiveTrim > 0) {
+              tryDecodeAuthoredDrawable(
+                listOf(
+                  "ship_${slug}_skin${effectiveTrim}_3d",
+                  "ship_${slug}_skin${effectiveTrim}",
+                ),
+                256,
+              )
+            } else {
+              null
+            }
+          val resolvedNeutral =
+            if (dedicatedSkin != null) {
+              dedicatedSkin
+            } else {
+              val baseNeutral =
+                tryDecodeAuthoredDrawable(
+                  listOf(
+                    "ship_${slug}_3d",
+                    "ship_${normalizedShip}_3d",
+                  ),
+                  256,
+                ) ?: return null
+              if (effectiveTrim > 0) {
+                val skinTinted = applyShipSkinTrimTint(baseNeutral, effectiveTrim)
+                if (skinTinted !== baseNeutral) baseNeutral.recycle()
+                skinTinted
+              } else {
+                baseNeutral
+              }
+            }
+          val tinted = applyHostileCrimsonAccentTint(resolvedNeutral)
+          resolvedNeutral.recycle()
+          tinted
         }
-      val resolvedNeutral =
-        if (dedicatedSkin != null) {
-          dedicatedSkin
-        } else {
-          val baseNeutral =
+      } else if (effectiveTrim > 0) {
+        tryDecodeAuthoredDrawable(
+          listOf(
+            "ship_${slug}_skin${effectiveTrim}_3d",
+            "ship_${slug}_skin${effectiveTrim}",
+          ),
+          256,
+        ) ?: run {
+          val baseHull =
             tryDecodeAuthoredDrawable(
               listOf(
                 "ship_${slug}_3d",
@@ -3848,27 +3945,11 @@ object RiftSpriteBaker {
               ),
               256,
             ) ?: return null
-          if (effectiveTrim > 0) {
-            val skinTinted = applyShipSkinTrimTint(baseNeutral, effectiveTrim)
-            if (skinTinted !== baseNeutral) baseNeutral.recycle()
-            skinTinted
-          } else {
-            baseNeutral
-          }
+          val skinTinted = applyShipSkinTrimTint(baseHull, effectiveTrim)
+          if (skinTinted !== baseHull) baseHull.recycle()
+          skinTinted
         }
-      val tinted = applyHostileCrimsonAccentTint(resolvedNeutral)
-      resolvedNeutral.recycle()
-      return tinted
-    }
-    if (effectiveTrim > 0) {
-      tryDecodeAuthoredDrawable(
-        listOf(
-          "ship_${slug}_skin${effectiveTrim}_3d",
-          "ship_${slug}_skin${effectiveTrim}",
-        ),
-        256,
-      )?.let { return it }
-      val baseHull =
+      } else {
         tryDecodeAuthoredDrawable(
           listOf(
             "ship_${slug}_3d",
@@ -3876,17 +3957,10 @@ object RiftSpriteBaker {
           ),
           256,
         ) ?: return null
-      val skinTinted = applyShipSkinTrimTint(baseHull, effectiveTrim)
-      if (skinTinted !== baseHull) baseHull.recycle()
-      return skinTinted
-    }
-    return tryDecodeAuthoredDrawable(
-      listOf(
-        "ship_${slug}_3d",
-        "ship_${normalizedShip}_3d",
-      ),
-      256,
-    )
+      }
+    val enhanced = enhancePlayfieldShipContrast(rawBitmap, isAllied, shipAccentColor)
+    if (enhanced !== rawBitmap) rawBitmap.recycle()
+    return enhanced
   }
 
   fun getShipSprite(

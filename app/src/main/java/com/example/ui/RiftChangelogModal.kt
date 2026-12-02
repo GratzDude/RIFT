@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 187
+const val CURRENT_RIFT_BUILD_VERSION = 190
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 190,
+      versionTag = "v1.0.190 // BUILD #190",
+      releaseDate = "Dec 1, 2026",
+      headline = "Playfield Readability Pass: High-Contrast Ship Pop, Stripped Orbiting Buff Rings & Compact Active-Only Buff Bar",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "High-Contrast Ship Pop Against Deep Space: Added one-time ColorMatrix midtone lift and a crisp 2.5px team/class silhouette rim glow when caching authored ship sprites so allied and hostile fighters stand out immediately.",
+          "Clean Fighter Silhouettes & Calmer Obstacles: Stripped orbiting passive buff rings, Aegis arcs, Magnet tethers, and heavy concentric under-ship rings from playfield ships while keeping the 5s Hex Emergence Shield, active Plasma Shield Corona, Phase Dash trail, and #1 Leader Crown, and tuned obstacle opacity to alpha 228.",
+          "Compact Dynamic Active-Only Buff Bar: Replaced the static permanent upgrade bar with slim 22dp translucent pills showing only buffs currently active on your ship, rendering zero bar chrome when no buffs are active.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 189,
+      versionTag = "v1.0.189 // BUILD #189",
+      releaseDate = "Dec 1, 2026",
+      headline = "Snappy 5.5-9.0s TTK Combat Rebalance & Anti-Stuck / Decisive Bot AI Overhaul",
+      badgeLabel = "TTK & BOT AI",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "5.5-9.0s Sweet-Spot TTK Rebalance: Raised damage across all 8 canonical primary weapons (+28-30% per bolt, including 175 DMG Rail-Laser and 2x78 DMG Parallel Autocannon) and trimmed passive Flux recharge (210 base + 7 per point) for decisive, skillful dogfights.",
+          "Anti-Stuck Stall Detector & Sanctuary Ping-Pong Fix: Added an active 1-second zero-GC stall detector that pushes pinned bots smoothly into open space, replaced low-Flux Sanctuary retreat diving with open-space disengagement outside the ban perimeter, and added tangent emergence out of Sanctuary.",
+          "Decisive Duel Commitment & Automated Verification: Prevented bots from peeling off mid-range dogfights to chase distant crates and added unit tests verifying the new weapon values, low-Flux disengagement, and stall recovery.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 188,
+      versionTag = "v1.0.188 // BUILD #188",
+      releaseDate = "Dec 1, 2026",
+      headline = "Active Rifts Direct Mode Launch CTA & Larger Readable Hub Tutorial Coachmark Typography",
+      badgeLabel = "ACTIVE RIFTS & GUIDE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Direct Active Rifts Mode Launch in Overwatch: Added a glowing 48dp RIFT IN >> launch button (or disabled SYNDICATE REQUIRED state when unenlisted) directly inside the Active Rifts mode inspect card, wired straight into live ranked deployment and scrubbed legacy copy to Sanctuary and Stasis Vault.",
+          "Larger High-Contrast Hub Tutorial Coachmark: Widened the 6-step Hub Guide card with a crisp dark backdrop, cyan border, 14.5sp gold titles, 11.8sp SemiBold body copy, and 10.5sp 48dp navigation buttons for effortless phone readability.",
+          "Viewport Smoke Coverage: Expanded the Active Rifts smoke test to inspect Rift Skirmish and verify the RIFT IN >> CTA renders inside root bounds with zero clipping or banned terms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 187,
       versionTag = "v1.0.187 // BUILD #187",
       releaseDate = "Dec 1, 2026",
       headline = "Remove Star Forge Buttons from Helm Systems, Add Inline Combat SFX Prompt Forge & Scrub #rift-ai Starter Chips",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "AUDIO & AI POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

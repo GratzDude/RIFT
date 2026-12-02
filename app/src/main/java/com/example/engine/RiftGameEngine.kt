@@ -276,6 +276,9 @@ data class ShipEntity(
   var hitFlashTimer: Float = 0f,
   var unstickTimer: Float = 0f,
   var unstickAngle: Float = 0f,
+  var aiStuckCheckTimer: Float = 0f,
+  var aiLastAnchorX: Float = x,
+  var aiLastAnchorY: Float = y,
   var blackHoleImmunityTimer: Float = 0f,
   var phaseRiftCooldownTimer: Float = 0f,
   var plasmaRiftTickTimer: Float = 0f,
@@ -9856,13 +9859,14 @@ class RiftGameEngine(
       return
     }
 
-    // Safe-Zone Emergence Exit: bots spawned inside Safe Zone steer smoothly radially outward without firing
+    // Sanctuary Emergence Exit: bots spawned inside Sanctuary steer smoothly radially outward with slight tangent bias
     if (hasActiveSafeZone() && (bot.inSafeZone || isInsideSafeZone(bot.x, bot.y))) {
       val dxOut = bot.x - arenaCenterX
       val dyOut = bot.y - arenaCenterY
+      val tangBias = if ((bot.aiSeed.toInt() and 1) == 0) 0.18f else -0.18f
       val outAng =
         if (hypot(dxOut, dyOut) > 12f) {
-          atan2(dyOut, dxOut)
+          atan2(dyOut, dxOut) + tangBias
         } else {
           (bot.aiSeed % (2f * PI.toFloat()))
         }
@@ -9872,6 +9876,9 @@ class RiftGameEngine(
       bot.angle = outAng
       bot.weaponAngle = outAng
       bot.independentAimActive = false
+      bot.aiStuckCheckTimer = 0f
+      bot.aiLastAnchorX = bot.x
+      bot.aiLastAnchorY = bot.y
       return
     }
 
@@ -9886,7 +9893,38 @@ class RiftGameEngine(
     val moveDirY = if (speed > 8f) bot.vy / speed else sin(bot.angle)
     val wallHit = raycastBotLookAhead(bot.x, bot.y, moveDirX, moveDirY, lookAheadDist = RiftCalibrationState.botLookAheadDist)
 
-    if (wallHit != null && wallHit.t < 110f) {
+    // Active Stall Detector & Corner Escape: detect bots pinned near walls/corners/perimeters and push cleanly into open space
+    if (!bot.inSafeZone && !bot.isInStasisBrig && bot.unstickTimer <= 0f) {
+      bot.aiStuckCheckTimer += dt
+      if (bot.aiStuckCheckTimer >= 1.0f) {
+        val movedDist = hypot(bot.x - bot.aiLastAnchorX, bot.y - bot.aiLastAnchorY)
+        bot.aiLastAnchorX = bot.x
+        bot.aiLastAnchorY = bot.y
+        bot.aiStuckCheckTimer = 0f
+        if (movedDist < 32f) {
+          val dxC = bot.x - arenaCenterX
+          val dyC = bot.y - arenaCenterY
+          val distC = hypot(dxC, dyC).coerceAtLeast(1f)
+          val minOpenR = if (hasActiveSafeZone()) getSafeZoneRadius() * 2.55f else 420f
+          val midRingR = max(minOpenR, arenaRadius * 0.54f).coerceAtMost(arenaRadius * 0.78f)
+          val radialSign = if (distC < midRingR) 1f else -1f
+          val tangSign = if (((bot.aiSeed.toInt() + (bot.x.toInt() xor bot.y.toInt())) and 1) == 0) 1f else -1f
+          val radX = (dxC / distC) * radialSign
+          val radY = (dyC / distC) * radialSign
+          val tanX = -(dyC / distC) * tangSign
+          val tanY = (dxC / distC) * tangSign
+          val wallNormX = wallHit?.normalX ?: 0f
+          val wallNormY = wallHit?.normalY ?: 0f
+          val clearAng = atan2(radY * 0.75f + tanY * 0.85f + wallNormY * 1.4f, radX * 0.75f + tanX * 0.85f + wallNormX * 1.4f)
+          bot.unstickAngle = clearAng
+          bot.unstickTimer = 0.95f
+          bot.vx = bot.vx * 0.25f + cos(clearAng) * 240f
+          bot.vy = bot.vy * 0.25f + sin(clearAng) * 240f
+        }
+      }
+    }
+
+    if (wallHit != null && wallHit.t < 110f && bot.unstickTimer <= 0f) {
       val orthoSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
       val orthoX = -wallHit.normalY * orthoSign
       val orthoY = wallHit.normalX * orthoSign
@@ -10030,7 +10068,7 @@ class RiftGameEngine(
       return
     }
 
-    // Safe-Zone Survival Retreat strictly in Sector Convergence (never in Flux Core or non-Safe-Zone modes)
+    // Open-Space Low-Flux Disengagement (eliminates Sanctuary-retreat vs. ban-perimeter ping-pong)
     if (
       lowFluxRetreat &&
         hasActiveSafeZone() &&
@@ -10041,15 +10079,40 @@ class RiftGameEngine(
       if (bot.tractorBeamActive || bot.lanceBeamActive) {
         activateShipSpecialBuff(bot)
       }
-      val toSafeAngle = steerBotAwayFromVolatileRifts(bot, atan2(arenaCenterY - bot.y, arenaCenterX - bot.x))
-      val urgency = if (fluxRatio < 0.22f) 1.25f else 1.0f
+      val safeR = getSafeZoneRadius()
+      val safePerimeterFloor = safeR * 2.25f
+      val sideSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
+      val safeCrate =
+        findNearestSupplyCrateForBot(
+          bot,
+          maxSearchDist = 1850f,
+          extraSafeMargin = (safePerimeterFloor - safeR).coerceAtLeast(180f),
+        )?.takeIf { hypot(it.x - arenaCenterX, it.y - arenaCenterY) > safePerimeterFloor }
+      var disengageAngle =
+        when {
+          safeCrate != null -> atan2(safeCrate.y - bot.y, safeCrate.x - bot.x)
+          nearestEnemy != null -> atan2(bot.y - nearestEnemy.y, bot.x - nearestEnemy.x) + (0.55f * sideSign)
+          else -> atan2(bot.y - arenaCenterY, bot.x - arenaCenterX) + (1.15f * sideSign)
+        }
+      val distCenter = hypot(bot.x - arenaCenterX, bot.y - arenaCenterY).coerceAtLeast(1f)
+      val toCenterX = (arenaCenterX - bot.x) / distCenter
+      val toCenterY = (arenaCenterY - bot.y) / distCenter
+      val steerDotCenter = cos(disengageAngle) * toCenterX + sin(disengageAngle) * toCenterY
+      if (distCenter < safePerimeterFloor + 380f && steerDotCenter > 0.05f) {
+        val tangX = -toCenterY * sideSign - toCenterX * 0.65f
+        val tangY = toCenterX * sideSign - toCenterY * 0.65f
+        disengageAngle = atan2(tangY, tangX)
+      }
+      disengageAngle = steerBotAwayFromVolatileRifts(bot, disengageAngle)
+      val urgency = if (fluxRatio < 0.22f) 1.25f else 1.05f
       val damp = 0.28.pow(dt.toDouble()).toFloat()
-      bot.vx = bot.vx * damp + cos(toSafeAngle) * bot.spec.thrust * urgency * dt
-      bot.vy = bot.vy * damp + sin(toSafeAngle) * bot.spec.thrust * urgency * dt
+      bot.vx = bot.vx * damp + cos(disengageAngle) * bot.spec.thrust * urgency * dt
+      bot.vy = bot.vy * damp + sin(disengageAngle) * bot.spec.thrust * urgency * dt
       if (hypot(bot.vx, bot.vy) > 2f) {
         bot.angle = atan2(bot.vy, bot.vx)
       }
       bot.weaponAngle = bot.angle
+      bot.independentAimActive = false
       triggerBotDefensiveRepel(bot, triggerRadius = 360f)
       return
     }
@@ -10334,6 +10397,7 @@ class RiftGameEngine(
             .minByOrNull { hypot(it.x - bot.x, it.y - bot.y) }
         val wingCrate = if (bot.specialWeaponCharges == 0 || fluxRatio < 0.78f) findNearestSupplyCrateForBot(bot, maxSearchDist = 720f) else null
 
+        val committedToDuel = nearestEnemy != null && nearestDist <= 520f && bot.flux > bot.maxFlux * 0.30f
         if (incomingThreatAngle != null) {
           desiredAngle = incomingThreatAngle
           if (bot.spec.bombType == "PHASE_DASH" && bot.bombTimer <= 0f && bot.flux > 450f) {
@@ -10342,7 +10406,7 @@ class RiftGameEngine(
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist)
           }
-        } else if (wingCrate != null && (primaryTarget == null || primaryTargetDist > 520f)) {
+        } else if (!committedToDuel && wingCrate != null && (primaryTarget == null || primaryTargetDist > 520f)) {
           desiredAngle = atan2(wingCrate.y - bot.y, wingCrate.x - bot.x)
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist)
@@ -10396,6 +10460,7 @@ class RiftGameEngine(
               !it.isCloaked &&
               hypot(it.x - bot.x, it.y - bot.y) < 580f
           }
+        val committedToFfaDuel = nearestEnemy != null && nearestDist <= 520f && bot.flux > bot.maxFlux * 0.30f
         if (incomingThreatAngle != null) {
           desiredAngle = incomingThreatAngle
           if (bot.spec.bombType == "PHASE_DASH" && bot.bombTimer <= 0f && bot.flux > 450f) {
@@ -10412,7 +10477,7 @@ class RiftGameEngine(
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist)
           }
-        } else if (ffaCrate != null && (primaryTarget == null || (primaryTargetDist > 410f && nearestHvtEnemy == null))) {
+        } else if (!committedToFfaDuel && ffaCrate != null && (primaryTarget == null || (primaryTargetDist > 520f && nearestHvtEnemy == null))) {
           desiredAngle = atan2(ffaCrate.y - bot.y, ffaCrate.x - bot.x)
           wantsAfterburner = fluxRatio > 0.64f && hypot(ffaCrate.x - bot.x, ffaCrate.y - bot.y) > 480f
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {

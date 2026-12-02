@@ -371,6 +371,8 @@ internal sealed interface OverwatchCircularPrompt {
     val codexBasicIndex: Int = -1,
     val codexModeIndex: Int = -1,
     val primaryActionLabel: String = "",
+    val primaryActionEnabled: Boolean = true,
+    val primaryActionTestTag: String = "overwatch_info_primary_button",
     val onPrimaryAction: (() -> Unit)? = null,
     val previewHullSkinId: Int? = null,
     val previewFinisherId: Int? = null,
@@ -4350,14 +4352,16 @@ private fun OrbitalHubSpatialStage(
           onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
         },
         onExecuteInfoStageAction = { infoPrompt ->
-          val hasCosmeticPreview =
-            infoPrompt.previewHullSkinId != null ||
-              infoPrompt.previewFinisherId != null ||
-              infoPrompt.previewWarpStyleId != null ||
-              infoPrompt.previewHaloStyleId != null
-          infoPrompt.onPrimaryAction?.invoke()
-          if (!hasCosmeticPreview) {
-            onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+          if (infoPrompt.primaryActionEnabled && infoPrompt.onPrimaryAction != null) {
+            val hasCosmeticPreview =
+              infoPrompt.previewHullSkinId != null ||
+                infoPrompt.previewFinisherId != null ||
+                infoPrompt.previewWarpStyleId != null ||
+                infoPrompt.previewHaloStyleId != null
+            infoPrompt.onPrimaryAction.invoke()
+            if (!hasCosmeticPreview) {
+              onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+            }
           }
         },
         onSaveCallsignRename = { rawDraft ->
@@ -4771,33 +4775,46 @@ private fun OrbitalHubSpatialStage(
                   val modeSummary =
                     when (mode) {
                       RankedGameMode.SECTOR_CONVERGENCE ->
-                        "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Safe Harbor. Build per-ship and overall Resonance across 60-minute sector cycles."
+                        "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Sanctuary. Build per-ship and overall Resonance across 60-minute sector cycles."
                       RankedGameMode.FLUX_CORE ->
                         "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Resonance while defending against rival teams."
                       RankedGameMode.RIFT_SKIRMISH ->
                         "${bracket}v${bracket} Squadron team battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
                       RankedGameMode.RIFT_CONTROL ->
-                        "${bracket}v${bracket} dual-ring territory control over Alpha and Omega beacons. No Safe Zone is active—rotations and stacked Barriers decide victory."
+                        "${bracket}v${bracket} dual-ring territory control over Alpha and Omega beacons. No Sanctuary is active—rotations and stacked Barriers decide victory."
                       RankedGameMode.STASIS_BREACH ->
-                        "Eliminated pilots are detained in the rival Brig Reactor. Crack the enemy Brig shield to trigger a team-wide prison break or sweep all opposing pilots."
+                        "Eliminated pilots are detained in the rival Stasis Vault. Crack the enemy Stasis Vault shield to trigger a team-wide breakout or sweep all opposing pilots."
                       RankedGameMode.SYNDICATE_WARS ->
                         "${bracket}v${bracket} chartered Syndicate warfare for official war record standings and sector dominance."
+                    }
+                  val resolvedBracket =
+                    when (mode) {
+                      RankedGameMode.RIFT_SKIRMISH,
+                      RankedGameMode.RIFT_CONTROL,
+                      RankedGameMode.SYNDICATE_WARS -> bracket.coerceIn(2, 10)
+                      else -> bracket
                     }
                   onChangeOverwatchPrompt(
                     OverwatchCircularPrompt.InfoStageInspect(
                       kicker = "RANKED GAME MODE",
                       title = mode.title.uppercase(Locale.US),
-                      badge = if (bracket in 2..10) "${bracket}V${bracket}" else "OPEN SECTOR",
+                      badge = if (resolvedBracket in 2..10) "${resolvedBracket}V${resolvedBracket}" else "OPEN SECTOR",
                       summary = modeSummary,
                       tacticalNote =
                         if (!canDeploy) canQueueSyndicateWars.second
-                        else "Tap the OVERWATCH crown or select a Rift mode to inspect pilots and launch immediately with 100-Point hull parity.",
+                        else "Tap RIFT IN >> below to launch immediately with 100-Point hull parity, or tap OVERWATCH to inspect active pilots.",
                       accentHex = 0xFF00F5D4L,
                       showStationPreview =
                         mode == RankedGameMode.SECTOR_CONVERGENCE || mode == RankedGameMode.FLUX_CORE,
                       codexModeIndex = mode.ordinal,
-                      primaryActionLabel = "",
-                      onPrimaryAction = null,
+                      primaryActionLabel = if (canDeploy) "RIFT IN >>" else "SYNDICATE REQUIRED",
+                      primaryActionEnabled = canDeploy,
+                      primaryActionTestTag = "overwatch_mode_rift_in_btn",
+                      onPrimaryAction = {
+                        if (canDeploy) {
+                          onStageRanked(mode, resolvedBracket)
+                        }
+                      },
                     )
                   )
                 },
@@ -5699,7 +5716,8 @@ private fun OrbitalHubSpatialStage(
             Modifier.align(Alignment.BottomCenter)
               .zIndex(4f)
               .padding(bottom = 8.dp, start = 12.dp, end = 12.dp)
-              .widthIn(min = 276.dp, max = if (isTabletDeck) 468.dp else 404.dp),
+              .fillMaxWidth(0.76f)
+              .widthIn(min = 320.dp, max = 520.dp),
           step = hubTutorialStep,
           isTabletDeck = isTabletDeck,
           pulseAlpha = tutorialPulseAlpha,
@@ -5772,119 +5790,63 @@ private fun HubGuidedTutorialCoachmarkCard(
           "Pinch 1.0x to 6.0x inside Overwatch to zoom into live space combat, or tap the top OVERWATCH readout to inspect active pilots, switch live Rifts, or deploy right into a match."
       2 ->
         "RESONANCE & HOW IT WORKS" to
-          "Earn per-ship Resonance from eliminations, assists, objectives, and 45%+ weapon accuracy, and lose a share when eliminated. Your combined Live Resonance raises your starting match Resonance (100 to 500), leaderboard rank, and active ranked rewards — plus 3 Daily Directives award free Rift Shards."
+          "Earn per-ship Resonance from eliminations, assists, objectives, and 45%+ accuracy, and lose a share when eliminated. Live Resonance boosts starting match Resonance (100 to 500) and ranked rewards."
       3 ->
         "HANGAR DECK & BALANCED SHIPS" to
-          "All 10 starfighters are open from the start and share an equal 100-point weapon and hull budget so skill decides every duel. Tap CHARGE on any ship to set it as your active fighter across all modes."
+          "All 8 starfighters are open from the start and share an equal 100-point weapon and hull budget so skill decides every duel. Tap CHARGE on any ship to set your active fighter."
       4 ->
         "RIFT FRAME CUSTOM BUILDER" to
-          "Build your own custom fighter in Ship 10. Drag Primary Weapons from the left shelf and Secondary modules from the right shelf onto the Overwatch sockets, then tune all 5 hull stat bars inside your 100-point budget."
+          "Build your own custom fighter in Rift Frame. Equip Primary Weapons from the left shelf and Secondary modules from the right shelf, then tune all 5 hull stat dials inside 100 points."
       5 ->
         "SYNDICATES, SQUADRON & RIFT AI" to
-          "Team up in a 5-pilot Squadron with live team voice, join or charter a player Syndicate for Syndicate Wars, or open Subspace Comms for sector chat and tactical Rift AI."
+          "Team up in a 5-pilot Squadron with live team voice, join or charter a Syndicate for Syndicate Wars, or open Subspace Comms for sector chat and tactical Rift AI."
       else ->
         "ACTIVE RIFTS & FLIGHT TRAINING" to
-          "Queue into 6 live competitive modes or host Custom Rifts with your own rules. Tap START FLIGHT TRAINING > below to fly a solo practice Rift and master drift flight and Flux management."
+          "Queue into 6 live competitive modes or host Custom Rifts with your own rules. Tap START FLIGHT TRAINING > below to fly a solo practice Rift and master drift flight."
     }
   val isFinalStep = step >= 6
 
   val textShadow =
     remember {
-      Shadow(color = Color(0xE601040B), offset = Offset(0f, 1f), blurRadius = 6f)
+      Shadow(color = Color(0xF001040B), offset = Offset(0f, 1.2f), blurRadius = 6f)
     }
 
   Box(
     modifier =
       modifier
+        .clip(RoundedCornerShape(12.dp))
+        .background(Color(0xF0060E1E))
+        .border(
+          width = 1.4.dp,
+          color = Color(0xFF00F5D4).copy(alpha = pulseAlpha.coerceIn(0.65f, 1f)),
+          shape = RoundedCornerShape(12.dp),
+        )
         .drawBehind {
           val w = size.width
           val h = size.height
           if (w <= 8f || h <= 8f) return@drawBehind
           val safePulse = pulseAlpha.coerceIn(0.45f, 1f)
 
-          // (a) Edge-free elliptical radial legibility feather (zero opaque rectangular slab)
-          val sx = if (w >= h) 1f else (w / h).coerceIn(0.35f, 1f)
-          val sy = if (w >= h) (h / w).coerceIn(0.35f, 1f) else 1f
-          val baseR = maxOf(w, h) * 0.58f
-          scale(scaleX = sx, scaleY = sy, pivot = center) {
-            drawCircle(
-              brush =
-                Brush.radialGradient(
-                  colorStops =
-                    arrayOf(
-                      0.00f to Color(0xD8020714),
-                      0.62f to Color(0x80040D1E),
-                      1.00f to Color.Transparent,
-                    ),
-                  center = center,
-                  radius = baseR,
-                ),
-              radius = baseR,
-              center = center,
-            )
-          }
-
-          // (b) Pulsing open 4-corner solar-gold and cyan targeting reticle brackets (8.dp L-ticks)
-          val tick = minOf(8.dp.toPx(), w * 0.12f, h * 0.24f)
-          val sw = 1.4.dp.toPx()
-          val goldCol = Color(0xFFFFD700).copy(alpha = safePulse)
+          // Crisp 4-corner solar-gold and cyan targeting reticle accents inside the coachmark frame
+          val tick = minOf(10.dp.toPx(), w * 0.12f, h * 0.24f)
+          val sw = 1.8.dp.toPx()
+          val goldCol = Color(0xFFFACC15).copy(alpha = safePulse)
           val cyanCol = Color(0xFF00F5D4).copy(alpha = safePulse)
-          val pad = 1.5.dp.toPx()
-          // Top-left (solar gold)
+          val pad = 2.dp.toPx()
           drawLine(goldCol, Offset(pad, pad + tick), Offset(pad, pad), sw, StrokeCap.Round)
           drawLine(goldCol, Offset(pad, pad), Offset(pad + tick, pad), sw, StrokeCap.Round)
-          // Top-right (cyan)
           drawLine(cyanCol, Offset(w - pad - tick, pad), Offset(w - pad, pad), sw, StrokeCap.Round)
           drawLine(cyanCol, Offset(w - pad, pad), Offset(w - pad, pad + tick), sw, StrokeCap.Round)
-          // Bottom-left (cyan)
           drawLine(cyanCol, Offset(pad, h - pad - tick), Offset(pad, h - pad), sw, StrokeCap.Round)
           drawLine(cyanCol, Offset(pad, h - pad), Offset(pad + tick, h - pad), sw, StrokeCap.Round)
-          // Bottom-right (solar gold)
           drawLine(goldCol, Offset(w - pad - tick, h - pad), Offset(w - pad, h - pad), sw, StrokeCap.Round)
           drawLine(goldCol, Offset(w - pad, h - pad - tick), Offset(w - pad, h - pad), sw, StrokeCap.Round)
-
-          // (c) Tapered top and bottom horizontal laser filaments fading to transparent at both ends
-          val laserStroke = 1.2.dp.toPx()
-          drawLine(
-            brush =
-              Brush.horizontalGradient(
-                colorStops =
-                  arrayOf(
-                    0.00f to Color.Transparent,
-                    0.18f to Color(0xFFFFD700).copy(alpha = safePulse * 0.82f),
-                    0.50f to Color(0xFF00F5D4).copy(alpha = 0.90f),
-                    0.82f to Color(0xFFFFD700).copy(alpha = safePulse * 0.82f),
-                    1.00f to Color.Transparent,
-                  )
-              ),
-            start = Offset(w * 0.06f, pad),
-            end = Offset(w * 0.94f, pad),
-            strokeWidth = laserStroke,
-            cap = StrokeCap.Round,
-          )
-          drawLine(
-            brush =
-              Brush.horizontalGradient(
-                colorStops =
-                  arrayOf(
-                    0.00f to Color.Transparent,
-                    0.18f to Color(0xFF00F5D4).copy(alpha = 0.80f),
-                    0.50f to Color(0xFFFFD700).copy(alpha = safePulse * 0.86f),
-                    0.82f to Color(0xFF00F5D4).copy(alpha = 0.80f),
-                    1.00f to Color.Transparent,
-                  )
-              ),
-            start = Offset(w * 0.06f, h - pad),
-            end = Offset(w * 0.94f, h - pad),
-            strokeWidth = laserStroke,
-            cap = StrokeCap.Round,
-          )
         }
         .testTag("hub_guided_tutorial_card"),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -5893,9 +5855,9 @@ private fun HubGuidedTutorialCoachmarkCard(
       ) {
         Text(
           text = "HUB GUIDE • STEP $step OF 6",
-          color = Color(0xFFFFD700),
-          fontSize = if (isTabletDeck) 8.6.sp else 7.8.sp,
-          fontWeight = FontWeight.Black,
+          color = Color(0xFF00F5D4),
+          fontSize = if (isTabletDeck) 11.0.sp else 10.5.sp,
+          fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           style = TextStyle(shadow = textShadow),
         )
@@ -5906,17 +5868,17 @@ private fun HubGuidedTutorialCoachmarkCard(
           for (i in 1..6) {
             val pipCol =
               when {
-                i == step -> Color(0xFFFFD700)
+                i == step -> Color(0xFFFACC15)
                 i < step -> Color(0xFF00F5D4)
                 else -> Color(0xFF475569)
               }
-            Canvas(modifier = Modifier.size(width = if (i == step) 14.dp else 6.dp, height = 5.dp)) {
+            Canvas(modifier = Modifier.size(width = if (i == step) 16.dp else 7.dp, height = 6.dp)) {
               val cy = size.height * 0.5f
               drawLine(
                 color = pipCol,
                 start = Offset(1.dp.toPx(), cy),
                 end = Offset((size.width - 1.dp.toPx()).coerceAtLeast(1.dp.toPx()), cy),
-                strokeWidth = if (i == step) 3.dp.toPx() else 2.2.dp.toPx(),
+                strokeWidth = if (i == step) 3.4.dp.toPx() else 2.4.dp.toPx(),
                 cap = StrokeCap.Round,
               )
             }
@@ -5926,8 +5888,8 @@ private fun HubGuidedTutorialCoachmarkCard(
 
       Text(
         text = title,
-        color = Color.White,
-        fontSize = if (isTabletDeck) 10.6.sp else 9.6.sp,
+        color = Color(0xFFFACC15),
+        fontSize = if (isTabletDeck) 15.2.sp else 14.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -5936,10 +5898,13 @@ private fun HubGuidedTutorialCoachmarkCard(
       )
       Text(
         text = summary,
-        color = Color(0xFFE2E8F0),
-        fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
-        lineHeight = if (isTabletDeck) 11.8.sp else 10.8.sp,
+        color = Color(0xFFF1F5F9),
+        fontSize = if (isTabletDeck) 12.2.sp else 11.8.sp,
+        lineHeight = if (isTabletDeck) 16.2.sp else 15.5.sp,
+        fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.SansSerif,
+        maxLines = 4,
+        overflow = TextOverflow.Ellipsis,
         style = TextStyle(shadow = textShadow),
       )
 
@@ -5956,19 +5921,20 @@ private fun HubGuidedTutorialCoachmarkCard(
                 accent = Color(0xFF38BDF8),
                 isSelected = true,
                 drawCornerTicks = false,
-                featherAlpha = 0.34f,
+                featherAlpha = 0.36f,
               )
               .clickable { onBack() }
-              .padding(horizontal = 10.dp)
+              .padding(horizontal = 12.dp)
               .testTag("hub_tutorial_btn_back"),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = if (step == 1) "CLOSE" else "< BACK",
-            color = Color(0xFFCBD5E1),
-            fontSize = 8.0.sp,
+            color = Color(0xFFE2E8F0),
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
             style = TextStyle(shadow = textShadow),
           )
         }
@@ -5982,19 +5948,20 @@ private fun HubGuidedTutorialCoachmarkCard(
                   accent = Color(0xFF00F5D4),
                   isSelected = true,
                   drawCornerTicks = false,
-                  featherAlpha = 0.38f,
+                  featherAlpha = 0.40f,
                 )
                 .clickable { onSkipToFlight() }
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 12.dp)
                 .testTag("hub_tutorial_btn_skip_to_flight"),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "SKIP TO FLIGHT >",
               color = Color(0xFF00F5D4),
-              fontSize = 8.0.sp,
+              fontSize = 10.5.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
               style = TextStyle(shadow = textShadow),
             )
           }
@@ -6005,22 +5972,23 @@ private fun HubGuidedTutorialCoachmarkCard(
             Modifier.minimumInteractiveComponentSize()
               .heightIn(min = 48.dp)
               .cockpitReticleSurface(
-                accent = if (isFinalStep) Color(0xFF00F5D4) else Color(0xFFFFD700),
+                accent = if (isFinalStep) Color(0xFF00F5D4) else Color(0xFFFACC15),
                 isSelected = true,
                 drawCornerTicks = true,
-                featherAlpha = 0.48f,
+                featherAlpha = 0.50f,
               )
               .clickable { onNextOrStartFlight() }
-              .padding(horizontal = 12.dp)
+              .padding(horizontal = 14.dp)
               .testTag("hub_tutorial_btn_next"),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = if (isFinalStep) "START FLIGHT TRAINING >" else "NEXT >",
             color = if (isFinalStep) Color(0xFF00F5D4) else Color(0xFFFEF08A),
-            fontSize = 8.2.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
             style = TextStyle(shadow = textShadow),
           )
         }
@@ -9423,26 +9391,40 @@ private fun OverwatchCircularGlassPromptOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            if (prompt.primaryActionLabel.isNotBlank() && prompt.onPrimaryAction != null) {
+            if (prompt.primaryActionLabel.isNotBlank() && (prompt.onPrimaryAction != null || !prompt.primaryActionEnabled)) {
+              val isModeRiftCta = prompt.primaryActionTestTag == "overwatch_mode_rift_in_btn"
+              val actionAccent =
+                when {
+                  !prompt.primaryActionEnabled -> Color(0xFF64748B)
+                  isModeRiftCta -> Color(0xFFFACC15)
+                  else -> accentCol
+                }
               Box(
                 modifier =
                   Modifier.minimumInteractiveComponentSize()
                     .height(48.dp)
                     .cockpitReticleSurface(
-                      accent = accentCol,
-                      isSelected = true,
-                      drawCornerTicks = true,
-                      featherAlpha = 0.48f,
+                      accent = actionAccent,
+                      isSelected = prompt.primaryActionEnabled,
+                      drawCornerTicks = prompt.primaryActionEnabled,
+                      featherAlpha = if (prompt.primaryActionEnabled) 0.56f else 0.24f,
                     )
-                    .clickable { onExecuteInfoStageAction(prompt) }
-                    .padding(horizontal = 14.dp)
-                    .testTag("overwatch_info_primary_button"),
+                    .clickable(enabled = prompt.primaryActionEnabled && prompt.onPrimaryAction != null) {
+                      onExecuteInfoStageAction(prompt)
+                    }
+                    .padding(horizontal = 16.dp)
+                    .testTag(prompt.primaryActionTestTag),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
                   text = prompt.primaryActionLabel,
-                  color = Color.White,
-                  fontSize = if (isTabletDeck) 9.8.sp else 8.8.sp,
+                  color =
+                    when {
+                      !prompt.primaryActionEnabled -> Color(0xFF94A3B8)
+                      isModeRiftCta -> Color(0xFFFEF08A)
+                      else -> Color.White
+                    },
+                  fontSize = if (isTabletDeck) 10.6.sp else 9.6.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,

@@ -1617,6 +1617,74 @@ class RiftAuditConsistencyTest {
     assertTrue("Build version must be at least 184", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 184)
     assertTrue("Changelog must retain Build #184", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 184 })
   }
+
+  @Test
+  fun build189_snappyTtkValues_andAntiStuckBotRecovery() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    // 1. Verify Build #189 TTK primary weapon damages and passive Flux recharge trim
+    assertEquals(135f, RiftCodex.getPrimaryWeaponStats("LIGHT_PULSE").damagePerBolt, 0.01f)
+    assertEquals(68f, RiftCodex.getPrimaryWeaponStats("ION_NEEDLER").damagePerBolt, 0.01f)
+    assertEquals(46f, RiftCodex.getPrimaryWeaponStats("TWIN_SCATTER").damagePerBolt, 0.01f)
+    assertEquals(80f, RiftCodex.getPrimaryWeaponStats("ANGLED_PULSE").damagePerBolt, 0.01f)
+    assertEquals(53f, RiftCodex.getPrimaryWeaponStats("TRI_PRISM").damagePerBolt, 0.01f)
+    assertEquals(124f, RiftCodex.getPrimaryWeaponStats("HEAVY_PLASMA").damagePerBolt, 0.01f)
+    assertEquals(175f, RiftCodex.getPrimaryWeaponStats("SNIPER_RAIL").damagePerBolt, 0.01f)
+    assertEquals(78f, RiftCodex.getPrimaryWeaponStats("PARALLEL_AUTOCANNON").damagePerBolt, 0.01f)
+    assertEquals(210f, RiftCodex.BASE_RECHARGE, 0.01f)
+    assertEquals(7f, RiftCodex.RECHARGE_PER_PT, 0.01f)
+
+    // 2. Verify low-Flux bot outside safeR * 2.25f disengages cleanly without diving into Sanctuary ban perimeter
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.greens.clear()
+    engine.anomalies.clear()
+    val bot = engine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
+    val safeR = engine.getSafeZoneRadius()
+    bot.inSafeZone = false
+    bot.wasInSafeZone = false
+    bot.safeZoneLockoutTimer = 0f
+    bot.unstickTimer = 0f
+    bot.x = engine.arenaCenterX + safeR * 2.40f
+    bot.y = engine.arenaCenterY
+    bot.vx = 0f
+    bot.vy = 0f
+    bot.aiLastAnchorX = bot.x
+    bot.aiLastAnchorY = bot.y
+    bot.aiStuckCheckTimer = 0f
+    bot.flux = bot.maxFlux * 0.16f
+    bot.canFire = true
+    val startDistFromCenter = kotlin.math.hypot(bot.x - engine.arenaCenterX, bot.y - engine.arenaCenterY)
+    repeat(6) { engine.stepSimulation(0.04f) }
+    val endDistFromCenter = kotlin.math.hypot(bot.x - engine.arenaCenterX, bot.y - engine.arenaCenterY)
+    assertFalse(
+      "Low-Flux bot must NOT dive inward into Sanctuary ban perimeter",
+      engine.isWithinBotBanPerimeter(bot.x, bot.y),
+    )
+    assertTrue(
+      "Low-Flux bot must maintain or expand distance outside Sanctuary ban perimeter (start=$startDistFromCenter, end=$endDistFromCenter)",
+      endDistFromCenter >= startDistFromCenter - 15f,
+    )
+
+    // 3. Verify active stall detector triggers unstick escape velocity for stationary bots
+    bot.x = engine.arenaCenterX + safeR * 3.1f
+    bot.y = engine.arenaCenterY + 320f
+    bot.vx = 0f
+    bot.vy = 0f
+    bot.flux = bot.maxFlux
+    bot.unstickTimer = 0f
+    bot.inSafeZone = false
+    bot.aiLastAnchorX = bot.x
+    bot.aiLastAnchorY = bot.y
+    bot.aiStuckCheckTimer = 0.98f
+    engine.stepSimulation(0.05f)
+    val escapeSpeed = kotlin.math.hypot(bot.vx, bot.vy)
+    assertTrue("Stalled bot must trigger unstickTimer > 0.5s (actual=${bot.unstickTimer})", bot.unstickTimer > 0.5f)
+    assertTrue("Stalled bot must receive immediate open-space escape velocity (actual=$escapeSpeed)", escapeSpeed > 120f)
+
+    assertTrue("Build version must be at least 189", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 189)
+    assertTrue("Changelog must retain Build #189", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 189 })
+  }
 }
 
 

@@ -986,14 +986,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "PULSE",
         pointCost = 6,
         streams = 1,
-        damagePerBolt = 105f,
+        damagePerBolt = 135f,
         cooldown = 0.15f,
         fluxCost = 14f,
         speed = 980f,
         spreadRad = 0f,
         bounces = 0,
         isParallel = false,
-        summary = "Fast single-bolt repeater (14 Flux • 105 DMG • 0 Bounces)",
+        summary = "Fast single-bolt repeater (14 Flux • 135 DMG • 0 Bounces)",
       ),
     "ION_NEEDLER" to
       PrimaryWeaponStats(
@@ -1002,14 +1002,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "NEEDLER",
         pointCost = 10,
         streams = 2,
-        damagePerBolt = 53f,
+        damagePerBolt = 68f,
         cooldown = 0.13f,
         fluxCost = 13f,
         speed = 960f,
         spreadRad = 0.04f,
         bounces = 0,
         isParallel = false,
-        summary = "Rapid twin-stream ion bolts (13 Flux • 2x53 DMG • 0 Bounces)",
+        summary = "Rapid twin-stream ion bolts (13 Flux • 2x68 DMG • 0 Bounces)",
       ),
     "TWIN_SCATTER" to
       PrimaryWeaponStats(
@@ -1018,14 +1018,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "SCATTER",
         pointCost = 10,
         streams = 4,
-        damagePerBolt = 36f,
+        damagePerBolt = 46f,
         cooldown = 0.17f,
         fluxCost = 16f,
         speed = 900f,
         spreadRad = 0.095f,
         bounces = 0,
         isParallel = false,
-        summary = "Wide 4-bolt close-quarters spread (16 Flux • 4x36 DMG • 0 Bounces)",
+        summary = "Wide 4-bolt close-quarters spread (16 Flux • 4x46 DMG • 0 Bounces)",
       ),
     "ANGLED_PULSE" to
       PrimaryWeaponStats(
@@ -1034,14 +1034,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "RICOCHET",
         pointCost = 12,
         streams = 2,
-        damagePerBolt = 62f,
+        damagePerBolt = 80f,
         cooldown = 0.16f,
         fluxCost = 15f,
         speed = 940f,
         spreadRad = 0.045f,
         bounces = 1,
         isParallel = false,
-        summary = "1-Bounce bank-shot twin cannons (15 Flux • 2x62 DMG • 1 Bounce • +10% Bank Bonus)",
+        summary = "1-Bounce bank-shot twin cannons (15 Flux • 2x80 DMG • 1 Bounce • +10% Bank Bonus)",
       ),
     "TRI_PRISM" to
       PrimaryWeaponStats(
@@ -1050,14 +1050,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "PRISM",
         pointCost = 12,
         streams = 3,
-        damagePerBolt = 41f,
+        damagePerBolt = 53f,
         cooldown = 0.16f,
         fluxCost = 16f,
         speed = 960f,
         spreadRad = 0.055f,
         bounces = 0,
         isParallel = false,
-        summary = "3-stream prism suppression volley (16 Flux • 3x41 DMG • 0 Bounces)",
+        summary = "3-stream prism suppression volley (16 Flux • 3x53 DMG • 0 Bounces)",
       ),
     "HEAVY_PLASMA" to
       PrimaryWeaponStats(
@@ -1066,14 +1066,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "PLASMA",
         pointCost = 12,
         streams = 2,
-        damagePerBolt = 96f,
+        damagePerBolt = 124f,
         cooldown = 0.21f,
         fluxCost = 26f,
         speed = 880f,
         spreadRad = 0.05f,
         bounces = 0,
         isParallel = false,
-        summary = "High-caliber twin siege bolts (26 Flux • 2x96 DMG • 0 Bounces)",
+        summary = "High-caliber twin siege bolts (26 Flux • 2x124 DMG • 0 Bounces)",
       ),
     "SNIPER_RAIL" to
       PrimaryWeaponStats(
@@ -1082,14 +1082,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "RAILGUN",
         pointCost = 15,
         streams = 1,
-        damagePerBolt = 135f,
+        damagePerBolt = 175f,
         cooldown = 0.18f,
         fluxCost = 18f,
         speed = 1280f,
         spreadRad = 0f,
         bounces = 1,
         isParallel = false,
-        summary = "1,280 px/s rail-laser (18 Flux • 135 DMG • 1 Wall Bounce • +10% Bank Bonus)",
+        summary = "1,280 px/s rail-laser (18 Flux • 175 DMG • 1 Wall Bounce • +10% Bank Bonus)",
       ),
     "PARALLEL_AUTOCANNON" to
       PrimaryWeaponStats(
@@ -1098,14 +1098,14 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         shortLabel = "AUTOCANNON",
         pointCost = 15,
         streams = 2,
-        damagePerBolt = 61f,
+        damagePerBolt = 78f,
         cooldown = 0.13f,
         fluxCost = 16f,
         speed = 1000f,
         spreadRad = 0.025f,
         bounces = 0,
         isParallel = true,
-        summary = "Parallel dogfighter twin stream (16 Flux • 2x61 DMG • 0 Bounces)",
+        summary = "Parallel dogfighter twin stream (16 Flux • 2x78 DMG • 0 Bounces)",
       ),
   )
 
@@ -1649,8 +1649,8 @@ object RiftCodex {
   const val BASE_MAX_FLUX = 2200f
   const val MAX_FLUX_PER_PT = 80f
 
-  const val BASE_RECHARGE = 240f
-  const val RECHARGE_PER_PT = 8f
+  const val BASE_RECHARGE = 210f
+  const val RECHARGE_PER_PT = 7f
 
   val PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> = CANONICAL_PRIMARY_WEAPON_STATS
 
