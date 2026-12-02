@@ -561,7 +561,7 @@ class RiftViewportSmokeTest {
     assertEquals(changelogBefore + 1, state.openChangelogCount)
 
     clickFirstTag("helm_systems_tab_1")
-    // Verify embedded 3-Track Procedural Synth Deck, Combat SFX Prompt Forge, Reset Synth & Graphics Mode
+    // Verify embedded 3-Track Procedural Synth Deck, Combat SFX Prompt Forge, Reset Synth, and absence of Graphics Mode
     val synthDeckNodes =
       composeTestRule.onAllNodesWithTag("helm_procedural_synth_deck", useUnmergedTree = true).fetchSemanticsNodes()
     assertTrue("Expected helm_procedural_synth_deck in Helm Audio tab", synthDeckNodes.isNotEmpty())
@@ -578,17 +578,30 @@ class RiftViewportSmokeTest {
       "helm_sfx_prompt_input",
       "helm_sfx_forge_btn",
       "helm_synth_reset_btn",
-      "helm_low_graphics_toggle",
     ).forEach { audioTag ->
       runCatching {
         composeTestRule.onAllNodesWithTag(audioTag, useUnmergedTree = true).onFirst().performScrollTo()
       }
       assertAllVisibleTagsInsideRoot(listOf(audioTag))
     }
+    assertTrue(
+      "helm_low_graphics_toggle must not appear in Helm AUDIO tab",
+      composeTestRule.onAllNodesWithTag("helm_low_graphics_toggle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
     assertNoBannedCopyOrEmojis()
 
     clickFirstTag("helm_systems_tab_2")
-    assertAllVisibleTagsInsideRoot(listOf("helm_start_tutorial"))
+    listOf(
+      "helm_low_graphics_toggle",
+      "helm_toggle_graphics_tier",
+      "helm_toggle_frame_pacing",
+      "helm_start_tutorial",
+    ).forEach { systemTag ->
+      runCatching {
+        composeTestRule.onAllNodesWithTag(systemTag, useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      assertAllVisibleTagsInsideRoot(listOf(systemTag))
+    }
     assertNoBannedCopyOrEmojis()
 
     for (codexIdx in 0..4) {

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 194
+const val CURRENT_RIFT_BUILD_VERSION = 197
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 197,
+      versionTag = "v1.0.197 // BUILD #197",
+      releaseDate = "Dec 1, 2026",
+      headline = "1:1 Playfield Parity for Hangar & Rift Frame Overwatch Preview Duels: Canonical Bolts, Volumetric Stasis Dome & All 15 Secondaries",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "1:1 Canonical Primary Physics & Elongated Plasma Bolts: Refactored Overwatch preview duels to read real ShipSpec stream counts, spread angles, parallel twin offsets, bounce counts, and velocities across all 8 primary archetypes (including Phase Dash +35% Overcharged rail streaks, Orion parallel rails / 4-bolt multi-fan, Solaris Tri-Prism triad, and live Rift Frame swaps).",
+          "Volumetric Stasis Dome & All 15 Secondary Abilities: Upgraded Eclipse Stasis Dome to render the playfield's exact volumetric storm-cloud ring and fractal perimeter lightning arcs with live two-way bullet ricochets, plus authentic 1:1 visuals for Flux Conduit, Umbra 18% Cloak + Decloak EMP, Quasar Siege air-bursts, Manta 165px magnetic mines, Swarm Drones, staggered 2x7 Shatter Cones, Chakram, Tractor Web, Lance Beam, Plasma Shield corona, and Holo Phantom decoy.",
+          "Zero-Allocation Directional Shield Ripples: Replaced legacy solid-white hit flashes on the Target Bot with directional cyan/amber impact shield ripples matching live arena combat.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 196,
+      versionTag = "v1.0.196 // BUILD #196",
+      releaseDate = "Dec 1, 2026",
+      headline = "Helm Systems Tab Reorganization: Display, Graphics, FPS, Arena Zoom & HUD Text Moved Into System Tab",
+      badgeLabel = "HELM TAB CLEANUP",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Dedicated Display & Graphics Section in System: Moved Graphics Mode (High 3D Assets vs Low Procedural), Quality Tier (Battery / Balanced / High), Frame Pacing (Max Hz / 60 Hz), Arena Zoom, and HUD Text Scale into a clean Display & Graphics section at the top of Helm Systems -> System.",
+          "Pure Audio & Synth Deck Tab: Stripped all display and graphics toggles out of Helm Systems -> Audio so the Audio tab focuses strictly on Music & SFX mix sliders, BPM, the 3-Track Procedural Synth Deck, Combat SFX Prompt Forge, Reset Synth, and SFX audition pads.",
+          "Clean Tab Scroll & Viewport Coverage: Added per-tab scroll reset when switching between Controls, Audio, and System, and verified zero clipping across phone 960x540 and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 195,
+      versionTag = "v1.0.195 // BUILD #195",
+      releaseDate = "Dec 1, 2026",
+      headline = "3-Tier Combat Flux Regen (100% / 50% / 25%), Flux Core & Multiplayer Bot Damage Continuity & Closed 2x-Ships Supply Buff Economy",
+      badgeLabel = "COMBAT & BUFF ECON",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "3-Tier Combat Flux Regeneration: Ships now recharge at 100% rate when idle, drop to 50% for 0.85s after firing primary weapons, and drop to 25% for 1.50s when taking effective fire, with Flux Core carrier recharge bonus capped at +25% at Tier 10.",
+          "Flux Core Entity-ID & Multiplayer Bot Sync: Eliminated Flux Core carrier ship-type aliasing via strict entity-ID matching, added non-host bot damage/elimination relay events with stale-snapshot protection, reduced bot Emergence Shield to 2.5s, and added cyan SHIELDED hit readouts.",
+          "Closed 2x-Ships Supply Buff Conservation: Enforced a closed arena buff budget of 2x active ships so collected buffs count against playfield supply crates and destroyed ships immediately release their held buffs back into the arena as fresh crates.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 194,
       versionTag = "v1.0.194 // BUILD #194",
       releaseDate = "Dec 1, 2026",
       headline = "Universal Secondary & Special Drag-to-Aim (Live 360-Degree Beam Steering) & Authored Weapon Icons in Every Combat Circle",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "AIM & ICON BUTTONS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

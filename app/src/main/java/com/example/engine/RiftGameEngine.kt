@@ -342,6 +342,10 @@ data class ShipEntity(
   var currentLifeKills: Int = 0,
   var currentLifeDamageDealt: Float = 0f,
   var currentLifeDamageTaken: Float = 0f,
+  var primaryAttackRegenTimer: Float = 0f,
+  var damagedRegenTimer: Float = 0f,
+  var netLocalBotDamageGraceSec: Float = 0f,
+  var lastShieldFctElapsedMs: Long = 0L,
 ) {
   var empDisableTimer: Float
     get() = empTimer
@@ -828,6 +832,58 @@ class RiftGameEngine(
         else -> RiftCalibrationState.buffCapFfa
       }
     return (modeCap * mult).toInt().coerceAtLeast(0)
+  }
+
+  private fun effectiveEmergenceShieldSec(ship: ShipEntity): Float =
+    if (ship.isHuman) RiftCalibrationState.exitPhaseShieldSec
+    else min(2.5f, RiftCalibrationState.exitPhaseShieldSec)
+
+  fun countHeldBuffs(ship: ShipEntity): Int {
+    var count = 0
+    count += maxOf(ship.speedOverchargeStacks, ship.thrustOverchargeStacks, ship.turnOverchargeStacks).coerceAtLeast(0)
+    count += ship.damageShieldStacks.coerceAtLeast(0)
+    if (ship.hasBouncingBulletsUpgrade) count += 1
+    if (ship.multiShotCharges > 0) count += (ship.multiShotCharges + 24) / 25
+    count += (ship.repels - ship.spec.initialRepels).coerceAtLeast(0)
+    if (ship.specialWeaponType != "NONE" && ship.specialWeaponCharges > 0) {
+      count += ship.specialWeaponStacks.coerceAtLeast(1)
+    }
+    return count
+  }
+
+  fun countTotalHeldBuffsInRift(): Int = ships.sumOf { countHeldBuffs(it) }
+
+  fun computeTotalRiftBuffBudget(): Int {
+    val shipCount = ships.size.coerceAtLeast(1)
+    val customMult = (currentCustomGame?.crateSpawnMult ?: 1.0f).coerceIn(0f, 3f)
+    return (shipCount * 2f * customMult).roundToInt().coerceAtLeast(0)
+  }
+
+  fun computeAvailablePlayfieldCrateSlots(): Int =
+    (computeTotalRiftBuffBudget() - countTotalHeldBuffsInRift()).coerceAtLeast(0)
+
+  private fun respawnReleasedBuffCrates(releasedBuffs: Int) {
+    if (releasedBuffs <= 0) return
+    val toRespawn = min(releasedBuffs, (computeAvailablePlayfieldCrateSlots() - greens.size).coerceAtLeast(0))
+    repeat(toRespawn) {
+      spawnGreenCrate()
+    }
+  }
+
+  private fun addCrateWithConservation(x: Float, y: Float, buffType: Int = rollRandomCrateBuffType()) {
+    val availableSlots = computeAvailablePlayfieldCrateSlots()
+    if (availableSlots <= 0) return
+    while (greens.size >= availableSlots && greens.isNotEmpty()) {
+      greens.removeAt(0)
+    }
+    greens.add(
+      GreenCrate(
+        x = x,
+        y = y,
+        spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
+        buffType = buffType,
+      )
+    )
   }
 
   var mode: String = "SECTOR_CONVERGENCE"
@@ -1821,6 +1877,8 @@ class RiftGameEngine(
     localPlayer.deathLingerTimer = 0f
     localPlayer.warpInAnimTimer = 0.65f
     localPlayer.afterburning = false
+    localPlayer.primaryAttackRegenTimer = 0f
+    localPlayer.damagedRegenTimer = 0f
     clearShipToggleBuffs(localPlayer, clearSlotIfActive = true)
     spectatingTargetShipId = ""
     if (isTeamBasedRankedMode() || !hasActiveSafeZone()) {
@@ -3192,9 +3250,7 @@ class RiftGameEngine(
 
   private fun ejectFluxCoreFromShip(ship: ShipEntity, reason: String) {
     if (activeRankedMode != RankedGameMode.FLUX_CORE) return
-    val isCarrier =
-      fluxCoreCarrierEntityId == ship.id ||
-        (fluxCoreOrb.carrierShipId != -1 && fluxCoreOrb.carrierShipId == ship.shipId && hypot(ship.x - fluxCoreOrb.x, ship.y - fluxCoreOrb.y) < 180f)
+    val isCarrier = fluxCoreCarrierEntityId.isNotEmpty() && fluxCoreCarrierEntityId == ship.id
     if (!isCarrier) return
 
     fluxCoreCarrierEntityId = ""
@@ -3587,7 +3643,7 @@ class RiftGameEngine(
   }
 
   fun spawnGreenCrate(): Boolean {
-    val cap = getEffectiveBuffCap()
+    val cap = computeAvailablePlayfieldCrateSlots()
     if (greens.size >= cap) return false
 
     var chosenX = 0f
@@ -4049,7 +4105,7 @@ class RiftGameEngine(
               angle = 0f,
               weaponAngle = 0f,
               bounty = 100,
-              phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
+              phaseShieldTimer = min(2.5f, RiftCalibrationState.exitPhaseShieldSec),
               warpInAnimTimer = 0.65f,
               inSafeZone = inSafe,
               wasInSafeZone = inSafe,
@@ -4085,7 +4141,7 @@ class RiftGameEngine(
               angle = PI.toFloat(),
               weaponAngle = PI.toFloat(),
               bounty = 100,
-              phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
+              phaseShieldTimer = min(2.5f, RiftCalibrationState.exitPhaseShieldSec),
               warpInAnimTimer = 0.65f,
               inSafeZone = inSafe,
               wasInSafeZone = inSafe,
@@ -4826,11 +4882,21 @@ class RiftGameEngine(
           }
           existing.callsign = botCallsign
           existing.freq = botFreq
-          existing.flux = bFlux.coerceAtMost(existing.maxFlux)
           existing.bounty = bBounty
           existing.liveResonanceRating = bRes
-          val justRespawned = existing.respawnTimer > 0f && bRespawn <= 0f
-          existing.respawnTimer = bRespawn
+          val wasRespawning = existing.respawnTimer > 0f
+          val preservedLocalBotKill =
+            existing.netLocalBotDamageGraceSec > 0f && wasRespawning && bRespawn <= 0f
+          if (preservedLocalBotKill) {
+            existing.flux = 0f
+          } else if (existing.netLocalBotDamageGraceSec > 0f) {
+            existing.flux = min(existing.flux, bFlux.coerceAtMost(existing.maxFlux))
+            existing.respawnTimer = bRespawn
+          } else {
+            existing.flux = bFlux.coerceAtMost(existing.maxFlux)
+            existing.respawnTimer = bRespawn
+          }
+          val justRespawned = !preservedLocalBotKill && wasRespawning && existing.respawnTimer <= 0f
           existing.isInStasisBrig = bBrig
           val jumpDist = hypot(bx - existing.x, by - existing.y)
           if (jumpDist > 580f || justRespawned || bRespawn > 0f || !existing.hasNetTarget) {
@@ -5051,6 +5117,7 @@ class RiftGameEngine(
           state.fluxCarrierUid.isBlank() -> ""
           state.fluxCarrierUid == currentUid -> localPlayer.id
           remotePilots.containsKey(state.fluxCarrierUid) -> "remote_${state.fluxCarrierUid}"
+          ships.any { !it.isHuman && it.id == state.fluxCarrierUid } -> state.fluxCarrierUid
           else -> ""
         }
       fluxCoreCarrierEntityId = mappedCarrier
@@ -5129,6 +5196,35 @@ class RiftGameEngine(
           bountyAwarded = award,
           wasHvt = award >= RiftCalibrationState.hvtBountyThreshold / 2,
         )
+      } else if (
+        isLocalObjectiveHost(currentUid) &&
+          (ev.eventType == "BOT_HIT" || ev.eventType == "BOT_ELIMINATED") &&
+          ev.targetUid.isNotBlank()
+      ) {
+        val botTarget =
+          ships.firstOrNull { !it.isHuman && !it.isLocalPlayer && it.id == ev.targetUid && it.respawnTimer <= 0f }
+        if (botTarget != null) {
+          val remoteAttacker = remotePilots[ev.senderUid]
+          val rawDmg =
+            if (ev.eventType == "BOT_ELIMINATED") {
+              max(ev.damage.toFloat(), botTarget.flux + 500f)
+            } else {
+              ev.damage.toFloat().coerceIn(1f, 4500f)
+            }
+          applyProjectileDamage(
+            target = botTarget,
+            attackerId = remoteAttacker?.id ?: "remote_${ev.senderUid}",
+            attackerIsHuman = true,
+            rawDamage = rawDmg,
+            impactAngle =
+              if (remoteAttacker != null) atan2(botTarget.y - remoteAttacker.y, botTarget.x - remoteAttacker.x)
+              else botTarget.angle + PI.toFloat(),
+            isHeavyImpact = ev.eventType == "BOT_ELIMINATED" || ev.damage >= 380L,
+            isEmp = ev.weaponLabel.contains("EMP", ignoreCase = true),
+            attackerShipLabel = remoteAttacker?.let { formatShipLabel(it) } ?: ev.senderCallsign,
+            weaponLabel = ev.weaponLabel.ifBlank { "Plasma Cannon" },
+          )
+        }
       }
     }
   }
@@ -5363,6 +5459,7 @@ class RiftGameEngine(
       selfDrainFlux(ship, cost)
     }
     ship.gunTimer = spec.primaryCooldown
+    ship.primaryAttackRegenTimer = 0.85f
 
     if (ship.isLocalPlayer) {
       currentLifeStats.shotsFired++
@@ -5397,7 +5494,8 @@ class RiftGameEngine(
     val fluxCoreTierBonus =
       if (
         activeRankedMode == RankedGameMode.FLUX_CORE &&
-          (fluxCoreCarrierEntityId == ship.id || (fluxCoreOrb.carrierShipId == ship.shipId && hypot(ship.x - fluxCoreOrb.x, ship.y - fluxCoreOrb.y) < 120f))
+          fluxCoreCarrierEntityId.isNotEmpty() &&
+          fluxCoreCarrierEntityId == ship.id
       ) {
         fluxCoreOrb.overchargeTier.coerceIn(0, 10) * 0.05f
       } else {
@@ -7637,14 +7735,7 @@ class RiftGameEngine(
         )
         walls.removeAt(wallIndex)
         val clearDrop = resolveClearCrateDropPosition(cx, cy)
-        greens.add(
-          GreenCrate(
-            x = clearDrop.first,
-            y = clearDrop.second,
-            spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
-            buffType = rollRandomCrateBuffType(),
-          )
-        )
+        addCrateWithConservation(clearDrop.first, clearDrop.second)
         shockwaves.add(ShockwaveEntity(cx, cy, 18f, 220f, Color.parseColor("#A855F7")))
         shockwaves.add(ShockwaveEntity(cx, cy, 12f, 150f, Color.parseColor("#00F5D4")))
         spawnExplosion(cx, cy, Color.parseColor("#C084FC"))
@@ -8329,7 +8420,7 @@ class RiftGameEngine(
     val phaseDodged = !forceUnstableRiftInstaKill && target.phaseDashTimer > 0f && !isEmp
     val shieldAbsorbed = !forceUnstableRiftInstaKill && target.phaseShieldTimer > 0f
     if (shieldAbsorbed) {
-      // 5.0s 100%-Immune Emergence Shield blocks all weapon damage, EMP drain, and EMP recharge lock
+      // 100%-Immune Emergence Shield blocks all weapon damage, EMP drain, and EMP recharge lock
       shieldRipples.add(
         ShieldRippleEntity(
           shipId = target.id,
@@ -8338,6 +8429,18 @@ class RiftGameEngine(
           life = 0.24f,
         )
       )
+      if (attackerId == localPlayer.id) {
+        val nowShieldEl = android.os.SystemClock.elapsedRealtime()
+        if (nowShieldEl - target.lastShieldFctElapsedMs >= 350L) {
+          target.lastShieldFctElapsedMs = nowShieldEl
+          spawnPooledFct(
+            text = "SHIELDED",
+            x = target.x,
+            y = target.y - 20f,
+            color = Color.parseColor("#00F5D4"),
+          )
+        }
+      }
       return
     }
     // Umbra (#6) EMP Cap: calibrated % of target maxFlux (default 25%), capped at 650 Flux, calibrated recharge lock (default 2.0s)
@@ -8398,6 +8501,10 @@ class RiftGameEngine(
         )
       )
       return
+    }
+
+    if (effectiveDamage > 0.001f) {
+      target.damagedRegenTimer = 1.50f
     }
 
     if (isEmp) {
@@ -8485,6 +8592,7 @@ class RiftGameEngine(
 
     target.flux -= effectiveDamage
     if (target.flux <= 0f) {
+      val releasedBuffs = countHeldBuffs(target)
       val wasHvt = target.bounty >= RiftCalibrationState.hvtBountyThreshold
       val bountyAward = max(50, (target.bounty * RiftCalibrationState.bountyKillBonusPct).toInt())
       target.flux = 0f
@@ -8496,6 +8604,8 @@ class RiftGameEngine(
         target.netLocalKillGraceSec = 0.85f
         target.netRespawnHoldSec = 0f
       }
+      target.primaryAttackRegenTimer = 0f
+      target.damagedRegenTimer = 0f
       target.isCloaked = false
       target.sniperOverchargeReady = false
       target.rocketBoostTimer = 0f
@@ -8507,9 +8617,15 @@ class RiftGameEngine(
       target.maxFluxOverchargeStacks = 0
       target.pickupMagnetStacks = 0
       target.damageShieldStacks = 0
-      clearShipToggleBuffs(target, clearSlotIfActive = false)
+      target.multiShotCharges = 0
+      target.repels = target.spec.initialRepels
+      target.specialWeaponType = "NONE"
+      target.specialWeaponCharges = 0
+      target.specialWeaponStacks = 0
+      clearShipToggleBuffs(target, clearSlotIfActive = true)
       target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
       target.hasBouncingBulletsUpgrade = false
+      respawnReleasedBuffCrates(releasedBuffs)
 
       if (target.isLocalPlayer || hypot(target.x - localPlayer.x, target.y - localPlayer.y) < 1100f) {
         sfx.playExplosion()
@@ -8839,6 +8955,29 @@ class RiftGameEngine(
             createdAtMs = System.currentTimeMillis(),
           )
         )
+      } else if (
+        !isEphemeralPracticeRift &&
+          hasJoinedMatch &&
+          attackerId == localPlayer.id &&
+          !target.isHuman &&
+          !target.isLocalPlayer &&
+          isFollowingRemoteWorldHost(currentAuthenticatedUid)
+      ) {
+        target.netLocalBotDamageGraceSec = 1.50f
+        onOutboundCombatEvent(
+          com.example.data.SectorCombatEvent(
+            targetUid = target.id,
+            sectorId = activeMatchSectorTag(),
+            eventType = "BOT_ELIMINATED",
+            damage = effectiveDamage.roundToInt().toLong().coerceAtLeast(1L),
+            bountyAward = bountyAward.toLong().coerceAtLeast(0L),
+            weaponLabel = weaponLabel,
+            senderCallsign = localPlayer.callsign,
+            senderTag = if (localPlayer.armadaName.isNotEmpty()) localPlayer.armadaName else localPlayer.syndicateTag,
+            senderShipId = localPlayer.shipId.toLong(),
+            createdAtMs = System.currentTimeMillis(),
+          )
+        )
       }
 
       handleRankedModeShipEliminated(target, attacker)
@@ -8874,6 +9013,30 @@ class RiftGameEngine(
       } else {
         pendingOutboundHitDamageByUid[remoteVictimUid] = accumulated
       }
+    } else if (
+      !isEphemeralPracticeRift &&
+        hasJoinedMatch &&
+        attackerId == localPlayer.id &&
+        !target.isHuman &&
+        !target.isLocalPlayer &&
+        effectiveDamage >= 1f &&
+        isFollowingRemoteWorldHost(currentAuthenticatedUid)
+    ) {
+      target.netLocalBotDamageGraceSec = 0.75f
+      onOutboundCombatEvent(
+        com.example.data.SectorCombatEvent(
+          targetUid = target.id,
+          sectorId = activeMatchSectorTag(),
+          eventType = "BOT_HIT",
+          damage = effectiveDamage.roundToInt().toLong().coerceAtLeast(1L),
+          bountyAward = 0L,
+          weaponLabel = if (isEmp) "EMP $weaponLabel".take(48) else weaponLabel,
+          senderCallsign = localPlayer.callsign,
+          senderTag = if (localPlayer.armadaName.isNotEmpty()) localPlayer.armadaName else localPlayer.syndicateTag,
+          senderShipId = localPlayer.shipId.toLong(),
+          createdAtMs = System.currentTimeMillis(),
+        )
+      )
     }
   }
 
@@ -9005,7 +9168,7 @@ class RiftGameEngine(
         s.netLocalKillGraceSec = 0f
         s.netRespawnHoldSec = 0f
       }
-      s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+      s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
       s.isCloaked = false
     }
     notifyLocalLifecycleSync()
@@ -9168,7 +9331,7 @@ class RiftGameEngine(
           s.netLocalKillGraceSec = 0f
           s.netRespawnHoldSec = 0f
         }
-        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+        s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
       }
     }
     notifyLocalLifecycleSync()
@@ -9283,7 +9446,7 @@ class RiftGameEngine(
       if (s.freq == releasedPrisonerFreq && s.isInStasisBrig) {
         s.isInStasisBrig = false
         s.flux = s.maxFlux
-        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+        s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
         releasedCount++
       }
     }
@@ -9356,6 +9519,7 @@ class RiftGameEngine(
 
   private fun destroyShipFromIdleDrain(target: ShipEntity) {
     if (target.respawnTimer > 0f) return
+    val releasedBuffs = countHeldBuffs(target)
     val victimPreDeathBounty = target.bounty
     recordAndResetShipLife(target, endReason = "IDLE_OVERLOAD", minDurationSec = 0.5f)
     target.flux = 0f
@@ -9363,6 +9527,8 @@ class RiftGameEngine(
     target.deathY = target.y
     target.respawnTimer = RiftCalibrationState.respawnDelaySec
     target.deaths++
+    target.primaryAttackRegenTimer = 0f
+    target.damagedRegenTimer = 0f
     target.playfieldIdleTimer = 0f
     target.safeZoneStayTimer = 0f
     target.isIdleDraining = false
@@ -9377,9 +9543,15 @@ class RiftGameEngine(
     target.maxFluxOverchargeStacks = 0
     target.pickupMagnetStacks = 0
     target.damageShieldStacks = 0
-    clearShipToggleBuffs(target, clearSlotIfActive = false)
+    target.multiShotCharges = 0
+    target.repels = target.spec.initialRepels
+    target.specialWeaponType = "NONE"
+    target.specialWeaponCharges = 0
+    target.specialWeaponStacks = 0
+    clearShipToggleBuffs(target, clearSlotIfActive = true)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
+    respawnReleasedBuffCrates(releasedBuffs)
 
     if (target.isLocalPlayer || hypot(target.x - localPlayer.x, target.y - localPlayer.y) < 1100f) {
       sfx.playExplosion()
@@ -9870,8 +10042,8 @@ class RiftGameEngine(
     val isSkirmishMode = isSkirmishRulesActive()
     val isBotFluxCoreCarrier =
       isFluxCoreMode &&
-        (bot.id == fluxCoreCarrierEntityId ||
-          (fluxCoreOrb.carrierShipId == bot.shipId && fluxCoreCarrierEntityId.isNotEmpty()))
+        fluxCoreCarrierEntityId.isNotEmpty() &&
+        bot.id == fluxCoreCarrierEntityId
 
     // Mode 4A (STASIS_BREACH): Imprisoned bots orbit the Stasis Brig Core and focus all fire on breaking out!
     if (isStasisBreachMode && bot.isInStasisBrig) {
@@ -11024,7 +11196,7 @@ class RiftGameEngine(
             s.canFire = true
             s.weaponState = "ARMED"
             s.warpInAnimTimer = 0.55f
-            s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+            s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
           }
           if (hasJoinedMatch && !isInLobbyStaging) {
             sfx.playWarp()
@@ -11316,8 +11488,8 @@ class RiftGameEngine(
       }
     }
 
-    // Advance pending buff replacement spawns and maintain mode cap
-    val targetBuffCap = getEffectiveBuffCap()
+    // Advance pending buff replacement spawns and maintain closed 2x-ships buff conservation budget
+    val targetBuffCap = computeAvailablePlayfieldCrateSlots()
     if (pendingBuffSpawns.isNotEmpty()) {
       val spawnIter = pendingBuffSpawns.listIterator()
       while (spawnIter.hasNext()) {
@@ -11409,6 +11581,9 @@ class RiftGameEngine(
       }
       if (s.netLocalKillGraceSec > 0f) {
         s.netLocalKillGraceSec = max(0f, s.netLocalKillGraceSec - rawDt)
+      }
+      if (s.netLocalBotDamageGraceSec > 0f) {
+        s.netLocalBotDamageGraceSec = max(0f, s.netLocalBotDamageGraceSec - rawDt)
       }
       if (s.respawnTimer > 0f) {
         if (s.deathLingerTimer > 0f) {
@@ -11513,7 +11688,9 @@ class RiftGameEngine(
           s.weaponsLocked = inSafe
           s.canFire = !inSafe
           s.weaponState = if (inSafe) "DISARMED" else "ARMED"
-          s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+          s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
+          s.primaryAttackRegenTimer = 0f
+          s.damagedRegenTimer = 0f
           s.safeZoneStayTimer = 0f
           s.safeZoneLockoutTimer = 0f
           s.playfieldIdleTimer = 0f
@@ -11540,7 +11717,7 @@ class RiftGameEngine(
         s.canFire = false
         s.weaponState = "READY-UP"
         s.flux = s.maxFlux
-        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+        s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
         continue
       }
 
@@ -11666,7 +11843,7 @@ class RiftGameEngine(
             currentlyInSafe = false
             s.wasInSafeZone = false
             s.safeZoneLockoutTimer = RiftCalibrationState.safeZoneReentryLockoutTime
-            s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+            s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
             shockwaves.add(ShockwaveEntity(s.x, s.y, 14f, 220f, Color.parseColor("#38BDF8")))
             spawnPooledFct(
               text = "SAFE ZONE EVICTION WARP",
@@ -11718,11 +11895,11 @@ class RiftGameEngine(
       s.weaponState = if (currentlyInSafe) "DISARMED" else "ARMED"
       if (currentlyInSafe) {
         s.wasInSafeZone = true
-        s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+        s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
       } else {
         if (s.wasInSafeZone) {
           s.wasInSafeZone = false
-          s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+          s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
           s.safeZoneLockoutTimer = RiftCalibrationState.safeZoneReentryLockoutTime
         } else if (s.phaseShieldTimer > 0f) {
           s.phaseShieldTimer = max(0f, s.phaseShieldTimer - dt)
@@ -11731,18 +11908,32 @@ class RiftGameEngine(
 
       val isCarrierOfFluxCore =
         activeRankedMode == RankedGameMode.FLUX_CORE &&
-          (fluxCoreCarrierEntityId == s.id || (fluxCoreOrb.carrierShipId == s.shipId && hypot(s.x - fluxCoreOrb.x, s.y - fluxCoreOrb.y) < 120f))
+          fluxCoreCarrierEntityId.isNotEmpty() &&
+          fluxCoreCarrierEntityId == s.id
       val fluxCoreRchMult =
-        if (isCarrierOfFluxCore) (1f + fluxCoreOrb.overchargeTier.coerceIn(0, 10) * 0.05f) else 1f
+        if (isCarrierOfFluxCore) (1f + fluxCoreOrb.overchargeTier.coerceIn(0, 10) * 0.025f) else 1f
       val rechargeSurgeMult =
         (1f + s.rechargeOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
           fluxCoreRchMult *
           (currentCustomGame?.rechargeMult ?: 1.0f)
+      val combatRegenMult =
+        when {
+          currentlyInSafe -> 1.0f
+          s.damagedRegenTimer > 0f -> 0.25f
+          s.primaryAttackRegenTimer > 0f -> 0.50f
+          else -> 1.0f
+        }
+      if (s.primaryAttackRegenTimer > 0f) {
+        s.primaryAttackRegenTimer = max(0f, s.primaryAttackRegenTimer - dt)
+      }
+      if (s.damagedRegenTimer > 0f) {
+        s.damagedRegenTimer = max(0f, s.damagedRegenTimer - dt)
+      }
       if (s.empTimer > 0f) {
         s.empTimer = max(0f, s.empTimer - dt)
       } else if (!s.isIdleDraining && !s.isCloaked && !s.tractorBeamActive && !s.lanceBeamActive && !s.plasmaShieldActive) {
         val safeBonus = if (currentlyInSafe) RiftCalibrationState.safeZoneRechargeMult else 1.0f
-        s.flux = min(s.maxFlux, s.flux + s.spec.rechargeRate * rechargeSurgeMult * safeBonus * dt)
+        s.flux = min(s.maxFlux, s.flux + s.spec.rechargeRate * rechargeSurgeMult * safeBonus * combatRegenMult * dt)
       }
 
       if (s.phaseDashTimer > 0f) {
@@ -13747,7 +13938,7 @@ class RiftGameEngine(
             s.netLocalKillGraceSec = 0f
             s.netRespawnHoldSec = 0f
           }
-          s.phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec
+          s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
         }
       }
       notifyLocalLifecycleSync()
@@ -14123,14 +14314,7 @@ class RiftGameEngine(
               )
               walls.removeAt(wIdx)
               val clearDrop = resolveClearCrateDropPosition(wCx, wCy)
-              greens.add(
-                GreenCrate(
-                  x = clearDrop.first,
-                  y = clearDrop.second,
-                  spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
-                  buffType = rollRandomCrateBuffType(),
-                )
-              )
+              addCrateWithConservation(clearDrop.first, clearDrop.second)
               spawnExplosion(wCx, wCy, Color.parseColor("#C084FC"))
               shatteredAnyRock = true
             }
@@ -14980,14 +15164,7 @@ class RiftGameEngine(
                   )
                   walls.removeAt(wIdx)
                   val clearDrop = resolveClearCrateDropPosition(wCx, wCy)
-                  greens.add(
-                    GreenCrate(
-                      x = clearDrop.first,
-                      y = clearDrop.second,
-                      spinPhase = Random.nextFloat() * (PI.toFloat() * 2f),
-                      buffType = rollRandomCrateBuffType(),
-                    )
-                  )
+                  addCrateWithConservation(clearDrop.first, clearDrop.second)
                   if (isStation) {
                     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
                     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f

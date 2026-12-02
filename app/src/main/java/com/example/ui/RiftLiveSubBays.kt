@@ -4185,8 +4185,11 @@ internal fun HelmLeftSystemsBay(
       }
     }
 
+    val tabScrollState = rememberScrollState()
+    LaunchedEffect(activeSubTab) { tabScrollState.scrollTo(0) }
+
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(tabScrollState),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
       when (activeSubTab) {
@@ -4818,7 +4821,7 @@ internal fun HelmLeftSystemsBay(
           }
         }
         1 -> {
-          // AUDIO & DISPLAY: Volumes, BPM, Overwatch SliderWorkbench + Embedded 3-Track Procedural Music & SFX Synth Deck
+          // AUDIO: Volumes, BPM, Overwatch SliderWorkbench + Embedded 3-Track Procedural Music & SFX Synth Deck
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -5331,7 +5334,18 @@ internal fun HelmLeftSystemsBay(
             }
           }
 
-          // Display & Refresh Controls
+        }
+        else -> {
+          // SYSTEM: Display & Graphics + Tutorial, Cloud Sync Health, Check Update, Switch Account
+          Text(
+            text = "DISPLAY & GRAPHICS",
+            color = Color(0xFF38BDF8),
+            fontSize = 7.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+          )
+
           val graphicsAccent = if (isLowGraphics) Color(0xFFFACC15) else Color(0xFF00F5D4)
           Column(
             modifier =
@@ -5517,9 +5531,15 @@ internal fun HelmLeftSystemsBay(
             },
           )
 
-        }
-        else -> {
-          // SYSTEM: Tutorial, Cloud Sync Health, Check Update, Switch Account
+          Text(
+            text = "SYSTEM & ACCOUNT",
+            color = Color(0xFF00F5D4),
+            fontSize = 7.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+          )
+
           Box(
             modifier =
               Modifier.fillMaxWidth()

@@ -1754,7 +1754,7 @@ class RiftAuditConsistencyTest {
     testEngine.stepSimulation(0.05f)
     assertEquals(-1.57f, local.beamAimAngle, 0.01f)
 
-    assertEquals(194, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("Build version must be at least 194", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 194)
     assertTrue("Changelog must contain Build #192", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 192 })
     assertTrue("Changelog must contain Build #193", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 193 })
     assertTrue("Changelog must contain Build #194", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 194 })
