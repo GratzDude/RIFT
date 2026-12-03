@@ -584,7 +584,7 @@ fun RiftHudOverlay(
        contentAlignment = Alignment.Center,
       ) {
        Text(
-        text = "EXIT TUTORIAL",
+        text = if (activeTutorialStep != null) "EXIT TUTORIAL" else "EXIT RIFT",
         color = if (highlightExitBtn) Color(0xFFFEF08A) else Color(0xFF38BDF8),
         fontSize = (8.4f * textScale).sp,
         fontWeight = FontWeight.Black,
@@ -1123,11 +1123,11 @@ fun RiftHudOverlay(
      promptBg = Color(0xCC080E18); promptBorder = Color(0xAA38BDF8); promptTextColor = Color(0xFFFACC15)
     }
     hasSafeLockout -> {
-     promptTitle = String.format(Locale.US, "SAFE ZONE LOCKED: %.1fs", player.safeZoneLockoutTimer); promptSubtitle = null
+     promptTitle = String.format(Locale.US, "SANCTUARY LOCKED: %.1fs", player.safeZoneLockoutTimer); promptSubtitle = null
      promptBg = Color(0xD924070B); promptBorder = Color(0xFFEF4444).copy(alpha = pulseWave); promptTextColor = Color(0xFFFCA5A5)
     }
     hasSafeEviction -> {
-     promptTitle = String.format(Locale.US, "SAFE ZONE EVICTION TELEPORT IN %.1fs", evictionRemSec); promptSubtitle = null
+     promptTitle = String.format(Locale.US, "SANCTUARY EVICTION TELEPORT IN %.1fs", evictionRemSec); promptSubtitle = null
      promptBg = Color(0xD9051824)
      promptBorder = if (evictionRemSec <= 5f) Color(0xFFFACC15) else Color(0xFF38BDF8)
      promptTextColor = promptBorder
@@ -1196,7 +1196,7 @@ fun RiftHudOverlay(
     contentAlignment = Alignment.Center,
    ) {
     Text(
-     text = String.format(Locale.US, "RIFT STATION SAFE HARBOR // WEAPONS DISARMED • %.0fs MAX STAY", stayRemSec),
+     text = String.format(Locale.US, "RIFT STATION SANCTUARY // WEAPONS DISARMED • %.0fs MAX STAY", stayRemSec),
      color = Color(0xFF00F5D4),
      fontSize = (8.8f * textScale).sp,
      fontWeight = FontWeight.ExtraBold,
@@ -1718,7 +1718,7 @@ private fun AllySpectatorSelectorCard(
  onCollapse: () -> Unit,
 ) {
  val statusLabel = when {
-  isRoundEliminated -> "DEATHMATCH ROUND SIDELINED • WAITING FOR ROUND END"
+  isRoundEliminated -> "SKIRMISH ROUND SIDELINED • WAITING FOR ROUND END"
   else -> String.format(Locale.US, "RESPAWN %.1fs", respawnTimerSec.coerceAtLeast(0f))
  }
 

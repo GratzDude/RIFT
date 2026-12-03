@@ -5312,7 +5312,7 @@ class RiftArenaView(
     hudLabelPaint.color = Color.parseColor("#F59E0B")
     val secStr = String.format(java.util.Locale.US, "%.1f", max(0f, timer))
     val reconCopy =
-      if (engine.hasActiveSafeZone()) "RECONSTRUCTING AT SAFE ZONE IN ${secStr}s..."
+      if (engine.hasActiveSafeZone()) "RECONSTRUCTING AT SANCTUARY IN ${secStr}s..."
       else "RECONSTRUCTING IN SECTOR IN ${secStr}s..."
     canvas.drawText(
       reconCopy,

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 212
+const val CURRENT_RIFT_BUILD_VERSION = 214
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,38 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 214,
+      versionTag = "v1.0.214 // BUILD #214",
+      releaseDate = "Dec 3, 2026",
+      headline = "Hangar Always-On Orion Preview, Plasma Shield 220/s Telemetry, 48dp Stat-Switcher Targets & Rift Frame 3-Pair Compare Icons",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Always-On Orion Hangar Preview: Locked Orion's Multi-Fan stream permanently active across every Hangar Mini-Rift preview tick and reset so its 4-bolt spread matches live arena combat 1:1.",
+          "Weapon Telemetry & 48dp Stat Switcher: Updated Plasma Shield damage telemetry to 220/s to match live thermal corona output and expanded the 5-stat Overwatch compare switcher tabs (Flux, Regen, Speed, Thrust, Turn) to full 48dp touch targets.",
+          "Live Rift Frame 3-Pair Compare Icons: Wired the bottom-left Hangar Compare launcher pod to display your active Rift Frame primary and secondary weapon icons whenever Ship #10 is part of the compared pair.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 213,
+      versionTag = "v1.0.213 // BUILD #213",
+      releaseDate = "Dec 3, 2026",
+      headline = "Restore Permanent MegaFat Bullets 5m FFA Pre-Launch Test Rift & In-Match HUD / Calibration / Respawn Copy Cleanup",
+      badgeLabel = "HUD & TEST RIFT",
+      accentColorHex = "#FF3E8E",
+      highlights =
+        listOf(
+          "Permanent Pre-Launch Test Custom Rift: Restored MegaFat Bullets 5m FFA as a permanent, non-deletable public test room preserved across startup and cloud room sync.",
+          "Sanctuary, Skirmish & Tutorial Copy Cleanup: Updated in-match Sanctuary status, lockout, eviction, and respawn reconstruction banners, renamed sidelined spectator status to Skirmish Round Sidelined, matched the Practice top-bar button to Exit Tutorial vs Exit Rift, and updated the HUD drag return button to Lock & Return to Helm.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 212,
       versionTag = "v1.0.212 // BUILD #212",
       releaseDate = "Dec 2, 2026",
       headline = "Active Rifts & Custom Rifts Full UX Overhaul (Canonical Emblems, Live Team-Size Selectors, Creator Delete, Room Title & Readable Type)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ACTIVE RIFTS UX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

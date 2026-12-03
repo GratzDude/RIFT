@@ -106,7 +106,7 @@ enum class RankedGameMode(
   RIFT_SKIRMISH(
     "RIFT_SKIRMISH",
     "Rift Skirmish",
-    "Team Deathmatch • 3m Rounds • No Respawn",
+    "Team Skirmish • 3m Rounds • No Respawn",
     "2v2 - 5v5 • BO3",
   ),
   FLUX_CORE(
@@ -150,6 +150,8 @@ enum class RankedGameMode(
     }
   }
 }
+
+private const val PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID = "custom_fat_bullets_ffa"
 
 data class CustomGameConfig(
   val instanceId: String,
@@ -536,7 +538,7 @@ enum class PracticeTutorialStep(
     stepNumber = 8,
     title = "ADD SPARRING BOTS OR ENTER RIFT HUB",
     body =
-      "Tap the stationary [+ ADD BOT] button in the top-left anytime to spawn AI sparring rivals, or tap [EXIT TO RIFT HUB] when ready for live Rifts.",
+      "Tap the stationary [+ ADD BOT] button in the top-left anytime to spawn AI sparring rivals, or tap [EXIT TUTORIAL] when ready for live Rifts.",
   ),
 }
 
@@ -1449,7 +1451,7 @@ class RiftGameEngine(
           x = arenaCenterX,
           y = arenaCenterY,
           radius = getSafeZoneRadius() + 20f,
-          tagLabel = "SAFE-ZONE HARBOR",
+          tagLabel = "RIFT STATION SANCTUARY",
         )
       }
       else -> null
@@ -2641,6 +2643,39 @@ class RiftGameEngine(
         phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
       )
     syncLocalArmadaSelfSlot()
+    ensurePermanentPrelaunchTestCustomRiftPresent()
+  }
+
+  private fun buildPermanentPrelaunchTestCustomRift(): CustomGameConfig =
+    CustomGameConfig(
+      instanceId = PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID,
+      title = "MegaFat Bullets 5m FFA",
+      hostCallsign = "RIFT HOST",
+      hostUid = "system_prelaunch_test_room",
+      baseMode = RankedGameMode.SECTOR_CONVERGENCE,
+      teamSizeBracket = 5,
+      matchDurationMinutes = 5,
+      allowArmadasInFfa = true,
+      botsEnabled = true,
+      bulletSizeMult = 2.2f,
+      damageMult = 1.0f,
+      speedMult = 1.0f,
+      healthMult = 1.0f,
+      rechargeMult = 1.0f,
+      crateSpawnMult = 1.0f,
+      damageTakenScalePct = 100,
+      weaponFluxCostScalePct = 100,
+      botCount = 12,
+      botSkillLevel = 1,
+      scoreCap = 50,
+      roomCode = "",
+      privateRoom = false,
+    )
+
+  private fun ensurePermanentPrelaunchTestCustomRiftPresent() {
+    if (activeCustomGames.none { it.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true) }) {
+      activeCustomGames.add(buildPermanentPrelaunchTestCustomRift())
+    }
   }
 
   /**
@@ -2944,6 +2979,9 @@ class RiftGameEngine(
     pilotUid: String,
     pilotCallsign: String,
   ): Boolean {
+    if (room.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true)) {
+      return false
+    }
     val cleanRoomUid = room.hostUid.trim()
     val cleanPilotUid = pilotUid.trim()
     if (cleanRoomUid.isNotEmpty() && cleanPilotUid.isNotEmpty()) {
@@ -2954,6 +2992,9 @@ class RiftGameEngine(
   }
 
   private fun isCustomRoomMarkedDeleted(room: CustomGameConfig): Boolean {
+    if (room.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true)) {
+      return false
+    }
     val instKey = room.instanceId.trim().lowercase(java.util.Locale.US)
     val codeKey = room.roomCode.trim().lowercase(java.util.Locale.US)
     return (instKey.isNotEmpty() && instKey in deletedCustomGameIds) ||
@@ -2966,7 +3007,7 @@ class RiftGameEngine(
     requesterCallsign: String,
   ): Boolean {
     val cleanId = instanceId.trim()
-    if (cleanId.isBlank()) return false
+    if (cleanId.isBlank() || cleanId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true)) return false
     val room =
       activeCustomGames.firstOrNull {
         it.instanceId.equals(cleanId, ignoreCase = true) ||
@@ -2974,6 +3015,9 @@ class RiftGameEngine(
             (it.roomCode.equals(cleanId, ignoreCase = true) ||
               cleanId.endsWith("_${it.roomCode}", ignoreCase = true)))
       } ?: return false
+    if (room.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true)) {
+      return false
+    }
     if (!isCustomRoomOwnedByPilot(room, requesterUid, requesterCallsign)) {
       return false
     }
@@ -2996,6 +3040,7 @@ class RiftGameEngine(
     ) {
       currentCustomGame = null
     }
+    ensurePermanentPrelaunchTestCustomRiftPresent()
     return true
   }
 
@@ -3007,13 +3052,14 @@ class RiftGameEngine(
         !isCustomRoomMarkedDeleted(local) &&
           (local.privateRoom ||
             local.instanceId.startsWith("priv_", ignoreCase = true) ||
+            local.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true) ||
             local.instanceId == activeInst ||
             filteredCloud.none {
               it.instanceId.equals(local.instanceId, ignoreCase = true) ||
                 (it.roomCode.isNotBlank() && it.roomCode.equals(local.roomCode, ignoreCase = true))
             })
       }
-    val merged = ArrayList<CustomGameConfig>(filteredCloud.size + preservedLocal.size)
+    val merged = ArrayList<CustomGameConfig>(filteredCloud.size + preservedLocal.size + 1)
     for (cg in filteredCloud) {
       if (merged.none { it.instanceId.equals(cg.instanceId, ignoreCase = true) }) {
         merged.add(cg)
@@ -3023,6 +3069,9 @@ class RiftGameEngine(
       if (merged.none { it.instanceId.equals(loc.instanceId, ignoreCase = true) }) {
         merged.add(loc)
       }
+    }
+    if (merged.none { it.instanceId.equals(PERMANENT_PRELAUNCH_CUSTOM_RIFT_ID, ignoreCase = true) }) {
+      merged.add(buildPermanentPrelaunchTestCustomRift())
     }
     activeCustomGames.clear()
     activeCustomGames.addAll(merged)

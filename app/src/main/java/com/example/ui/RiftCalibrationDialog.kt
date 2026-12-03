@@ -118,7 +118,7 @@ fun RiftCalibrationDialog(
           maxLines = 1,
         )
         CalibrationHeaderActionBtn(
-          label = "LOCK & RETURN TO STAR FORGE",
+          label = "LOCK & RETURN TO HELM",
           bgColor = Color(0xFF063A28),
           borderColor = Color(0xFF00E676),
           textColor = Color(0xFF6EE7B7),

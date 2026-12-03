@@ -1020,6 +1020,8 @@ internal fun HangarLeftRosterBay(
     val pairSpecB = remember(ships, pairShipBId) { ships.firstOrNull { it.id == pairShipBId } ?: RiftCodex.getShipById(5) }
     val pairSkinA = skinForShip(pairSpecA.id)
     val pairSkinB = skinForShip(pairSpecB.id)
+    val activeCustomPrimaryKey = RiftCodex.activeCustomShipSlot.primaryArchetype.ifBlank { "SNIPER_RAIL" }
+    val activeCustomSecondaryKey = RiftCodex.activeCustomShipSlot.secondaryType.ifBlank { "PHASE_DASH" }
     fun primaryIconKeyForSpec(spec: ShipSpec): String =
       when (spec.id) {
         1 -> "SNIPER_RAIL"
@@ -1029,10 +1031,15 @@ internal fun HangarLeftRosterBay(
         7 -> "TRI_PRISM"
         8 -> "TWIN_SCATTER"
         9 -> "ANGLED_PULSE"
+        10 -> activeCustomPrimaryKey
         else -> "SNIPER_RAIL"
       }
     fun secondaryIconKeyForSpec(spec: ShipSpec): String =
-      if (spec.id == 5) "NATIVE_MULTI" else spec.bombType.ifBlank { "PHASE_DASH" }
+      when (spec.id) {
+        5 -> "NATIVE_MULTI"
+        10 -> activeCustomSecondaryKey
+        else -> spec.bombType.ifBlank { "PHASE_DASH" }
+      }
     val pairShipBmpA =
       remember(pairSpecA.id, pairSkinA, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
         RiftSpriteBaker.getShipSprite(pairSpecA.id, isAllied = true, isHitFlashing = false, trimStyleOverride = pairSkinA)
@@ -1043,21 +1050,25 @@ internal fun HangarLeftRosterBay(
         RiftSpriteBaker.getShipSprite(pairSpecB.id, isAllied = true, isHitFlashing = false, trimStyleOverride = pairSkinB)
           .asImageBitmap()
       }
+    val pairPriKeyA = primaryIconKeyForSpec(pairSpecA)
+    val pairPriKeyB = primaryIconKeyForSpec(pairSpecB)
+    val pairSecKeyA = secondaryIconKeyForSpec(pairSpecA)
+    val pairSecKeyB = secondaryIconKeyForSpec(pairSpecB)
     val pairPriBmpA =
-      remember(pairSpecA.id, RiftSpriteBaker.spriteVisualRevision) {
-        RiftSpriteBaker.getPrimaryWeaponIconBitmap(primaryIconKeyForSpec(pairSpecA)).asImageBitmap()
+      remember(pairPriKeyA, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+        RiftSpriteBaker.getPrimaryWeaponIconBitmap(pairPriKeyA).asImageBitmap()
       }
     val pairPriBmpB =
-      remember(pairSpecB.id, RiftSpriteBaker.spriteVisualRevision) {
-        RiftSpriteBaker.getPrimaryWeaponIconBitmap(primaryIconKeyForSpec(pairSpecB)).asImageBitmap()
+      remember(pairPriKeyB, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+        RiftSpriteBaker.getPrimaryWeaponIconBitmap(pairPriKeyB).asImageBitmap()
       }
     val pairSecBmpA =
-      remember(pairSpecA.id, pairSpecA.bombType, RiftSpriteBaker.spriteVisualRevision) {
-        RiftSpriteBaker.getSecondaryAbilityIconBitmap(secondaryIconKeyForSpec(pairSpecA)).asImageBitmap()
+      remember(pairSecKeyA, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+        RiftSpriteBaker.getSecondaryAbilityIconBitmap(pairSecKeyA).asImageBitmap()
       }
     val pairSecBmpB =
-      remember(pairSpecB.id, pairSpecB.bombType, RiftSpriteBaker.spriteVisualRevision) {
-        RiftSpriteBaker.getSecondaryAbilityIconBitmap(secondaryIconKeyForSpec(pairSpecB)).asImageBitmap()
+      remember(pairSecKeyB, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+        RiftSpriteBaker.getSecondaryAbilityIconBitmap(pairSecKeyB).asImageBitmap()
       }
 
     Column(

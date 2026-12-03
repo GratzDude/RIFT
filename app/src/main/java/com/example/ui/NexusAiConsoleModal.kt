@@ -11546,10 +11546,10 @@ private fun OverwatchSingleStatCompareView(
   Column(
     modifier =
       Modifier.fillMaxWidth(0.86f)
-        .padding(top = 18.dp, bottom = 14.dp)
+        .padding(top = 12.dp, bottom = 10.dp)
         .testTag("overwatch_single_stat_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     Text(
       text = statTitle,
@@ -11561,38 +11561,47 @@ private fun OverwatchSingleStatCompareView(
       overflow = TextOverflow.Ellipsis,
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
     )
-    // Compact 5-Stat Switcher Row (FLUX | REGEN | SPD | THRUST | TURN)
+    // Compact 5-Stat Switcher Row (FLUX | REGEN | SPD | THRUST | TURN) with >= 48dp touch targets
     Row(
       modifier = Modifier.fillMaxWidth(0.96f),
       horizontalArrangement = Arrangement.spacedBy(3.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
       statSwitcherTabs.forEach { (key, label, col) ->
         val isSel = statKey == key
         Box(
           modifier =
             Modifier.weight(1f)
-              .heightIn(min = 32.dp)
-              .cockpitReticleSurface(
-                accent = if (isSel) col else Color(0xFF64748B),
-                isSelected = isSel,
-                drawCornerTicks = isSel,
-                featherAlpha = if (isSel) 0.44f else 0.16f,
-              )
+              .minimumInteractiveComponentSize()
+              .heightIn(min = 48.dp)
               .clickable { onSelectStatKey(key) }
-              .padding(horizontal = 2.dp, vertical = 4.dp)
               .testTag("overwatch_stat_switch_${key.lowercase(Locale.US)}"),
           contentAlignment = Alignment.Center,
         ) {
-          Text(
-            text = label,
-            color = if (isSel) col else Color(0xFFCBD5E1),
-            fontSize = 8.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(29.dp)
+                .cockpitReticleSurface(
+                  accent = if (isSel) col else Color(0xFF64748B),
+                  isSelected = isSel,
+                  drawCornerTicks = isSel,
+                  featherAlpha = if (isSel) 0.44f else 0.16f,
+                )
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = label,
+              color = if (isSel) col else Color(0xFFCBD5E1),
+              fontSize = 8.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          }
         }
       }
     }
@@ -12036,7 +12045,7 @@ private fun resolveWeaponTelemetry(
         "SHATTER_CONE" -> spec.bombDamage * 14f
         "SWARM_DRONES" -> spec.bombDamage * 5f
         "LANCE_BEAM" -> spec.bombDamage * 2f
-        "PLASMA_SHIELD" -> 170f
+        "PLASMA_SHIELD" -> 220f
         else -> spec.bombDamage
       }
     val dmgText =
@@ -12045,7 +12054,7 @@ private fun resolveWeaponTelemetry(
         "SHATTER_CONE" -> "2x7x${spec.bombDamage.toInt()}"
         "SWARM_DRONES" -> "5x${spec.bombDamage.toInt()}"
         "LANCE_BEAM" -> "${spec.bombDamage.toInt()}/0.5s"
-        "PLASMA_SHIELD" -> "170/s"
+        "PLASMA_SHIELD" -> "220/s"
         else -> if (spec.bombDamage > 0f) "${spec.bombDamage.toInt()} DMG" else "UTILITY"
       }
     val bouncesText = if (normId == "PROX_SEEKER") "INF" else "${spec.bombBounces}"
@@ -12597,7 +12606,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
   var pendingDecloakEmp = false
   var pDashTimer = 0f
   var pPhaseOverchargeTimer = 0f
-  var pMultiToggle = false
+  var pMultiToggle = ship.bombType.equals("NATIVE_MULTI", ignoreCase = true) || ship.supportsNativeMultifire
 
   // Shatter Cone staggered 2nd wave state
   var shatterWave2Timer = 0f
@@ -12743,7 +12752,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
     pendingDecloakEmp = false
     pDashTimer = 0f
     pPhaseOverchargeTimer = 0f
-    pMultiToggle = false
+    pMultiToggle = ship.bombType.equals("NATIVE_MULTI", ignoreCase = true) || ship.supportsNativeMultifire
     shatterWave2Timer = 0f
     shatterWave2Angle = 0f
     phantomTimer = 0f
@@ -12795,6 +12804,13 @@ private class MiniRiftSimState(ship: ShipSpec) {
         !ship.hasBomb || rawBombKey == "NONE" -> "NONE"
         else -> CustomShipLoadoutSlot.normalizeLegacySecondaryCode(rawBombKey)
       }
+    val hasAlwaysOnMulti =
+      effectiveSecKey == "NATIVE_MULTI" ||
+        ship.bombType.equals("NATIVE_MULTI", ignoreCase = true) ||
+        ship.supportsNativeMultifire
+    if (hasAlwaysOnMulti) {
+      pMultiToggle = true
+    }
     val primaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(ship.id, primaryArchetypeId)
     val opponentPrimaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(opponentShipId)
 
@@ -13007,7 +13023,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       pPriCd = ship.primaryCooldown.coerceIn(0.11f, 0.45f)
       pFlux = (pFlux - ship.primaryCost * 0.60f).coerceAtLeast(ship.maxFlux * 0.16f)
       val baseStreams = ship.primaryStreams.coerceIn(1, 4)
-      val multiActive = effectiveSecKey == "NATIVE_MULTI" && pMultiToggle
+      val multiActive = hasAlwaysOnMulti && pMultiToggle
       val streams = if (multiActive) 4 else baseStreams
       val spreadStep =
         if (multiActive) 0.075f
@@ -13048,7 +13064,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       pFlux = (pFlux - ship.bombCost * 0.42f).coerceAtLeast(ship.maxFlux * 0.20f)
       when (effectiveSecKey) {
         "NATIVE_MULTI" -> {
-          pMultiToggle = !pMultiToggle
+          pMultiToggle = true
           pSecCd = 1.75f
         }
         "PHASE_DASH" -> {
