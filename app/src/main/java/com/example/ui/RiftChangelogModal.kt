@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 214
+const val CURRENT_RIFT_BUILD_VERSION = 215
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 215,
+      versionTag = "v1.0.215 // BUILD #215",
+      releaseDate = "Dec 3, 2026",
+      headline = "In-Match HUD, Calibration & Respawn Legacy Copy Cleanup and Smoke Harness Guard",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Live HUD, Calibration & Respawn Copy Sweep: Standardized the wall-bounce buff pill label to BOUNCE and verified zero legacy sanctuary, helm-drag, or respawn copy remains across the live HUD overlay, calibration bar, and arena canvas.",
+          "Automated Copy Regression Guard: Expanded the viewport smoke test harness to verify rendered HUD Sanctuary banners, Calibration drag return controls, and latest changelog entries remain completely free of retired legacy terminology.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 214,
       versionTag = "v1.0.214 // BUILD #214",
       releaseDate = "Dec 3, 2026",
       headline = "Hangar Always-On Orion Preview, Plasma Shield 220/s Telemetry, 48dp Stat-Switcher Targets & Rift Frame 3-Pair Compare Icons",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR & PREVIEW",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

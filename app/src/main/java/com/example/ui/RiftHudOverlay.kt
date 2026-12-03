@@ -2520,7 +2520,7 @@ private fun ActivePowerupsDock(
    add(PermanentUpgradeSlot(10, "MULTI", "x${player.multiShotCharges}", true, Color(0xFFFACC15)))
   }
   if (player.hasBouncingBulletsUpgrade) {
-   add(PermanentUpgradeSlot(9, "RICOCHET", "+1", true, Color(0xFFA855F7)))
+   add(PermanentUpgradeSlot(9, "BOUNCE", "+1", true, Color(0xFFA855F7)))
   }
   if (player.speedOverchargeStacks > 0) {
    add(PermanentUpgradeSlot(-10, "OVERCLOCK", "x${player.speedOverchargeStacks}", true, Color(0xFF38BDF8)))

@@ -22,6 +22,7 @@ import com.example.data.RiftBillingManager
 import com.example.data.SyndicateInfo
 import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
+import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.NexusAiConsoleModal
@@ -29,7 +30,10 @@ import com.example.ui.NexusChatMessage
 import com.example.ui.NexusCoreNode
 import com.example.ui.NexusStreamState
 import com.example.ui.OverwatchRiftInstance
+import com.example.ui.RIFT_FULL_CHANGELOG
+import com.example.ui.RiftCalibrationDialog
 import com.example.ui.RiftChangelogModal
+import com.example.ui.RiftHudOverlay
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.abs
 import org.junit.After
@@ -791,10 +795,109 @@ class RiftViewportSmokeTest {
           useUnmergedTree = true,
         ).fetchSemanticsNodes().isNotEmpty(),
       )
+      RIFT_FULL_CHANGELOG.take(3).forEach { entry ->
+        val entryText = buildString {
+          append(entry.headline).append(' ')
+          append(entry.badgeLabel).append(' ')
+          entry.highlights.forEach { append(it).append(' ') }
+        }
+        for (pattern in LEGACY_HUD_FORBIDDEN_PATTERNS) {
+          assertFalse(
+            "Found forbidden legacy phrase '${pattern.pattern}' in BUILD #${entry.buildNumber} changelog: '$entryText'",
+            pattern.containsMatchIn(entryText),
+          )
+        }
+      }
       clickFirstTag("changelog_btn_continue")
       assertTrue("Changelog acknowledge button must invoke dismissal callback", changelogAcknowledged)
     } finally {
       composeTestRule.mainClock.autoAdvance = true
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun hudCalibrationAndChangelogCopy_forbidsLegacyTerms() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val sfx = RiftSoundSynthesizer(context.cacheDir)
+    val engine = RiftGameEngine(sfx)
+    var showCalibrationOverlay by mutableStateOf(false)
+    composeTestRule.mainClock.autoAdvance = false
+    try {
+      engine.isEphemeralPracticeRift = true
+      engine.localPlayer.x = engine.arenaCenterX
+      engine.localPlayer.y = engine.arenaCenterY
+      engine.localPlayer.inSafeZone = true
+      engine.localPlayer.respawnTimer = 0f
+      engine.localPlayer.safeZoneLockoutTimer = 3.2f
+      engine.localPlayer.safeZoneStayTimer = 2f
+      RiftCalibrationState.isUiUnlockedForDragging = false
+
+      composeTestRule.setContent {
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            if (showCalibrationOverlay) {
+              RiftCalibrationDialog(
+                engine = engine,
+                onDismiss = {},
+              )
+            } else {
+              RiftHudOverlay(
+                engine = engine,
+                fps = 60,
+                sfxEnabled = true,
+                unreadCommsCount = 0,
+                toastMessage = null,
+                frameTick = 1,
+                onOpenHangar = {},
+                onOpenCodex = {},
+                onOpenSyndicateCommand = {},
+                onOpenArmadaFleet = {},
+                onOpenComms = {},
+                onOpenDossier = {},
+                onOpenSettings = {},
+                onEngageBrake = {},
+                onToggleMultifire = {},
+              )
+            }
+          }
+        }
+      }
+      settleUi()
+      composeTestRule.mainClock.advanceTimeByFrame()
+
+      assertTrue(
+        "HUD Sanctuary banner must render RIFT STATION SANCTUARY",
+        composeTestRule.onAllNodesWithText("RIFT STATION SANCTUARY", substring = true, useUnmergedTree = true)
+          .fetchSemanticsNodes().isNotEmpty(),
+      )
+      assertTrue(
+        "HUD lockout banner must render SANCTUARY LOCKED",
+        composeTestRule.onAllNodesWithText("SANCTUARY LOCKED", substring = true, useUnmergedTree = true)
+          .fetchSemanticsNodes().isNotEmpty(),
+      )
+      assertTrue(
+        "Practice Range top-bar exit button must render EXIT RIFT",
+        composeTestRule.onAllNodesWithText("EXIT RIFT", substring = true, useUnmergedTree = true)
+          .fetchSemanticsNodes().isNotEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+
+      RiftCalibrationState.isUiUnlockedForDragging = true
+      showCalibrationOverlay = true
+      settleUi()
+      composeTestRule.mainClock.advanceTimeByFrame()
+
+      assertTrue(
+        "Calibration drag bar must render LOCK & RETURN TO HELM",
+        composeTestRule.onAllNodesWithText("LOCK & RETURN TO HELM", substring = true, useUnmergedTree = true)
+          .fetchSemanticsNodes().isNotEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftCalibrationState.isUiUnlockedForDragging = false
+      composeTestRule.mainClock.autoAdvance = true
+      sfx.release()
     }
   }
 
@@ -845,6 +948,14 @@ class RiftViewportSmokeTest {
         "nexus_overwatch_bottom_scoop_readout",
       )
 
+    private val LEGACY_HUD_FORBIDDEN_PATTERNS =
+      listOf(
+        Regex("\\bSAFE\\s+HARBOR\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bSTAR\\s+FORGE\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bRIFT\\s+IN\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bRIFT\\s+OUT\\b", RegexOption.IGNORE_CASE),
+      )
+
     private val BANNED_COPY_PATTERNS =
       listOf(
         Regex("\\bNEXUS\\s+HUB\\b", RegexOption.IGNORE_CASE),
@@ -860,6 +971,8 @@ class RiftViewportSmokeTest {
         Regex("HOW\\s+TO\\?", RegexOption.IGNORE_CASE),
         Regex("\\bSTRIKE\\s+WING\\b", RegexOption.IGNORE_CASE),
         Regex("\\bPILOT\\s+LEVEL\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bSAFE\\s+HARBOR\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bSTAR\\s+FORGE\\b", RegexOption.IGNORE_CASE),
         Regex("\\bRIFT\\s+IN\\b", RegexOption.IGNORE_CASE),
         Regex("\\bRIFT\\s+OUT\\b", RegexOption.IGNORE_CASE),
       )
