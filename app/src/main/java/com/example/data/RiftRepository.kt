@@ -19,6 +19,7 @@ import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -1909,9 +1910,11 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
 
   private fun DocumentSnapshot.toCloudCustomGameRoomSafe(): CloudCustomGameRoom? {
     if (!exists()) return null
+    val rawVisibility = getString("visibility")?.trim()?.lowercase(Locale.US) ?: ""
+    if (rawVisibility == "deleted") return null
     val code = sanitizeCustomRoomCode(getString("roomCode") ?: id)
     if (code.length !in 4..8) return null
-    val priv = getBoolean("privateRoom") ?: (getString("visibility") == "private")
+    val priv = getBoolean("privateRoom") ?: (rawVisibility == "private")
     val defaultInst = "${if (priv) "priv" else "pub"}_$code"
     val inst =
       (getString("instanceId")?.trim()?.replace(Regex("[^a-zA-Z0-9_\\-]"), "")?.take(23))
@@ -1942,7 +1945,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       hostUid = getString("hostUid") ?: "",
       hostCallsign = sanitizeCallsign(getString("hostCallsign") ?: "PILOT"),
       title = displayTitle,
-      visibility = if (priv) "private" else "public",
+      visibility = rawVisibility.ifBlank { if (priv) "private" else "public" },
       privateRoom = priv,
       baseMode = sanitizeCustomBaseMode(getString("baseMode") ?: "SECTOR_CONVERGENCE"),
       teamSizeBracket = ((get("teamSizeBracket") as? Number)?.toInt() ?: 5).coerceIn(1, 20),
@@ -2004,10 +2007,12 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val safeBaseMode = sanitizeCustomBaseMode(room.baseMode)
     val nowMs = room.createdAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
     val docRef = db.collection("custom_games").document(cleanCode)
+    val resolvedHostUid = room.hostUid.trim().ifBlank { uid }
 
     val mutablePayload =
       mapOf(
         "instanceId" to cleanInst,
+        "hostUid" to resolvedHostUid,
         "hostCallsign" to safeCallsign,
         "title" to safeTitle,
         "visibility" to cleanVis,
@@ -2067,8 +2072,11 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
         snapshot.documents
           .mapNotNull { doc -> doc.toCloudCustomGameRoomSafe() }
           .filter { room ->
-            val updatedMs = room.updatedAt?.toDate()?.time ?: room.createdAtMs
-            updatedMs <= 0L || kotlin.math.abs(nowWallMs - updatedMs) <= 6L * 3600_000L
+            !room.visibility.equals("deleted", ignoreCase = true) &&
+              run {
+                val updatedMs = room.updatedAt?.toDate()?.time ?: room.createdAtMs
+                updatedMs <= 0L || kotlin.math.abs(nowWallMs - updatedMs) <= 6L * 3600_000L
+              }
           }
           .sortedByDescending { it.updatedAt?.toDate()?.time ?: it.createdAtMs }
           .take(40)
@@ -2107,6 +2115,71 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
         handleFirestoreError(e, OperationType.GET, docRef.path)
       }
       throw e
+    }
+  }
+
+  suspend fun deleteCustomGameRoom(instanceId: String, requesterUid: String): Boolean {
+    val cleanInst = instanceId.trim()
+    if (cleanInst.isBlank()) return false
+    val uid = requesterUid.trim().ifBlank { runCatching { requireUserId() }.getOrDefault("") }
+    val derivedCode = sanitizeCustomRoomCode(cleanInst.substringAfterLast('_'))
+    val targetDocId = if (derivedCode.length in 4..8) derivedCode else cleanInst
+    val docRef = db.collection("custom_games").document(targetDocId)
+    val softDeletePayload =
+      mapOf(
+        "visibility" to "deleted",
+        "privateRoom" to true,
+        "deletedAtMs" to System.currentTimeMillis(),
+        "deletedByUid" to uid,
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+    return try {
+      docRef.delete().await()
+      markHeartbeatSuccess()
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: FirebaseFirestoreException) {
+      // Fallback to soft-delete merge when hard delete is blocked by Firestore security rules
+      try {
+        docRef.set(softDeletePayload, SetOptions.merge()).await()
+        markHeartbeatSuccess()
+        true
+      } catch (mergeErr: CancellationException) {
+        throw mergeErr
+      } catch (mergeErr: Exception) {
+        if (isAuthenticatedNonGuest()) {
+          markSyncError(mergeErr)
+          handleFirestoreError(mergeErr, OperationType.WRITE, docRef.path)
+        }
+        false
+      }
+    } catch (e: Exception) {
+      // Also attempt soft-delete merge if a security/permission exception was wrapped
+      val isPermissionDenied =
+        e.message?.contains("PERMISSION_DENIED", ignoreCase = true) == true ||
+          e.cause is FirebaseFirestoreException
+      if (isPermissionDenied) {
+        try {
+          docRef.set(softDeletePayload, SetOptions.merge()).await()
+          markHeartbeatSuccess()
+          true
+        } catch (mergeErr: CancellationException) {
+          throw mergeErr
+        } catch (mergeErr: Exception) {
+          if (isAuthenticatedNonGuest()) {
+            markSyncError(mergeErr)
+            handleFirestoreError(mergeErr, OperationType.WRITE, docRef.path)
+          }
+          false
+        }
+      } else {
+        if (isAuthenticatedNonGuest()) {
+          markSyncError(e)
+          handleFirestoreError(e, OperationType.DELETE, docRef.path)
+        }
+        false
+      }
     }
   }
 

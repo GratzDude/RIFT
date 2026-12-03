@@ -67,7 +67,7 @@ data class MatchmakingQueueUiState(
       when (status) {
         MatchmakingQueueStatus.SEARCHING_BALANCED -> "BALANCED WINDOW (+/- 250 RESONANCE)"
         MatchmakingQueueStatus.EXPANDING_BRACKET -> "OPEN BRACKET (ACCEPTING ANY AVAILABLE TEAM)"
-        MatchmakingQueueStatus.MATCH_FOUND -> "MATCH LOCKED // RIFTING IN"
+        MatchmakingQueueStatus.MATCH_FOUND -> "MATCH LOCKED // ENTERING RIFT"
         MatchmakingQueueStatus.CANCELLED -> "QUEUE CANCELLED"
         MatchmakingQueueStatus.TIMED_OUT -> "NO OTHER AVAILABLE TEAMS"
         MatchmakingQueueStatus.IDLE -> "STANDBY"

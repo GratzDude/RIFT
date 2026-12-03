@@ -554,18 +554,21 @@ class NexusAiViewModel : ViewModel() {
       return sb.toString().trim()
     }
 
-    // 12. Hub / Dossier / Helm Systems / Codex navigation
-    if (hasAny("helm", "codex", "audio", "synth", "graphics", "dossier", "telemetry", "tab", "hub", "settings", "menu")) {
+    // 12. Hub / Hangar / Dossier / Helm Systems / Codex navigation
+    if (hasAny("helm", "codex", "audio", "synth", "graphics", "dossier", "telemetry", "tab", "hub", "settings", "menu", "enter rift", "exit rift", "hangar", "charge")) {
       sb.appendLine()
-      sb.appendLine("HUB, 3-TAB PILOT DOSSIER, 3-TAB HELM SYSTEMS & 4-TAB TACTICAL CODEX:")
+      sb.appendLine("HUB, HANGAR DECK, 3-TAB PILOT DOSSIER, 3-TAB HELM SYSTEMS & 4-TAB TACTICAL CODEX:")
+      sb.appendLine(
+        "- Hangar Deck & Compare Workbench: Select any of the 8 cosmic hulls and tap Charge to set it as your Charged active combat hull. Tap the bottom-left Compare pod to open the 3-Tab Overwatch Compare Workbench (Ships | Primary | Secondary), pick any 2 items, and tap the gold-lit top Compare button for side-by-side stats, weapons, and hull ownership — or tap any of the 5 stat tiles to rank all 8 hulls with the 5-stat quick switcher (Flux, Regen, Speed, Thrust, Turn)."
+      )
+      sb.appendLine(
+        "- Deployment & Return: Tap Enter Rift >> from Active Rifts or Overwatch to deploy into a match, and tap Exit Rift to leave an active match cleanly back to Rift Station orbit."
+      )
       sb.appendLine(
         "- Pilot Dossier (tap Callsign in Canopy): Left Identity Bay + 3-Tab Right Bay (CAREER | HULLS | TELEMETRY) with career stats, per-ship Resonance progress bars, and the 8-hull Survival Sheet."
       )
       sb.appendLine(
-        "- Helm Systems: 3-Tab left bay — CONTROLS (Touch Flight, HUD Layout & Sizing including HUD Text, 5-slot Gamepad Remapping), AUDIO (Master Audio, 3-Track Procedural Synth Deck, Combat SFX audition), and SYSTEM (Display & Graphics, FPS, Zoom, Tutorial, Account)."
-      )
-      sb.appendLine(
-        "- Tactical Codex: 4-Tab right bay (BASICS | MODES | BUFFS | RIFTS) paired with the live center Overwatch inspection stage. Hangar Deck hosts the live 3D showcase for all 8 hulls."
+        "- Helm Systems & Tactical Codex: 3-Tab left bay (CONTROLS | AUDIO | SYSTEM) paired with the 4-Tab Tactical Codex (BASICS | MODES | BUFFS | RIFTS)."
       )
       return sb.toString().trim()
     }
@@ -610,7 +613,7 @@ class NexusAiViewModel : ViewModel() {
         "- Progression is 100% Live Resonance and 3 Daily Directives (8 / 10 / 12 Rift Shards + 20 Shard 3/3 Sweep Bonus; 30 starting Shards; 999 non-depleting tester Shards while Play Billing is dormant)."
       )
       sb.appendLine(
-        "- 3 Cosmetic Categories (Ship Skins, Kill Finishers, Resonance Halos): Each offers universal Live Resonance-earned unlocks across all 8 ships (reverting cleanly if Resonance drops) plus optional per-ship Rift Shard paid unlocks."
+        "- 3 Cosmetic Categories (Skins, Finish, Halos): Every tab follows one consistent order — Standard Issue -> Universal Live Resonance Unlocks (All Ships, reverting cleanly to default if Resonance drops) -> Paid Per-Ship Exclusives (Rift Shards)."
       )
       sb.appendLine(
         "- Frame Slots & Renames: Frame A is open at 0 Resonance; Frame B and 2nd+ Callsign renames cost 50 Rift Shards (1st rename free); Frames C/D/E (650/1,100/1,600) activate strictly via Live Resonance."
@@ -618,10 +621,13 @@ class NexusAiViewModel : ViewModel() {
       return sb.toString().trim()
     }
 
-    // 14. 8-Ship Cosmic Roster overview
+    // 14. 8-Ship Cosmic Roster & 3-Tab Overwatch Compare Workbench overview
     if (hasAny("ship", "hull", "roster", "all 8", "best ship", "compare")) {
       sb.appendLine()
-      sb.appendLine("8-SHIP COSMIC ROSTER (ALL 8 OPEN AT 0 RESONANCE — 100-POINT PARITY):")
+      sb.appendLine("8-SHIP COSMIC ROSTER & 3-TAB OVERWATCH COMPARE WORKBENCH:")
+      sb.appendLine(
+        "- Hangar Deck: Select any hull and tap Charge to set it as your Charged ship. Tap the bottom-left Compare button to open the 3-Tab Overwatch Compare Workbench (Ships | Primary | Secondary), pick any 2 items, and tap the gold-lit top Compare button — or tap any of the 5 stat tiles to switch across Max Flux, Regen, Max Speed, Thrust, and Turn rankings."
+      )
       for (spec in allShips) {
         val cname = cleanName(spec.id, spec.name)
         sb.appendLine(

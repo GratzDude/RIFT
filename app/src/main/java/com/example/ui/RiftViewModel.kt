@@ -83,6 +83,7 @@ class RiftViewModel(
   @Volatile private var lastKnownSyndicates: List<SyndicateInfo> = emptyList()
   @Volatile private var lastKnownSectorComms: List<SyndicateChatMessage> = emptyList()
   @Volatile private var lastKnownPublicCustomGames: List<CloudCustomGameRoom> = emptyList()
+  private val _deletedCustomRoomIds = MutableStateFlow<Set<String>>(emptySet())
 
   fun setGlobalDirectoryActive(active: Boolean) {
     if (_globalDirectoryActive.value != active) {
@@ -403,23 +404,35 @@ class RiftViewModel(
       )
 
   val publicCustomGamesState: StateFlow<List<CloudCustomGameRoom>> =
-    combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
-      .distinctUntilChanged()
-      .flatMapLatest { shouldObserve ->
-        if (!shouldObserve) {
-          flowOf(lastKnownPublicCustomGames)
+    combine(
+        combine(cloudReadyFlow, _hubMetaStreamsActive) { ready, active -> ready && active }
+          .distinctUntilChanged()
+          .flatMapLatest { shouldObserve ->
+            if (!shouldObserve) {
+              flowOf(lastKnownPublicCustomGames)
+            } else {
+              repository
+                .observePublicCustomGames()
+                .map { rooms ->
+                  lastKnownPublicCustomGames = rooms
+                  rooms
+                }
+                .retryWithExponentialBackoff("publicCustomGames")
+                .catch { error ->
+                  if (error is CancellationException) throw error
+                  emit(emptyList())
+                }
+            }
+          },
+        _deletedCustomRoomIds,
+      ) { rooms, deletedIds ->
+        if (deletedIds.isEmpty()) {
+          rooms
         } else {
-          repository
-            .observePublicCustomGames()
-            .map { rooms ->
-              lastKnownPublicCustomGames = rooms
-              rooms
-            }
-            .retryWithExponentialBackoff("publicCustomGames")
-            .catch { error ->
-              if (error is CancellationException) throw error
-              emit(emptyList())
-            }
+          rooms.filterNot { room ->
+            room.instanceId.lowercase(Locale.US) in deletedIds ||
+              (room.roomCode.isNotBlank() && room.roomCode.lowercase(Locale.US) in deletedIds)
+          }
         }
       }
       .stateIn(
@@ -856,6 +869,17 @@ class RiftViewModel(
     room: CloudCustomGameRoom,
     onResult: (Boolean) -> Unit = {},
   ) {
+    val stampedRoom =
+      if (currentUserId.isNotBlank()) {
+        room.copy(hostUid = currentUserId)
+      } else {
+        room
+      }
+    val instKey = stampedRoom.instanceId.trim().lowercase(Locale.US)
+    val codeKey = stampedRoom.roomCode.trim().lowercase(Locale.US)
+    if (instKey.isNotEmpty() || codeKey.isNotEmpty()) {
+      _deletedCustomRoomIds.value = _deletedCustomRoomIds.value - setOf(instKey, codeKey)
+    }
     if (!isCloudSessionReady()) {
       onResult(false)
       return
@@ -863,7 +887,7 @@ class RiftViewModel(
     viewModelScope.launch {
       val ok =
         try {
-          repository.saveCustomGameRoom(room).isSuccess
+          repository.saveCustomGameRoom(stampedRoom).isSuccess
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -874,13 +898,13 @@ class RiftViewModel(
         runCatching {
           val payloadObj =
             JSONObject(com.example.engine.RiftCalibrationState.exportGameplaySyncPayloadJson(null)).apply {
-              put("botsEnabled", room.botsEnabled)
-              put("damageTakenScalePct", com.example.data.snapCustomFivePercentScale(room.damageTakenScalePct))
-              put("weaponFluxCostScalePct", com.example.data.snapCustomFivePercentScale(room.weaponFluxCostScalePct))
+              put("botsEnabled", stampedRoom.botsEnabled)
+              put("damageTakenScalePct", com.example.data.snapCustomFivePercentScale(stampedRoom.damageTakenScalePct))
+              put("weaponFluxCostScalePct", com.example.data.snapCustomFivePercentScale(stampedRoom.weaponFluxCostScalePct))
             }
           repository.broadcastCustomGameCalibration(
-            room.instanceId,
-            room.hostCallsign.ifBlank { initialCallsign },
+            stampedRoom.instanceId,
+            stampedRoom.hostCallsign.ifBlank { initialCallsign },
             payloadObj.toString(),
           )
         }.onFailure { err ->
@@ -889,6 +913,46 @@ class RiftViewModel(
         }
       }
       onResult(ok)
+    }
+  }
+
+  fun deleteCustomGameRoom(
+    instanceId: String,
+    onComplete: (Boolean) -> Unit = {},
+  ) {
+    val cleanId = instanceId.trim()
+    if (cleanId.isBlank()) {
+      onComplete(false)
+      return
+    }
+    val lowerId = cleanId.lowercase(Locale.US)
+    val lowerCode = cleanId.substringAfterLast('_').trim().lowercase(Locale.US)
+    val keysToPrune =
+      buildSet {
+        add(lowerId)
+        if (lowerCode.length in 4..8) add(lowerCode)
+      }
+    lastKnownPublicCustomGames =
+      lastKnownPublicCustomGames.filterNot { room ->
+        room.instanceId.lowercase(Locale.US) in keysToPrune ||
+          (room.roomCode.isNotBlank() && room.roomCode.lowercase(Locale.US) in keysToPrune)
+      }
+    _deletedCustomRoomIds.value = _deletedCustomRoomIds.value + keysToPrune
+    viewModelScope.launch {
+      val ok =
+        if (isCloudSessionReady()) {
+          try {
+            repository.deleteCustomGameRoom(cleanId, currentUserId)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete custom game room $cleanId", e)
+            false
+          }
+        } else {
+          true
+        }
+      onComplete(ok)
     }
   }
 

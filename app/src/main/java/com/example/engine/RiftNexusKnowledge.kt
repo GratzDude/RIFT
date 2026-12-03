@@ -82,14 +82,14 @@ OBSTACLES, 5 ACTIVE PLAYFIELD RIFTS & 10.0s UNSTABLE CONVERGENCE:
 
 100% RESONANCE PROGRESSION & FAIR COSMETICS (ZERO PAY-TO-WIN):
 - Progression uses 100% Live Resonance and Conduit Rank Tiers across Global, Per-Ship, and Syndicate Leaderboards plus 3 Daily Directives (8 / 10 / 12 Rift Shards + 20 Shard 3/3 Sweep Bonus).
-- 3 Cosmetic Categories (Ship Skins, Kill Finishers, Resonance Halos): Each category offers universal Live Resonance-earned items active across all 8 ships while Live Resonance meets threshold (reverting cleanly to default if Resonance drops) PLUS optional per-ship Rift Shard paid items.
+- 3 Cosmetic Categories (Ship Skins, Kill Finishers, Resonance Halos): All 3 cosmetic tabs (Skins, Finish, Halos) follow one consistent order: Standard Issue -> Universal Live Resonance Unlocks (All Ships, reverting cleanly to default if Resonance drops) -> Paid Per-Ship Exclusives (Rift Shards).
 - Rift Shards: 30 starting Shards for new pilots, 50 Shards for permanent Frame B unlock or 2nd+ Callsign rename (1st rename free), and 999 non-depleting tester Shards while Play Billing is dormant. Frames C-E activate strictly via Live Resonance.
 
-HUB, DOSSIER, HELM SYSTEMS & TACTICAL CODEX LAYOUT:
+HUB, HANGAR DECK, DOSSIER, HELM SYSTEMS & TACTICAL CODEX LAYOUT:
 - Center Overwatch Lens: Circular 1.0x..6.0x live arena lens and radial workbench.
-- Left Wing: HANGAR DECK (8 cosmic hulls in a 2x4 grid, Cosmetics preview, Ship Compare, Rift Frame click-only drydock) and RESONANCE (Conduit Rank Ladder, Leaderboards, 3 Daily Directives).
+- Left Wing: HANGAR DECK (select any of the 8 cosmic hulls in the 2x4 grid and tap Charge to set it as your Charged active combat hull; tap the bottom-left Compare button to open the 3-Tab Overwatch Compare Workbench for Ships, Primary, and Secondary — pick any 2 items and tap the gold-lit top Compare button to inspect side-by-side stats, weapons, and hull ownership, or tap any of the 5 stat tiles to rank all 8 hulls across Max Flux, Regen, Max Speed, Thrust, and Turn; Rift Frame click-only drydock) and RESONANCE (Conduit Rank Ladder, Leaderboards, 3 Daily Directives).
 - Right Wing: SUBSPACE COMMS (#rift-ai, #rules, #bug-reports & sector/syndicate channels) and ACTIVE RIFTS (6 modes + Custom Rifts).
-- Canopy HUD: < RIFT HUB, RIFT IN >>, Callsign -> 3-Tab Pilot Dossier (CAREER | HULLS | TELEMETRY), Rift Shards -> Shard Store, Syndicates / 5-Slot Squadron, TUTORIAL -> Practice Rift, and HELM SYSTEMS -> 3-Tab Controls/Audio/System (CONTROLS | AUDIO | SYSTEM) paired with the 4-Tab Tactical Codex (BASICS | MODES | BUFFS | RIFTS)."""
+- Canopy HUD: < RIFT HUB, ENTER RIFT >> (and EXIT RIFT to leave an active match), Callsign -> 3-Tab Pilot Dossier (CAREER | HULLS | TELEMETRY), Rift Shards -> Shard Store, Syndicates / 5-Slot Squadron, TUTORIAL -> Practice Rift, and HELM SYSTEMS -> 3-Tab Controls/Audio/System (CONTROLS | AUDIO | SYSTEM) paired with the 4-Tab Tactical Codex (BASICS | MODES | BUFFS | RIFTS)."""
 
   fun compileLiveSnapshot(
     engine: RiftGameEngine,

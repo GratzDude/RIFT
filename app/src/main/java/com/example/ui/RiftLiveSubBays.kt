@@ -3290,6 +3290,8 @@ internal fun GameModesLeftRankedBay(
   headerHeight: Dp,
   wingStackGap: Dp,
   activeRankedMode: RankedGameMode,
+  selectedRankedMode: RankedGameMode = activeRankedMode,
+  onSelectRankedMode: (RankedGameMode) -> Unit = {},
   skirmishBracket: Int,
   onSelectSkirmishBracket: (Int) -> Unit,
   riftControlBracket: Int,
@@ -3303,6 +3305,16 @@ internal fun GameModesLeftRankedBay(
   onBackToHub: () -> Unit,
   onInspectMode: (RankedGameMode, Int, Boolean) -> Unit,
 ) {
+  val canonicalModes = remember {
+    listOf(
+      RankedGameMode.SECTOR_CONVERGENCE,
+      RankedGameMode.FLUX_CORE,
+      RankedGameMode.RIFT_SKIRMISH,
+      RankedGameMode.RIFT_CONTROL,
+      RankedGameMode.STASIS_BREACH,
+      RankedGameMode.SYNDICATE_WARS,
+    )
+  }
   val modeAccentMap = remember {
     mapOf(
       RankedGameMode.SECTOR_CONVERGENCE to Color(0xFF00F5D4),
@@ -3331,8 +3343,9 @@ internal fun GameModesLeftRankedBay(
       modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      RankedGameMode.entries.forEach { mode ->
-        val isActive = mode == activeRankedMode
+      canonicalModes.forEach { mode ->
+        val isSelected = mode == selectedRankedMode
+        val isLiveActive = mode == activeRankedMode
         val accentCol = modeAccentMap[mode] ?: Color(0xFF00F5D4)
         val humanCount = humanPilotCountByMode(mode)
         val bracketForMode =
@@ -3353,28 +3366,35 @@ internal fun GameModesLeftRankedBay(
             RankedGameMode.STASIS_BREACH -> "Breach rival Stasis Vault"
             RankedGameMode.SYNDICATE_WARS -> "Chartered Syndicate warfare"
           }
+        val badgeLabel =
+          when {
+            isLiveActive && !isSelected -> "LIVE"
+            humanCount == 1 -> "1 PILOT"
+            else -> "$humanCount LIVE"
+          }
 
         RiftVerticalCard(
           modifier = Modifier.fillMaxWidth(),
           title = mode.title.uppercase(Locale.US),
           subtitle = shortDesc,
           accent = accentCol,
-          secondaryAccent = if (isActive) Color(0xFFFFD700) else Color(0xFF38BDF8),
+          secondaryAccent = if (isSelected) Color(0xFFFFD700) else Color(0xFF38BDF8),
           isRightColumn = false,
-          isHighlighted = isActive,
-          isCompactPeer = !isActive,
-          badgeText = if (humanCount == 1) "1 PILOT" else "$humanCount LIVE",
-          badgeColor = accentCol,
+          isHighlighted = isSelected,
+          isCompactPeer = !isSelected,
+          badgeText = badgeLabel,
+          badgeColor = if (isLiveActive && !isSelected) Color(0xFFFFD700) else accentCol,
           isTabletDeck = isTabletDeck,
-          minHeightDp = if (isActive) 106.dp else 48.dp,
+          minHeightDp = if (isSelected) 100.dp else 48.dp,
           testTag = "game_mode_card_${mode.name}",
           visualContent = { sizeDp ->
             RankedModeDistinctEmblem(
-              modeIndex = mode.ordinal,
-              sizeDp = if (isActive) (sizeDp * 0.88f).coerceAtLeast(52.dp) else (sizeDp * 0.86f).coerceAtLeast(28.dp),
+              modeIndex = rankedModeEmblemIndex(mode),
+              sizeDp = if (isSelected) (sizeDp * 0.88f).coerceAtLeast(50.dp) else (sizeDp * 0.86f).coerceAtLeast(28.dp),
             )
           },
           onClick = {
+            onSelectRankedMode(mode)
             val matchingInstance =
               overwatchInstances.firstOrNull { it.customConfig == null && it.rankedMode == mode }
             if (matchingInstance != null) {
@@ -3384,7 +3404,7 @@ internal fun GameModesLeftRankedBay(
           },
         )
 
-        if (isActive && (mode == RankedGameMode.RIFT_SKIRMISH ||
+        if (isSelected && (mode == RankedGameMode.RIFT_SKIRMISH ||
           mode == RankedGameMode.RIFT_CONTROL ||
           mode == RankedGameMode.SYNDICATE_WARS)
         ) {
@@ -3409,29 +3429,33 @@ internal fun GameModesLeftRankedBay(
                         RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(size)
                         else -> Unit
                       }
+                      onInspectMode(mode, size, canDeploy)
                     }
-                    .padding(vertical = 5.dp)
+                    .padding(vertical = 4.dp)
                     .testTag("game_mode_bracket_${mode.name}_$size"),
                 contentAlignment = Alignment.Center,
               ) {
                 Box(
                   modifier =
                     Modifier.fillMaxWidth()
+                      .heightIn(min = 38.dp)
                       .cockpitReticleSurface(
                         accent = accentCol,
                         isSelected = sel,
                         drawCornerTicks = sel,
-                        featherAlpha = if (sel) 0.42f else 0.14f,
+                        featherAlpha = if (sel) 0.46f else 0.16f,
                       )
                       .padding(vertical = 5.dp),
                   contentAlignment = Alignment.Center,
                 ) {
                   Text(
                     text = "${size}V${size}",
-                    color = if (sel) Color.White else Color(0xFF7C93B0),
-                    fontSize = 8.0.sp,
+                    color = if (sel) Color.White else Color(0xFFCBD5E1),
+                    fontSize = 9.4.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
                   )
                 }
               }
@@ -3451,6 +3475,8 @@ internal fun GameModesRightCustomBay(
   publicCustomGames: List<CustomGameConfig>,
   engineCustomGames: List<CustomGameConfig>,
   unlockedPrivateCodes: List<String>,
+  currentUserId: String = "",
+  callsign: String = "",
   customIsPrivateRoom: Boolean,
   onTogglePrivateRoom: (Boolean) -> Unit,
   generatedRoomCode: String,
@@ -3458,8 +3484,12 @@ internal fun GameModesRightCustomBay(
   onJoinRoomCodeDraftChange: (String) -> Unit,
   roomCodeBanner: String?,
   onJoinByRoomCode: () -> Unit,
+  customRoomTitleDraft: String = "",
+  onCustomRoomTitleDraftChange: (String) -> Unit = {},
   customBaseMode: RankedGameMode,
   onSelectCustomBaseMode: (RankedGameMode) -> Unit,
+  customTeamBracket: Int = 5,
+  onSelectCustomTeamBracket: (Int) -> Unit = {},
   customDamageTakenScalePct: Int,
   onSelectCustomDamageTakenScalePct: (Int) -> Unit,
   customWeaponFluxCostScalePct: Int,
@@ -3485,12 +3515,19 @@ internal fun GameModesRightCustomBay(
   customAllowArmadasInFfa: Boolean,
   onToggleAllowArmadasInFfa: (Boolean) -> Unit,
   onJoinCustomInstance: (String) -> Unit,
+  onDeleteCustomInstance: (String) -> Unit = {},
   onQuickCreateCustomGame: () -> Unit,
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
+  onOpenDeleteConfirmPrompt: (OverwatchCircularPrompt.ActionConfirm) -> Unit = {},
+  onDismissOverwatchDial: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val layoutPrefs = remember(context) { context.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE) }
   var rightTab by remember { mutableIntStateOf(0) } // 0 = PUBLIC BROWSER, 1 = CREATE RIFT
+  val contentScrollState = rememberScrollState()
+  LaunchedEffect(rightTab) {
+    contentScrollState.scrollTo(0)
+  }
   var hostBroadcastPhysics by remember {
     mutableStateOf(
       layoutPrefs.getBoolean("host_broadcast_custom_physics", RiftViewModel.hostBroadcastCustomPhysics)
@@ -3549,8 +3586,13 @@ internal fun GameModesRightCustomBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .clickable { rightTab = idx }
-              .padding(vertical = 5.dp)
+              .clickable {
+                if (rightTab != idx) {
+                  rightTab = idx
+                  onDismissOverwatchDial()
+                }
+              }
+              .padding(vertical = 4.dp)
               .testTag("custom_right_tab_$idx"),
           contentAlignment = Alignment.Center,
         ) {
@@ -3567,11 +3609,12 @@ internal fun GameModesRightCustomBay(
           ) {
             Text(
               text = label,
-              color = if (sel) Color.White else Color(0xFF7C93B0),
-              fontSize = 8.2.sp,
+              color = if (sel) Color.White else Color(0xFFCBD5E1),
+              fontSize = 9.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
             )
           }
         }
@@ -3579,90 +3622,91 @@ internal fun GameModesRightCustomBay(
     }
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp).verticalScroll(rememberScrollState()),
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 18.dp).verticalScroll(contentScrollState),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
-      // Join Private Room by 6-Character Code (Edge-Free Laser Input)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .cockpitLaserInputSurface(Color(0xFF38BDF8))
-              .padding(horizontal = 8.dp, vertical = 8.dp),
-          contentAlignment = Alignment.CenterStart,
-        ) {
-          if (joinRoomCodeDraft.isEmpty()) {
-            Text(
-              text = "6-CHAR ROOM CODE",
-              color = Color(0xFF94A3B8),
-              fontSize = 7.8.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-            )
-          }
-          BasicTextField(
-            value = joinRoomCodeDraft,
-            onValueChange = onJoinRoomCodeDraftChange,
-            singleLine = true,
-            cursorBrush = SolidColor(Color(0xFF00F5D4)),
-            textStyle =
-              TextStyle(
-                color = Color.White,
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-              ),
-            modifier = Modifier.fillMaxWidth().testTag("custom_join_code_input"),
-          )
-        }
-        Box(
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .height(48.dp)
-              .clickable(enabled = joinRoomCodeDraft.length >= 4) { onJoinByRoomCode() }
-              .padding(vertical = 4.dp)
-              .testTag("custom_btn_join_code"),
-          contentAlignment = Alignment.Center,
+      if (rightTab == 0) {
+        // Browser-Only Join Room by 6-Character Code (Edge-Free Laser Input)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(
             modifier =
-              Modifier.cockpitReticleSurface(
-                  accent = Color(0xFF00F5D4),
-                  isSelected = joinRoomCodeDraft.length >= 4,
-                  drawCornerTicks = joinRoomCodeDraft.length >= 4,
-                  featherAlpha = if (joinRoomCodeDraft.length >= 4) 0.44f else 0.18f,
-                )
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .cockpitLaserInputSurface(Color(0xFF38BDF8))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
           ) {
-            Text(
-              text = "JOIN",
-              color = Color.White,
-              fontSize = 8.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
+            if (joinRoomCodeDraft.isEmpty()) {
+              Text(
+                text = "6-CHAR ROOM CODE",
+                color = Color(0xFF94A3B8),
+                fontSize = 9.2.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+              )
+            }
+            BasicTextField(
+              value = joinRoomCodeDraft,
+              onValueChange = onJoinRoomCodeDraftChange,
+              singleLine = true,
+              cursorBrush = SolidColor(Color(0xFF00F5D4)),
+              textStyle =
+                TextStyle(
+                  color = Color.White,
+                  fontSize = 9.6.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                ),
+              modifier = Modifier.fillMaxWidth().testTag("custom_join_code_input"),
             )
           }
+          Box(
+            modifier =
+              Modifier.minimumInteractiveComponentSize()
+                .height(48.dp)
+                .clickable(enabled = joinRoomCodeDraft.length >= 4) { onJoinByRoomCode() }
+                .padding(vertical = 4.dp)
+                .testTag("custom_btn_join_code"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier =
+                Modifier.cockpitReticleSurface(
+                    accent = Color(0xFF00F5D4),
+                    isSelected = joinRoomCodeDraft.length >= 4,
+                    drawCornerTicks = joinRoomCodeDraft.length >= 4,
+                    featherAlpha = if (joinRoomCodeDraft.length >= 4) 0.44f else 0.18f,
+                  )
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+              Text(
+                text = "JOIN",
+                color = Color.White,
+                fontSize = 9.4.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+            }
+          }
         }
-      }
 
-      if (!roomCodeBanner.isNullOrBlank()) {
-        Text(
-          text = roomCodeBanner,
-          color = Color(0xFFFACC15),
-          fontSize = 7.4.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          modifier = Modifier.padding(horizontal = 4.dp),
-        )
-      }
+        if (!roomCodeBanner.isNullOrBlank()) {
+          Text(
+            text = roomCodeBanner,
+            color = Color(0xFFFACC15),
+            fontSize = 9.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
+        }
 
-      if (rightTab == 0) {
         if (publicVisibleRooms.isEmpty()) {
           Column(
             modifier =
@@ -3678,43 +3722,103 @@ internal fun GameModesRightCustomBay(
             Text(
               text = "NO PUBLIC CUSTOM RIFTS LIVE",
               color = Color(0xFFFFD700),
-              fontSize = 8.2.sp,
+              fontSize = 9.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
             )
             Text(
               text = "Switch to CREATE RIFT to launch a custom match or enter a 6-character code above.",
               color = Color(0xFFCBD5E1),
-              fontSize = 7.6.sp,
+              fontSize = 9.0.sp,
+              lineHeight = 12.6.sp,
               fontFamily = FontFamily.SansSerif,
             )
           }
         } else {
           publicVisibleRooms.forEach { room ->
-            RiftVerticalCard(
+            val isOwnedByCurrentPilot =
+              (room.hostUid.isNotBlank() && currentUserId.isNotBlank() && room.hostUid == currentUserId) ||
+                (room.hostUid.isBlank() &&
+                  callsign.isNotBlank() &&
+                  room.hostCallsign.trim().equals(callsign.trim(), ignoreCase = true))
+            val teamLabel =
+              when (room.baseMode) {
+                RankedGameMode.RIFT_SKIRMISH,
+                RankedGameMode.RIFT_CONTROL,
+                RankedGameMode.SYNDICATE_WARS -> " • ${room.teamSizeBracket}V${room.teamSizeBracket}"
+                else -> ""
+              }
+            Row(
               modifier = Modifier.fillMaxWidth(),
-              title = room.title.uppercase(Locale.US),
-              subtitle = "Host ${room.hostCallsign} • ${room.damageTakenScalePct}% DMG • ${room.weaponFluxCostScalePct}% FLUX",
-              accent = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
-              secondaryAccent = Color(0xFFFFD700),
-              isRightColumn = true,
-              badgeText = if (room.privateRoom) "CODE ${room.roomCode}" else "PUBLIC",
-              badgeColor = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
-              isTabletDeck = isTabletDeck,
-              minHeightDp = if (isTabletDeck) 94.dp else 82.dp,
-              testTag = "custom_public_room_${room.instanceId}",
-              visualContent = { sizeDp ->
-                ActiveRiftsEmblem(sizeDp = (sizeDp * 0.72f).coerceAtLeast(22.dp))
-              },
-              onClick = { onJoinCustomInstance(room.instanceId) },
-            )
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              RiftVerticalCard(
+                modifier = Modifier.weight(1f),
+                title = room.title.uppercase(Locale.US),
+                subtitle = "Host ${room.hostCallsign}$teamLabel • ${room.damageTakenScalePct}% DMG • ${room.weaponFluxCostScalePct}% FLUX",
+                accent = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
+                secondaryAccent = Color(0xFFFFD700),
+                isRightColumn = true,
+                badgeText = if (room.privateRoom) "CODE ${room.roomCode}" else "PUBLIC",
+                badgeColor = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
+                isTabletDeck = isTabletDeck,
+                minHeightDp = if (isTabletDeck) 94.dp else 82.dp,
+                testTag = "custom_public_room_${room.instanceId}",
+                visualContent = { sizeDp ->
+                  RankedModeDistinctEmblem(
+                    modeIndex = rankedModeEmblemIndex(room.baseMode),
+                    sizeDp = (sizeDp * 0.72f).coerceAtLeast(22.dp),
+                  )
+                },
+                onClick = { onJoinCustomInstance(room.instanceId) },
+              )
+              if (isOwnedByCurrentPilot) {
+                Box(
+                  modifier =
+                    Modifier.minimumInteractiveComponentSize()
+                      .heightIn(min = 48.dp)
+                      .cockpitReticleSurface(
+                        accent = Color(0xFFFB7185),
+                        isSelected = true,
+                        drawCornerTicks = true,
+                        featherAlpha = 0.44f,
+                      )
+                      .clickable {
+                        onOpenDeleteConfirmPrompt(
+                          OverwatchCircularPrompt.ActionConfirm(
+                            kicker = "CUSTOM RIFT",
+                            title = "DELETE CUSTOM RIFT?",
+                            subtitle = "Remove ${room.title.uppercase(Locale.US)} from Public Browser across all devices?",
+                            confirmLabel = "REMOVE ROOM",
+                            accentHex = 0xFFFB7185L,
+                            onConfirm = { onDeleteCustomInstance(room.instanceId) },
+                          )
+                        )
+                      }
+                      .padding(horizontal = 8.dp, vertical = 10.dp)
+                      .testTag("custom_delete_room_${room.instanceId}"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "DELETE",
+                    color = Color(0xFFFDA4AF),
+                    fontSize = 9.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                  )
+                }
+              }
+            }
           }
         }
       } else {
-        // Explicit VISIBILITY toggle and 2x3 6-Mode BASE MODE holographic chip grid
+        // CREATE RIFT: VISIBILITY, ROOM NAME, BASE MODE, conditional TEAM SIZE, Rules Steppers, Launch CTA
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(3.dp),
+          verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3724,7 +3828,7 @@ internal fun GameModesRightCustomBay(
             Text(
               text = "VISIBILITY",
               color = Color(0xFF94A3B8),
-              fontSize = 6.8.sp,
+              fontSize = 9.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               modifier = Modifier.padding(start = 2.dp),
@@ -3732,21 +3836,21 @@ internal fun GameModesRightCustomBay(
             Box(
               modifier =
                 Modifier.minimumInteractiveComponentSize()
-                  .heightIn(min = 36.dp)
+                  .heightIn(min = 48.dp)
                   .chamferedSciFiPodSurface(
                     isRightSide = true,
                     primaryBorder = if (customIsPrivateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
                     secondaryBorder = Color(0xFF091528),
                   )
                   .clickable { onTogglePrivateRoom(!customIsPrivateRoom) }
-                  .padding(horizontal = 10.dp, vertical = 5.dp)
+                  .padding(horizontal = 12.dp, vertical = 8.dp)
                   .testTag("custom_toggle_privacy"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = if (customIsPrivateRoom) "PRIVATE [$generatedRoomCode]" else "PUBLIC ROOM",
                 color = if (customIsPrivateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
-                fontSize = 7.6.sp,
+                fontSize = 9.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -3755,13 +3859,57 @@ internal fun GameModesRightCustomBay(
             }
           }
 
+          // Optional Custom Room Name Input (>= 48dp, 9.4sp)
+          Text(
+            text = "ROOM NAME",
+            color = Color(0xFF94A3B8),
+            fontSize = 9.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(start = 2.dp),
+          )
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .cockpitLaserInputSurface(Color(0xFF00F5D4))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+          ) {
+            if (customRoomTitleDraft.isEmpty()) {
+              Text(
+                text = "OPTIONAL ROOM TITLE",
+                color = Color(0xFF94A3B8),
+                fontSize = 9.4.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+              )
+            }
+            BasicTextField(
+              value = customRoomTitleDraft,
+              onValueChange = { next -> onCustomRoomTitleDraftChange(next.take(32)) },
+              singleLine = true,
+              cursorBrush = SolidColor(Color(0xFF00F5D4)),
+              textStyle =
+                TextStyle(
+                  color = Color.White,
+                  fontSize = 9.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                ),
+              modifier = Modifier.fillMaxWidth().testTag("custom_room_title_input"),
+            )
+          }
+
           val customModeChips = remember {
             listOf(
               RankedGameMode.SECTOR_CONVERGENCE to "FFA",
-              RankedGameMode.RIFT_SKIRMISH to "SKIRMISH",
               RankedGameMode.FLUX_CORE to "FLUX CORE",
-              RankedGameMode.STASIS_BREACH to "BREACH",
+              RankedGameMode.RIFT_SKIRMISH to "SKIRMISH",
               RankedGameMode.RIFT_CONTROL to "CONTROL",
+              RankedGameMode.STASIS_BREACH to "BREACH",
               RankedGameMode.SYNDICATE_WARS to "SYN WARS",
             )
           }
@@ -3769,7 +3917,7 @@ internal fun GameModesRightCustomBay(
           Text(
             text = "BASE MODE",
             color = Color(0xFF94A3B8),
-            fontSize = 6.8.sp,
+            fontSize = 9.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             modifier =
@@ -3793,7 +3941,7 @@ internal fun GameModesRightCustomBay(
                   modifier =
                     Modifier.weight(1f)
                       .minimumInteractiveComponentSize()
-                      .heightIn(min = 38.dp)
+                      .heightIn(min = 48.dp)
                       .cockpitReticleSurface(
                         accent = if (isSelectedMode) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                         isSelected = isSelectedMode,
@@ -3801,14 +3949,67 @@ internal fun GameModesRightCustomBay(
                         featherAlpha = if (isSelectedMode) 0.46f else 0.16f,
                       )
                       .clickable { onSelectCustomBaseMode(modeItem) }
-                      .padding(horizontal = 4.dp, vertical = 5.dp)
+                      .padding(horizontal = 4.dp, vertical = 6.dp)
                       .testTag("hub_custom_base_mode_${modeItem.name}"),
                   contentAlignment = Alignment.Center,
                 ) {
                   Text(
                     text = shortLabel,
-                    color = if (isSelectedMode) Color(0xFFFFD700) else Color(0xFFCBD5E1),
-                    fontSize = 7.8.sp,
+                    color = if (isSelectedMode) Color(0xFFFFD700) else Color(0xFFE2E8F0),
+                    fontSize = 9.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                  )
+                }
+              }
+            }
+          }
+
+          // Conditional TEAM SIZE Selector Row for team-bracket base modes
+          val bracketOptions =
+            when (customBaseMode) {
+              RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
+              RankedGameMode.RIFT_CONTROL,
+              RankedGameMode.SYNDICATE_WARS -> listOf(3, 5, 10)
+              else -> emptyList()
+            }
+          if (bracketOptions.isNotEmpty()) {
+            Text(
+              text = "TEAM SIZE",
+              color = Color(0xFF94A3B8),
+              fontSize = 9.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              modifier = Modifier.padding(start = 2.dp),
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              bracketOptions.forEach { size ->
+                val sel = customTeamBracket == size
+                Box(
+                  modifier =
+                    Modifier.weight(1f)
+                      .minimumInteractiveComponentSize()
+                      .heightIn(min = 48.dp)
+                      .cockpitReticleSurface(
+                        accent = if (sel) Color(0xFFFFD700) else Color(0xFF38BDF8),
+                        isSelected = sel,
+                        drawCornerTicks = sel,
+                        featherAlpha = if (sel) 0.48f else 0.16f,
+                      )
+                      .clickable { onSelectCustomTeamBracket(size) }
+                      .padding(horizontal = 4.dp, vertical = 6.dp)
+                      .testTag("custom_create_bracket_$size"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "${size}V${size}",
+                    color = if (sel) Color(0xFFFFD700) else Color(0xFFE2E8F0),
+                    fontSize = 9.4.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -3965,8 +4166,8 @@ internal fun GameModesRightCustomBay(
         HelmStepperControlRow(
           label = "SCORE CAP",
           valueText = "$customScoreCap",
-          onMinus = { onSelectCustomScoreCap((customScoreCap - 10).coerceIn(10, 200)) },
-          onPlus = { onSelectCustomScoreCap((customScoreCap + 10).coerceIn(10, 200)) },
+          onMinus = { onSelectCustomScoreCap((customScoreCap - 5).coerceIn(10, 200)) },
+          onPlus = { onSelectCustomScoreCap((customScoreCap + 5).coerceIn(10, 200)) },
           onTapRow = {
             onOpenSliderWorkbench(
               OverwatchCircularPrompt.SliderWorkbench(
@@ -3976,12 +4177,12 @@ internal fun GameModesRightCustomBay(
                 currentValue = customScoreCap.toFloat(),
                 minValue = 10f,
                 maxValue = 200f,
-                stepSize = 10f,
+                stepSize = 5f,
                 defaultValue = 50f,
                 accentHex = 0xFFFACC15L,
-                presets = listOf("25" to 20f, "50" to 50f, "100" to 100f, "200" to 200f),
-                valueFormatter = { "${((it / 10f).roundToInt() * 10).coerceIn(10, 200)} PTS" },
-                onValueChange = { onSelectCustomScoreCap(((it / 10f).roundToInt() * 10).coerceIn(10, 200)) },
+                presets = listOf("25" to 25f, "50" to 50f, "100" to 100f, "200" to 200f),
+                valueFormatter = { "${((it / 5f).roundToInt() * 5).coerceIn(10, 200)} PTS" },
+                onValueChange = { onSelectCustomScoreCap(((it / 5f).roundToInt() * 5).coerceIn(10, 200)) },
               )
             )
           },
@@ -4154,7 +4355,7 @@ internal fun GameModesRightCustomBay(
           Text(
             text = "ALLOW SQUADRONS IN FFA",
             color = Color(0xFFE2E8F0),
-            fontSize = 7.8.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -4164,7 +4365,7 @@ internal fun GameModesRightCustomBay(
           Text(
             text = if (customAllowArmadasInFfa) "ON" else "OFF",
             color = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFFFB7185),
-            fontSize = 8.4.sp,
+            fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
           )
@@ -4195,7 +4396,7 @@ internal fun GameModesRightCustomBay(
           Text(
             text = "HOST BROADCAST PHYSICS",
             color = Color(0xFFE2E8F0),
-            fontSize = 7.6.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -4205,7 +4406,7 @@ internal fun GameModesRightCustomBay(
           Text(
             text = if (hostBroadcastPhysics) "LIVE" else "LOCAL",
             color = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF94A3B8),
-            fontSize = 8.2.sp,
+            fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
           )
@@ -4233,13 +4434,13 @@ internal fun GameModesRightCustomBay(
                   drawCornerTicks = true,
                   featherAlpha = 0.54f,
                 )
-                .padding(vertical = 8.dp),
+                .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "CREATE RIFT >>",
               color = Color.White,
-              fontSize = 9.4.sp,
+              fontSize = 10.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
             )
@@ -6142,6 +6343,16 @@ internal fun CodexBasicEmblem(
     }
   }
 }
+
+internal fun rankedModeEmblemIndex(mode: RankedGameMode): Int =
+  when (mode) {
+    RankedGameMode.SECTOR_CONVERGENCE -> 0
+    RankedGameMode.FLUX_CORE -> 1
+    RankedGameMode.RIFT_SKIRMISH -> 2
+    RankedGameMode.RIFT_CONTROL -> 3
+    RankedGameMode.STASIS_BREACH -> 4
+    RankedGameMode.SYNDICATE_WARS -> 5
+  }
 
 @Composable
 internal fun RankedModeDistinctEmblem(

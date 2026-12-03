@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 207
+const val CURRENT_RIFT_BUILD_VERSION = 212
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,16 +62,84 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
-      buildNumber = 207,
-      versionTag = "v1.0.207 // BUILD #207",
+      buildNumber = 212,
+      versionTag = "v1.0.212 // BUILD #212",
       releaseDate = "Dec 2, 2026",
-      headline = "Codex & Hangar Role Continuity, Paid-Only Shard Store, Universal Earned Skins, 8-Hull Survival Sheet & Subspace Comms Sync",
+      headline = "Active Rifts & Custom Rifts Full UX Overhaul (Canonical Emblems, Live Team-Size Selectors, Creator Delete, Room Title & Readable Type)",
       badgeLabel = "LATEST RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
+          "Canonical Ranked Mode Emblems & Interactive Picker: Mapped every Ranked mode to its true canvas emblem across all 6 modes in canonical order, decoupled left-wing inspection from active matchmaking mode, and enlarged team-size selector chips with live 2v2..5v5 and 3v3 / 5v5 switches inside both the left wing and Center Overwatch.",
+          "Custom Rifts Browser & Creator Delete Flow: Scoped the 6-character room code bar strictly to the Public Browser tab, reset scroll state and dismissed open modifier dials on tab switches, added a confirmed crimson DELETE control for rooms you created, and scrubbed stale mode descriptions.",
+          "Create Rift Room Naming, Team Size & Rule Fixes: Added an editable Room Name field and conditional Team Size chips inside Create Rift, fixed the Score Cap 25 preset step bug, eliminated the silent 125% health modifier override, and enlarged Active Rifts typography across phones and tablets.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 211,
+      versionTag = "v1.0.211 // BUILD #211",
+      releaseDate = "Dec 2, 2026",
+      headline = "Custom Rift Ownership (Host UID), Creator Delete Pipeline (Cloud + Local) & Remove Hardcoded Sample Room",
+      badgeLabel = "CUSTOM RIFT OPS",
+      accentColorHex = "#FF3E8E",
+      highlights =
+        listOf(
+          "Custom Rift Host Ownership: Stamped every published Custom Rift with its creator's authenticated host UID across cloud models, engine configs, and repository persistence so pilots can manage rooms they host.",
+          "Cloud & Local Creator Delete Pipeline: Added instant local and Firestore room deletion with soft-delete tombstoning fallback and deleted-room sync filtering so removed Custom Rifts disappear cleanly without reappearing from snapshots.",
+          "Clean Empty Browser Default: Removed the legacy hardcoded sample Custom Rift room on engine startup so the Public Browser reflects only real player-created and cloud-synced rooms.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 210,
+      versionTag = "v1.0.210 // BUILD #210",
+      releaseDate = "Dec 2, 2026",
+      headline = "#rift-ai Cloud & Offline Sync for Enter/Exit Rift, Charge/Charged & 3-Tab Hangar Compare Workbench",
+      badgeLabel = "RIFT AI SYNC",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Cloud & Offline #rift-ai Sync: Standardized all RIFT AI cloud and local tactical guidance to Enter Rift / Exit Rift and documented Hangar Charge / Charged hull selection, the 3-Tab Overwatch Compare Workbench (Ships, Primary, Secondary), the 5-stat quick switcher, and the unified Cosmetics order.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 209,
+      versionTag = "v1.0.209 // BUILD #209",
+      releaseDate = "Dec 2, 2026",
+      headline = "Unified 3-Tab Overwatch Compare Workbench (Ships / Primary / Secondary), Hangar Bezel Framing Polish, Hub Enter/Exit Rift & Smoke Tests",
+      badgeLabel = "3-TAB COMPARE",
+      accentColorHex = "#FFD700",
+      highlights =
+        listOf(
+          "Unified 3-Tab Overwatch Compare Workbench: Tapping Hangar Compare now opens a circular Ships / Primary / Secondary picker with a Solar Gold top launch button, clean #1/#2 selection badges, < PICK AGAIN return flow, explicit hull stat units, canonical weapon owner hull labels, and a 5-stat quick switcher.",
+          "Hangar Bezel Framing & Enter/Exit Rift Pass: Padded the upper inspect hint inside the safe arc, centered static hull close-ups with role and 100 PTS badges, anchored Kill Finisher and Resonance Halo previews in the upper arena center, and replaced all remaining Rift Hub, Matchmaking, and Dialog launch/exit labels with Enter Rift / Exit Rift.",
+          "Viewport Regression Guards: Updated phone and tablet viewport smoke tests to exercise the full 3-tab Compare Workbench and banned legacy launch/exit copy permanently.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 208,
+      versionTag = "v1.0.208 // BUILD #208",
+      releaseDate = "Dec 2, 2026",
+      headline = "Enter Rift / Exit Rift Pass, Visual 3-Pair Hangar Compare Launcher, Unified Cosmetics Order & Copy Scrub",
+      badgeLabel = "ENTER RIFT & HANGAR",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Visual 3-Pair Hangar Compare Launcher & Clean Roster: Tightened the Charged Ship hero card for extra roster breathing room, replaced ASCII compare prefixes with clean #1/#2 badges, added a violet CUSTOM tag on Rift Frame, and upgraded the bottom-left Compare button with miniature Ship, Primary, and Secondary icon pairs.",
+          "Unified Cosmetics Order & Contrast: Sorted Skins, Finish, and Halos consistently from Standard Issue -> Universal Live Resonance Unlocks (All Ships) -> Paid Per-Ship Exclusives with clear section headers, enlarged 9.0sp labels, and explicit locked Resonance thresholds when previewed.",
+          "Canonical Roster & Callsign Hygiene: Scrubbed legacy ship and drifter callsigns in LocalPilotPrefs and aligned Build #206/#207 release notes to Obsidian Ice-Cyan and Manta.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 207,
+      versionTag = "v1.0.207 // BUILD #207",
+      releaseDate = "Dec 2, 2026",
+      headline = "Codex & Hangar Role Continuity, Paid-Only Shard Store, Universal Earned Skins, 8-Hull Survival Sheet & Subspace Comms Sync",
+      badgeLabel = "RULES CONTINUITY",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
           "Codex & Controls Continuity: Removed the obsolete Multi-Shot Toggle gamepad slot, clarified Hologram Decoy and zero-gravity drift thrust copy, and aligned Chrono Rift accents to Amber-Gold.",
-          "Paid-Only Shard Store & Universal Earned Skins: Updated Orion, Solaris, and Vortex role summaries in Hangar Deck, filtered Shard Store skins strictly to paid per-ship cosmetics, and wired universal Live-Resonance skin persistence across all ships.",
+          "Paid-Only Shard Store & Universal Earned Skins: Updated Orion, Solaris, and Manta role summaries in Hangar Deck, filtered Shard Store skins strictly to paid per-ship cosmetics, and wired universal Live-Resonance skin persistence across all ships.",
           "8-Hull Survival Sheet & Subspace Comms Sync: Scoped the Pilot Dossier Survival Sheet and stat comparison headers to the 8-ship cosmic roster and updated Subspace Comms #rules and Low Flux tactical quick-pings.",
         ),
     ),
@@ -85,7 +153,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       highlights =
         listOf(
           "Always-On Orion Multi-Fan & Cleaner HUD: Locked Orion's 4-bolt Multi-Fan permanently active, removed the standalone Multi-Shot HUD toggle button, and illuminated Orion's Secondary button in Solar Gold showing FAN or 5X FAN.",
-          "Three Universal Live-Resonance Ship Skins: Added Sovereign Solar Gold (350), Rift Singularity Violet (850), and Crimson Forge Anodized (1400) as free Live-Resonance earned skins across every hull while keeping Obsidian Carbon as the paid per-ship skin.",
+          "Three Universal Live-Resonance Ship Skins: Added Sovereign Solar Gold (350), Rift Singularity Violet (850), and Crimson Forge Anodized (1400) as free Live-Resonance earned skins across every hull while keeping Obsidian Ice-Cyan as the paid per-ship skin.",
           "Engine Copy & Default Alignment: Replaced legacy bot callsigns, refreshed Practice Rift tutorial objectives for Crystal Asteroids and Rift Station Sanctuary, and aligned Stasis Breach Vault Core defaults to 6,000 Flux.",
         ),
     ),

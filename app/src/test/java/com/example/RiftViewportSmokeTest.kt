@@ -418,10 +418,35 @@ class RiftViewportSmokeTest {
     // Switch back to Skins tab so default state is clean
     clickFirstTag("hangar_cosmetic_tab_skins")
 
-    // 1e. Toggle Compare Checkbox + COMPARE button -> Bottom-Scoop DONE
-    clickFirstTag("overwatch_compare_checkbox")
+    // 1e. Unified 3-Tab Overwatch Compare Workbench (SHIPS / PRIMARY / SECONDARY) -> Pick 2 -> Compare -> PICK AGAIN -> DONE
     clickFirstTag("hangar_compare_button")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_compare_launch_btn",
+        "overwatch_compare_tab_ships",
+        "overwatch_compare_tab_primary",
+        "overwatch_compare_tab_secondary",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_compare_tab_primary")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_compare_launch_btn", "overwatch_bottom_scoop_done_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_compare_tab_secondary")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_compare_launch_btn", "overwatch_bottom_scoop_done_btn"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_compare_tab_ships")
+    clickFirstTag("overwatch_compare_pick_ship_1", scrollFirst = true)
+    clickFirstTag("overwatch_compare_pick_ship_5", scrollFirst = true)
+    clickFirstTag("overwatch_compare_launch_btn")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_ship_compare",
+        "overwatch_compare_pick_again_btn",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
@@ -495,19 +520,57 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 3. Active Rifts Bay -> Inspect Rift Skirmish direct RIFT IN >> CTA -> Return to Hub
+    // 3. Active Rifts Bay -> Skirmish Overwatch Bracket Pills + Public Browser / Create Rift Overhaul -> Return to Hub
     clickFirstTag("nexus_node_convergence_gate")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier", "game_mode_card_RIFT_SKIRMISH"))
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_scoop_window_identifier",
+        "game_mode_card_RIFT_SKIRMISH",
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_join_code_input",
+        "custom_btn_join_code",
+      ),
+    )
     clickFirstTag("game_mode_card_RIFT_SKIRMISH", scrollFirst = true)
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "overwatch_mode_bracket_2",
+        "overwatch_mode_bracket_3",
+        "overwatch_mode_bracket_4",
+        "overwatch_mode_bracket_5",
         "overwatch_mode_rift_in_btn",
         "overwatch_info_close_button",
       ),
     )
     assertNoBannedCopyOrEmojis()
+    clickFirstTag("overwatch_mode_bracket_4")
+    assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_info_close_button")
+
+    // Switch right wing to CREATE RIFT: room code bar must hide, room title input + conditional Skirmish team size chips appear
+    clickFirstTag("custom_right_tab_1")
+    assertTrue(
+      "custom_join_code_input must not appear in CREATE RIFT tab",
+      composeTestRule.onAllNodesWithTag("custom_join_code_input", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertAllVisibleTagsInsideRoot(listOf("custom_room_title_input"))
+    clickFirstTag("hub_custom_base_mode_RIFT_SKIRMISH", scrollFirst = true)
+    listOf(
+      "custom_create_bracket_2",
+      "custom_create_bracket_3",
+      "custom_create_bracket_4",
+      "custom_create_bracket_5",
+    ).forEach { bracketTag ->
+      runCatching {
+        composeTestRule.onAllNodesWithTag(bracketTag, useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      assertAllVisibleTagsInsideRoot(listOf(bracketTag))
+    }
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("custom_right_tab_0")
+    assertAllVisibleTagsInsideRoot(listOf("custom_join_code_input", "custom_btn_join_code"))
     clickFirstTag("nexus_scoop_window_identifier")
 
     // 4. Full-Screen Subspace Comms -> Return to Hub
@@ -797,6 +860,8 @@ class RiftViewportSmokeTest {
         Regex("HOW\\s+TO\\?", RegexOption.IGNORE_CASE),
         Regex("\\bSTRIKE\\s+WING\\b", RegexOption.IGNORE_CASE),
         Regex("\\bPILOT\\s+LEVEL\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bRIFT\\s+IN\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bRIFT\\s+OUT\\b", RegexOption.IGNORE_CASE),
       )
   }
 }

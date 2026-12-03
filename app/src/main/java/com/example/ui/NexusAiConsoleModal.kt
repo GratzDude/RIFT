@@ -335,6 +335,9 @@ internal sealed interface OverwatchCircularPrompt {
     val shipIdA: Int,
     val shipIdB: Int,
   ) : OverwatchCircularPrompt
+  data class CompareWorkbench(
+    val initialTab: Int = 0,
+  ) : OverwatchCircularPrompt
   data class WeaponInspect(
     val isPrimary: Boolean,
     val weaponId: String,
@@ -383,6 +386,10 @@ internal sealed interface OverwatchCircularPrompt {
     val previewFinisherId: Int? = null,
     val previewWarpStyleId: Int? = null,
     val previewHaloStyleId: Int? = null,
+    val modeInspectTarget: RankedGameMode? = null,
+    val modeBracketOptions: List<Int> = emptyList(),
+    val selectedModeBracket: Int = 0,
+    val onSelectModeBracket: ((Int) -> Unit)? = null,
   ) : OverwatchCircularPrompt
 }
 
@@ -1261,7 +1268,7 @@ fun NexusMasterModuleNavigationRibbon(
     NexusRibbonPill("TACTICAL CODEX", activeModuleKey == "CODEX", Color(0xFF34D399), "nexus_module_pill_codex", onOpenCodex)
     NexusRibbonPill("HELM SYSTEMS", activeModuleKey == "SETTINGS", Color(0xFF94A3B8), "nexus_module_pill_settings", onOpenSettings)
     if (showReturnToArenaButton) {
-      NexusRibbonPill("RIFT IN", false, Color(0xFF00F5D4), "nexus_module_pill_return", onReturnToArena)
+      NexusRibbonPill("ENTER RIFT", false, Color(0xFF00F5D4), "nexus_module_pill_return", onReturnToArena)
     }
   }
 }
@@ -1415,6 +1422,7 @@ fun NexusAiConsoleModal(
   onStageExistingCustomInstanceViaHangar: ((String) -> Unit)? = null,
   publicCustomGames: List<CustomGameConfig> = emptyList(),
   onLookupCustomRoomByCode: ((String, (CustomGameConfig?, String) -> Unit) -> Unit)? = null,
+  onDeleteCustomInstance: (String) -> Unit = {},
   isNetworkOnline: Boolean = true,
   cloudSyncHealth: CloudSyncHealth = CloudSyncHealth(),
   onSwitchAccount: () -> Unit = {},
@@ -1568,6 +1576,7 @@ fun NexusAiConsoleModal(
       onStageExistingCustomInstanceViaHangar = onStageExistingCustomInstanceViaHangar,
       publicCustomGames = publicCustomGames,
       onLookupCustomRoomByCode = onLookupCustomRoomByCode,
+      onDeleteCustomInstance = onDeleteCustomInstance,
       isNetworkOnline = isNetworkOnline,
       cloudSyncHealth = cloudSyncHealth,
       onSwitchAccount = onSwitchAccount,
@@ -1724,6 +1733,7 @@ private class NexusAiConsoleParams(
   val onStageExistingCustomInstanceViaHangar: ((String) -> Unit)?,
   val publicCustomGames: List<CustomGameConfig>,
   val onLookupCustomRoomByCode: ((String, (CustomGameConfig?, String) -> Unit) -> Unit)?,
+  val onDeleteCustomInstance: (String) -> Unit,
   val isNetworkOnline: Boolean,
   val cloudSyncHealth: CloudSyncHealth,
   val onSwitchAccount: () -> Unit,
@@ -1830,10 +1840,26 @@ private class NexusConsoleUiState(
   var roomCodeBanner by mutableStateOf<String?>(null)
   val unlockedPrivateCodes = mutableStateListOf<String>()
 
+  var customRoomTitleDraft by mutableStateOf("")
   var customBaseMode by mutableStateOf(RankedGameMode.SECTOR_CONVERGENCE)
   var customResetMinutes by mutableIntStateOf(10)
   var customTeamBracket by mutableIntStateOf(5)
   var customAllowArmadasInFfa by mutableStateOf(true)
+
+  fun selectCustomBaseMode(mode: RankedGameMode) {
+    customBaseMode = mode
+    customTeamBracket =
+      when (mode) {
+        RankedGameMode.RIFT_SKIRMISH ->
+          if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
+        RankedGameMode.RIFT_CONTROL,
+        RankedGameMode.SYNDICATE_WARS ->
+          if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
+        RankedGameMode.STASIS_BREACH -> 10
+        RankedGameMode.SECTOR_CONVERGENCE,
+        RankedGameMode.FLUX_CORE -> 20
+      }
+  }
   var customBotsEnabled by mutableStateOf(true)
   var customBotCount by mutableIntStateOf(initialCustomGame?.botCount ?: 12)
   var customBotSkillLevel by mutableIntStateOf(initialCustomGame?.botSkillLevel ?: 1)
@@ -2024,22 +2050,39 @@ private class NexusConsoleUiState(
       unlockedPrivateCodes.add(code)
     }
     val modeShort = customBaseMode.title.uppercase(Locale.US)
+    val resolvedBracket =
+      when (customBaseMode) {
+        RankedGameMode.RIFT_SKIRMISH ->
+          if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
+        RankedGameMode.RIFT_CONTROL,
+        RankedGameMode.SYNDICATE_WARS ->
+          if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
+        RankedGameMode.STASIS_BREACH -> 10
+        RankedGameMode.SECTOR_CONVERGENCE,
+        RankedGameMode.FLUX_CORE -> 20
+      }
+    val resolvedTitle =
+      customRoomTitleDraft
+        .trim()
+        .take(32)
+        .ifBlank { "${params.callsign.uppercase(Locale.US)} $modeShort [$code]" }
     val cfg =
       CustomGameConfig(
         instanceId = "${prefix}_${code}",
         roomCode = code,
         privateRoom = customIsPrivateRoom,
-        title = "${params.callsign.uppercase(Locale.US)} $modeShort [$code]",
+        hostUid = params.currentUserId,
+        title = resolvedTitle,
         hostCallsign = params.callsign,
         baseMode = customBaseMode,
-        teamSizeBracket = customTeamBracket,
+        teamSizeBracket = resolvedBracket,
         matchDurationMinutes = customResetMinutes,
         allowArmadasInFfa = customAllowArmadasInFfa,
         botsEnabled = customBotsEnabled,
         bulletSizeMult = customBulletSizeMult,
         damageMult = customDamageMult,
         speedMult = customSpeedMult,
-        healthMult = if (customRechargeMult > 1.0f) 1.25f else 1.0f,
+        healthMult = 1.0f,
         rechargeMult = customRechargeMult,
         crateSpawnMult = customCrateSpawnMult,
         damageTakenScalePct = customDamageTakenScalePct,
@@ -2113,6 +2156,7 @@ private class NexusConsoleUiState(
           instanceId = "priv_$cleanCode",
           roomCode = cleanCode,
           privateRoom = true,
+          hostUid = params.currentUserId,
           title = "PRIVATE RIFT [$cleanCode]",
           hostCallsign = params.callsign,
           baseMode = customBaseMode,
@@ -2123,7 +2167,7 @@ private class NexusConsoleUiState(
           bulletSizeMult = customBulletSizeMult,
           damageMult = customDamageMult,
           speedMult = customSpeedMult,
-          healthMult = if (customRechargeMult > 1.0f) 1.25f else 1.0f,
+          healthMult = 1.0f,
           rechargeMult = customRechargeMult,
           crateSpawnMult = customCrateSpawnMult,
           damageTakenScalePct = customDamageTakenScalePct,
@@ -2719,7 +2763,11 @@ private fun NexusOrbitalHubStageHost(
         uiState.joinCustomByRoomCode(uiState.joinRoomCodeDraft, gateDeployShipId, params)
       },
       customBaseMode = uiState.customBaseMode,
-      onSelectCustomBaseMode = { uiState.customBaseMode = it },
+      customRoomTitleDraft = uiState.customRoomTitleDraft,
+      onCustomRoomTitleDraftChange = { uiState.customRoomTitleDraft = it },
+      onSelectCustomBaseMode = { uiState.selectCustomBaseMode(it) },
+      customTeamBracket = uiState.customTeamBracket,
+      onSelectCustomTeamBracket = { uiState.customTeamBracket = it },
       onJoinCustomInstance = { instanceId ->
         val known =
           params.publicCustomGames.firstOrNull {
@@ -2735,6 +2783,7 @@ private fun NexusOrbitalHubStageHost(
         }
         uiState.deployOrStageExistingCustom(instanceId, gateDeployShipId, params)
       },
+      onDeleteCustomInstance = params.onDeleteCustomInstance,
       onQuickCreateCustomGame = {
         uiState.launchCustomGameFromDraft(gateDeployShipId, params)
       },
@@ -3504,9 +3553,14 @@ private fun OrbitalHubSpatialStage(
   roomCodeBanner: String? = null,
   unlockedPrivateCodes: List<String> = emptyList(),
   onJoinByRoomCode: () -> Unit = {},
+  customRoomTitleDraft: String = "",
+  onCustomRoomTitleDraftChange: (String) -> Unit = {},
   customBaseMode: RankedGameMode = RankedGameMode.SECTOR_CONVERGENCE,
   onSelectCustomBaseMode: (RankedGameMode) -> Unit = {},
+  customTeamBracket: Int = 5,
+  onSelectCustomTeamBracket: (Int) -> Unit = {},
   onJoinCustomInstance: (String) -> Unit = {},
+  onDeleteCustomInstance: (String) -> Unit = {},
   onQuickCreateCustomGame: () -> Unit = {},
   customDamageTakenScalePct: Int = 100,
   onSelectCustomDamageTakenScalePct: (Int) -> Unit = {},
@@ -4123,29 +4177,8 @@ private fun OrbitalHubSpatialStage(
           (compareShipIds + clamped).takeLast(2)
         }
     }
-    fun openCompareInOverwatch() {
-      val inspected = selectedHangarShipId.coerceIn(1, 10)
-      val charged = chargedShipId.coerceIn(1, 10)
-      val (shipA, shipB) =
-        when (compareShipIds.size) {
-          2 -> compareShipIds[0] to compareShipIds[1]
-          1 -> {
-            val first = compareShipIds[0]
-            val second =
-              when {
-                inspected != first -> inspected
-                charged != first -> charged
-                else -> if (first == 1) 2 else 1
-              }
-            first to second
-          }
-          else -> {
-            if (inspected != charged) inspected to charged
-            else if (inspected == 1) 1 to 2
-            else inspected to 1
-          }
-        }
-      onChangeOverwatchPrompt(OverwatchCircularPrompt.ShipCompare(shipA, shipB))
+    fun openCompareInOverwatch(initialTab: Int = 0) {
+      onChangeOverwatchPrompt(OverwatchCircularPrompt.CompareWorkbench(initialTab = initialTab.coerceIn(0, 2)))
     }
     var comparePrimaryIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var compareSecondaryIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -4257,7 +4290,11 @@ private fun OrbitalHubSpatialStage(
         hangarCosmeticRefreshNonce++
       }
     }
+    var selectedActiveRiftsMode by remember { mutableStateOf(activeRankedMode) }
     LaunchedEffect(sideBayMode) {
+      if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY) {
+        selectedActiveRiftsMode = activeRankedMode
+      }
       if (sideBayMode == RiftHubSideBayMode.HANGAR_BAY && selectedHangarShipId !in 1..10) {
         selectedHangarShipId = hangarIndicatedShipId.coerceIn(1, 10)
       }
@@ -4355,6 +4392,13 @@ private fun OrbitalHubSpatialStage(
           onChangeOverwatchPrompt(OverwatchCircularPrompt.WeaponInspect(isPri, wid, sourceSid, allowInstall))
         },
         onOpenWeaponCompare = { isPri, fallbackId -> openWeaponCompareInOverwatch(isPri, fallbackId) },
+        onOpenCompareWorkbench = { tab -> openCompareInOverwatch(tab) },
+        onLaunchShipCompare = { shipA, shipB ->
+          onChangeOverwatchPrompt(OverwatchCircularPrompt.ShipCompare(shipA, shipB))
+        },
+        onLaunchWeaponCompare = { isPri, idA, idB ->
+          onChangeOverwatchPrompt(OverwatchCircularPrompt.WeaponCompare(isPri, idA, idB))
+        },
         onOpenSingleStatCompare = { statKey, focusSid ->
           onChangeOverwatchPrompt(OverwatchCircularPrompt.SingleStatCompare(statKey, focusSid))
         },
@@ -4670,7 +4714,14 @@ private fun OrbitalHubSpatialStage(
                     )
                   )
                 },
-                onOpenWeaponCompare = { isPri -> openWeaponCompareInOverwatch(isPri) },
+                onOpenWeaponCompare = { isPri ->
+                  val staged = if (isPri) comparePrimaryIds else compareSecondaryIds
+                  if (staged.isNotEmpty()) {
+                    openWeaponCompareInOverwatch(isPri)
+                  } else {
+                    openCompareInOverwatch(if (isPri) 1 else 2)
+                  }
+                },
                 onOpenFrameRenamePrompt = {
                   frameRenameDraft = activeCustomSlot.customName.ifBlank { activeCustomSlotId }
                   onChangeOverwatchPrompt(
@@ -4825,11 +4876,98 @@ private fun OrbitalHubSpatialStage(
               )
             }
             RiftHubSideBayMode.GAME_MODES_BAY -> {
+              fun buildModeInspectPrompt(
+                mode: RankedGameMode,
+                bracket: Int,
+                canDeploy: Boolean,
+              ): OverwatchCircularPrompt.InfoStageInspect {
+                val bracketOptions =
+                  when (mode) {
+                    RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
+                    RankedGameMode.RIFT_CONTROL,
+                    RankedGameMode.SYNDICATE_WARS -> listOf(3, 5, 10)
+                    else -> emptyList()
+                  }
+                val resolvedBracket =
+                  when {
+                    bracketOptions.isNotEmpty() && bracket in bracketOptions -> bracket
+                    mode == RankedGameMode.RIFT_SKIRMISH -> 3
+                    mode == RankedGameMode.RIFT_CONTROL || mode == RankedGameMode.SYNDICATE_WARS -> 5
+                    else -> bracket
+                  }
+                val modeSummary =
+                  when (mode) {
+                    RankedGameMode.SECTOR_CONVERGENCE ->
+                      "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Sanctuary. Build per-ship and overall Resonance across 60-minute sector cycles."
+                    RankedGameMode.FLUX_CORE ->
+                      "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Resonance while defending against rival pilots and Squadrons."
+                    RankedGameMode.RIFT_SKIRMISH ->
+                      "${resolvedBracket}v${resolvedBracket} Squadron team battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
+                    RankedGameMode.RIFT_CONTROL ->
+                      "${resolvedBracket}v${resolvedBracket} dual-ring territory control over Alpha and Omega beacons. No Sanctuary is active—rotations, Stasis Domes and Repulsor Rifts decide victory."
+                    RankedGameMode.STASIS_BREACH ->
+                      "Eliminated pilots are detained in the rival Stasis Vault. Crack the enemy Stasis Vault shield to trigger a team-wide breakout or sweep all opposing pilots."
+                    RankedGameMode.SYNDICATE_WARS ->
+                      "${resolvedBracket}v${resolvedBracket} chartered Syndicate warfare for official war record standings and sector dominance."
+                  }
+                val modeAccentHex =
+                  when (mode) {
+                    RankedGameMode.SECTOR_CONVERGENCE -> 0xFF00F5D4L
+                    RankedGameMode.FLUX_CORE -> 0xFFFACC15L
+                    RankedGameMode.RIFT_SKIRMISH -> 0xFF38BDF8L
+                    RankedGameMode.RIFT_CONTROL -> 0xFF34D399L
+                    RankedGameMode.STASIS_BREACH -> 0xFFC084FCL
+                    RankedGameMode.SYNDICATE_WARS -> 0xFFFB7185L
+                  }
+                return OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "RANKED GAME MODE",
+                  title = mode.title.uppercase(Locale.US),
+                  badge =
+                    if (bracketOptions.isNotEmpty()) "${resolvedBracket}V${resolvedBracket}"
+                    else "OPEN SECTOR",
+                  summary = modeSummary,
+                  tacticalNote =
+                    if (!canDeploy) canQueueSyndicateWars.second
+                    else "Tap ENTER RIFT >> below to launch immediately with 100-Point hull parity.",
+                  accentHex = modeAccentHex,
+                  showStationPreview =
+                    mode == RankedGameMode.SECTOR_CONVERGENCE || mode == RankedGameMode.FLUX_CORE,
+                  codexModeIndex = rankedModeEmblemIndex(mode),
+                  modeInspectTarget = mode,
+                  modeBracketOptions = bracketOptions,
+                  selectedModeBracket = resolvedBracket,
+                  onSelectModeBracket =
+                    if (bracketOptions.isNotEmpty()) {
+                      { nextSize ->
+                        when (mode) {
+                          RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(nextSize)
+                          RankedGameMode.RIFT_CONTROL -> onSelectRiftControlBracket(nextSize)
+                          RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(nextSize)
+                          else -> Unit
+                        }
+                        onChangeOverwatchPrompt(buildModeInspectPrompt(mode, nextSize, canDeploy))
+                      }
+                    } else {
+                      null
+                    },
+                  primaryActionLabel = if (canDeploy) "ENTER RIFT >>" else "SYNDICATE REQUIRED",
+                  primaryActionEnabled = canDeploy,
+                  primaryActionTestTag = "overwatch_mode_rift_in_btn",
+                  onPrimaryAction = {
+                    if (canDeploy) {
+                      onStageRanked(mode, resolvedBracket)
+                    }
+                  },
+                )
+              }
+
               GameModesLeftRankedBay(
                 isTabletDeck = isTabletDeck,
                 headerHeight = bayHeaderHeight,
                 wingStackGap = wingStackGap,
                 activeRankedMode = activeRankedMode,
+                selectedRankedMode = selectedActiveRiftsMode,
+                onSelectRankedMode = { selectedActiveRiftsMode = it },
                 skirmishBracket = skirmishBracket,
                 onSelectSkirmishBracket = onSelectSkirmishBracket,
                 riftControlBracket = riftControlBracket,
@@ -4845,51 +4983,8 @@ private fun OrbitalHubSpatialStage(
                   onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
                 },
                 onInspectMode = { mode, bracket, canDeploy ->
-                  val modeSummary =
-                    when (mode) {
-                      RankedGameMode.SECTOR_CONVERGENCE ->
-                        "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Sanctuary. Build per-ship and overall Resonance across 60-minute sector cycles."
-                      RankedGameMode.FLUX_CORE ->
-                        "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Resonance while defending against rival teams."
-                      RankedGameMode.RIFT_SKIRMISH ->
-                        "${bracket}v${bracket} Squadron team battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
-                      RankedGameMode.RIFT_CONTROL ->
-                        "${bracket}v${bracket} dual-ring territory control over Alpha and Omega beacons. No Sanctuary is active—rotations and stacked Barriers decide victory."
-                      RankedGameMode.STASIS_BREACH ->
-                        "Eliminated pilots are detained in the rival Stasis Vault. Crack the enemy Stasis Vault shield to trigger a team-wide breakout or sweep all opposing pilots."
-                      RankedGameMode.SYNDICATE_WARS ->
-                        "${bracket}v${bracket} chartered Syndicate warfare for official war record standings and sector dominance."
-                    }
-                  val resolvedBracket =
-                    when (mode) {
-                      RankedGameMode.RIFT_SKIRMISH,
-                      RankedGameMode.RIFT_CONTROL,
-                      RankedGameMode.SYNDICATE_WARS -> bracket.coerceIn(2, 10)
-                      else -> bracket
-                    }
-                  onChangeOverwatchPrompt(
-                    OverwatchCircularPrompt.InfoStageInspect(
-                      kicker = "RANKED GAME MODE",
-                      title = mode.title.uppercase(Locale.US),
-                      badge = if (resolvedBracket in 2..10) "${resolvedBracket}V${resolvedBracket}" else "OPEN SECTOR",
-                      summary = modeSummary,
-                      tacticalNote =
-                        if (!canDeploy) canQueueSyndicateWars.second
-                        else "Tap RIFT IN >> below to launch immediately with 100-Point hull parity, or tap OVERWATCH to inspect active pilots.",
-                      accentHex = 0xFF00F5D4L,
-                      showStationPreview =
-                        mode == RankedGameMode.SECTOR_CONVERGENCE || mode == RankedGameMode.FLUX_CORE,
-                      codexModeIndex = mode.ordinal,
-                      primaryActionLabel = if (canDeploy) "RIFT IN >>" else "SYNDICATE REQUIRED",
-                      primaryActionEnabled = canDeploy,
-                      primaryActionTestTag = "overwatch_mode_rift_in_btn",
-                      onPrimaryAction = {
-                        if (canDeploy) {
-                          onStageRanked(mode, resolvedBracket)
-                        }
-                      },
-                    )
-                  )
+                  selectedActiveRiftsMode = mode
+                  onChangeOverwatchPrompt(buildModeInspectPrompt(mode, bracket, canDeploy))
                 },
               )
             }
@@ -5474,6 +5569,8 @@ private fun OrbitalHubSpatialStage(
                 publicCustomGames = publicCustomGames,
                 engineCustomGames = engine?.activeCustomGames.orEmpty(),
                 unlockedPrivateCodes = unlockedPrivateCodes,
+                currentUserId = currentUserId,
+                callsign = callsign,
                 customIsPrivateRoom = customIsPrivateRoom,
                 onTogglePrivateRoom = onTogglePrivateRoom,
                 generatedRoomCode = generatedRoomCode,
@@ -5481,8 +5578,12 @@ private fun OrbitalHubSpatialStage(
                 onJoinRoomCodeDraftChange = onJoinRoomCodeDraftChange,
                 roomCodeBanner = roomCodeBanner,
                 onJoinByRoomCode = onJoinByRoomCode,
+                customRoomTitleDraft = customRoomTitleDraft,
+                onCustomRoomTitleDraftChange = onCustomRoomTitleDraftChange,
                 customBaseMode = customBaseMode,
                 onSelectCustomBaseMode = onSelectCustomBaseMode,
+                customTeamBracket = customTeamBracket,
+                onSelectCustomTeamBracket = onSelectCustomTeamBracket,
                 customDamageTakenScalePct = customDamageTakenScalePct,
                 onSelectCustomDamageTakenScalePct = onSelectCustomDamageTakenScalePct,
                 customWeaponFluxCostScalePct = customWeaponFluxCostScalePct,
@@ -5508,9 +5609,18 @@ private fun OrbitalHubSpatialStage(
                 customAllowArmadasInFfa = customAllowArmadasInFfa,
                 onToggleAllowArmadasInFfa = onToggleAllowArmadasInFfa,
                 onJoinCustomInstance = onJoinCustomInstance,
+                onDeleteCustomInstance = onDeleteCustomInstance,
                 onQuickCreateCustomGame = onQuickCreateCustomGame,
                 onOpenSliderWorkbench = { wb ->
                   onChangeOverwatchPrompt(wb)
+                },
+                onOpenDeleteConfirmPrompt = { confirmPrompt ->
+                  onChangeOverwatchPrompt(confirmPrompt)
+                },
+                onDismissOverwatchDial = {
+                  if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
+                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                  }
                 },
               )
             }
@@ -5719,6 +5829,7 @@ private fun OrbitalHubSpatialStage(
             }
             is OverwatchCircularPrompt.SingleStatCompare,
             is OverwatchCircularPrompt.ShipCompare,
+            is OverwatchCircularPrompt.CompareWorkbench,
             is OverwatchCircularPrompt.WeaponCompare -> {
               hangarPreviewSkinId = null
               hangarPreviewFinisherId = null
@@ -6872,7 +6983,7 @@ private fun StarboardTopCommandPod(
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
-          text = "RIFT OUT",
+          text = "EXIT RIFT",
           color = Color(0xFFFB7185),
           fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
@@ -6882,7 +6993,7 @@ private fun StarboardTopCommandPod(
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-          text = "EXIT RIFT",
+          text = "LEAVE MATCH",
           color = Color(0xFFCBD5E1),
           fontSize = 8.6.sp,
           fontWeight = FontWeight.Bold,
@@ -7195,6 +7306,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         (overwatchPrompt is OverwatchCircularPrompt.WeaponInspect ||
           overwatchPrompt is OverwatchCircularPrompt.WeaponCompare ||
           overwatchPrompt is OverwatchCircularPrompt.ShipCompare ||
+          overwatchPrompt is OverwatchCircularPrompt.CompareWorkbench ||
           overwatchPrompt is OverwatchCircularPrompt.SingleStatCompare)
     val windowTitle =
       when {
@@ -7202,6 +7314,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           when (overwatchPrompt) {
             is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
             is OverwatchCircularPrompt.WeaponCompare -> "WEAPON COMPARE"
+            is OverwatchCircularPrompt.CompareWorkbench -> "COMPARE"
             is OverwatchCircularPrompt.SliderWorkbench -> "STAT DIAL"
             else -> "RIFT FRAME"
           }
@@ -7210,6 +7323,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
             is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
             is OverwatchCircularPrompt.WeaponCompare -> "WEAPON COMPARE"
             is OverwatchCircularPrompt.ShipCompare -> "HULL COMPARE"
+            is OverwatchCircularPrompt.CompareWorkbench -> "COMPARE"
             is OverwatchCircularPrompt.SingleStatCompare -> "STAT COMPARE"
             else -> "HANGAR DECK"
           }
@@ -7322,6 +7436,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         installableWeaponPrompt == null &&
           (overwatchPrompt is OverwatchCircularPrompt.SingleStatCompare ||
             overwatchPrompt is OverwatchCircularPrompt.ShipCompare ||
+            overwatchPrompt is OverwatchCircularPrompt.CompareWorkbench ||
             overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench ||
             overwatchPrompt is OverwatchCircularPrompt.WeaponCompare ||
             overwatchPrompt is OverwatchCircularPrompt.WeaponInspect)
@@ -7672,6 +7787,9 @@ private fun RoundRipplingOverwatchAperture(
   onToggleCompareWeapon: (Boolean, String) -> Unit = { _, _ -> },
   onOpenWeaponInspect: (Boolean, String, Int, Boolean) -> Unit = { _, _, _, _ -> },
   onOpenWeaponCompare: (Boolean, String?) -> Unit = { _, _ -> },
+  onOpenCompareWorkbench: (Int) -> Unit = {},
+  onLaunchShipCompare: (Int, Int) -> Unit = { _, _ -> },
+  onLaunchWeaponCompare: (Boolean, String, String) -> Unit = { _, _, _ -> },
   onOpenSingleStatCompare: (String, Int) -> Unit = { _, _ -> },
   onOpenDrydockStatDial: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   onChargeShip: (Int) -> Unit = {},
@@ -8096,6 +8214,9 @@ private fun RoundRipplingOverwatchAperture(
             onToggleCompareWeapon = onToggleCompareWeapon,
             onOpenWeaponInspect = onOpenWeaponInspect,
             onOpenWeaponCompare = onOpenWeaponCompare,
+            onOpenCompareWorkbench = onOpenCompareWorkbench,
+            onLaunchShipCompare = onLaunchShipCompare,
+            onLaunchWeaponCompare = onLaunchWeaponCompare,
             onOpenSingleStatCompare = onOpenSingleStatCompare,
             onOpenDrydockStatDial = onOpenDrydockStatDial,
             isHeadless = headless,
@@ -8157,6 +8278,9 @@ private fun OverwatchCircularGlassPromptOverlay(
   onToggleCompareWeapon: (Boolean, String) -> Unit = { _, _ -> },
   onOpenWeaponInspect: (Boolean, String, Int, Boolean) -> Unit = { _, _, _, _ -> },
   onOpenWeaponCompare: (Boolean, String?) -> Unit = { _, _ -> },
+  onOpenCompareWorkbench: (Int) -> Unit = {},
+  onLaunchShipCompare: (Int, Int) -> Unit = { _, _ -> },
+  onLaunchWeaponCompare: (Boolean, String, String) -> Unit = { _, _, _ -> },
   onOpenSingleStatCompare: (String, Int) -> Unit = { _, _ -> },
   onOpenDrydockStatDial: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   isHeadless: Boolean = false,
@@ -8227,6 +8351,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               prompt == OverwatchCircularPrompt.RiftFrameDrydock ||
                 prompt is OverwatchCircularPrompt.SingleStatCompare ||
                 prompt is OverwatchCircularPrompt.ShipCompare ||
+                prompt is OverwatchCircularPrompt.CompareWorkbench ||
                 prompt is OverwatchCircularPrompt.WeaponInspect ||
                 prompt is OverwatchCircularPrompt.WeaponCompare -> 10.dp
               else -> 16.dp
@@ -8237,6 +8362,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               prompt == OverwatchCircularPrompt.RiftFrameDrydock ||
                 prompt is OverwatchCircularPrompt.SingleStatCompare ||
                 prompt is OverwatchCircularPrompt.ShipCompare ||
+                prompt is OverwatchCircularPrompt.CompareWorkbench ||
                 prompt is OverwatchCircularPrompt.WeaponInspect ||
                 prompt is OverwatchCircularPrompt.WeaponCompare ||
                 (prompt is OverwatchCircularPrompt.InfoStageInspect &&
@@ -8374,48 +8500,78 @@ private fun OverwatchCircularGlassPromptOverlay(
                   )
                 },
             ) {
-              Box(
+              Column(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (compactCircle) 8.dp else 14.dp)
-                    .size(if (compactCircle) 114.dp else 124.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(top = if (compactCircle) 26.dp else 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
-                if (activeHaloId > 0) {
-                  Canvas(modifier = Modifier.fillMaxSize()) {
-                    val haloR = size.minDimension * 0.45f
-                    when (activeHaloId) {
-                      1 -> {
-                        drawCircle(Color(0xFFFFD700), haloR, center, style = Stroke(2.4.dp.toPx()))
-                        drawCircle(Color(0xFFFEF08A), haloR * 0.84f, center, style = Stroke(1.4.dp.toPx()))
-                      }
-                      2 -> {
-                        drawCircle(Color(0xFFA855F7).copy(alpha = 0.82f), haloR, center, style = Stroke(2.0.dp.toPx()))
-                        for (n in 0 until 4) {
-                          val a = n * (PI.toFloat() * 0.5f)
-                          drawCircle(Color(0xFFE879F9), 3.4.dp.toPx(), Offset(center.x + cos(a) * haloR, center.y + sin(a) * haloR))
+                Box(
+                  modifier = Modifier.size(if (compactCircle) 94.dp else 104.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  if (activeHaloId > 0) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                      val haloR = size.minDimension * 0.45f
+                      when (activeHaloId) {
+                        1 -> {
+                          drawCircle(Color(0xFFFFD700), haloR, center, style = Stroke(2.4.dp.toPx()))
+                          drawCircle(Color(0xFFFEF08A), haloR * 0.84f, center, style = Stroke(1.4.dp.toPx()))
                         }
-                      }
-                      3 -> {
-                        drawArc(Color(0xFF00F5D4), -35f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-                        drawArc(Color(0xFFF43F5E), 145f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-                      }
-                      else -> {
-                        drawCircle(Color(0xFF38BDF8), haloR, center, style = Stroke(2.0.dp.toPx()))
-                        for (n in 0 until 6) {
-                          val a = n * (PI.toFloat() / 3f)
-                          drawLine(Color(0xFF00F5D4), Offset(center.x + cos(a) * haloR * 0.84f, center.y + sin(a) * haloR * 0.84f), Offset(center.x + cos(a) * haloR * 1.08f, center.y + sin(a) * haloR * 1.08f), 2.0.dp.toPx(), StrokeCap.Round)
+                        2 -> {
+                          drawCircle(Color(0xFFA855F7).copy(alpha = 0.82f), haloR, center, style = Stroke(2.0.dp.toPx()))
+                          for (n in 0 until 4) {
+                            val a = n * (PI.toFloat() * 0.5f)
+                            drawCircle(Color(0xFFE879F9), 3.4.dp.toPx(), Offset(center.x + cos(a) * haloR, center.y + sin(a) * haloR))
+                          }
+                        }
+                        3 -> {
+                          drawArc(Color(0xFF00F5D4), -35f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
+                          drawArc(Color(0xFFF43F5E), 145f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
+                        }
+                        else -> {
+                          drawCircle(Color(0xFF38BDF8), haloR, center, style = Stroke(2.0.dp.toPx()))
+                          for (n in 0 until 6) {
+                            val a = n * (PI.toFloat() / 3f)
+                            drawLine(Color(0xFF00F5D4), Offset(center.x + cos(a) * haloR * 0.84f, center.y + sin(a) * haloR * 0.84f), Offset(center.x + cos(a) * haloR * 1.08f, center.y + sin(a) * haloR * 1.08f), 2.0.dp.toPx(), StrokeCap.Round)
+                          }
                         }
                       }
                     }
                   }
+                  Image(
+                    bitmap = closeupShipBmp,
+                    contentDescription = "$cleanName static closeup",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(if (compactCircle) 80.dp else 90.dp),
+                  )
                 }
-                Image(
-                  bitmap = closeupShipBmp,
-                  contentDescription = "$cleanName static closeup",
-                  contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(if (compactCircle) 96.dp else 108.dp),
-                )
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Text(
+                    text = cleanShipRoleSummary(ship.id),
+                    color = Color(0xFFE2E8F0),
+                    fontSize = 8.4.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.SansSerif,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  Text(
+                    text = "100 PTS",
+                    color = Color(0xFF00F5D4),
+                    fontSize = 8.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                }
               }
             }
           }
@@ -8425,25 +8581,25 @@ private fun OverwatchCircularGlassPromptOverlay(
             modifier =
               Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.42f)
+                .fillMaxHeight(0.44f)
                 .clickable { isStaticHullCloseup = !isStaticHullCloseup }
                 .testTag("overwatch_preview_toggle_closeup"),
             contentAlignment = Alignment.TopCenter,
           ) {
             Text(
               text = if (isStaticHullCloseup) "TAP TO RESUME LIVE DUEL" else "TAP PREVIEW TO INSPECT HULL",
-              color = Color(0xCC94A3B8),
+              color = Color(0xD8CBD5E1),
               fontSize = 7.4.sp,
               fontWeight = FontWeight.Bold,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
-              modifier = Modifier.padding(top = 6.dp),
+              modifier = Modifier.padding(top = 16.dp),
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           }
 
-          // UNIFIED RIFT-FRAME-STYLE LOWER TELEMETRY OVERLAY (Identical across all 10 hulls, zero clip)
+          // UNIFIED RIFT-FRAME-STYLE LOWER TELEMETRY OVERLAY (Identical across all 8 cosmic hulls, zero clip)
           Column(
             modifier =
               Modifier.align(Alignment.BottomCenter)
@@ -8451,7 +8607,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 .padding(
                   start = if (compactCircle) 18.dp else 22.dp,
                   end = if (compactCircle) 18.dp else 22.dp,
-                  bottom = if (compactCircle) 18.dp else 22.dp,
+                  bottom = if (compactCircle) 22.dp else 26.dp,
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -8483,12 +8639,13 @@ private fun OverwatchCircularGlassPromptOverlay(
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
               if (!prompt.hideChargeButton) {
+                val compareSlotIdx = compareShipIds.indexOf(ship.id)
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
                       .heightIn(min = 48.dp)
                       .cockpitReticleSurface(
-                        accent = if (isInCompare) Color(0xFF00F5D4) else Color(0xFF64748B),
+                        accent = if (isInCompare) Color(0xFFFFD700) else Color(0xFF64748B),
                         isSelected = isInCompare,
                         drawCornerTicks = isInCompare,
                         featherAlpha = if (isInCompare) 0.48f else 0.24f,
@@ -8499,8 +8656,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                   contentAlignment = Alignment.Center,
                 ) {
                   Text(
-                    text = if (isInCompare) "[X] COMPARE" else "[ ] COMPARE",
-                    color = if (isInCompare) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+                    text = if (compareSlotIdx >= 0) "COMPARE #${compareSlotIdx + 1}" else "+ COMPARE",
+                    color = if (isInCompare) Color(0xFFFFD700) else Color(0xFFCBD5E1),
                     fontSize = 8.8.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
@@ -8733,6 +8890,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           focusShipId = prompt.focusShipId,
           chargedShipId = chargedShipId,
           activeCustomSlotName = activeCustomSlotName,
+          onSelectStatKey = { nextKey -> onOpenSingleStatCompare(nextKey, prompt.focusShipId) },
         )
       }
 
@@ -8744,6 +8902,22 @@ private fun OverwatchCircularGlassPromptOverlay(
           shipSpinDeg = shipSpinDeg,
           fluxOrbitRad = fluxOrbitRad,
           resolveShipSkin = resolveShipSkin,
+          onPickAgain = { onOpenCompareWorkbench(0) },
+        )
+      }
+
+      is OverwatchCircularPrompt.CompareWorkbench -> {
+        OverwatchCompareWorkbenchView(
+          initialTab = prompt.initialTab,
+          activeCustomSlotName = activeCustomSlotName,
+          compareShipIds = compareShipIds,
+          comparePrimaryIds = comparePrimaryIds,
+          compareSecondaryIds = compareSecondaryIds,
+          resolveShipSkin = resolveShipSkin,
+          onToggleCompareShip = onToggleCompareShip,
+          onToggleCompareWeapon = onToggleCompareWeapon,
+          onLaunchShipCompare = onLaunchShipCompare,
+          onLaunchWeaponCompare = onLaunchWeaponCompare,
         )
       }
 
@@ -8763,6 +8937,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           isPrimary = prompt.isPrimary,
           weaponIdA = prompt.weaponIdA,
           weaponIdB = prompt.weaponIdB,
+          onPickAgain = { onOpenCompareWorkbench(if (prompt.isPrimary) 1 else 2) },
         )
       }
 
@@ -9352,6 +9527,12 @@ private fun OverwatchCircularGlassPromptOverlay(
                   },
               )
             }
+            prompt.modeInspectTarget != null -> {
+              RankedModeDistinctEmblem(
+                modeIndex = rankedModeEmblemIndex(prompt.modeInspectTarget),
+                sizeDp = if (prompt.modeBracketOptions.isNotEmpty() && !isTabletDeck) 40.dp else 50.dp,
+              )
+            }
             prompt.codexModeIndex >= 0 -> {
               RankedModeDistinctEmblem(
                 modeIndex = prompt.codexModeIndex,
@@ -9457,19 +9638,28 @@ private fun OverwatchCircularGlassPromptOverlay(
               }
             }
           } else {
+            val hasBracketPills = prompt.modeBracketOptions.isNotEmpty() && prompt.onSelectModeBracket != null
             Column(
               modifier =
                 Modifier.fillMaxWidth()
-                  .heightIn(max = if (isTabletDeck) 136.dp else 102.dp)
+                  .heightIn(
+                    max =
+                      when {
+                        hasBracketPills && isTabletDeck -> 92.dp
+                        hasBracketPills -> 56.dp
+                        isTabletDeck -> 136.dp
+                        else -> 102.dp
+                      }
+                  )
                   .verticalScroll(rememberScrollState()),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(4.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
               Text(
                 text = prompt.summary,
                 color = Color(0xFFE2E8F0),
-                fontSize = if (isTabletDeck) 11.2.sp else 10.8.sp,
-                lineHeight = if (isTabletDeck) 15.0.sp else 14.5.sp,
+                fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
+                lineHeight = if (isTabletDeck) 14.6.sp else 13.6.sp,
                 fontFamily = FontFamily.SansSerif,
                 textAlign = TextAlign.Center,
               )
@@ -9477,12 +9667,49 @@ private fun OverwatchCircularGlassPromptOverlay(
                 Text(
                   text = prompt.tacticalNote,
                   color = Color(0xFFCBD5E1),
-                  fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
-                  lineHeight = if (isTabletDeck) 14.4.sp else 14.0.sp,
+                  fontSize = if (isTabletDeck) 10.4.sp else 9.8.sp,
+                  lineHeight = if (isTabletDeck) 13.8.sp else 13.0.sp,
                   fontWeight = FontWeight.SemiBold,
                   fontFamily = FontFamily.Monospace,
                   textAlign = TextAlign.Center,
                 )
+              }
+            }
+            if (hasBracketPills) {
+              Row(
+                modifier = Modifier.fillMaxWidth(0.94f),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                prompt.modeBracketOptions.forEach { size ->
+                  val isSelBracket = prompt.selectedModeBracket == size
+                  Box(
+                    modifier =
+                      Modifier.weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .cockpitReticleSurface(
+                          accent = if (isSelBracket) Color(0xFFFFD700) else accentCol,
+                          isSelected = isSelBracket,
+                          drawCornerTicks = isSelBracket,
+                          featherAlpha = if (isSelBracket) 0.50f else 0.18f,
+                        )
+                        .clickable { prompt.onSelectModeBracket?.invoke(size) }
+                        .padding(horizontal = 4.dp)
+                        .testTag("overwatch_mode_bracket_$size"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = "${size}V${size}",
+                      color = if (isSelBracket) Color(0xFFFFD700) else Color.White,
+                      fontSize = 9.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
               }
             }
           }
@@ -10850,15 +11077,450 @@ private fun HangarStatTileButton(
   }
 }
 
+private fun resolveWeaponOwnerHullName(isPrimary: Boolean, weaponId: String): String {
+  val norm = weaponId.trim().uppercase(Locale.US)
+  return if (isPrimary) {
+    when (norm) {
+      "SNIPER_RAIL" -> "PULSAR"
+      "HEAVY_PLASMA" -> "QUASAR"
+      "PARALLEL_AUTOCANNON" -> "ORION"
+      "ION_NEEDLER" -> "UMBRA"
+      "TRI_PRISM" -> "SOLARIS"
+      "TWIN_SCATTER" -> "MANTA"
+      "ANGLED_PULSE" -> "ECLIPSE"
+      else -> "RIFT FRAME"
+    }
+  } else {
+    when (norm) {
+      "PHASE_DASH" -> "PULSAR"
+      "SIEGE" -> "QUASAR"
+      "NATIVE_MULTI" -> "ORION"
+      "CLOAK_EMP" -> "UMBRA"
+      "FLUX_REGEN_AOE" -> "SOLARIS"
+      "MINE" -> "MANTA"
+      "INTERDICTOR_DOME" -> "ECLIPSE"
+      else -> "RIFT FRAME"
+    }
+  }
+}
+
+@Composable
+private fun OverwatchCompareWorkbenchView(
+  initialTab: Int,
+  activeCustomSlotName: String,
+  compareShipIds: List<Int>,
+  comparePrimaryIds: List<String>,
+  compareSecondaryIds: List<String>,
+  resolveShipSkin: (Int) -> Int,
+  onToggleCompareShip: (Int) -> Unit,
+  onToggleCompareWeapon: (Boolean, String) -> Unit,
+  onLaunchShipCompare: (Int, Int) -> Unit,
+  onLaunchWeaponCompare: (Boolean, String, String) -> Unit,
+) {
+  val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
+  var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+  val allShips = remember(RiftSpriteBaker.customShip9Version) { RiftCodex.getAllTenShips() }
+  val primaryOptions = remember { CustomShipLoadoutSlot.PRIMARY_OPTIONS }
+  val secondaryOptions =
+    remember(RiftSpriteBaker.customShip9Version) {
+      CustomShipLoadoutSlot.getAllAvailableSecondaryOptions()
+    }
+
+  val selectedCount =
+    when (activeTab) {
+      0 -> compareShipIds.size
+      1 -> comparePrimaryIds.size
+      else -> compareSecondaryIds.size
+    }
+  val isReady = selectedCount >= 2
+  val launchLabel =
+    if (isReady) {
+      when (activeTab) {
+        0 -> "COMPARE SHIPS >>"
+        1 -> "COMPARE PRIMARIES >>"
+        else -> "COMPARE SECONDARIES >>"
+      }
+    } else {
+      "SELECT 2 TO COMPARE ($selectedCount/2)"
+    }
+
+  Column(
+    modifier =
+      Modifier.fillMaxSize()
+        .padding(horizontal = 24.dp, vertical = 22.dp)
+        .testTag("overwatch_compare_workbench"),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    // 1. Top Compare Launch Button (ABOVE the 3 tabs, >= 48.dp, lights up Solar Gold at 2/2)
+    Box(
+      modifier =
+        Modifier.fillMaxWidth(0.86f)
+          .height(48.dp)
+          .minimumInteractiveComponentSize()
+          .cockpitReticleSurface(
+            accent = if (isReady) Color(0xFFFFD700) else Color(0xFF38BDF8),
+            isSelected = isReady,
+            drawCornerTicks = isReady,
+            featherAlpha = if (isReady) 0.56f else 0.24f,
+          )
+          .clickable(enabled = isReady) {
+            when (activeTab) {
+              0 -> if (compareShipIds.size >= 2) onLaunchShipCompare(compareShipIds[0], compareShipIds[1])
+              1 -> if (comparePrimaryIds.size >= 2) onLaunchWeaponCompare(true, comparePrimaryIds[0], comparePrimaryIds[1])
+              else ->
+                if (compareSecondaryIds.size >= 2) {
+                  onLaunchWeaponCompare(false, compareSecondaryIds[0], compareSecondaryIds[1])
+                }
+            }
+          }
+          .padding(horizontal = 10.dp)
+          .testTag("overwatch_compare_launch_btn"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = launchLabel,
+        color = if (isReady) Color(0xFFFFD700) else Color(0xFF94A3B8),
+        fontSize = 10.0.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.7.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
+
+    // 2. 3 Category Tabs (SHIPS / PRIMARY / SECONDARY, >= 48.dp height, 9.4.sp bold monospace)
+    val tabs =
+      remember {
+        listOf(
+          Triple(0, "SHIPS", "overwatch_compare_tab_ships"),
+          Triple(1, "PRIMARY", "overwatch_compare_tab_primary"),
+          Triple(2, "SECONDARY", "overwatch_compare_tab_secondary"),
+        )
+      }
+    Row(
+      modifier = Modifier.fillMaxWidth(0.92f),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      tabs.forEach { (tabIdx, label, tag) ->
+        val isSel = activeTab == tabIdx
+        val tabAccent =
+          when (tabIdx) {
+            0 -> Color(0xFF00F5D4)
+            1 -> Color(0xFF38BDF8)
+            else -> Color(0xFFC084FC)
+          }
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .height(48.dp)
+              .minimumInteractiveComponentSize()
+              .cockpitReticleSurface(
+                accent = if (isSel) tabAccent else Color(0xFF64748B),
+                isSelected = isSel,
+                drawCornerTicks = isSel,
+                featherAlpha = if (isSel) 0.44f else 0.18f,
+              )
+              .clickable { activeTab = tabIdx }
+              .testTag(tag),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            color = if (isSel) tabAccent else Color(0xFFCBD5E1),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
+    }
+
+    // 3. Scrollable 2-Column Visual Picker List (inset inside circular chord with zero bezel clipping)
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth(0.92f)
+          .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      when (activeTab) {
+        0 -> {
+          val shipRows = remember(allShips) { allShips.chunked(2) }
+          shipRows.forEach { rowShips ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              rowShips.forEach { ship ->
+                val slotIdx = compareShipIds.indexOf(ship.id)
+                val isPicked = slotIdx >= 0
+                val skinId = resolveShipSkin(ship.id)
+                val shipBmp =
+                  remember(ship.id, skinId, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+                    RiftSpriteBaker.getShipSprite(ship.id, isAllied = true, isHitFlashing = false, trimStyleOverride = skinId)
+                      .asImageBitmap()
+                  }
+                val shipTitle =
+                  if (ship.id == 10) {
+                    activeCustomSlotName.trim().takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "RIFT FRAME"
+                  } else {
+                    ship.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
+                  }
+                val tileAccent =
+                  when (slotIdx) {
+                    0 -> Color(0xFF00F5D4)
+                    1 -> Color(0xFFFFD700)
+                    else -> Color(0xFF64748B)
+                  }
+                Row(
+                  modifier =
+                    Modifier.weight(1f)
+                      .height(48.dp)
+                      .minimumInteractiveComponentSize()
+                      .cockpitReticleSurface(
+                        accent = tileAccent,
+                        isSelected = isPicked,
+                        drawCornerTicks = isPicked,
+                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                      )
+                      .clickable { onToggleCompareShip(ship.id) }
+                      .padding(horizontal = 6.dp, vertical = 3.dp)
+                      .testTag("overwatch_compare_pick_ship_${ship.id}"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Image(
+                    bitmap = shipBmp,
+                    contentDescription = shipTitle,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(28.dp),
+                  )
+                  Text(
+                    text = shipTitle,
+                    color = if (isPicked) Color.White else Color(0xFFE2E8F0),
+                    fontSize = 9.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  if (isPicked) {
+                    Text(
+                      text = "${slotIdx + 1}",
+                      color = tileAccent,
+                      fontSize = 10.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  }
+                }
+              }
+              if (rowShips.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+          }
+        }
+        1 -> {
+          val priRows = remember(primaryOptions) { primaryOptions.chunked(2) }
+          priRows.forEach { rowItems ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              rowItems.forEach { pri ->
+                val slotIdx = comparePrimaryIds.indexOfFirst { it.equals(pri.id, ignoreCase = true) }
+                val isPicked = slotIdx >= 0
+                val iconBmp =
+                  remember(pri.id, RiftSpriteBaker.spriteVisualRevision) {
+                    RiftSpriteBaker.getPrimaryWeaponIconBitmap(pri.id).asImageBitmap()
+                  }
+                val ownerName = remember(pri.id) { resolveWeaponOwnerHullName(true, pri.id) }
+                val tileAccent =
+                  when (slotIdx) {
+                    0 -> Color(0xFF00F5D4)
+                    1 -> Color(0xFFFFD700)
+                    else -> Color(0xFF38BDF8)
+                  }
+                Row(
+                  modifier =
+                    Modifier.weight(1f)
+                      .height(48.dp)
+                      .minimumInteractiveComponentSize()
+                      .cockpitReticleSurface(
+                        accent = tileAccent,
+                        isSelected = isPicked,
+                        drawCornerTicks = isPicked,
+                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                      )
+                      .clickable { onToggleCompareWeapon(true, pri.id) }
+                      .padding(horizontal = 5.dp, vertical = 3.dp)
+                      .testTag("overwatch_compare_pick_pri_${pri.id.lowercase(Locale.US)}"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Image(
+                    bitmap = iconBmp,
+                    contentDescription = pri.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(24.dp),
+                  )
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                      text = pri.shortLabel.uppercase(Locale.US),
+                      color = Color.White,
+                      fontSize = 8.6.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                    Text(
+                      text = "${pri.pointCost}P • $ownerName",
+                      color = Color(0xFF38BDF8),
+                      fontSize = 7.6.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  }
+                  if (isPicked) {
+                    Text(
+                      text = "${slotIdx + 1}",
+                      color = tileAccent,
+                      fontSize = 10.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
+              }
+              if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+          }
+        }
+        else -> {
+          val secRows = remember(secondaryOptions) { secondaryOptions.chunked(2) }
+          secRows.forEach { rowItems ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              rowItems.forEach { sec ->
+                val slotIdx = compareSecondaryIds.indexOfFirst { it.equals(sec.id, ignoreCase = true) }
+                val isPicked = slotIdx >= 0
+                val iconBmp =
+                  remember(sec.id, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+                    RiftSpriteBaker.getSecondaryAbilityIconBitmap(sec.id).asImageBitmap()
+                  }
+                val ownerName = remember(sec.id) { resolveWeaponOwnerHullName(false, sec.id) }
+                val tileAccent =
+                  when (slotIdx) {
+                    0 -> Color(0xFF00F5D4)
+                    1 -> Color(0xFFFFD700)
+                    else -> Color(0xFFC084FC)
+                  }
+                Row(
+                  modifier =
+                    Modifier.weight(1f)
+                      .height(48.dp)
+                      .minimumInteractiveComponentSize()
+                      .cockpitReticleSurface(
+                        accent = tileAccent,
+                        isSelected = isPicked,
+                        drawCornerTicks = isPicked,
+                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                      )
+                      .clickable { onToggleCompareWeapon(false, sec.id) }
+                      .padding(horizontal = 5.dp, vertical = 3.dp)
+                      .testTag("overwatch_compare_pick_sec_${sec.id.lowercase(Locale.US)}"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Image(
+                    bitmap = iconBmp,
+                    contentDescription = sec.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(24.dp),
+                  )
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                      text = sec.shortLabel.uppercase(Locale.US),
+                      color = Color.White,
+                      fontSize = 8.6.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                    Text(
+                      text = "${sec.pointCost}P • $ownerName",
+                      color = Color(0xFFC084FC),
+                      fontSize = 7.6.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  }
+                  if (isPicked) {
+                    Text(
+                      text = "${slotIdx + 1}",
+                      color = tileAccent,
+                      fontSize = 10.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
+              }
+              if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 @Composable
 private fun OverwatchSingleStatCompareView(
   statKey: String,
   focusShipId: Int,
   chargedShipId: Int,
   activeCustomSlotName: String,
+  onSelectStatKey: (String) -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val allShips = remember(RiftSpriteBaker.customShip9Version) { RiftCodex.getAllTenShips() }
+  val statSwitcherTabs =
+    remember {
+      listOf(
+        Triple("MAX_FLUX", "FLUX", Color(0xFF00F5D4)),
+        Triple("REGEN", "REGEN", Color(0xFF38BDF8)),
+        Triple("MAX_SPD", "SPD", Color(0xFFFACC15)),
+        Triple("THRUST", "THRUST", Color(0xFFC084FC)),
+        Triple("TURN", "TURN", Color(0xFF34D399)),
+      )
+    }
 
   val (statTitle, accent, valueOf, formatOf) =
     remember(statKey) {
@@ -10883,22 +11545,57 @@ private fun OverwatchSingleStatCompareView(
 
   Column(
     modifier =
-      Modifier.fillMaxWidth(0.84f)
-        .padding(vertical = 8.dp)
+      Modifier.fillMaxWidth(0.86f)
+        .padding(top = 18.dp, bottom = 14.dp)
         .testTag("overwatch_single_stat_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(3.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(
       text = statTitle,
       color = accent,
-      fontSize = 12.6.sp,
+      fontSize = 11.4.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
     )
+    // Compact 5-Stat Switcher Row (FLUX | REGEN | SPD | THRUST | TURN)
+    Row(
+      modifier = Modifier.fillMaxWidth(0.96f),
+      horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      statSwitcherTabs.forEach { (key, label, col) ->
+        val isSel = statKey == key
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .heightIn(min = 32.dp)
+              .cockpitReticleSurface(
+                accent = if (isSel) col else Color(0xFF64748B),
+                isSelected = isSel,
+                drawCornerTicks = isSel,
+                featherAlpha = if (isSel) 0.44f else 0.16f,
+              )
+              .clickable { onSelectStatKey(key) }
+              .padding(horizontal = 2.dp, vertical = 4.dp)
+              .testTag("overwatch_stat_switch_${key.lowercase(Locale.US)}"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            color = if (isSel) col else Color(0xFFCBD5E1),
+            fontSize = 8.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
+    }
     Column(
       modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -10920,28 +11617,43 @@ private fun OverwatchSingleStatCompareView(
           } else {
             s.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
           }
+        val edgeInset = if (idx == 0 || idx == ranked.lastIndex) 10.dp else 2.dp
         Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = edgeInset, vertical = 1.dp)
+              .then(
+                if (isFocus) {
+                  Modifier.cockpitReticleSurface(
+                    accent = Color(0xFF00F5D4),
+                    isSelected = true,
+                    drawCornerTicks = false,
+                    featherAlpha = 0.28f,
+                  ).padding(horizontal = 4.dp, vertical = 1.dp)
+                } else {
+                  Modifier
+                }
+              ),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
           Text(
             text = "${idx + 1}.",
             color = if (isFocus || isCharged) rowColor else Color(0xFF94A3B8),
-            fontSize = 9.8.sp,
+            fontSize = 9.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.width(20.dp),
+            modifier = Modifier.width(18.dp),
           )
           Text(
             text = cleanName,
             color = if (isFocus || isCharged) Color.White else Color(0xFFCBD5E1),
-            fontSize = 10.2.sp,
+            fontSize = 9.8.sp,
             fontWeight = if (isFocus || isCharged) FontWeight.Black else FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(86.dp),
+            modifier = Modifier.width(80.dp),
           )
           Box(
             modifier =
@@ -10966,12 +11678,12 @@ private fun OverwatchSingleStatCompareView(
           Text(
             text = formatOf(rawVal),
             color = rowColor,
-            fontSize = 10.2.sp,
+            fontSize = 9.8.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(62.dp),
+            modifier = Modifier.width(58.dp),
           )
         }
       }
@@ -10989,6 +11701,7 @@ private fun OverwatchShipCompareView(
   shipSpinDeg: Float,
   fluxOrbitRad: Float,
   resolveShipSkin: (Int) -> Int,
+  onPickAgain: () -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val shipA = remember(shipIdA, RiftSpriteBaker.customShip9Version) { RiftCodex.getShipById(shipIdA.coerceIn(1, 10)) }
@@ -11005,30 +11718,68 @@ private fun OverwatchShipCompareView(
       listOf(
         Quadruple("MAX FLUX", "${shipA.maxFlux.toInt()}", "${shipB.maxFlux.toInt()}", shipA.maxFlux.compareTo(shipB.maxFlux)),
         Quadruple("REGEN", "+${shipA.rechargeRate.toInt()}/s", "+${shipB.rechargeRate.toInt()}/s", shipA.rechargeRate.compareTo(shipB.rechargeRate)),
-        Quadruple("BURN", "${shipA.afterburnerSpeed.toInt()}", "${shipB.afterburnerSpeed.toInt()}", shipA.afterburnerSpeed.compareTo(shipB.afterburnerSpeed)),
-        Quadruple("MAX SPD", "${shipA.topSpeed.toInt()}", "${shipB.topSpeed.toInt()}", shipA.topSpeed.compareTo(shipB.topSpeed)),
+        Quadruple("MAX SPD", "${shipA.topSpeed.toInt()} px/s", "${shipB.topSpeed.toInt()} px/s", shipA.topSpeed.compareTo(shipB.topSpeed)),
         Quadruple("THRUST", "${shipA.thrust.toInt()}", "${shipB.thrust.toInt()}", shipA.thrust.compareTo(shipB.thrust)),
-        Quadruple("TURN", "${String.format(Locale.US, "%.1f", shipA.turnRate)}", "${String.format(Locale.US, "%.1f", shipB.turnRate)}", shipA.turnRate.compareTo(shipB.turnRate)),
+        Quadruple(
+          "TURN",
+          "${String.format(Locale.US, "%.1f", shipA.turnRate)} r/s",
+          "${String.format(Locale.US, "%.1f", shipB.turnRate)} r/s",
+          shipA.turnRate.compareTo(shipB.turnRate),
+        ),
       )
     }
 
   Column(
     modifier =
       Modifier.fillMaxWidth(0.86f)
-        .padding(vertical = 8.dp)
+        .padding(top = 18.dp, bottom = 14.dp)
         .testTag("overwatch_ship_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(5.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Text(
-      text = "HULL COMPARISON",
-      color = Color(0xFFFFD700),
-      fontSize = 11.4.sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      letterSpacing = 1.0.sp,
-      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-    )
+    Row(
+      modifier = Modifier.fillMaxWidth(0.90f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Box(
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .cockpitReticleSurface(
+              accent = Color(0xFF38BDF8),
+              isSelected = true,
+              drawCornerTicks = false,
+              featherAlpha = 0.34f,
+            )
+            .clickable { onPickAgain() }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("overwatch_compare_pick_again_btn"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "< PICK AGAIN",
+          color = Color(0xFF38BDF8),
+          fontSize = 8.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+      Text(
+        text = "HULL COMPARE",
+        color = Color(0xFFFFD700),
+        fontSize = 10.6.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.8.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -11042,13 +11793,13 @@ private fun OverwatchShipCompareView(
           isCharged = false,
           isBestShip = false,
           isSelected = true,
-          sizeDp = 50.dp,
+          sizeDp = 46.dp,
           trimStyleOverride = resolveShipSkin(shipA.id),
         )
         Text(
           text = nameA,
           color = Color.White,
-          fontSize = 11.6.sp,
+          fontSize = 11.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -11057,7 +11808,7 @@ private fun OverwatchShipCompareView(
         Text(
           text = "${shipA.primaryShortLabel} • ${shipA.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.6.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -11067,7 +11818,7 @@ private fun OverwatchShipCompareView(
       Text(
         text = "VS",
         color = Color(0xFFFFD700),
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
       )
@@ -11079,13 +11830,13 @@ private fun OverwatchShipCompareView(
           isCharged = false,
           isBestShip = false,
           isSelected = true,
-          sizeDp = 50.dp,
+          sizeDp = 46.dp,
           trimStyleOverride = resolveShipSkin(shipB.id),
         )
         Text(
           text = nameB,
           color = Color.White,
-          fontSize = 11.6.sp,
+          fontSize = 11.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -11094,7 +11845,7 @@ private fun OverwatchShipCompareView(
         Text(
           text = "${shipB.primaryShortLabel} • ${shipB.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.6.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -11104,7 +11855,7 @@ private fun OverwatchShipCompareView(
     }
 
     Column(
-      modifier = Modifier.fillMaxWidth(0.94f),
+      modifier = Modifier.fillMaxWidth(0.96f),
       verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
       rows.forEach { (label, valA, valB, cmp) ->
@@ -11116,28 +11867,32 @@ private fun OverwatchShipCompareView(
           Text(
             text = valA,
             color = if (cmp > 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
-            fontSize = 11.0.sp,
+            fontSize = 10.4.sp,
             fontWeight = if (cmp > 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.weight(1f),
           )
           Text(
             text = label,
             color = Color(0xFF94A3B8),
-            fontSize = 9.6.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(76.dp),
+            modifier = Modifier.width(74.dp),
           )
           Text(
             text = valB,
             color = if (cmp < 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
-            fontSize = 11.0.sp,
+            fontSize = 10.4.sp,
             fontWeight = if (cmp < 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Start,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.weight(1f),
           )
         }
@@ -11264,14 +12019,14 @@ private fun resolveWeaponTelemetry(
         "TRACTOR_BEAM" -> "75F/s"
         "LANCE_BEAM" -> "105F/s"
         "PLASMA_SHIELD" -> "85F/s"
-        "NATIVE_MULTI" -> "0F TOGGLE"
+        "NATIVE_MULTI" -> "0F PASSIVE"
         "NATIVE_RICOCHET" -> "0F PASSIVE"
         "NONE" -> "0F"
         else -> "${spec.bombCost.toInt()}F"
       }
     val cdText =
       when (normId) {
-        "NATIVE_MULTI" -> "TOGGLE"
+        "NATIVE_MULTI" -> "ALWAYS ON"
         "NATIVE_RICOCHET", "NONE" -> "PASSIVE"
         else -> "${String.format(Locale.US, "%.2f", spec.bombCooldown)}s"
       }
@@ -11315,7 +12070,7 @@ private fun resolveWeaponTelemetry(
         "TRACTOR_BEAM" -> "GRAV REEL SNARE"
         "PROX_SEEKER" -> "INF BOUNCE • MAX 2"
         "LANCE_BEAM" -> "THERMAL CUTTING BEAM"
-        "NATIVE_MULTI" -> "4X MULTI-FIRE TOGGLE"
+        "NATIVE_MULTI" -> "ALWAYS-ON 4X MULTI-FAN"
         "NATIVE_RICOCHET" -> "+1 PRIMARY BOUNCE"
         "NONE" -> "PURE HULL RESERVE"
         else -> if (spec.bombRecoil > 0f) "${spec.bombRecoil.toInt()} RECOIL" else "TACTICAL MOD"
@@ -11452,12 +12207,13 @@ private fun OverwatchWeaponInspectView(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
+      val weaponCompareSlotIdx = activeCompareIds.indexOfFirst { it.equals(info.weaponId, ignoreCase = true) }
       Box(
         modifier =
           Modifier.minimumInteractiveComponentSize()
             .heightIn(min = 48.dp)
             .cockpitReticleSurface(
-              accent = if (isInCompare) Color(0xFF00F5D4) else Color(0xFF64748B),
+              accent = if (isInCompare) Color(0xFFFFD700) else Color(0xFF64748B),
               isSelected = isInCompare,
               drawCornerTicks = isInCompare,
               featherAlpha = if (isInCompare) 0.48f else 0.24f,
@@ -11468,8 +12224,8 @@ private fun OverwatchWeaponInspectView(
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = if (isInCompare) "[X] COMPARE" else "[ ] COMPARE",
-          color = if (isInCompare) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+          text = if (weaponCompareSlotIdx >= 0) "COMPARE #${weaponCompareSlotIdx + 1}" else "+ COMPARE",
+          color = if (isInCompare) Color(0xFFFFD700) else Color(0xFFCBD5E1),
           fontSize = 9.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
@@ -11590,10 +12346,13 @@ private fun OverwatchWeaponCompareView(
   isPrimary: Boolean,
   weaponIdA: String,
   weaponIdB: String,
+  onPickAgain: () -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val infoA = remember(isPrimary, weaponIdA) { resolveWeaponTelemetry(isPrimary, weaponIdA) }
   val infoB = remember(isPrimary, weaponIdB) { resolveWeaponTelemetry(isPrimary, weaponIdB) }
+  val ownerA = remember(isPrimary, infoA.weaponId) { resolveWeaponOwnerHullName(isPrimary, infoA.weaponId) }
+  val ownerB = remember(isPrimary, infoB.weaponId) { resolveWeaponOwnerHullName(isPrimary, infoB.weaponId) }
   val iconA =
     remember(isPrimary, infoA.iconId, RiftSpriteBaker.spriteVisualRevision) {
       if (isPrimary) RiftSpriteBaker.getPrimaryWeaponIconBitmap(infoA.iconId).asImageBitmap()
@@ -11633,20 +12392,54 @@ private fun OverwatchWeaponCompareView(
   Column(
     modifier =
       Modifier.fillMaxWidth(0.88f)
-        .padding(vertical = 8.dp)
+        .padding(top = 18.dp, bottom = 14.dp)
         .testTag("overwatch_weapon_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(5.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Text(
-      text = if (isPrimary) "PRIMARY COMPARISON" else "SECONDARY COMPARISON",
-      color = Color(0xFFFFD700),
-      fontSize = 11.4.sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      letterSpacing = 1.0.sp,
-      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-    )
+    Row(
+      modifier = Modifier.fillMaxWidth(0.92f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Box(
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .cockpitReticleSurface(
+              accent = Color(0xFF38BDF8),
+              isSelected = true,
+              drawCornerTicks = false,
+              featherAlpha = 0.34f,
+            )
+            .clickable { onPickAgain() }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("overwatch_compare_pick_again_btn"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "< PICK AGAIN",
+          color = Color(0xFF38BDF8),
+          fontSize = 8.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+      Text(
+        text = if (isPrimary) "PRIMARY COMPARE" else "SECONDARY COMPARE",
+        color = Color(0xFFFFD700),
+        fontSize = 10.4.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.7.sp,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -11657,13 +12450,22 @@ private fun OverwatchWeaponCompareView(
           bitmap = iconA,
           contentDescription = infoA.title,
           contentScale = ContentScale.Fit,
-          modifier = Modifier.size(38.dp),
+          modifier = Modifier.size(34.dp),
         )
         Text(
           text = infoA.shortLabel.uppercase(Locale.US),
           color = Color.White,
-          fontSize = 11.0.sp,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = ownerA,
+          color = Color(0xFF38BDF8),
+          fontSize = 8.2.sp,
+          fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -11672,7 +12474,7 @@ private fun OverwatchWeaponCompareView(
       Text(
         text = "VS",
         color = Color(0xFFFFD700),
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
       )
@@ -11681,13 +12483,22 @@ private fun OverwatchWeaponCompareView(
           bitmap = iconB,
           contentDescription = infoB.title,
           contentScale = ContentScale.Fit,
-          modifier = Modifier.size(38.dp),
+          modifier = Modifier.size(34.dp),
         )
         Text(
           text = infoB.shortLabel.uppercase(Locale.US),
           color = Color.White,
-          fontSize = 11.0.sp,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = ownerB,
+          color = Color(0xFF38BDF8),
+          fontSize = 8.2.sp,
+          fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -11840,8 +12651,8 @@ private class MiniRiftSimState(ship: ShipSpec) {
   val bullets = Array(64) { MiniRiftBulletSlot() }
 
   fun triggerPreviewFinisherBurst() {
-    finisherX = if (tRespawnTimer <= 0f) tX else 72f
-    finisherY = if (tRespawnTimer <= 0f) tY else -88f
+    finisherX = if (tRespawnTimer <= 0f) tX.coerceIn(-160f, 160f) else 48f
+    finisherY = if (tRespawnTimer <= 0f) tY.coerceIn(-210f, -65f) else -115f
     finisherTimer = finisherDuration
     tHitFlash = 1f
   }
@@ -11918,8 +12729,8 @@ private class MiniRiftSimState(ship: ShipSpec) {
   fun resetForShip(ship: ShipSpec, worldRadius: Float, combatFloorWorldY: Float, fastFinisher: Boolean) {
     initialized = true
     elapsed = 0f
-    val spawnR = (worldRadius * 0.44f).coerceAtLeast(70f)
-    val midY = (combatFloorWorldY - worldRadius * 0.44f).coerceIn(-worldRadius * 0.70f, combatFloorWorldY - 40f)
+    val spawnR = (worldRadius * 0.42f).coerceAtLeast(70f)
+    val midY = (combatFloorWorldY - worldRadius * 0.34f).coerceIn(-worldRadius * 0.56f, combatFloorWorldY - 46f)
     pX = -spawnR
     pY = midY
     pVx = 0f
@@ -14011,7 +14822,7 @@ private fun OverwatchInspectLeftInfoBay(
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "RIFT IN >>",
+          text = "ENTER RIFT >>",
           color = Color.White,
           fontSize = if (isTabletDeck) 10.8.sp else 9.8.sp,
           fontWeight = FontWeight.Black,
@@ -14065,7 +14876,7 @@ private fun OverwatchInspectRightPilotsBay(
               .padding(10.dp),
         ) {
           Text(
-            text = "NO OTHER HUMAN PILOTS IN THIS RIFT YET. TAP RIFT IN TO CLAIM SECTOR CONTROL.",
+            text = "NO OTHER HUMAN PILOTS IN THIS RIFT YET. TAP ENTER RIFT TO CLAIM SECTOR CONTROL.",
             color = Color(0xFF94A3B8),
             fontSize = 7.6.sp,
             lineHeight = 10.8.sp,
@@ -14292,7 +15103,7 @@ private fun NexusWarpOffConfirmationModal(
         ) {
           SwirlingRiftVortexGlyph(modifier = Modifier.size(22.dp))
           Text(
-            text = "CONFIRM RIFT OUT // LEAVE ACTIVE RIFT",
+            text = "CONFIRM EXIT RIFT // LEAVE ACTIVE RIFT",
             color = Color(0xFFFB7185),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Black,
@@ -14302,7 +15113,7 @@ private fun NexusWarpOffConfirmationModal(
         }
 
         Text(
-          text = "Sure you want to Rift Out from your active Rift match and return to peaceful Rift Station orbit?",
+          text = "Sure you want to Exit Rift from your active Rift match and return to peaceful Rift Station orbit?",
           color = Color(0xFFE2E8F0),
           fontSize = 10.5.sp,
           lineHeight = 14.5.sp,
@@ -14347,7 +15158,7 @@ private fun NexusWarpOffConfirmationModal(
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              text = "RIFT OUT",
+              text = "EXIT RIFT",
               color = Color(0xFFFFB4C0),
               fontSize = 10.sp,
               fontWeight = FontWeight.Black,
@@ -14631,7 +15442,7 @@ private fun GlassTerminalTopHeader(
                 .padding(horizontal = 9.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text("RIFT OUT", color = Color(0xFFFFCDD5), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            Text("EXIT RIFT", color = Color(0xFFFFCDD5), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
           }
         }
       }
@@ -15205,7 +16016,7 @@ private fun SubspaceCommsDiscordDeck(
                     Text("ARCHITECT // BUILD #$CURRENT_RIFT_BUILD_VERSION RIFT DISPATCH", color = Color(0xFFFACC15), fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                   }
                   Text(
-                    "Welcome to RIFT (Threshold Dynamics Studio, LLC). Use the Rift Hub Overwatch radar to inspect active matches and Rift In, or open any module deck around the aperture. All 8 ships operate at fair 100-Point Parity from 0 Resonance — share Rift Frame builds in #shipwright-meta, form Squadrons in #squadron-lfg, and post feedback in #bug-reports.",
+                    "Welcome to RIFT (Threshold Dynamics Studio, LLC). Use the Rift Hub Overwatch radar to inspect active matches and Enter Rift, or open any module deck around the aperture. All 8 ships operate at fair 100-Point Parity from 0 Resonance — share Rift Frame builds in #shipwright-meta, form Squadrons in #squadron-lfg, and post feedback in #bug-reports.",
                     color = Color(0xFFF1F5F9),
                     fontSize = 9.2.sp,
                     lineHeight = 13.sp,

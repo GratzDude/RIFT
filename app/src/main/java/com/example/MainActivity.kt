@@ -1002,7 +1002,7 @@ fun AppNavigation(
         }
       }
       startupProgress = 1.0f
-      startupStatusText = "Ready to Rift In"
+      startupStatusText = "Ready to Enter Rift"
       if (!isHeadless) {
         delay(120L)
       }
@@ -3657,7 +3657,7 @@ fun RiftArenaScreen(
                 engine.leaveActiveMatchToNexusOrbit()
                 viewModel.setActiveSector(engine.activeMatchSectorTag())
                 pushLivePilotHeartbeatNow()
-                toastMessage = "RIFT OUT // ORBITING RIFT STATION"
+                toastMessage = "EXIT RIFT // ORBITING RIFT STATION"
                 toastVersion++
                 frameTick++
               },
@@ -4288,12 +4288,18 @@ fun RiftArenaScreen(
                 syncEquippedCosmeticsToEngine(engine)
                 selectedMode = customCfg.baseMode.id
                 localPrefs.setPreferredMode(customCfg.baseMode.id)
-                engine.createAndJoinCustomGame(customCfg)
-                RiftCalibrationState.botsEnabled = customCfg.botsEnabled
+                val stampedCfg =
+                  if (customCfg.hostUid.isBlank() && currentUserId.isNotBlank()) {
+                    customCfg.copy(hostUid = currentUserId)
+                  } else {
+                    customCfg
+                  }
+                engine.createAndJoinCustomGame(stampedCfg)
+                RiftCalibrationState.botsEnabled = stampedCfg.botsEnabled
                 RiftCalibrationState.applyCalibrationChangesLive(engine, context)
                 if (isGoogleAuthenticated && isDeviceOnline && currentUserId.isNotBlank()) {
                   viewModel.publishCustomGameRoom(
-                    customCfg.toCloudCustomGameRoom(currentUserId)
+                    stampedCfg.toCloudCustomGameRoom(currentUserId)
                   )
                 }
                 syncEquippedCosmeticsToEngine(engine)
@@ -4342,6 +4348,13 @@ fun RiftArenaScreen(
                 viewModel.lookupCustomGameByCode(rawCode) { cloudRoom, statusMsg ->
                   onResult(cloudRoom?.toCustomGameConfig(), statusMsg)
                 }
+              },
+              onDeleteCustomInstance = { instanceId ->
+                engine.deleteCustomGameRoom(instanceId, currentUserId, callsign)
+                viewModel.deleteCustomGameRoom(instanceId)
+                toastMessage = "CUSTOM RIFT DELETED"
+                toastVersion++
+                frameTick++
               },
               onSwitchAccount = {
                 pendingStagedLaunch = null
@@ -5075,7 +5088,7 @@ fun RiftArenaScreen(
                             .testTag("matchmaking_deploy_now_btn"),
                       ) {
                         Text(
-                          text = "RIFT IN NOW",
+                          text = "ENTER RIFT NOW",
                           fontSize = 11.sp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
@@ -5323,6 +5336,7 @@ private fun CloudCustomGameRoom.toCustomGameConfig(): CustomGameConfig {
     botCount = if (!botsEnabled) 0 else botCount.coerceIn(0, 19),
     botSkillLevel = botSkillLevel.coerceIn(0, 3),
     scoreCap = scoreCap.coerceIn(5, 500),
+    hostUid = hostUid,
   )
 }
 

@@ -173,6 +173,7 @@ data class CustomGameConfig(
   val scoreCap: Int = 50, // Custom match score / kill cap
   val roomCode: String = "",
   val privateRoom: Boolean = false,
+  val hostUid: String = "",
 ) {
   val projectileSizeMult: Float
     get() = bulletSizeMult
@@ -959,8 +960,9 @@ class RiftGameEngine(
   var buffVersion: Int = 0
   var isShipLockedForMatch: Boolean = false
 
-  // Cloneable Non-Ranked Custom Game Instances
+  // Cloneable Non-Ranked Custom Game Instances (real player-created rooms only)
   val activeCustomGames = mutableListOf<CustomGameConfig>()
+  private val deletedCustomGameIds = mutableSetOf<String>()
   var currentCustomGame: CustomGameConfig? = null
 
   // Mode 2 (RIFT_SKIRMISH) & Syndicate Wars TDM Best-of-3 State (3m rounds, no respawn until round end, ally spectate, 1v1 escalation & 10s ready-up)
@@ -2639,24 +2641,6 @@ class RiftGameEngine(
         phaseShieldTimer = RiftCalibrationState.exitPhaseShieldSec,
       )
     syncLocalArmadaSelfSlot()
-    activeCustomGames.add(
-      CustomGameConfig(
-        instanceId = "custom_fat_bullets_ffa",
-        title = "MegaFat Bullets 5m FFA",
-        hostCallsign = "RIFT HOST",
-        baseMode = RankedGameMode.SECTOR_CONVERGENCE,
-        teamSizeBracket = 20,
-        matchDurationMinutes = 5,
-        allowArmadasInFfa = false,
-        botsEnabled = true,
-        bulletSizeMult = 2.2f,
-        damageMult = 1.15f,
-        speedMult = 1.0f,
-        healthMult = 1.0f,
-        rechargeMult = 1.15f,
-        crateSpawnMult = 1.25f,
-      )
-    )
   }
 
   /**
@@ -2955,20 +2939,82 @@ class RiftGameEngine(
     }
   }
 
+  fun isCustomRoomOwnedByPilot(
+    room: CustomGameConfig,
+    pilotUid: String,
+    pilotCallsign: String,
+  ): Boolean {
+    val cleanRoomUid = room.hostUid.trim()
+    val cleanPilotUid = pilotUid.trim()
+    if (cleanRoomUid.isNotEmpty() && cleanPilotUid.isNotEmpty()) {
+      return cleanRoomUid == cleanPilotUid
+    }
+    val cleanCallsign = pilotCallsign.trim()
+    return cleanCallsign.isNotEmpty() && room.hostCallsign.trim().equals(cleanCallsign, ignoreCase = true)
+  }
+
+  private fun isCustomRoomMarkedDeleted(room: CustomGameConfig): Boolean {
+    val instKey = room.instanceId.trim().lowercase(java.util.Locale.US)
+    val codeKey = room.roomCode.trim().lowercase(java.util.Locale.US)
+    return (instKey.isNotEmpty() && instKey in deletedCustomGameIds) ||
+      (codeKey.isNotEmpty() && codeKey in deletedCustomGameIds)
+  }
+
+  fun deleteCustomGameRoom(
+    instanceId: String,
+    requesterUid: String,
+    requesterCallsign: String,
+  ): Boolean {
+    val cleanId = instanceId.trim()
+    if (cleanId.isBlank()) return false
+    val room =
+      activeCustomGames.firstOrNull {
+        it.instanceId.equals(cleanId, ignoreCase = true) ||
+          (it.roomCode.isNotBlank() &&
+            (it.roomCode.equals(cleanId, ignoreCase = true) ||
+              cleanId.endsWith("_${it.roomCode}", ignoreCase = true)))
+      } ?: return false
+    if (!isCustomRoomOwnedByPilot(room, requesterUid, requesterCallsign)) {
+      return false
+    }
+    val roomInstKey = room.instanceId.trim().lowercase(java.util.Locale.US)
+    val reqKey = cleanId.lowercase(java.util.Locale.US)
+    val roomCodeKey = room.roomCode.trim().lowercase(java.util.Locale.US)
+    if (roomInstKey.isNotEmpty()) deletedCustomGameIds.add(roomInstKey)
+    if (reqKey.isNotEmpty()) deletedCustomGameIds.add(reqKey)
+    if (roomCodeKey.isNotEmpty()) deletedCustomGameIds.add(roomCodeKey)
+    activeCustomGames.removeAll { existing ->
+      existing.instanceId.equals(room.instanceId, ignoreCase = true) ||
+        existing.instanceId.equals(cleanId, ignoreCase = true) ||
+        (room.roomCode.isNotBlank() && existing.roomCode.equals(room.roomCode, ignoreCase = true))
+    }
+    if (
+      !hasJoinedMatch &&
+        currentCustomGame != null &&
+        (currentCustomGame!!.instanceId.equals(room.instanceId, ignoreCase = true) ||
+          currentCustomGame!!.instanceId.equals(cleanId, ignoreCase = true))
+    ) {
+      currentCustomGame = null
+    }
+    return true
+  }
+
   fun syncCloudPublicCustomGames(cloudGames: List<CustomGameConfig>) {
+    val filteredCloud = cloudGames.filterNot { isCustomRoomMarkedDeleted(it) }
     val activeInst = currentCustomGame?.instanceId
     val preservedLocal =
       activeCustomGames.filter { local ->
-        local.privateRoom ||
-          local.instanceId.startsWith("priv_", ignoreCase = true) ||
-          local.instanceId == activeInst ||
-          cloudGames.none {
-            it.instanceId.equals(local.instanceId, ignoreCase = true) ||
-              (it.roomCode.isNotBlank() && it.roomCode.equals(local.roomCode, ignoreCase = true))
-          }
+        !isCustomRoomMarkedDeleted(local) &&
+          (local.privateRoom ||
+            local.instanceId.startsWith("priv_", ignoreCase = true) ||
+            local.instanceId == activeInst ||
+            filteredCloud.none {
+              it.instanceId.equals(local.instanceId, ignoreCase = true) ||
+                (it.roomCode.isNotBlank() && it.roomCode.equals(local.roomCode, ignoreCase = true))
+            })
       }
-    val merged = ArrayList<CustomGameConfig>(cloudGames.size + preservedLocal.size)
-    for (cg in cloudGames) {
+    val merged = ArrayList<CustomGameConfig>(filteredCloud.size + preservedLocal.size)
+    for (cg in filteredCloud) {
       if (merged.none { it.instanceId.equals(cg.instanceId, ignoreCase = true) }) {
         merged.add(cg)
       }
@@ -2989,6 +3035,10 @@ class RiftGameEngine(
   }
 
   fun createAndJoinCustomGame(config: CustomGameConfig) {
+    val instKey = config.instanceId.trim().lowercase(java.util.Locale.US)
+    val codeKey = config.roomCode.trim().lowercase(java.util.Locale.US)
+    if (instKey.isNotEmpty()) deletedCustomGameIds.remove(instKey)
+    if (codeKey.isNotEmpty()) deletedCustomGameIds.remove(codeKey)
     isHubOverwatchActive = false
     currentOverwatchKey = ""
     isEphemeralPracticeRift = false

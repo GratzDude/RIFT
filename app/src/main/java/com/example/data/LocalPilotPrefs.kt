@@ -3040,13 +3040,11 @@ class LocalPilotPrefs(context: Context) {
 
   private fun cleanShipNameForId(shipId: Int): String =
     when (shipId) {
-      1 -> "Viper"
-      2 -> "Ricochet"
-      3 -> "Suppressor"
-      4 -> "Goliath"
-      5 -> "Twinfang"
-      6 -> "Disruptor"
-      7 -> "Valkyrie"
+      1 -> "Pulsar"
+      4 -> "Quasar"
+      5 -> "Orion"
+      6 -> "Umbra"
+      7 -> "Solaris"
       8 -> "Manta"
       9 -> "Eclipse"
       else -> "Rift Frame"
@@ -3532,7 +3530,12 @@ class LocalPilotPrefs(context: Context) {
       ed.putFloat(survivalKey("bot_max", sid, uid), kotlin.math.max(prevBotMax, cleanDuration))
     }
 
-    val savedRecord = record.copy(shipId = sid, shipName = cleanShipNameForId(sid), aliveDurationSec = cleanDuration)
+    val savedRecord =
+      record.copy(
+        shipId = sid,
+        shipName = record.shipName.trim().ifBlank { cleanShipNameForId(sid) },
+        aliveDurationSec = cleanDuration,
+      )
     val recentKey = uidKey(KEY_RECENT_SHIP_LIVES_JSON, uid)
     val existingRecent = getRecentCompletedShipLives(uid).toMutableList()
     existingRecent.add(0, savedRecord)
@@ -4666,7 +4669,7 @@ class LocalPilotPrefs(context: Context) {
 
     val DRIFTER_NAMES: List<String> =
       listOf(
-        "VORTEX",
+        "SOLARIS",
         "DRIFTER",
         "NOMAD",
         "PHANTOM",
