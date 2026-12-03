@@ -28,7 +28,7 @@ data class PilotDossier(
   val userId: String = "",
   val callsign: String = "COMMANDER",
   val syndicateTag: String = "GUEST",
-  val syndicateName: String = "Guest Tracking Framework",
+  val syndicateName: String = "Unaffiliated",
   val preferredShipId: Long = 1L,
   val preferredFoundry: String = "Independent",
   val preferredMode: String = "FFA",
@@ -152,8 +152,8 @@ data class SectorInstanceState(
   val sbTimerSec: Double = 180.0,
   val sbWestCaps: Long = 0L,
   val sbEastCaps: Long = 0L,
-  val sbWestCoreHp: Double = 40000.0,
-  val sbEastCoreHp: Double = 40000.0,
+  val sbWestCoreHp: Double = 6000.0,
+  val sbEastCoreHp: Double = 6000.0,
   val jailedUidsCsv: String = "",
   val updatedAtMs: Long = 0L,
   @ServerTimestamp val updatedAt: Timestamp? = null,
@@ -447,7 +447,7 @@ private fun stripShipNumberPrefix(raw: String): String =
 data class CurrentLifeStats(
   var bountyReached: Int = 100,
   var shipId: Int = 1,
-  var shipFlown: String = "Viper",
+  var shipFlown: String = "Pulsar",
   var timeSurvivedSec: Float = 0f,
   var pvpKills: Int = 0,
   var botKills: Int = 0,
@@ -488,7 +488,7 @@ data class CurrentLifeStats(
 data class PeakBountyRunSnapshot(
   val bountyReached: Int = 100,
   val shipId: Int = 1,
-  val shipFlown: String = "Viper",
+  val shipFlown: String = "Pulsar",
   val timeSurvivedSec: Float = 0f,
   val pvpKills: Int = 0,
   val botKills: Int = 0,
@@ -539,7 +539,7 @@ data class PeakBountyRunSnapshot(
         PeakBountyRunSnapshot(
           bountyReached = obj.optInt("bountyReached", 100),
           shipId = obj.optInt("shipId", 1),
-          shipFlown = stripShipNumberPrefix(obj.optString("shipFlown", "Viper")).ifEmpty { "Viper" },
+          shipFlown = stripShipNumberPrefix(obj.optString("shipFlown", "Pulsar")).ifEmpty { "Pulsar" },
           timeSurvivedSec = obj.optDouble("timeSurvivedSec", 0.0).toFloat(),
           pvpKills = obj.optInt("pvpKills", 0),
           botKills = obj.optInt("botKills", 0),
@@ -598,7 +598,7 @@ data class SyndicateServiceEntry(
     fun fromJson(obj: JSONObject): SyndicateServiceEntry {
       val rawTag = obj.optString("syndicateTag", "GUEST").uppercase(Locale.US)
       val cleanTag = if (rawTag in setOf("KSTL", "AURL", "VRTX", "RUST", "")) "GUEST" else rawTag
-      val rawName = obj.optString("syndicateName", "Guest Tracking Framework")
+      val rawName = obj.optString("syndicateName", "Unaffiliated")
       val cleanName =
         if (
           rawName.contains("Kestrel", ignoreCase = true) ||
@@ -606,7 +606,7 @@ data class SyndicateServiceEntry(
             rawName.contains("Vortex", ignoreCase = true) ||
             rawName.contains("Rustweld", ignoreCase = true)
         ) {
-          "Guest Tracking Framework"
+          "Unaffiliated"
         } else {
           rawName
         }
@@ -669,7 +669,7 @@ fun formatSurvivalDurationSec(sec: Float): String {
 data class CompletedShipLifeRecord(
   val timestampMs: Long = System.currentTimeMillis(),
   val shipId: Int = 1,
-  val shipName: String = "Viper",
+  val shipName: String = "Pulsar",
   val isLocalPilot: Boolean = true,
   val isHuman: Boolean = true,
   val callsign: String = "PILOT",
@@ -766,7 +766,7 @@ data class CompletedShipLifeRecord(
       return CompletedShipLifeRecord(
         timestampMs = obj.optLong("ts", System.currentTimeMillis()),
         shipId = obj.optInt("shipId", 1).coerceIn(1, 10),
-        shipName = stripShipNumberPrefix(obj.optString("shipName", "Viper")).ifEmpty { "Viper" },
+        shipName = stripShipNumberPrefix(obj.optString("shipName", "Pulsar")).ifEmpty { "Pulsar" },
         isLocalPilot = obj.optBoolean("isLocalPilot", true),
         isHuman = obj.optBoolean("isHuman", true),
         callsign = obj.optString("callsign", "PILOT"),

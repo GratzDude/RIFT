@@ -692,10 +692,10 @@ internal fun cleanShipRoleSummary(shipId: Int): String =
   when (shipId) {
     1 -> "Precision rail phase interceptor"
     4 -> "Heavy siege blast juggernaut"
-    5 -> "Dual-fang multi-fan dogfighter"
+    5 -> "Assault Striker • Always-On 4-Bolt Multi-Fan"
     6 -> "Stealth cloak EMP ambusher"
-    7 -> "Tri-prism flak skirmisher"
-    8 -> "Stealth minefield scatter hunter"
+    7 -> "Fleet Support • Tri-Prism & Allied Flux Conduit"
+    8 -> "Area Denial • Scatter Blaster & Proximity Mines"
     9 -> "Bank-shot stasis controller"
     else -> "Custom 100-point modular hull"
   }
@@ -2338,7 +2338,10 @@ internal fun ShardStoreLeftTreasuryBay(
   val frameBGate = remember { RiftProgressionCatalog.getFrameSlotGate("Frame B") }
   val isFrameBOwned = isFrameBPurchasedInPrefs(localPrefs, uidOrNull)
   val isFrameBSelected = isFrameBOwned && normalizedActiveId == "Frame B"
-  val paidSkins = remember { RiftProgressionCatalog.hullTrims.filter { it.id >= 1 } }
+  val paidSkins =
+    remember {
+      RiftProgressionCatalog.hullTrims.filter { RiftProgressionCatalog.isPaidPerShipCosmetic(it) }
+    }
   val equippedSkinId = localPrefs.getEquippedShipCosmeticId("HULL_TRIM", indicatedShipId, uidOrNull)
   val spotlightSkinId =
     paidSkins.firstOrNull { it.id == equippedSkinId }?.id ?: paidSkins.firstOrNull()?.id ?: 1

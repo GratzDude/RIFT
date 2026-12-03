@@ -1321,7 +1321,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
             liveMatch.sectorId == "FLUX_CORE" -> "Flux Core"
             liveMatch.sectorId == "STASIS_BREACH" -> "Stasis Breach"
             liveMatch.sectorId == "SYNDICATE_WARS" -> "Syndicate Wars"
-            liveMatch.sectorId == "NEXUS_LOBBY" -> "NEXUS Command"
+            liveMatch.sectorId == "NEXUS_LOBBY" -> "Rift Hub"
             liveMatch.sectorId.startsWith("CUSTOM_") -> "Custom Rift"
             else -> "Sector Orbit"
           }

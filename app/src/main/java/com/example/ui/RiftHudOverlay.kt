@@ -302,7 +302,7 @@ fun RiftHudOverlay(
  onRequestExitTutorial: () -> Unit = onOpenNexus,
  onOpenModes: () -> Unit = onOpenNexus,
  onEngageBrake: () -> Unit,
- onToggleMultifire: () -> Unit,
+ @Suppress("UNUSED_PARAMETER") onToggleMultifire: () -> Unit,
 ) {
  val uiUnlocked = RiftCalibrationState.isUiUnlockedForDragging
  if (isModalOpen && !uiUnlocked) return
@@ -1352,63 +1352,6 @@ fun RiftHudOverlay(
     .clickable(enabled = !uiUnlocked) { onEngageBrake() }
     .testTag("hud_brake_button"),
   )
-
-  val isNativeMulti = player.spec.supportsNativeMultifire
-  if (isNativeMulti || uiUnlocked || RiftCalibrationState.forceAllButtonsVisible) {
-   val multiRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_MULTI_BTN) }
-   val multiEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * multiRec.pixelScale).coerceIn(0.55f, 2.0f)
-   val multiCharges = player.multiShotCharges
-   val topMultiLabel = if (player.spec.isParallelTwin) "TWIN" else "MULTI"
-   val subLabel = when {
-    isNativeMulti && multiCharges > 0 -> "${if (player.multifireOn) "ON" else "OFF"}•[$multiCharges]"
-    isNativeMulti -> if (player.multifireOn) "ON" else "OFF"
-    else -> "OFF"
-   }
-   UnifiedThreeRingCockpitButton(
-    title = topMultiLabel, sub = subLabel,
-    strokeColor = when {
-     player.multifireOn && isNativeMulti -> if (multiRec.isFactoryDefault) Color(0xFFFACC15) else Color(multiRec.glowColorInt)
-     !multiRec.isFactoryDefault -> Color(multiRec.trimColorInt)
-     isNativeMulti -> Color(0xFF38BDF8)
-     else -> Color(0xFF475569)
-    },
-    fillColor = when {
-     player.multifireOn && isNativeMulti -> Color(0xFF713F12)
-     !multiRec.isFactoryDefault -> Color(multiRec.primaryColorInt).copy(alpha = multiRec.surfaceOpacity.coerceIn(0.25f, 0.98f))
-     isNativeMulti -> Color(0xCC09182C)
-     else -> Color(0xFF1E293B)
-    },
-    subColor = when {
-     player.multifireOn && isNativeMulti -> Color(0xFFFEF08A)
-     !multiRec.isFactoryDefault -> Color(multiRec.glowColorInt)
-     isNativeMulti -> Color.White
-     else -> Color(0xFF94A3B8)
-    },
-    borderWeight = multiRec.borderWeight,
-    sizeDp = 50.dp,
-    iconBuffType = 8,
-    iconEnabled = isNativeMulti,
-    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, start = bottomConsoleSpreadDp)
-     .offset { IntOffset(RiftCalibrationState.multiBtnOffset.x.roundToInt(), RiftCalibrationState.multiBtnOffset.y.roundToInt()) }
-     .graphicsLayer {
-      scaleX = multiEffScale; scaleY = multiEffScale
-      transformOrigin = TransformOrigin(0.5f, 0.5f)
-     }
-     .then(
-      if (uiUnlocked) {
-       Modifier.pointerInput(Unit) {
-        detectDragGestures(
-         onDragEnd = { RiftCalibrationState.savePersistedLayout(context) },
-         onDragCancel = { RiftCalibrationState.savePersistedLayout(context) },
-        ) { change, dragAmount -> change.consume(); RiftCalibrationState.multiBtnOffset += dragAmount }
-       }
-      } else Modifier
-     )
-     .wysiwygUnlockOutline(enabled = uiUnlocked, isCircle = true)
-     .clickable(enabled = !uiUnlocked) { onToggleMultifire() }
-     .testTag("hud_multifire_button"),
-   )
-  }
 
   if (engine.isActivelySpectatingTeammates() || uiUnlocked) {
    val specRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_SPECTATOR_BOX) }

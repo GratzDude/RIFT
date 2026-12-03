@@ -347,7 +347,7 @@ object RiftProgressionCatalog {
         id = 5,
         category = "KILL_FINISHER",
         name = "Quantum Prism Collapse",
-        summary = "Visual-test per-ship prismatic nova burst.",
+        summary = "Prismatic quantum collapse finisher owned per ship with Rift Shards.",
         freeAtLevel = 999,
         shardCost = 100L,
         accentColorHex = 0xFFE879F9.toInt(),
@@ -360,7 +360,7 @@ object RiftProgressionCatalog {
       CosmeticCatalogItem(
         id = 0,
         category = "HULL_TRIM",
-        name = "Standard Faction Trim",
+        name = "Standard Foundry",
         summary = "Brushed naval alloy chassis with tactical cyan reactor seams.",
         freeAtLevel = 1,
         shardCost = 0L,
@@ -371,51 +371,51 @@ object RiftProgressionCatalog {
         id = 1,
         category = "HULL_TRIM",
         name = "Obsidian Ice-Cyan",
-        summary = "Visual-test per-ship obsidian plating with cryogenic ice-cyan edges.",
+        summary = "Matte obsidian armor plating with cryogenic ice-cyan bevels, owned per ship with Rift Shards.",
         freeAtLevel = 999,
         shardCost = 70L,
         accentColorHex = 0xFF00F5D4.toInt(),
         freeAtResonance = 0,
+      ),
+      CosmeticCatalogItem(
+        id = 2,
+        category = "HULL_TRIM",
+        name = "Sovereign Solar Gold",
+        summary = "Burnished solar-gold armor trim unlocked across all 8 ships while holding 350+ Live Resonance.",
+        freeAtLevel = 999,
+        shardCost = 0L,
+        accentColorHex = 0xFFFACC15.toInt(),
+        freeAtResonance = 350,
+      ),
+      CosmeticCatalogItem(
+        id = 3,
+        category = "HULL_TRIM",
+        name = "Rift Singularity Violet",
+        summary = "Deep singularity-violet anodized plating unlocked across all 8 ships while holding 850+ Live Resonance.",
+        freeAtLevel = 999,
+        shardCost = 0L,
+        accentColorHex = 0xFFA855F7.toInt(),
+        freeAtResonance = 850,
+      ),
+      CosmeticCatalogItem(
+        id = 4,
+        category = "HULL_TRIM",
+        name = "Crimson Forge Anodized",
+        summary = "High-contrast crimson plasma trim unlocked across all 8 ships while holding 1,400+ Live Resonance.",
+        freeAtLevel = 999,
+        shardCost = 0L,
+        accentColorHex = 0xFFEF4444.toInt(),
+        freeAtResonance = 1400,
       ),
     )
 
   private val commercialHullTrims: List<CosmeticCatalogItem> =
     listOf(
       CosmeticCatalogItem(
-        id = 2,
-        category = "HULL_TRIM",
-        name = "Sovereign Solar Gold",
-        summary = "Regal gilded auric bevels over deep gunmetal hull armor.",
-        freeAtLevel = 999,
-        shardCost = 100L,
-        accentColorHex = 0xFFFACC15.toInt(),
-        freeAtResonance = 0,
-      ),
-      CosmeticCatalogItem(
-        id = 3,
-        category = "HULL_TRIM",
-        name = "Rift Singularity Violet",
-        summary = "Faceted amethyst crystal trim with pulsing ultraviolet phase conduits.",
-        freeAtLevel = 999,
-        shardCost = 130L,
-        accentColorHex = 0xFFA855F7.toInt(),
-        freeAtResonance = 0,
-      ),
-      CosmeticCatalogItem(
-        id = 4,
-        category = "HULL_TRIM",
-        name = "Crimson Forge Anodized",
-        summary = "Anodized crimson battle armor with molten reactor edge bevels.",
-        freeAtLevel = 999,
-        shardCost = 150L,
-        accentColorHex = 0xFFEF4444.toInt(),
-        freeAtResonance = 0,
-      ),
-      CosmeticCatalogItem(
         id = 5,
         category = "HULL_TRIM",
         name = "Cryo-Titanium Stealth",
-        summary = "Brushed cryo-titanium stealth plating with sky-ice phase seams.",
+        summary = "Brushed cryo-titanium armor plating with sky-ice phase seams, owned per ship with Rift Shards.",
         freeAtLevel = 999,
         shardCost = 170L,
         accentColorHex = 0xFF38BDF8.toInt(),
@@ -474,7 +474,7 @@ object RiftProgressionCatalog {
         id = 4,
         category = "HVT_HALO",
         name = "Vanguard Obsidian Crown",
-        summary = "Visual-test per-ship obsidian-cyan crown halo.",
+        summary = "Obsidian-cyan Resonance leader crown halo owned per ship with Rift Shards.",
         freeAtLevel = 999,
         shardCost = 100L,
         accentColorHex = 0xFF38BDF8.toInt(),
@@ -548,6 +548,8 @@ object RiftProgressionCatalog {
 
   fun isRankedCosmeticCategory(category: String): Boolean {
     return when (category.trim().uppercase(Locale.US)) {
+      "HULL_TRIM",
+      "SHIP_SKIN",
       "KILL_FINISHER",
       "HVT_HALO" -> true
       else -> false
@@ -1241,11 +1243,11 @@ data class CustomShipLoadoutSlot(
         ),
         SecondaryAbilityOption(
           "NATIVE_MULTI",
-          "4-Bolt Multi-Fan Toggle",
-          "MULTI",
+          "Always-On 4-Bolt Multi-Fan",
+          "FAN",
           15,
-          "Toggle • 0 Flux",
-          "Permanently toggles 4-bolt Multi-Fan mode on Secondary button at 0 Flux cost.",
+          "Passive • 0 Flux",
+          "Permanently active 4-bolt spread on Primary Fire at 0 Flux (never turns off; upgrades to 5-stream overdrive with Multi-Shot crates).",
         ),
         SecondaryAbilityOption(
           "SIEGE",
@@ -2029,7 +2031,7 @@ object RiftCodex {
     val (sTitle, sShort, bCost, bCd, bDmg, bBounces, bRecoil) =
       when (normSec) {
         "NATIVE_MULTI" ->
-          SecondaryTuple("4-Bolt Multi-Fan Toggle (0 Flux)", "MULTI FAN", 0f, 0.25f, 0f, 0, 0f)
+          SecondaryTuple("Always-On 4-Bolt Multi-Fan (Passive • 0 Flux)", "FAN", 0f, 0.25f, 0f, 0, 0f)
         "PHASE_DASH" ->
           SecondaryTuple("Phase Dash + +35% Overcharge", "PHASE DASH", 320f, 0.65f, 0f, 0, 0f)
         "MINE" ->
@@ -2134,7 +2136,7 @@ object RiftCodex {
         classification = "GROWING SINGULARITY",
         specBadge = "UP TO 440px • TIDAL IMPLOSION",
         accentHex = "#C084FC",
-        effectSummary = "Swept full-disc weapon absorption across 0.92x visible radius (+14px per primary bolt, +32px per warhead, +14px per drone/phantom) up to 440px max with crackling rim lightning. At >= 260px swollen mass, drags nearby Crystal Asteroids, Orbital/Asteroid Stations, Debris, and Stasis Barriers into the core (950/s tidal crush damage -> implosion + Supply Crate + 20.0s respawn + 16-bolt 360° Overload Nova on Stations).",
+        effectSummary = "Swept full-disc weapon absorption across 0.92x visible radius (+14px per primary bolt, +32px per warhead, +14px per drone/phantom) up to 440px max with crackling rim lightning. At >= 260px swollen mass, drags nearby Crystal Asteroids and Orbital Stations into the core (950/s tidal crush damage -> implosion + Supply Crate + 20.0s respawn + 16-bolt 360° Overload Nova on Stations).",
         tacticalNote = "Feed volleys into a Gravity Rift to swell it past 260px and implode nearby cover or trigger a 16-bolt 360° Station Overload Nova.",
       ),
       RiftAnomalyCodexEntry(
@@ -2300,13 +2302,13 @@ object RiftCodex {
         id = 5,
         name = "Orion",
         role = "Assault Striker",
-        tacticalLore = "Agile assault striker firing parallel twin autocannons with an instant 0-Flux 4-Bolt Multi-Fan toggle on the Secondary button.",
+        tacticalLore = "Agile assault striker firing parallel twin autocannons enhanced by an Always-On 4-Bolt Multi-Fan passive secondary (0 Flux, never turns off; upgrades to 5-stream overdrive with Multi-Shot crates).",
         silhouetteDesc = "Predatory twin-boom manta frame with bronze fangs and a split electric-cyan core.",
-        weaponSummary = "PRI: ${auto.shortLabel} (${auto.fluxCost.toInt()} Flux) • SEC: 4-BOLT MULTI-FAN TOGGLE (0 Flux)",
+        weaponSummary = "PRI: ${auto.shortLabel} (${auto.fluxCost.toInt()} Flux) • SEC: ALWAYS-ON 4-BOLT MULTI-FAN (0 Flux)",
         primaryTitle = auto.title,
-        secondaryTitle = "4-Bolt Multi-Fan Toggle (0 Flux • 0.25s CD)",
+        secondaryTitle = "Always-On 4-Bolt Multi-Fan (Passive • 0 Flux)",
         primaryShortLabel = auto.shortLabel,
-        secondaryShortLabel = "MULTI FAN",
+        secondaryShortLabel = "FAN",
         speedPts = 22,
         thrustPts = 18,
         turnPts = 15,
@@ -2339,11 +2341,11 @@ object RiftCodex {
         initialRepels = 2,
         accentColorHex = 0xFF00E5FF.toInt(),
       ),
-      // 6. Umbra (Recon Disruptor — 100 Pts)
+      // 6. Umbra (Stealth Recon — 100 Pts)
       ShipSpec(
         id = 6,
         name = "Umbra",
-        role = "Recon Disruptor",
+        role = "Stealth Recon",
         tacticalLore = "Cloaks invisibly (36 Flux/s, 20 Flux entry, 50% cloaked AB drain, 4.5s CD) and unleashes a 0-Flux 360° EMP burst on decloak (-25% Max Flux capped at 650 + 2.0s recharge freeze).",
         silhouetteDesc = "Wide stingray hydrofoil with gold-plated arc emitters and a pulsing V-cyan capacitor.",
         weaponSummary = "PRI: ${needler.shortLabel} (${needler.fluxCost.toInt()} Flux) • SEC: CLOAK (36/s • 4.5s CD) + 0-Flux Decloak EMP (Cap 650)",

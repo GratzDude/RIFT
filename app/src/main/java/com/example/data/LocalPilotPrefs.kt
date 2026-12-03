@@ -1131,9 +1131,15 @@ class LocalPilotPrefs(context: Context) {
     return when (cat) {
       "HULL_TRIM",
       "SHIP_SKIN",
-      "SHIP_SKIN_PURCHASE" ->
-        isPersistedUnlockFlag("cosmetic_unlocked_SHIP_SKIN_PURCHASE_$itemId", uid) ||
-          isPersistedUnlockFlag("cosmetic_unlocked_HULL_TRIM_$itemId", uid)
+      "SHIP_SKIN_PURCHASE" -> {
+        val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", itemId)
+        if (item != null && item.shardCost <= 0L) {
+          getLiveResonance(uid) >= item.freeAtResonance
+        } else {
+          isPersistedUnlockFlag("cosmetic_unlocked_SHIP_SKIN_PURCHASE_$itemId", uid) ||
+            isPersistedUnlockFlag("cosmetic_unlocked_HULL_TRIM_$itemId", uid)
+        }
+      }
       "KILL_FINISHER",
       "HVT_HALO" -> {
         val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem(cat, itemId)
@@ -2943,7 +2949,12 @@ class LocalPilotPrefs(context: Context) {
         buildList {
           for (sid in 1..10) {
             for (skinId in 1..5) {
-              if (isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, scopedUidArg)) {
+              val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", skinId)
+              if (
+                item != null &&
+                  com.example.engine.RiftProgressionCatalog.isPaidPerShipCosmetic(item) &&
+                  isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, scopedUidArg)
+              ) {
                 add(Triple(sid, "HULL_TRIM", skinId))
               }
             }
@@ -3173,7 +3184,12 @@ class LocalPilotPrefs(context: Context) {
     for (sid in 1..10) {
       val ownedList = JSONArray()
       for (skinId in 1..5) {
-        if (isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, uid)) {
+        val item = com.example.engine.RiftProgressionCatalog.getCosmeticItem("HULL_TRIM", skinId)
+        if (
+          item != null &&
+            com.example.engine.RiftProgressionCatalog.isPaidPerShipCosmetic(item) &&
+            isShipCosmeticUnlocked("HULL_TRIM", skinId, sid, uid)
+        ) {
           ownedList.put("HULL_TRIM:$skinId")
         }
       }
@@ -3572,7 +3588,7 @@ class LocalPilotPrefs(context: Context) {
   }
 
   fun getPilotSurvivalTelemetrySummary(uid: String? = null): PilotSurvivalTelemetrySummary {
-    val entries = (1..10).map { getShipSurvivalEntry(it, uid) }
+    val entries = listOf(1, 4, 5, 6, 7, 8, 9, 10).map { getShipSurvivalEntry(it, uid) }
     val pLives = entries.sumOf { it.completedLives }
     val pTotal = entries.map { it.totalAliveSec }.sum()
     val overallPrefix = uidKey("${KEY_SHIP_SURVIVAL_PREFIX}overall", uid)
@@ -3942,7 +3958,7 @@ class LocalPilotPrefs(context: Context) {
     sb.appendLine("<button type=\"button\" onclick=\"resetFilters()\">RESET</button>")
     sb.appendLine("<span id=\"fCount\" class=\"count\">SHOWING ${summary.perShip.size} HULLS &bull; ${summary.recentLives.size} LIVES &bull; ${hubTaps.size} HUB TAPS</span>")
     sb.appendLine("</div>")
-    sb.appendLine("<h2>PER-SHIP SURVIVAL &amp; RESONANCE BREAKDOWN (10 HULLS)</h2>")
+    sb.appendLine("<h2>PER-SHIP SURVIVAL &amp; RESONANCE BREAKDOWN (8 HULLS)</h2>")
     sb.appendLine("<table id=\"hullTable\"><thead><tr><th>HULL</th><th class=\"num\">RESONANCE</th><th class=\"num\">PILOT LIVES</th><th class=\"num\">AVG ALIVE</th><th class=\"num\">LAST LIFE</th><th class=\"num\">MAX LIFE</th><th class=\"num\">MIN LIFE</th><th class=\"num\">BOT LIVES</th><th class=\"num\">BOT AVG</th></tr></thead><tbody>")
     for (entry in summary.perShip) {
       val res = getShipResonance(entry.shipId, uid)

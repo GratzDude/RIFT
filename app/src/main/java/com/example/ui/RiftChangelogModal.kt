@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 204
+const val CURRENT_RIFT_BUILD_VERSION = 207
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,52 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 207,
+      versionTag = "v1.0.207 // BUILD #207",
+      releaseDate = "Dec 2, 2026",
+      headline = "Codex & Hangar Role Continuity, Paid-Only Shard Store, Universal Earned Skins, 8-Hull Survival Sheet & Subspace Comms Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Codex & Controls Continuity: Removed the obsolete Multi-Shot Toggle gamepad slot, clarified Hologram Decoy and zero-gravity drift thrust copy, and aligned Chrono Rift accents to Amber-Gold.",
+          "Paid-Only Shard Store & Universal Earned Skins: Updated Orion, Solaris, and Vortex role summaries in Hangar Deck, filtered Shard Store skins strictly to paid per-ship cosmetics, and wired universal Live-Resonance skin persistence across all ships.",
+          "8-Hull Survival Sheet & Subspace Comms Sync: Scoped the Pilot Dossier Survival Sheet and stat comparison headers to the 8-ship cosmic roster and updated Subspace Comms #rules and Low Flux tactical quick-pings.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 206,
+      versionTag = "v1.0.206 // BUILD #206",
+      releaseDate = "Dec 2, 2026",
+      headline = "Always-On Orion Multi-Fan, Streamlined HUD, Three Universal Live-Resonance Ship Skins & Engine Copy Scrub",
+      badgeLabel = "ORION & SKINS",
+      accentColorHex = "#FACC15",
+      highlights =
+        listOf(
+          "Always-On Orion Multi-Fan & Cleaner HUD: Locked Orion's 4-bolt Multi-Fan permanently active, removed the standalone Multi-Shot HUD toggle button, and illuminated Orion's Secondary button in Solar Gold showing FAN or 5X FAN.",
+          "Three Universal Live-Resonance Ship Skins: Added Sovereign Solar Gold (350), Rift Singularity Violet (850), and Crimson Forge Anodized (1400) as free Live-Resonance earned skins across every hull while keeping Obsidian Carbon as the paid per-ship skin.",
+          "Engine Copy & Default Alignment: Replaced legacy bot callsigns, refreshed Practice Rift tutorial objectives for Crystal Asteroids and Rift Station Sanctuary, and aligned Stasis Breach Vault Core defaults to 6,000 Flux.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 205,
+      versionTag = "v1.0.205 // BUILD #205",
+      releaseDate = "Dec 2, 2026",
+      headline = "Total #rift-ai Rules Register Sync (Cloud + Offline) & Model/Repository Banned-Copy Purge",
+      badgeLabel = "RIFT AI SYNC",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Unified #rift-ai Ground Truth: Synchronized both the cloud system prompt and all offline tactical advisor responses to the live 8-ship cosmic roster, 3-tier Flux recharge, 5 Playfield Rifts, Closed 2x Supply Crate economy, and fair progression rules.",
+          "Clean Data Models & Presence Defaults: Replaced legacy placeholder defaults across pilot profiles, syndicate fields, Stasis Breach core health, and friend presence labels with current Rift Hub terminology.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 204,
       versionTag = "v1.0.204 // BUILD #204",
       releaseDate = "Dec 2, 2026",
       headline = "Helm Systems & Tactical Codex Readability, Section Headers, HUD Text Relocation, Stale-Dial Auto-Dismiss & Live Rule Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HELM & CODEX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

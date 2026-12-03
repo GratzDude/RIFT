@@ -4950,6 +4950,7 @@ class RiftArenaView(
       val bY = effBombBtnY()
       val bR = effBombRadius()
       val hasAirborneSiege = hasActiveAirborneSiegeBomb(p)
+      val isNativeMultiPassive = p.spec.bombType == "NATIVE_MULTI"
       val isCloakToggleReady = (p.spec.bombType == "CLOAK_EMP" && !p.isCloaked)
       val isCloakEmpPulseReady = (p.spec.bombType == "CLOAK_EMP" && p.isCloaked)
       val isTractorSecActive = (p.spec.bombType == "TRACTOR_BEAM" && p.tractorBeamActive)
@@ -4960,7 +4961,7 @@ class RiftArenaView(
       val isPlasmaSecReady = (p.spec.bombType == "PLASMA_SHIELD" && !p.plasmaShieldActive)
       val bombCost =
         when {
-          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> 0f
+          isNativeMultiPassive || hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> 0f
           !p.spec.hasBomb -> 300f
           isCloakToggleReady -> RiftCalibrationState.cloakDrainPerSec
           isTractorSecReady -> 112f
@@ -4970,16 +4971,17 @@ class RiftArenaView(
         }
       val hasEnoughFluxForSecondary =
         when {
-          hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> true
+          isNativeMultiPassive || hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> true
           isCloakToggleReady || isTractorSecReady || isLanceSecReady || isPlasmaSecReady -> p.flux > 180f
           else -> (p.flux - bombCost) >= 1f
         }
       val bombAvailable =
-        hasAirborneSiege || (p.canFire && p.bombTimer <= 0f && hasEnoughFluxForSecondary) || unlocked
-      val bombAlpha = if (hasAirborneSiege || bombAvailable) 255 else 115
+        isNativeMultiPassive || hasAirborneSiege || (p.canFire && p.bombTimer <= 0f && hasEnoughFluxForSecondary) || unlocked
+      val bombAlpha = if (isNativeMultiPassive || hasAirborneSiege || bombAvailable) 255 else 115
       val strokeCol =
         when {
           engine.isBombCancelActive -> Color.parseColor("#EF4444")
+          isNativeMultiPassive -> Color.parseColor("#FACC15")
           hasAirborneSiege -> Color.rgb(249, 115, 22)
           p.spec.bombType == "PHASE_DASH" || p.spec.bombType == "STASIS_BARRIER" -> Color.parseColor("#38BDF8")
           p.spec.bombType == "CLOAK_EMP" || p.spec.bombType == "LANCE_BEAM" -> Color.parseColor("#B388FF")
@@ -4993,6 +4995,7 @@ class RiftArenaView(
       val fillCol =
         when {
           engine.isBombCancelActive -> Color.rgb(127, 29, 29)
+          isNativeMultiPassive -> Color.rgb(133, 77, 14)
           hasAirborneSiege -> Color.rgb(249, 115, 22)
           p.isCloaked && p.spec.bombType == "CLOAK_EMP" -> Color.rgb(109, 40, 217)
           p.spec.bombType == "PHASE_DASH" -> Color.rgb(12, 74, 110)
@@ -5028,12 +5031,16 @@ class RiftArenaView(
       // Inner Ring 2: Recessed tech ring (bR * 0.88f)
       hudCircleFillPaint.color =
         Color.argb(
-          if ((engine.bombStickActive || hasAirborneSiege) && bombAvailable) 215 else if (bombAvailable) 175 else 75,
+          if (isNativeMultiPassive || ((engine.bombStickActive || hasAirborneSiege) && bombAvailable)) 215 else if (bombAvailable) 175 else 75,
           Color.red(fillCol),
           Color.green(fillCol),
           Color.blue(fillCol),
         )
       canvas.drawCircle(bX, bY, bR * 0.88f, hudCircleFillPaint)
+      if (isNativeMultiPassive) {
+        hudCircleFillPaint.color = Color.argb(54, 250, 204, 21)
+        canvas.drawCircle(bX, bY, bR * 0.72f, hudCircleFillPaint)
+      }
       hudCircleStrokePaint.strokeWidth = 1.1f * dpDensity * arcScale
       hudCircleStrokePaint.color = Color.argb((bombAlpha * 0.65f).toInt(), 255, 255, 255)
       canvas.drawCircle(bX, bY, bR * 0.84f, hudCircleStrokePaint)
@@ -5047,7 +5054,7 @@ class RiftArenaView(
 
       // Active Toggle Glow Rim & Radial Cooldown Sweep Arc
       val isToggleSecActive =
-        hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive
+        isNativeMultiPassive || hasAirborneSiege || isCloakEmpPulseReady || isTractorSecActive || isLanceSecActive || isPlasmaSecActive
       if (isToggleSecActive) {
         hudCircleStrokePaint.strokeWidth = 3.2f * dpDensity * arcScale
         hudCircleStrokePaint.color = Color.argb(235, 250, 204, 21)
@@ -5078,6 +5085,7 @@ class RiftArenaView(
       val bSub =
         when {
           engine.isBombCancelActive -> "CANCEL"
+          isNativeMultiPassive -> if (p.multiShotCharges > 0) "5X FAN" else "FAN"
           hasAirborneSiege -> "DET"
           p.bombTimer > 0.1f -> String.format(java.util.Locale.US, "%.1fs", p.bombTimer)
           isCloakToggleReady -> "${RiftCalibrationState.cloakDrainPerSec.toInt()}/S"
@@ -5125,11 +5133,15 @@ class RiftArenaView(
 
       hudLabelPaint.textSize = 7.4f * dpDensity * arcScale
       hudLabelPaint.color =
-        if (isToggleSecActive) Color.argb(bombAlpha, 110, 231, 183)
-        else Color.argb(bombAlpha, 253, 224, 71)
+        when {
+          isNativeMultiPassive -> Color.argb(255, 254, 240, 138)
+          isToggleSecActive -> Color.argb(bombAlpha, 110, 231, 183)
+          else -> Color.argb(bombAlpha, 253, 224, 71)
+        }
       val showPrism =
         !engine.isBombCancelActive &&
           !isToggleSecActive &&
+          !isNativeMultiPassive &&
           p.bombTimer <= 0.1f
       val textW = hudLabelPaint.measureText(bSub)
       if (showPrism) {
@@ -6113,8 +6125,8 @@ class RiftArenaView(
     }
 
     if (normCode == RiftCalibrationState.bindMultiToggle && isPressed) {
-      if (p.spec.supportsNativeMultifire) {
-        p.multifireOn = !p.multifireOn
+      if (p.spec.supportsNativeMultifire || p.spec.bombType == "NATIVE_MULTI") {
+        p.multifireOn = true
         engine.sfx.playMutedClick()
         engine.buffVersion++
       }

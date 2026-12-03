@@ -230,7 +230,7 @@ data class ShipEntity(
   var deathX: Float = x,
   var deathY: Float = y,
   var afterburning: Boolean = false,
-  var multifireOn: Boolean = false,
+  var multifireOn: Boolean = spec.supportsNativeMultifire || spec.bombType == "NATIVE_MULTI",
   var repels: Int = spec.initialRepels,
   var specialWeaponType: String = "NONE",
   var specialWeaponCharges: Int = 0,
@@ -509,9 +509,9 @@ enum class PracticeTutorialStep(
   ),
   OBSTACLE(
     stepNumber = 4,
-    title = "OBSTACLES & ARMED STATIONS",
+    title = "OBSTACLES & ORBITAL STATIONS",
     body =
-      "Crystal Asteroids shatter at 2,400 Flux damage to drop Supply Pods. Armed Stations return fire and unleash a 360-degree Nova every 10 hits.",
+      "Crystal Asteroids shatter at 1,800 HP to drop a guaranteed Supply Pod. Orbital Stations absorb hits 1-9 and unleash a 16-bolt 360-degree Defense Nova on hit 10.",
   ),
   PLAYFIELD_RIFT(
     stepNumber = 5,
@@ -521,15 +521,15 @@ enum class PracticeTutorialStep(
   ),
   SAFE_ZONE(
     stepNumber = 6,
-    title = "CENTER SAFE-ZONE HARBOR",
+    title = "RIFT STATION SANCTUARY",
     body =
-      "The central 5x Orbital Station Safe Harbor disarms weapons and accelerates Flux recharge. Exiting grants a brief Phase Shield.",
+      "The central Rift Station Sanctuary disarms weapons and accelerates Flux recharge. Exiting grants a 5.0-second Hexagonal Emergence Shield.",
   ),
   FREE_FLIGHT(
     stepNumber = 7,
     title = "FREE FLIGHT PRACTICE",
     body =
-      "Fly around freely to get the feel of drift turns, bounce barrel-rolls, 1-10 hull swapping at top, and Shared Flux pacing.",
+      "Fly around freely to get the feel of drift turns, bounce barrel-rolls, 8-hull swapping at top, and Shared Flux pacing.",
   ),
   ADD_BOT_AND_NEXUS(
     stepNumber = 8,
@@ -785,9 +785,9 @@ class RiftGameEngine(
         "SOLARIS IX",
         "IRON WOLF",
         "RIFT 7",
-        "VIPER 09",
+        "PULSAR 09",
         "CHRONO X",
-        "VALKYRIE Z",
+        "SOLARIS Z",
         "MANTA RAY",
         "SOLARIS PRIME",
         "DARK STAR",
@@ -797,7 +797,7 @@ class RiftGameEngine(
         "PULSE 88",
         "TITAN 04",
         "ECHO V",
-        "STAR VIPER",
+        "NOVA DRIFT",
         "OMEGA WING",
         "RAVEN SIX",
         "CRYO BLADE",
@@ -1041,8 +1041,8 @@ class RiftGameEngine(
   val westBrigRect = RectF(westBrigReactorX - stasisJailRadius, westBrigReactorY - stasisJailRadius, westBrigReactorX + stasisJailRadius, westBrigReactorY + stasisJailRadius)
   val eastBrigRect = RectF(eastBrigReactorX - stasisJailRadius, eastBrigReactorY - stasisJailRadius, eastBrigReactorX + stasisJailRadius, eastBrigReactorY + stasisJailRadius)
   val brigReactorRadius: Float = 54f
-  var westBrigGeneratorHp: Float = 40000f
-  var eastBrigGeneratorHp: Float = 40000f
+  var westBrigGeneratorHp: Float = 6000f
+  var eastBrigGeneratorHp: Float = 6000f
   var stasisBreachMatchTimerSec: Float = 180f
   var stasisWestCaptures: Int = 0
   var stasisEastCaptures: Int = 0
@@ -5447,9 +5447,7 @@ class RiftGameEngine(
     localPlayer.shotgunWaveTimer = 0f
     localPlayer.isCloaked = false
     localPlayer.sniperOverchargeReady = false
-    if (!spec.supportsNativeMultifire && localPlayer.multiShotCharges <= 0) {
-      localPlayer.multifireOn = false
-    }
+    localPlayer.multifireOn = spec.supportsNativeMultifire || spec.bombType == "NATIVE_MULTI"
     if (forceFromHangar) {
       spawnLocalPlayerCleanly()
     } else {
@@ -5477,9 +5475,7 @@ class RiftGameEngine(
           (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
           customHealthMult
       localPlayer.flux = (localPlayer.maxFlux * fluxRatio).coerceAtLeast(200f)
-      if (!updatedSpec.supportsNativeMultifire && localPlayer.multiShotCharges <= 0) {
-        localPlayer.multifireOn = false
-      }
+      localPlayer.multifireOn = updatedSpec.supportsNativeMultifire || updatedSpec.bombType == "NATIVE_MULTI"
       if (updatedSpec.bombType != "CLOAK_EMP") {
         localPlayer.isCloaked = false
       }
@@ -5509,21 +5505,12 @@ class RiftGameEngine(
     ship.spec.supportsNativeMultifire
 
   fun toggleMultifire(): Boolean {
-    if (!localPlayer.spec.supportsNativeMultifire) {
-      onPrizeToast("MULTI TOGGLE IS EXCLUSIVE TO NATIVE MULTI-SHOT HULLS")
+    if (!localPlayer.spec.supportsNativeMultifire && localPlayer.spec.bombType != "NATIVE_MULTI") {
       return false
     }
-    localPlayer.multifireOn = !localPlayer.multifireOn
+    localPlayer.multifireOn = true
     buffVersion++
-    val modeName = if (localPlayer.spec.isParallelTwin) "TWIN MULTI" else "SPLIT MULTI"
-    val suffix =
-      if (localPlayer.multiShotCharges > 0) {
-        "5-STREAM OVERDRIVE (${localPlayer.multiShotCharges} SHOTS)"
-      } else {
-        "0 EXTRA FLUX"
-      }
-    onPrizeToast("$modeName: ${if (localPlayer.multifireOn) "ON ($suffix)" else "OFF (FOCUSED)"}")
-    return localPlayer.multifireOn
+    return true
   }
 
   private fun selfDrainFlux(ship: ShipEntity, cost: Float) {
@@ -5625,8 +5612,14 @@ class RiftGameEngine(
       }
     }
 
-    // Validate Multi-Shot toggle state on non-native hulls
-    if (ship.multifireOn && !ship.spec.supportsNativeMultifire) {
+    // Keep Always-On Native Multi-Fan locked ON for native hulls and OFF for non-native hulls
+    val isNativeMultiHull = ship.spec.supportsNativeMultifire || ship.spec.bombType == "NATIVE_MULTI"
+    if (isNativeMultiHull) {
+      if (!ship.multifireOn) {
+        ship.multifireOn = true
+        if (ship.isLocalPlayer) buffVersion++
+      }
+    } else if (ship.multifireOn) {
       ship.multifireOn = false
       if (ship.isLocalPlayer) buffVersion++
     }
@@ -6013,17 +6006,15 @@ class RiftGameEngine(
       return
     }
 
-    // Orion (#5) & Rift Frame Native Multi-Fan Toggle at 0 Flux (toggles parallel twin-stream <-> 4-bolt fan)
+    // Orion (#5) & Rift Frame Always-On 4-Bolt Multi-Fan passive secondary (permanently active, never turns off)
     if (spec.bombType == "NATIVE_MULTI") {
-      ship.multifireOn = !ship.multifireOn
-      ship.bombTimer = spec.bombCooldown.coerceAtLeast(0.25f)
-      ship.lifeSecondaryUses++
+      ship.multifireOn = true
+      ship.bombTimer = 0f
       if (ship.isLocalPlayer) {
-        localSecondaryFireSeq++
         buffVersion++
         sfx.playMutedClick()
-        val label = if (ship.multifireOn) "MULTI-FAN: ON" else "MULTI-FAN: OFF"
-        spawnPooledFct(label, ship.x, ship.y - 28f, Color.parseColor("#F59E0B"))
+        val label = if (ship.multiShotCharges > 0) "5X FAN OVERDRIVE ACTIVE" else "4-BOLT MULTI-FAN: ALWAYS ON"
+        spawnPooledFct(label, ship.x, ship.y - 28f, Color.parseColor("#FACC15"))
       }
       return
     }
@@ -10308,8 +10299,8 @@ class RiftGameEngine(
       bot.vx = bot.vx * 0.90f + cos(moveAng) * bot.spec.thrust * 0.62f * dt
       bot.vy = bot.vy * 0.90f + sin(moveAng) * bot.spec.thrust * 0.62f * dt
       bot.angle = aimAng
-      if (bot.spec.supportsNativeMultifire) {
-        bot.multifireOn = bot.flux > bot.maxFlux * 0.42f
+      if (bot.spec.supportsNativeMultifire || bot.spec.bombType == "NATIVE_MULTI") {
+        bot.multifireOn = true
       }
       if (bot.lanceBeamActive && bot.flux < bot.maxFlux * 0.25f) {
         activateShipSpecialBuff(bot)
@@ -10659,11 +10650,7 @@ class RiftGameEngine(
       lowFluxRetreat = lowFluxRetreat,
     )
 
-    if (bot.spec.supportsNativeMultifire) {
-      bot.multifireOn = (primaryTarget != null && primaryTargetDist in 240f..650f) || bot.multiShotCharges > 0
-    } else {
-      bot.multifireOn = false
-    }
+    bot.multifireOn = bot.spec.supportsNativeMultifire || bot.spec.bombType == "NATIVE_MULTI"
 
     var desiredAngle: Float
     var wantsAfterburner = false
@@ -11923,7 +11910,7 @@ class RiftGameEngine(
           s.isCloaked = false
           s.rocketBoostTimer = 0f
           s.phaseDashTimer = 0f
-          s.multifireOn = false
+          s.multifireOn = s.spec.supportsNativeMultifire || s.spec.bombType == "NATIVE_MULTI"
           s.repels = s.spec.initialRepels
           s.specialWeaponType = "NONE"
           s.specialWeaponCharges = 0

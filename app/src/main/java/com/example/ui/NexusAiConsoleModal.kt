@@ -10864,17 +10864,17 @@ private fun OverwatchSingleStatCompareView(
     remember(statKey) {
       when (statKey) {
         "MAX_FLUX" ->
-          Quadruple("MAX FLUX // ALL 10 HULLS", Color(0xFF00F5D4), { s: ShipSpec -> s.maxFlux }, { v: Float -> "${v.toInt()}" })
+          Quadruple("MAX FLUX // ALL 8 HULLS", Color(0xFF00F5D4), { s: ShipSpec -> s.maxFlux }, { v: Float -> "${v.toInt()}" })
         "REGEN" ->
-          Quadruple("FLUX REGEN // ALL 10 HULLS", Color(0xFF38BDF8), { s: ShipSpec -> s.rechargeRate }, { v: Float -> "+${v.toInt()}/s" })
+          Quadruple("FLUX REGEN // ALL 8 HULLS", Color(0xFF38BDF8), { s: ShipSpec -> s.rechargeRate }, { v: Float -> "+${v.toInt()}/s" })
         "BURN" ->
-          Quadruple("AFTERBURNER // ALL 10 HULLS", Color(0xFFF59E0B), { s: ShipSpec -> s.afterburnerSpeed }, { v: Float -> "${v.toInt()} px/s" })
+          Quadruple("AFTERBURNER // ALL 8 HULLS", Color(0xFFF59E0B), { s: ShipSpec -> s.afterburnerSpeed }, { v: Float -> "${v.toInt()} px/s" })
         "MAX_SPD" ->
-          Quadruple("MAX SPEED // ALL 10 HULLS", Color(0xFFFACC15), { s: ShipSpec -> s.topSpeed }, { v: Float -> "${v.toInt()} px/s" })
+          Quadruple("MAX SPEED // ALL 8 HULLS", Color(0xFFFACC15), { s: ShipSpec -> s.topSpeed }, { v: Float -> "${v.toInt()} px/s" })
         "THRUST" ->
-          Quadruple("THRUST // ALL 10 HULLS", Color(0xFFC084FC), { s: ShipSpec -> s.thrust }, { v: Float -> "${v.toInt()}" })
+          Quadruple("THRUST // ALL 8 HULLS", Color(0xFFC084FC), { s: ShipSpec -> s.thrust }, { v: Float -> "${v.toInt()}" })
         else ->
-          Quadruple("TURN RATE // ALL 10 HULLS", Color(0xFF34D399), { s: ShipSpec -> s.turnRate }, { v: Float -> "${String.format(Locale.US, "%.1f", v)} r/s" })
+          Quadruple("TURN RATE // ALL 8 HULLS", Color(0xFF34D399), { s: ShipSpec -> s.turnRate }, { v: Float -> "${String.format(Locale.US, "%.1f", v)} r/s" })
       }
     }
 
@@ -15243,7 +15243,7 @@ private fun SubspaceCommsDiscordDeck(
                 onSendToChannel(selectedChannelKey, "[TACTICAL PING] FORM UP ON MY SQUADRON!")
               }
               TacticalQuickPingChip("LOW FLUX", Color(0xFFFACC15), "nexus_quick_ping_low_flux") {
-                onSendToChannel(selectedChannelKey, "[TACTICAL PING] LOW FLUX — NEED STASIS / BARRIER COVER!")
+                onSendToChannel(selectedChannelKey, "[TACTICAL PING] LOW FLUX — FALLING BACK TO RECHARGE!")
               }
             }
           }
@@ -15836,9 +15836,9 @@ private fun NexusRulesChannelView() {
     )
     listOf(
       "1. HUMAN-ONLY TELEMETRY: Online pilot counters strictly count real human pilots — AI bots carry [BOT] and never inflate counts or leaderboards.",
-      "2. 100% NON-PAY-TO-WIN PARITY: All 10 Hulls (including Rift Frame at full 100-Point Budget) are unlocked from 0 Resonance.",
+      "2. 100% NON-PAY-TO-WIN PARITY: All 8 Hulls (including Rift Frame at full 100-Point Budget) are unlocked from 0 Resonance.",
       "3. SYNDICATE WARS ELIGIBILITY: Queuing for Ranked Syndicate Wars requires an enlisted real-player Syndicate and 100% same-Syndicate Squadron.",
-      "4. CIRCULAR RIFT SAFE ZONE & ANTI-AFK: Active strictly in Convergence and Flux Core (disabled in Rift Control and Stasis Breach).",
+      "4. RIFT STATION SANCTUARY & ANTI-AFK: Active strictly in Convergence and Flux Core (disabled in Rift Control and Stasis Breach).",
     ).forEach { rule -> Text(rule, color = Color(0xFFE2E8F0), fontSize = 9.2.sp, lineHeight = 13.5.sp) }
   }
 }

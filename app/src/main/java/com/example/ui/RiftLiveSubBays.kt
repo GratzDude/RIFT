@@ -399,12 +399,6 @@ private val LIVE_CONTROLLER_ACTION_SLOTS =
       "360 degree radial repulsion pulse",
       Color(0xFF60A5FA),
     ),
-    LiveControllerActionSlotInfo(
-      "MULTI_TOGGLE",
-      "MULTI-SHOT TOGGLE",
-      "Toggle multi-stream on compatible hulls",
-      Color(0xFFFACC15),
-    ),
   )
 
 private val LIVE_HARDWARE_BIND_CHIPS =
@@ -6303,7 +6297,7 @@ private fun cleanCodexBuffShortSubtitle(buffTypeIndex: Int): String =
     0 -> "Stackable 360 plasma shockwaves"
     1 -> "Point-blank kinetic fan blast"
     2 -> "Predictive homing heavy torpedo"
-    3 -> "Cloaking decoy with EMP"
+    3 -> "6.5s hologram decoy that breaks enemy locks"
     4 -> "Deployable hard-light shield wall"
     5 -> "Zero-Flux supersonic speed burst"
     6 -> "Instant 750 Flux restore"
@@ -6368,7 +6362,7 @@ internal fun HelmRightCodexBay(
         heading = "FLIGHT, DRAG-AIM & 3-TIER FLUX",
         badge = "FLIGHT",
         shortSubtitle = "Universal drag-aim & 3-tier Flux regen",
-        fullSummary = "Left stick drives zero-drift thrust while every Secondary button supports Universal Drag-to-Aim, including live 360-degree Lance Beam and Tractor Web steering. Your shared Flux core regenerates at 100% idle or inside Sanctuary, 50% while firing Primary weapons, and 25% while taking fire.",
+        fullSummary = "Left stick drives zero-gravity drift thrust (tap Retro-Brake to stop) while every Secondary button supports Universal Drag-to-Aim, including live 360-degree Lance Beam and Tractor Web steering. Your shared Flux core regenerates at 100% idle or inside Sanctuary, 50% while firing Primary weapons, and 25% while taking fire.",
         tacticalNote = "Pause primary fire or duck behind cover to climb back into 100% Flux recovery before counter-striking.",
         accentColor = Color(0xFF00F5D4),
         accentHex = 0xFF00F5D4L,
@@ -6687,7 +6681,7 @@ internal fun HelmRightCodexBay(
                 "repulsor_rift" -> Color(0xFF38BDF8)
                 "gravity_rift" -> Color(0xFFA855F7)
                 "unstable_rift" -> Color(0xFFFACC15)
-                "chrono_rift" -> Color(0xFF38BDF8)
+                "chrono_rift" -> Color(0xFFF59E0B)
                 else -> Color(0xFF00F5D4)
               }
             val cleanRiftSummary = sanitizeCodexBodyCopy(rift.effectSummary)
@@ -6736,7 +6730,7 @@ internal fun HelmRightCodexBay(
                         "repulsor_rift" -> 0xFF38BDF8L
                         "gravity_rift" -> 0xFFA855F7L
                         "unstable_rift" -> 0xFFFACC15L
-                        "chrono_rift" -> 0xFF38BDF8L
+                        "chrono_rift" -> 0xFFF59E0BL
                         else -> 0xFF00F5D4L
                       },
                     riftAnomalyId = rift.id,
