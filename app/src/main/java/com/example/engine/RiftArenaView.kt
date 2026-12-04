@@ -3489,13 +3489,17 @@ class RiftArenaView(
     val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
     val cx = engine.arenaCenterX
     val cy = engine.arenaCenterY
-    val highGfxBackdrop = if (!RiftSpriteBaker.lowGraphicsMode) resolveFractureStationBackdropBitmap() else null
-    val useHighGfxBackdrop =
-      !RiftSpriteBaker.lowGraphicsMode && highGfxBackdrop != null && !highGfxBackdrop.isRecycled
-    engine.loadFractureStationAlphaMask(if (useHighGfxBackdrop) highGfxBackdrop else null)
+    val highGfxBackdrop =
+      if (!RiftSpriteBaker.lowGraphicsMode) {
+        resolveFractureStationBackdropBitmap()?.takeIf { !it.isRecycled }
+      } else {
+        null
+      }
+    val useHighGfxBackdrop = highGfxBackdrop != null
+    engine.loadFractureStationAlphaMask(highGfxBackdrop)
 
     // 0. High-Graphics Ruined Concentric Rift Station Artwork over Deep-Space Starfield
-    if (useHighGfxBackdrop && highGfxBackdrop != null) {
+    if (highGfxBackdrop != null) {
       val arenaR = engine.arenaRadius
       fractureBackdropDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
       canvas.drawBitmap(highGfxBackdrop, null, fractureBackdropDestRect, fractureBackdropPaint)
@@ -3778,98 +3782,179 @@ class RiftArenaView(
     }
 
     // 4. Procedural Solid Ruined Concentric-Ring Station Bulkheads (Low Graphics or artwork fallback only)
-    if (useHighGfxBackdrop) return
     val bulkheads = engine.fractureStationWalls
     val trimAlpha = (155 + (40 * pulse).toInt()).coerceIn(135, 210)
+    if (!useHighGfxBackdrop) {
+      for (i in 0 until bulkheads.size) {
+        val w = bulkheads[i]
+        val left = w.x
+        val top = w.y
+        val right = w.x + w.w
+        val bottom = w.y + w.h
+        if (right < viewLeft - 48f || left > viewRight + 48f || bottom < viewTop - 48f || top > viewBottom + 48f) {
+          continue
+        }
+
+        // Soft offset drop shadow over deep space
+        ambientDarknessPaint.color = Color.argb(135, 2, 6, 14)
+        canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
+
+        // Metallic gunmetal bulkhead armor hull plate
+        wallBodyPaint.color = Color.rgb(21, 34, 56)
+        canvas.drawRect(left, top, right, bottom, wallBodyPaint)
+
+        // Inner recessed gunmetal armor deck panel
+        val inset = 7f
+        if (w.w > inset * 2.5f && w.h > inset * 2.5f) {
+          wallBodyPaint.color = Color.rgb(31, 50, 78)
+          canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
+        }
+
+        // Chamfered top/left metallic specular bevel & bottom/right deep shadow edge
+        wallTopBevelPaint.color = Color.argb(215, 174, 217, 246)
+        wallTopBevelPaint.strokeWidth = 3.2f
+        canvas.drawLine(left, top + 1.5f, right, top + 1.5f, wallTopBevelPaint)
+        canvas.drawLine(left + 1.5f, top, left + 1.5f, bottom, wallTopBevelPaint)
+        wallBottomBevelPaint.color = Color.argb(225, 6, 11, 22)
+        wallBottomBevelPaint.strokeWidth = 3.4f
+        canvas.drawLine(left, bottom - 1.5f, right, bottom - 1.5f, wallBottomBevelPaint)
+        canvas.drawLine(right - 1.5f, top, right - 1.5f, bottom, wallBottomBevelPaint)
+
+        // Glowing cyan/teal structural trim accent seam + structural ribs
+        wallCyanSeamPaint.color = Color.argb(trimAlpha, 45, 212, 191)
+        wallCyanSeamPaint.strokeWidth = 2.0f
+        canvas.drawRect(left + 3f, top + 3f, right - 3f, bottom - 3f, wallCyanSeamPaint)
+
+        val isWide = w.w >= w.h
+        if (isWide) {
+          val midY = (top + bottom) * 0.5f
+          canvas.drawLine(left + 14f, midY, right - 14f, midY, wallCyanSeamPaint)
+          val rib1X = left + w.w * 0.33f
+          val rib2X = left + w.w * 0.67f
+          canvas.drawLine(rib1X, top + 4f, rib1X, bottom - 4f, wallCyanSeamPaint)
+          canvas.drawLine(rib2X, top + 4f, rib2X, bottom - 4f, wallCyanSeamPaint)
+          // Scorched exposed fracture edges at left & right breach ends
+          wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
+          wallGoldBracketPaint.strokeWidth = 2.6f
+          canvas.drawLine(left, top + 6f, left + 10f, top + w.h * 0.32f, wallGoldBracketPaint)
+          canvas.drawLine(left + 10f, top + w.h * 0.32f, left + 3f, top + w.h * 0.68f, wallGoldBracketPaint)
+          canvas.drawLine(left + 3f, top + w.h * 0.68f, left, bottom - 6f, wallGoldBracketPaint)
+          canvas.drawLine(right, top + 6f, right - 10f, top + w.h * 0.36f, wallGoldBracketPaint)
+          canvas.drawLine(right - 10f, top + w.h * 0.36f, right - 3f, top + w.h * 0.72f, wallGoldBracketPaint)
+          canvas.drawLine(right - 3f, top + w.h * 0.72f, right, bottom - 6f, wallGoldBracketPaint)
+        } else {
+          val midX = (left + right) * 0.5f
+          canvas.drawLine(midX, top + 14f, midX, bottom - 14f, wallCyanSeamPaint)
+          val rib1Y = top + w.h * 0.33f
+          val rib2Y = top + w.h * 0.67f
+          canvas.drawLine(left + 4f, rib1Y, right - 4f, rib1Y, wallCyanSeamPaint)
+          canvas.drawLine(left + 4f, rib2Y, right - 4f, rib2Y, wallCyanSeamPaint)
+          // Scorched exposed fracture edges at top & bottom breach ends
+          wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
+          wallGoldBracketPaint.strokeWidth = 2.6f
+          canvas.drawLine(left + 6f, top, left + w.w * 0.34f, top + 10f, wallGoldBracketPaint)
+          canvas.drawLine(left + w.w * 0.34f, top + 10f, left + w.w * 0.68f, top + 3f, wallGoldBracketPaint)
+          canvas.drawLine(left + w.w * 0.68f, top + 3f, right - 6f, top, wallGoldBracketPaint)
+          canvas.drawLine(left + 6f, bottom, left + w.w * 0.36f, bottom - 10f, wallGoldBracketPaint)
+          canvas.drawLine(left + w.w * 0.36f, bottom - 10f, left + w.w * 0.70f, bottom - 3f, wallGoldBracketPaint)
+          canvas.drawLine(left + w.w * 0.70f, bottom - 3f, right - 6f, bottom, wallGoldBracketPaint)
+        }
+
+        // Impact flash highlight when shots bank or strike the barrier
+        if (w.hitFlashTimer > 0f) {
+          val flashAlpha = ((w.hitFlashTimer / 0.22f).coerceIn(0f, 1f) * 195f).toInt()
+          wallCyanSeamPaint.color = Color.argb(flashAlpha, 186, 230, 253)
+          wallCyanSeamPaint.strokeWidth = 3.0f
+          canvas.drawRect(left + 1.5f, top + 1.5f, right - 1.5f, bottom - 1.5f, wallCyanSeamPaint)
+        }
+
+        // Corner metallic rivets
+        wallRivetPaint.color = Color.argb(200, 186, 230, 253)
+        canvas.drawCircle(left + 9f, top + 9f, 2.3f, wallRivetPaint)
+        canvas.drawCircle(right - 9f, top + 9f, 2.3f, wallRivetPaint)
+        canvas.drawCircle(left + 9f, bottom - 9f, 2.3f, wallRivetPaint)
+        canvas.drawCircle(right - 9f, bottom - 9f, 2.3f, wallRivetPaint)
+      }
+    }
+
+    // 5. Subtle Pulsating Cyan-Teal/Gold Boundary Energy & Lightning-Arc Trim (High & Low Graphics, zero allocations)
+    val hullR = engine.fractureOuterHullRadius()
+    if (cx + hullR + 40f >= viewLeft && cx - hullR - 40f <= viewRight &&
+      cy + hullR + 40f >= viewTop && cy - hullR - 40f <= viewBottom
+    ) {
+      // Soft outer cyan-teal containment glow + crisp hull inner rim
+      anomalyRingPaint.strokeWidth = 8.0f
+      anomalyRingPaint.color = Color.argb((32 + (26 * pulse).toInt()).coerceIn(24, 72), 45, 212, 191)
+      canvas.drawCircle(cx, cy, hullR, anomalyRingPaint)
+
+      anomalyRingPaint.strokeWidth = 2.4f
+      anomalyRingPaint.color = Color.argb((118 + (52 * pulse).toInt()).coerceIn(95, 190), 56, 189, 248)
+      canvas.drawCircle(cx, cy, hullR, anomalyRingPaint)
+
+      // Drifting gold & cyan energy trim arcs along the circular hull perimeter
+      arcRect.set(cx - hullR, cy - hullR, cx + hullR, cy + hullR)
+      val hullSpinDeg = (tSec * 14f) % 360f
+      anomalyRingPaint.strokeWidth = 3.2f
+      anomalyRingPaint.color = Color.argb((95 + (55 * pulse).toInt()).coerceIn(80, 175), 245, 158, 11)
+      for (k in 0 until 8) {
+        canvas.drawArc(arcRect, hullSpinDeg + k * 45f, 16f, false, anomalyRingPaint)
+      }
+
+      // Subtle short lightning-arc micro-filaments rippling around the station hull rim
+      val arcAlpha = (90 + (70 * pulse).toInt()).coerceIn(70, 180)
+      wallCyanSeamPaint.strokeWidth = 2.0f
+      wallCyanSeamPaint.color = Color.argb(arcAlpha, 125, 211, 252)
+      for (k in 0 until 8) {
+        val baseAng = (tSec * 0.42f) + k * (PI.toFloat() * 0.25f)
+        val ax0 = cx + cos(baseAng) * hullR
+        val ay0 = cy + sin(baseAng) * hullR
+        if (ax0 < viewLeft - 140f || ax0 > viewRight + 140f || ay0 < viewTop - 140f || ay0 > viewBottom + 140f) {
+          continue
+        }
+        val midAng = baseAng + 0.032f
+        val endAng = baseAng + 0.064f
+        val jitterR = hullR + sin(tSec * 11f + k * 2.1f) * 10f
+        val ax1 = cx + cos(midAng) * jitterR
+        val ay1 = cy + sin(midAng) * jitterR
+        val ax2 = cx + cos(endAng) * hullR
+        val ay2 = cy + sin(endAng) * hullR
+        canvas.drawLine(ax0, ay0, ax1, ay1, wallCyanSeamPaint)
+        canvas.drawLine(ax1, ay1, ax2, ay2, wallCyanSeamPaint)
+      }
+    }
+
+    // Subtle pulsating energy outline + gold corner brackets on solid Fracture bulkheads (visible over High-Gfx art too)
+    val bulkheadGlowAlpha = (84 + (54 * pulse).toInt()).coerceIn(68, 165)
+    val bracketAlpha = (120 + (60 * pulse).toInt()).coerceIn(95, 200)
     for (i in 0 until bulkheads.size) {
       val w = bulkheads[i]
       val left = w.x
       val top = w.y
       val right = w.x + w.w
       val bottom = w.y + w.h
-      if (right < viewLeft - 48f || left > viewRight + 48f || bottom < viewTop - 48f || top > viewBottom + 48f) {
+      if (right < viewLeft - 36f || left > viewRight + 36f || bottom < viewTop - 36f || top > viewBottom + 36f) {
         continue
       }
+      val hitBoost = if (w.hitFlashTimer > 0f) ((w.hitFlashTimer / 0.22f).coerceIn(0f, 1f) * 110f).toInt() else 0
+      wallCyanSeamPaint.strokeWidth = if (hitBoost > 0) 3.0f else 2.0f
+      wallCyanSeamPaint.color = Color.argb((bulkheadGlowAlpha + hitBoost).coerceAtMost(245), 0, 245, 212)
+      canvas.drawRect(left + 1.5f, top + 1.5f, right - 1.5f, bottom - 1.5f, wallCyanSeamPaint)
 
-      // Soft offset drop shadow over deep space
-      ambientDarknessPaint.color = Color.argb(135, 2, 6, 14)
-      canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
-
-      // Metallic gunmetal bulkhead armor hull plate
-      wallBodyPaint.color = Color.rgb(21, 34, 56)
-      canvas.drawRect(left, top, right, bottom, wallBodyPaint)
-
-      // Inner recessed gunmetal armor deck panel
-      val inset = 7f
-      if (w.w > inset * 2.5f && w.h > inset * 2.5f) {
-        wallBodyPaint.color = Color.rgb(31, 50, 78)
-        canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
-      }
-
-      // Chamfered top/left metallic specular bevel & bottom/right deep shadow edge
-      wallTopBevelPaint.color = Color.argb(215, 174, 217, 246)
-      wallTopBevelPaint.strokeWidth = 3.2f
-      canvas.drawLine(left, top + 1.5f, right, top + 1.5f, wallTopBevelPaint)
-      canvas.drawLine(left + 1.5f, top, left + 1.5f, bottom, wallTopBevelPaint)
-      wallBottomBevelPaint.color = Color.argb(225, 6, 11, 22)
-      wallBottomBevelPaint.strokeWidth = 3.4f
-      canvas.drawLine(left, bottom - 1.5f, right, bottom - 1.5f, wallBottomBevelPaint)
-      canvas.drawLine(right - 1.5f, top, right - 1.5f, bottom, wallBottomBevelPaint)
-
-      // Glowing cyan/teal structural trim accent seam + structural ribs
-      wallCyanSeamPaint.color = Color.argb(trimAlpha, 45, 212, 191)
-      wallCyanSeamPaint.strokeWidth = 2.0f
-      canvas.drawRect(left + 3f, top + 3f, right - 3f, bottom - 3f, wallCyanSeamPaint)
-
-      val isWide = w.w >= w.h
-      if (isWide) {
-        val midY = (top + bottom) * 0.5f
-        canvas.drawLine(left + 14f, midY, right - 14f, midY, wallCyanSeamPaint)
-        val rib1X = left + w.w * 0.33f
-        val rib2X = left + w.w * 0.67f
-        canvas.drawLine(rib1X, top + 4f, rib1X, bottom - 4f, wallCyanSeamPaint)
-        canvas.drawLine(rib2X, top + 4f, rib2X, bottom - 4f, wallCyanSeamPaint)
-        // Scorched exposed fracture edges at left & right breach ends
-        wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
-        wallGoldBracketPaint.strokeWidth = 2.6f
-        canvas.drawLine(left, top + 6f, left + 10f, top + w.h * 0.32f, wallGoldBracketPaint)
-        canvas.drawLine(left + 10f, top + w.h * 0.32f, left + 3f, top + w.h * 0.68f, wallGoldBracketPaint)
-        canvas.drawLine(left + 3f, top + w.h * 0.68f, left, bottom - 6f, wallGoldBracketPaint)
-        canvas.drawLine(right, top + 6f, right - 10f, top + w.h * 0.36f, wallGoldBracketPaint)
-        canvas.drawLine(right - 10f, top + w.h * 0.36f, right - 3f, top + w.h * 0.72f, wallGoldBracketPaint)
-        canvas.drawLine(right - 3f, top + w.h * 0.72f, right, bottom - 6f, wallGoldBracketPaint)
-      } else {
-        val midX = (left + right) * 0.5f
-        canvas.drawLine(midX, top + 14f, midX, bottom - 14f, wallCyanSeamPaint)
-        val rib1Y = top + w.h * 0.33f
-        val rib2Y = top + w.h * 0.67f
-        canvas.drawLine(left + 4f, rib1Y, right - 4f, rib1Y, wallCyanSeamPaint)
-        canvas.drawLine(left + 4f, rib2Y, right - 4f, rib2Y, wallCyanSeamPaint)
-        // Scorched exposed fracture edges at top & bottom breach ends
-        wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
-        wallGoldBracketPaint.strokeWidth = 2.6f
-        canvas.drawLine(left + 6f, top, left + w.w * 0.34f, top + 10f, wallGoldBracketPaint)
-        canvas.drawLine(left + w.w * 0.34f, top + 10f, left + w.w * 0.68f, top + 3f, wallGoldBracketPaint)
-        canvas.drawLine(left + w.w * 0.68f, top + 3f, right - 6f, top, wallGoldBracketPaint)
-        canvas.drawLine(left + 6f, bottom, left + w.w * 0.36f, bottom - 10f, wallGoldBracketPaint)
-        canvas.drawLine(left + w.w * 0.36f, bottom - 10f, left + w.w * 0.70f, bottom - 3f, wallGoldBracketPaint)
-        canvas.drawLine(left + w.w * 0.70f, bottom - 3f, right - 6f, bottom, wallGoldBracketPaint)
-      }
-
-      // Impact flash highlight when shots bank or strike the barrier
-      if (w.hitFlashTimer > 0f) {
-        val flashAlpha = ((w.hitFlashTimer / 0.22f).coerceIn(0f, 1f) * 195f).toInt()
-        wallCyanSeamPaint.color = Color.argb(flashAlpha, 186, 230, 253)
-        wallCyanSeamPaint.strokeWidth = 3.0f
-        canvas.drawRect(left + 1.5f, top + 1.5f, right - 1.5f, bottom - 1.5f, wallCyanSeamPaint)
-      }
-
-      // Corner metallic rivets
-      wallRivetPaint.color = Color.argb(200, 186, 230, 253)
-      canvas.drawCircle(left + 9f, top + 9f, 2.3f, wallRivetPaint)
-      canvas.drawCircle(right - 9f, top + 9f, 2.3f, wallRivetPaint)
-      canvas.drawCircle(left + 9f, bottom - 9f, 2.3f, wallRivetPaint)
-      canvas.drawCircle(right - 9f, bottom - 9f, 2.3f, wallRivetPaint)
+      val leg = min(16f, min(w.w, w.h) * 0.28f)
+      wallGoldBracketPaint.strokeWidth = 2.2f
+      wallGoldBracketPaint.color = Color.argb(bracketAlpha, 245, 158, 11)
+      // Top-left corner bracket
+      canvas.drawLine(left, top, left + leg, top, wallGoldBracketPaint)
+      canvas.drawLine(left, top, left, top + leg, wallGoldBracketPaint)
+      // Top-right corner bracket
+      canvas.drawLine(right, top, right - leg, top, wallGoldBracketPaint)
+      canvas.drawLine(right, top, right, top + leg, wallGoldBracketPaint)
+      // Bottom-left corner bracket
+      canvas.drawLine(left, bottom, left + leg, bottom, wallGoldBracketPaint)
+      canvas.drawLine(left, bottom, left, bottom - leg, wallGoldBracketPaint)
+      // Bottom-right corner bracket
+      canvas.drawLine(right, bottom, right - leg, bottom, wallGoldBracketPaint)
+      canvas.drawLine(right, bottom, right, bottom - leg, wallGoldBracketPaint)
     }
   }
 

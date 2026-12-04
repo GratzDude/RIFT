@@ -2689,13 +2689,15 @@ class RiftAuditConsistencyTest {
     assertEquals("Center ring must generate zero West score ticks", 0f, testEngine.fractureWestScore, 0.001f)
     assertEquals("Center ring must generate zero East score ticks", 0f, testEngine.fractureEastScore, 0.001f)
 
-    // 4. Verify outer storm wall does not bounce ships past arenaRadius in Fracture
+    // 4. Verify outer Rift storm wall is inactive while circular station hull contains ships cleanly
     pilot.x = cx + r + 120f
     pilot.y = cy - 420f
     pilot.vx = 200f
     pilot.vy = 0f
+    val preHullFlux = pilot.flux
     testEngine.stepSimulation(0.05f)
-    assertTrue("Ship beyond arenaRadius must not be bounced back by outer storm wall in Fracture", pilot.x > cx + r + 100f)
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
+    assertTrue("Outer station hull must contain ships without storm-wall damage", pilot.flux >= preHullFlux - 1f)
 
     // 5. Verify destroying enemy East Capacitor wins match, awards +85 Shards & +30 Resonance, and resets Capacitor HP
     val startShards = testEngine.riftShards
@@ -2715,45 +2717,17 @@ class RiftAuditConsistencyTest {
     )
     assertEquals("Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
 
-    // 6. Verify bitmap alpha mask blocks opaque mid-ring barriers while keeping center ring & middle lane open
+    // 6. Verify compatibility alpha-mask hook does not block open station corridors while bulkheads & outer hull remain solid
     val bmpSize = 160
     val bmp = android.graphics.Bitmap.createBitmap(bmpSize, bmpSize, android.graphics.Bitmap.Config.ARGB_8888)
-    bmp.eraseColor(android.graphics.Color.TRANSPARENT)
-    val opaqueWallColor = android.graphics.Color.argb(255, 76, 138, 182)
-    // Paint opaque barrier strip in upper-right mid-ring (gx 104..120, gy 40..56), clear of center/lanes/rifts/capacitors
-    for (gy in 40..56) {
-      for (gx in 104..120) {
-        bmp.setPixel(gx, gy, opaqueWallColor)
-      }
-    }
-    // Paint opaque strip across center ring and middle lane to verify protected carving keeps them open
-    for (gy in 76..84) {
-      for (gx in 40..120) {
-        bmp.setPixel(gx, gy, opaqueWallColor)
-      }
-    }
-
+    bmp.eraseColor(android.graphics.Color.argb(255, 76, 138, 182))
     try {
       testEngine.loadFractureStationAlphaMask(bmp)
-
-      val originX = cx - r
-      val originY = cy - r
-      val span = r * 2f
-
-      val barrierWx = originX + ((112.5f / bmpSize.toFloat()) * span)
-      val barrierWy = originY + ((48.5f / bmpSize.toFloat()) * span)
+      val sampleWall = testEngine.fractureStationWalls.first()
       assertTrue(
-        "circleIntersectsWalls must return true on opaque Fracture station barrier strip",
-        testEngine.circleIntersectsWalls(barrierWx, barrierWy, 24f),
+        "circleIntersectsWalls must return true on solid Fracture bulkhead barriers",
+        testEngine.circleIntersectsWalls(sampleWall.x + sampleWall.w * 0.5f, sampleWall.y + sampleWall.h * 0.5f, 24f),
       )
-
-      val voidWx = originX + ((48.5f / bmpSize.toFloat()) * span)
-      val voidWy = originY + ((112.5f / bmpSize.toFloat()) * span)
-      assertFalse(
-        "circleIntersectsWalls must return false in transparent Fracture void lanes",
-        testEngine.circleIntersectsWalls(voidWx, voidWy, 24f),
-      )
-
       assertFalse(
         "Protected center Flux ring must remain unblocked even if artwork has opaque pixels at center",
         testEngine.isFractureMaskCellBlocked(cx, cy),
@@ -2823,14 +2797,14 @@ class RiftAuditConsistencyTest {
     assertEquals("Center ring must not add West score points", 0f, testEngine.fractureWestScore, 0.001f)
     assertEquals("Center ring must not add East score points", 0f, testEngine.fractureEastScore, 0.001f)
 
-    // 3. No outer storm wall boundary bounce/damage in Fracture
+    // 3. No outer Rift storm wall damage in Fracture (circular station hull contains ships cleanly)
     pilot.x = cx + r + 150f
     pilot.y = cy - 380f
     pilot.vx = 180f
     pilot.vy = 0f
     val preOutsideFlux = pilot.flux
     testEngine.stepSimulation(0.05f)
-    assertTrue("Ship beyond arenaRadius must not bounce off outer storm wall in Fracture", pilot.x > cx + r + 120f)
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
     assertTrue("Outer storm wall must not deal boundary damage in Fracture", pilot.flux >= preOutsideFlux - 1f)
 
     // 4. West & East Capacitor destruction win check, rewards, and clean HP reset
@@ -2861,6 +2835,61 @@ class RiftAuditConsistencyTest {
       "Build #223 badgeLabel must be updated to FRACTURE MOBA",
       "FRACTURE MOBA",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 223 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build225_fractureThreeLanesOpen_outerHullSolid_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    assertTrue("Fracture rules must be active", testEngine.isFractureRulesActive())
+    assertFalse("Outer Rift storm wall must be inactive in Fracture", testEngine.isOuterStormWallActive())
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Middle, Top, and Bottom lanes must be wide open and unblocked
+    assertFalse(
+      "Middle lane (arenaCenterX, arenaCenterY) must be open",
+      testEngine.circleIntersectsWalls(cx, cy, 24f),
+    )
+    assertFalse(
+      "Top lane (arenaCenterX, arenaCenterY - arenaRadius * 0.76f) must be open",
+      testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f),
+    )
+    assertFalse(
+      "Bottom lane (arenaCenterX, arenaCenterY + arenaRadius * 0.76f) must be open",
+      testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f),
+    )
+
+    // 2. Outer circular station hull past arenaRadius - 40f must be solid/blocked
+    assertTrue(
+      "Outer station hull past arenaRadius - 40f (East) must be blocked",
+      testEngine.circleIntersectsWalls(cx + r - 35f, cy, 24f),
+    )
+    assertTrue(
+      "Outer station hull past arenaRadius - 40f (North) must be blocked",
+      testEngine.circleIntersectsWalls(cx, cy - (r - 35f), 24f),
+    )
+
+    // 3. Build #225 version lockstep and full Build #1..#225 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 225", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 225)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #225", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 225 })
+    assertEquals(
+      "Build #224 badgeLabel must be updated to FRACTURE MOBA",
+      "FRACTURE MOBA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 224 }.badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }

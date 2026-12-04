@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 224
+const val CURRENT_RIFT_BUILD_VERSION = 225
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 225,
+      versionTag = "v1.0.225 // BUILD #225",
+      releaseDate = "Dec 4, 2026",
+      headline = "Single Flux Bar Only When Minimap Hidden, 3-Lane Circular Fracture Corridors & Pulsating Boundary Energy Trim",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Single Bottom Flux Bar Only When Minimap Is Hidden: Removed duplicate horizontal left/right Flux bars whenever the circular minimap is visible (since the radar already displays the live plasma Flux ring), and kept the single unified horizontal Flux bar exclusively when the minimap is hidden.",
+          "True 3-Lane Circular Fracture Corridors & Outer Station Hull Containment: Replaced opaque-deck alpha-mask blocking with a clean multi-lane circular station corridor and bulkhead model—keeping the center control ring, middle cross-map lane, inner and outer 360-degree circular corridors, and all four cardinal connectors wide open while enforcing solid outer station hull containment (arenaRadius - 64px) and solid cover bulkheads with zero outer Rift storm wall.",
+          "Pulsating Fracture Boundary & Bulkhead Energy Trim: Added subtle, zero-allocation pulsating cyan-teal and gold boundary energy rings, micro-arcs, and bulkhead corner trims over both High-Graphics station artwork and Low-Graphics bulkheads so pilots can immediately read solid hull boundaries versus open flyable lanes.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 224,
       versionTag = "v1.0.224 // BUILD #224",
       releaseDate = "Dec 4, 2026",
       headline = "Fracture MOBA Patch: Capacitor Destruction Win Check, Static Offset Phase Rifts, Zero Center Point Ticks & No Outer Storm Wall",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE MOBA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

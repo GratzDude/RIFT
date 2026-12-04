@@ -1112,14 +1112,6 @@ class RiftGameEngine(
   var fractureWestScore: Float = 0f
   var fractureEastScore: Float = 0f
   var fractureMatchTimerSec: Float = 240f
-  private var fractureAlphaMaskGridSize: Int = 0
-  private var fractureAlphaMaskBlocked: BooleanArray = BooleanArray(0)
-  private var fractureAlphaMaskSourceRef: Bitmap? = null
-  private var fractureAlphaMaskArenaRadius: Float = -1f
-  private var fractureAlphaMaskCenterX: Float = Float.NaN
-  private var fractureAlphaMaskCenterY: Float = Float.NaN
-  private val fractureRingCos = floatArrayOf(1f, 0.70710677f, 0f, -0.70710677f, -1f, -0.70710677f, 0f, 0.70710677f)
-  private val fractureRingSin = floatArrayOf(0f, 0.70710677f, 1f, 0.70710677f, 0f, -0.70710677f, -1f, -0.70710677f)
 
   // Fluid Up-to-5-Man Named Armada State (Strictly Real Human Players Only)
   var activeArmadaName: String = "" // "" = SOLO
@@ -3870,22 +3862,24 @@ class RiftGameEngine(
   private fun buildFractureStationLayout(cx: Float, cy: Float, seed: Int) {
     fractureStationWalls.clear()
     walls.removeAll { it.style == SpaceObstacleStyle.PERMANENT_BARRIER }
-    fractureAlphaMaskArenaRadius = -1f
 
     var segIdx = 0
     fun addBulkhead(centerX: Float, centerY: Float, w: Float, h: Float) {
       val left = centerX - w * 0.5f
       val top = centerY - h * 0.5f
       val distCenter = hypot(centerX - cx, centerY - cy)
-      if (distCenter < fractureCenterRadius + 95f) return
-      if (distCenter > arenaRadius - 210f) return
+      val halfW = w * 0.5f
+      val halfH = h * 0.5f
+      if (distCenter < fractureCenterRadius * 1.15f + max(halfW, halfH)) return
+      if (distCenter > arenaRadius * 0.58f) return
       val distNorthRift = hypot(centerX - fractureNorthRiftX, centerY - fractureNorthRiftY)
       val distSouthRift = hypot(centerX - fractureSouthRiftX, centerY - fractureSouthRiftY)
       if (distNorthRift < fracturePhaseRiftRadius + 150f || distSouthRift < fracturePhaseRiftRadius + 150f) return
       val distWestCap = hypot(centerX - fractureWestCapacitorX, centerY - fractureWestCapacitorY)
       val distEastCap = hypot(centerX - fractureEastCapacitorX, centerY - fractureEastCapacitorY)
       if (distWestCap < fractureCapacitorRadius * 1.85f || distEastCap < fractureCapacitorRadius * 1.85f) return
-      if (kotlin.math.abs(centerY - cy) < 150f) return
+      if (kotlin.math.abs(centerY - cy) - halfH < 175f) return
+      if (kotlin.math.abs(centerX - cx) - halfW < 135f) return
       val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
       val distWestGate = hypot(centerX - (cx - gateOffset), centerY - cy)
       val distEastGate = hypot(centerX - (cx + gateOffset), centerY - cy)
@@ -4027,160 +4021,69 @@ class RiftGameEngine(
   }
 
   /**
-   * Samples `bg_arena_fracture_station_3d` onto a cached 160x160 boolean collision mask across the
-   * circular arena square `(arenaCenterX ± arenaRadius, arenaCenterY ± arenaRadius)`, carving out
-   * protected clearance around the center Flux ring, North/South Phase Rifts, and West/East spawn gates.
+   * Solid circular outer hull radius for the Fracture station (`arenaRadius - 64f`).
+   * Keeps ships and ordnance contained inside the circular station without any outer Rift storm wall.
    */
+  fun fractureOuterHullRadius(): Float = (arenaRadius - 64f).coerceAtLeast(600f)
+
+  /**
+   * Compatibility no-op hook retained for callers in `RiftArenaView`.
+   * Build #225 replaces opaque-deck alpha-mask blocking with the 3-lane circular corridor + bulkhead
+   * containment model (`isFractureCorridorBlocked`) so flyable station decks are never blocked.
+   */
+  @Suppress("UNUSED_PARAMETER")
   fun loadFractureStationAlphaMask(bitmap: Bitmap?) {
-    if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
-      fractureAlphaMaskGridSize = 0
-      fractureAlphaMaskSourceRef = null
-      fractureAlphaMaskArenaRadius = -1f
-      return
-    }
-    val cx = arenaCenterX
-    val cy = arenaCenterY
-    val radius = arenaRadius.coerceAtLeast(1200f)
-    if (
-      bitmap === fractureAlphaMaskSourceRef &&
-        fractureAlphaMaskGridSize > 0 &&
-        fractureAlphaMaskArenaRadius == radius &&
-        fractureAlphaMaskCenterX == cx &&
-        fractureAlphaMaskCenterY == cy
-    ) {
-      return
-    }
-
-    val gridSize = 160
-    if (fractureAlphaMaskBlocked.size != gridSize * gridSize) {
-      fractureAlphaMaskBlocked = BooleanArray(gridSize * gridSize)
-    }
-    val srcW = bitmap.width
-    val srcH = bitmap.height
-    val span = radius * 2f
-    val originX = cx - radius
-    val originY = cy - radius
-    val centerClearR = fractureCenterRadius * 1.05f
-    val centerClearSq = centerClearR * centerClearR
-    val capClearR = fractureCapacitorRadius * 1.85f
-    val capClearSq = capClearR * capClearR
-    val westCapX = fractureWestCapacitorX
-    val westCapY = fractureWestCapacitorY
-    val eastCapX = fractureEastCapacitorX
-    val eastCapY = fractureEastCapacitorY
-    val riftClearR = fracturePhaseRiftRadius * 1.25f
-    val riftClearSq = riftClearR * riftClearR
-    val northX = fractureNorthRiftX
-    val northY = fractureNorthRiftY
-    val southX = fractureSouthRiftX
-    val southY = fractureSouthRiftY
-    val gateOffset = (radius * 0.76f).coerceAtLeast(1050f)
-    val westGateX = cx - gateOffset
-    val eastGateX = cx + gateOffset
-    val gateClearSq = 320f * 320f
-    val topLaneY = cy - radius * 0.74f
-    val botLaneY = cy + radius * 0.74f
-    val sideLaneHalfW = 125f
-    val sideLaneReachX = radius * 0.76f
-    val midLaneHalfW = 150f
-    val midLaneReachX = radius * 0.88f
-
-    for (gy in 0 until gridSize) {
-      val v = (gy + 0.5f) / gridSize.toFloat()
-      val wy = originY + v * span
-      val srcY = (v * srcH).toInt().coerceIn(0, srcH - 1)
-      val dyC = wy - cy
-      val dyCSq = dyC * dyC
-      val dyWc = wy - westCapY
-      val dyWcSq = dyWc * dyWc
-      val dyEc = wy - eastCapY
-      val dyEcSq = dyEc * dyEc
-      val dyN = wy - northY
-      val dyNSq = dyN * dyN
-      val dyS = wy - southY
-      val dySSq = dyS * dyS
-      val inMidLaneY = kotlin.math.abs(dyC) < midLaneHalfW
-      val inSideLaneY =
-        kotlin.math.abs(wy - topLaneY) < sideLaneHalfW ||
-          kotlin.math.abs(wy - botLaneY) < sideLaneHalfW
-      val rowOffset = gy * gridSize
-      for (gx in 0 until gridSize) {
-        val u = (gx + 0.5f) / gridSize.toFloat()
-        val srcX = (u * srcW).toInt().coerceIn(0, srcW - 1)
-        val alpha = (bitmap.getPixel(srcX, srcY) ushr 24) and 0xFF
-        if (alpha < 140) {
-          fractureAlphaMaskBlocked[rowOffset + gx] = false
-          continue
-        }
-        val wx = originX + u * span
-        val dxC = wx - cx
-        val dxWc = wx - westCapX
-        val dxEc = wx - eastCapX
-        val dxN = wx - northX
-        val dxS = wx - southX
-        val dxW = wx - westGateX
-        val dxE = wx - eastGateX
-        val inLaneCorridor =
-          (inMidLaneY && kotlin.math.abs(dxC) < midLaneReachX) ||
-            (inSideLaneY && kotlin.math.abs(dxC) < sideLaneReachX)
-        val inProtectedZone =
-          inLaneCorridor ||
-            (dxC * dxC + dyCSq < centerClearSq) ||
-            (dxWc * dxWc + dyWcSq < capClearSq) ||
-            (dxEc * dxEc + dyEcSq < capClearSq) ||
-            (dxN * dxN + dyNSq < riftClearSq) ||
-            (dxS * dxS + dySSq < riftClearSq) ||
-            (dxW * dxW + dyCSq < gateClearSq) ||
-            (dxE * dxE + dyCSq < gateClearSq)
-        fractureAlphaMaskBlocked[rowOffset + gx] = !inProtectedZone
-      }
-    }
-
-    fractureAlphaMaskGridSize = gridSize
-    fractureAlphaMaskSourceRef = bitmap
-    fractureAlphaMaskArenaRadius = radius
-    fractureAlphaMaskCenterX = cx
-    fractureAlphaMaskCenterY = cy
+    // Intentional no-op: Fracture collision uses geometric 3-lane corridors, outer station hull, and solid bulkheads.
   }
 
-  internal fun isFractureMaskCellBlocked(wx: Float, wy: Float): Boolean {
+  /**
+   * Returns `true` when `(wx, wy)` with radius `r` hits the solid outer circular Fracture station hull
+   * (`dist + r > arenaRadius - 64f`) or a solid `fractureStationWalls` bulkhead outside the open flyable
+   * corridors (center control ring, middle cross-map lane, inner/outer circular corridors, and cardinal connectors).
+   */
+  fun isFractureCorridorBlocked(wx: Float, wy: Float, r: Float = 0f): Boolean {
     if (!isFractureRulesActive()) return false
-    val gs = fractureAlphaMaskGridSize
-    if (gs <= 0 || fractureAlphaMaskBlocked.size < gs * gs) return false
-    val span = (arenaRadius * 2f).coerceAtLeast(1f)
-    val u = (wx - (arenaCenterX - arenaRadius)) / span
-    val v = (wy - (arenaCenterY - arenaRadius)) / span
-    if (u < 0f || u >= 1f || v < 0f || v >= 1f) return false
-    val gx = (u * gs).toInt().coerceIn(0, gs - 1)
-    val gy = (v * gs).toInt().coerceIn(0, gs - 1)
-    return fractureAlphaMaskBlocked[gy * gs + gx]
-  }
+    val dx = wx - arenaCenterX
+    val dy = wy - arenaCenterY
+    val dist = hypot(dx, dy)
+    val outerHullR = fractureOuterHullRadius()
+    if (dist + r > outerHullR) return true
 
-  private fun isFractureMaskCircleBlocked(cx: Float, cy: Float, r: Float): Boolean {
-    if (isFractureMaskCellBlocked(cx, cy)) return true
-    if (r > 1f) {
-      for (i in 0 until 8) {
-        if (isFractureMaskCellBlocked(cx + fractureRingCos[i] * r, cy + fractureRingSin[i] * r)) {
-          return true
-        }
+    val innerCorridorLimit = (arenaRadius - 72f).coerceAtLeast(580f)
+    val inOpenLane =
+      dist <= fractureCenterRadius * 1.15f ||
+        (dist <= innerCorridorLimit && kotlin.math.abs(dy) <= 175f) ||
+        (dist <= innerCorridorLimit && (kotlin.math.abs(dx) <= 135f || kotlin.math.abs(dy) <= 135f)) ||
+        (dist >= arenaRadius * 0.58f && dist <= innerCorridorLimit)
+    if (inOpenLane) return false
+
+    for (i in 0 until fractureStationWalls.size) {
+      val w = fractureStationWalls[i]
+      val closestX = wx.coerceIn(w.x, w.x + w.w)
+      val closestY = wy.coerceIn(w.y, w.y + w.h)
+      val wdx = wx - closestX
+      val wdy = wy - closestY
+      if (r > 0f) {
+        if (wdx * wdx + wdy * wdy < r * r) return true
+      } else if (wx >= w.x && wx <= w.x + w.w && wy >= w.y && wy <= w.y + w.h) {
+        return true
       }
     }
     return false
   }
 
+  internal fun isFractureMaskCellBlocked(wx: Float, wy: Float): Boolean =
+    isFractureCorridorBlocked(wx, wy, 0f)
+
   fun circleIntersectsWalls(cx: Float, cy: Float, r: Float): Boolean {
     if (isOuterStormWallActive() && hypot(cx - arenaCenterX, cy - arenaCenterY) + r > arenaRadius) return true
-    val useFractureMask = isFractureRulesActive() && fractureAlphaMaskGridSize > 0
+    if (isFractureRulesActive() && isFractureCorridorBlocked(cx, cy, r)) return true
     for (w in walls) {
-      if (useFractureMask && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) continue
       val closestX = cx.coerceIn(w.x, w.x + w.w)
       val closestY = cy.coerceIn(w.y, w.y + w.h)
       val dx = cx - closestX
       val dy = cy - closestY
       if (dx * dx + dy * dy < r * r) return true
-    }
-    if (useFractureMask && isFractureMaskCircleBlocked(cx, cy, r)) {
-      return true
     }
     for (bw in brickWalls) {
       val closestX = cx.coerceIn(bw.x, bw.x + bw.w)
@@ -8337,81 +8240,53 @@ class RiftGameEngine(
       }
     }
 
-    val useFractureMask = isFractureRulesActive() && fractureAlphaMaskGridSize > 0
     for (idx in walls.indices) {
       val w = walls[idx]
-      if (useFractureMask && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) continue
       testBox(w.x - pad, w.y - pad, w.x + w.w + pad, w.y + w.h + pad, idx)
     }
     for (bw in brickWalls) {
       testBox(bw.x - pad, bw.y - pad, bw.x + bw.w + pad, bw.y + bw.h + pad, -1)
     }
-    if (useFractureMask) {
-      val segLen = hypot(dx, dy)
-      val steps = kotlin.math.ceil(segLen / 28f).toInt().coerceIn(1, 32)
-      val gs = fractureAlphaMaskGridSize
-      val span = (arenaRadius * 2f).coerceAtLeast(1f)
-      val originX = arenaCenterX - arenaRadius
-      val originY = arenaCenterY - arenaRadius
-      val checkPad = pad > 4f
-      for (step in 0..steps) {
-        val t = step.toFloat() / steps.toFloat()
-        if (t >= bestT) break
-        val px = x0 + dx * t
-        val py = y0 + dy * t
-        val hitMask =
-          isFractureMaskCellBlocked(px, py) ||
-            (checkPad &&
-              (isFractureMaskCellBlocked(px + pad, py) ||
-                isFractureMaskCellBlocked(px - pad, py) ||
-                isFractureMaskCellBlocked(px, py + pad) ||
-                isFractureMaskCellBlocked(px, py - pad)))
-        if (hitMask) {
-          val gx = (((px - originX) / span) * gs).toInt().coerceIn(0, gs - 1)
-          val gy = (((py - originY) / span) * gs).toInt().coerceIn(0, gs - 1)
-          var nxSum = 0f
-          var nySum = 0f
-          for (oy in -1..1) {
-            val nyIdx = gy + oy
-            if (nyIdx !in 0 until gs) continue
-            for (ox in -1..1) {
-              if (ox == 0 && oy == 0) continue
-              val nxIdx = gx + ox
-              if (nxIdx !in 0 until gs) continue
-              if (fractureAlphaMaskBlocked[nyIdx * gs + nxIdx]) {
-                nxSum -= ox.toFloat()
-                nySum -= oy.toFloat()
-              }
-            }
+    if (isFractureRulesActive()) {
+      val hullR = (fractureOuterHullRadius() - pad).coerceAtLeast(400f)
+      val fx = x0 - arenaCenterX
+      val fy = y0 - arenaCenterY
+      val a = dx * dx + dy * dy
+      if (a > 1e-4f) {
+        val b = 2f * (fx * dx + fy * dy)
+        val c = fx * fx + fy * fy - hullR * hullR
+        val disc = b * b - 4f * a * c
+        if (disc >= 0f) {
+          val sqrtDisc = sqrt(disc)
+          val tHit = (-b + sqrtDisc) / (2f * a)
+          if (tHit in 0f..1f && tHit < bestT) {
+            val hx = x0 + dx * tHit
+            val hy = y0 + dy * tHit
+            val rLen = hypot(hx - arenaCenterX, hy - arenaCenterY).coerceAtLeast(1f)
+            bestT = tHit
+            bestHit =
+              SweptWallImpact(
+                t = tHit,
+                hitX = hx,
+                hitY = hy,
+                normalX = -(hx - arenaCenterX) / rLen,
+                normalY = -(hy - arenaCenterY) / rLen,
+                wallIndex = -1,
+              )
           }
-          var normLen = hypot(nxSum, nySum)
-          val hitNx: Float
-          val hitNy: Float
-          if (normLen > 0.001f) {
-            hitNx = nxSum / normLen
-            hitNy = nySum / normLen
-          } else if (segLen > 0.001f) {
-            hitNx = -dx / segLen
-            hitNy = -dy / segLen
-          } else {
-            val toCx = arenaCenterX - px
-            val toCy = arenaCenterY - py
-            normLen = hypot(toCx, toCy).coerceAtLeast(0.001f)
-            hitNx = toCx / normLen
-            hitNy = toCy / normLen
-          }
-          bestT = t
-          bestHit =
-            SweptWallImpact(
-              t = t,
-              hitX = px,
-              hitY = py,
-              normalX = hitNx,
-              normalY = hitNy,
-              wallIndex = -1,
-            )
-          break
         }
+      } else if (isFractureCorridorBlocked(x1, y1, pad)) {
+        val rLen = hypot(x1 - arenaCenterX, y1 - arenaCenterY).coerceAtLeast(1f)
+        bestT = 0f
+        bestHit =
+          SweptWallImpact(
+            t = 0f,
+            hitX = x0,
+            hitY = y0,
+            normalX = -(x1 - arenaCenterX) / rLen,
+            normalY = -(y1 - arenaCenterY) / rLen,
+            wallIndex = -1,
+          )
       }
     }
     return bestHit
@@ -9068,93 +8943,36 @@ class RiftGameEngine(
   }
 
   private fun resolveShipWallBounce(ship: ShipEntity) {
-    val useFractureMask = isFractureRulesActive() && fractureAlphaMaskGridSize > 0
     for (w in walls) {
-      if (useFractureMask && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) continue
       bounceCircleAgainstRect(ship, w.x, w.y, w.w, w.h)
     }
-    if (useFractureMask) {
-      val r = ship.radius
-      var hitCount = 0
-      var pushX = 0f
-      var pushY = 0f
-      val centerBlocked = isFractureMaskCellBlocked(ship.x, ship.y)
-      for (i in 0 until 8) {
-        val sx = ship.x + fractureRingCos[i] * r
-        val sy = ship.y + fractureRingSin[i] * r
-        if (isFractureMaskCellBlocked(sx, sy)) {
-          hitCount++
-          pushX -= fractureRingCos[i]
-          pushY -= fractureRingSin[i]
-        }
-      }
-      if (centerBlocked || hitCount > 0) {
-        var pushLen = hypot(pushX, pushY)
-        if (pushLen < 0.001f) {
-          val gs = fractureAlphaMaskGridSize
-          val span = (arenaRadius * 2f).coerceAtLeast(1f)
-          val originX = arenaCenterX - arenaRadius
-          val originY = arenaCenterY - arenaRadius
-          val gx0 = (((ship.x - originX) / span) * gs).toInt().coerceIn(0, gs - 1)
-          val gy0 = (((ship.y - originY) / span) * gs).toInt().coerceIn(0, gs - 1)
-          var bestDistSq = Int.MAX_VALUE
-          var foundDx = 0f
-          var foundDy = 0f
-          for (ring in 1..6) {
-            for (oy in -ring..ring) {
-              val nyIdx = gy0 + oy
-              if (nyIdx !in 0 until gs) continue
-              for (ox in -ring..ring) {
-                if (kotlin.math.abs(ox) != ring && kotlin.math.abs(oy) != ring) continue
-                val nxIdx = gx0 + ox
-                if (nxIdx !in 0 until gs) continue
-                if (!fractureAlphaMaskBlocked[nyIdx * gs + nxIdx]) {
-                  val dSq = ox * ox + oy * oy
-                  if (dSq < bestDistSq) {
-                    bestDistSq = dSq
-                    foundDx = ox.toFloat()
-                    foundDy = oy.toFloat()
-                  }
-                }
-              }
-            }
-            if (bestDistSq < Int.MAX_VALUE) break
-          }
-          pushX = foundDx
-          pushY = foundDy
-          pushLen = hypot(pushX, pushY)
-        }
-        if (pushLen < 0.001f) {
-          pushX = arenaCenterX - ship.x
-          pushY = arenaCenterY - ship.y
-          pushLen = hypot(pushX, pushY).coerceAtLeast(0.001f)
-        }
-        val nx = pushX / pushLen
-        val ny = pushY / pushLen
-        val cellWorldSize = (arenaRadius * 2f) / fractureAlphaMaskGridSize.coerceAtLeast(1).toFloat()
-        val pushStep = (cellWorldSize * 0.42f).coerceIn(8f, 22f)
-        var stepCount = 0
-        while (stepCount < 12 && isFractureMaskCircleBlocked(ship.x, ship.y, r)) {
-          ship.x += nx * pushStep
-          ship.y += ny * pushStep
-          stepCount++
-        }
+    for (bw in brickWalls) {
+      bounceCircleAgainstRect(ship, bw.x, bw.y, bw.w, bw.h)
+    }
+    // Fracture Solid Outer Circular Station Hull Containment (arenaRadius - 64f; zero outer storm wall)
+    if (isFractureRulesActive() && isFractureCorridorBlocked(ship.x, ship.y, ship.radius)) {
+      val dxC = ship.x - arenaCenterX
+      val dyC = ship.y - arenaCenterY
+      val distC = hypot(dxC, dyC)
+      val maxHullShipR = (fractureOuterHullRadius() - ship.radius).coerceAtLeast(400f)
+      if (distC > maxHullShipR) {
+        val outNx = dxC / distC.coerceAtLeast(0.001f)
+        val outNy = dyC / distC.coerceAtLeast(0.001f)
+        ship.x = arenaCenterX + outNx * maxHullShipR
+        ship.y = arenaCenterY + outNy * maxHullShipR
         val preVx = ship.vx
         val preVy = ship.vy
-        val dot = preVx * nx + preVy * ny
-        if (dot < 0f) {
+        val dotOut = preVx * outNx + preVy * outNy
+        if (dotOut > 0f) {
           val elast = RiftCalibrationState.wallElasticity
-          ship.vx = (preVx - 2f * dot * nx) * elast
-          ship.vy = (preVy - 2f * dot * ny) * elast
-          triggerWallBounceReaction(ship, nx, ny, preVx, preVy)
+          ship.vx = (preVx - 2f * dotOut * outNx) * elast
+          ship.vy = (preVy - 2f * dotOut * outNy) * elast
+          triggerWallBounceReaction(ship, -outNx, -outNy, preVx, preVy)
           if (ship.isLocalPlayer && hypot(ship.vx, ship.vy) > 45f) {
             sfx.playBounce()
           }
         }
       }
-    }
-    for (bw in brickWalls) {
-      bounceCircleAgainstRect(ship, bw.x, bw.y, bw.w, bw.h)
     }
     // Circular Sector Containment Ring Elastic Bounce (disabled in Fracture — no outer storm wall)
     if (isOuterStormWallActive()) {
