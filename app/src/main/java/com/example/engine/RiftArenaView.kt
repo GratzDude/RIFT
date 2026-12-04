@@ -2,6 +2,8 @@ package com.example.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -545,6 +547,34 @@ class RiftArenaView(
           android.graphics.PorterDuff.Mode.SRC_ATOP,
         )
     }
+
+  private var fractureStationBackdropAttempted: Boolean = false
+  private var fractureStationBackdropBitmap: Bitmap? = null
+  private val fractureBackdropDestRect = RectF()
+  private val fractureBackdropPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+  private fun resolveFractureStationBackdropBitmap(): Bitmap? {
+    if (fractureStationBackdropAttempted) {
+      val cached = fractureStationBackdropBitmap
+      return if (cached != null && !cached.isRecycled) cached else null
+    }
+    fractureStationBackdropAttempted = true
+    val resId = context.resources.getIdentifier("bg_arena_fracture_station_3d", "drawable", context.packageName)
+    if (resId == 0) {
+      fractureStationBackdropBitmap = null
+      return null
+    }
+    val decoded =
+      try {
+        val opts = BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.decodeResource(context.resources, resId, opts)
+      } catch (_: Throwable) {
+        null
+      }
+    fractureStationBackdropBitmap = decoded
+    return decoded
+  }
 
   // Pre-allocated 2.5D Perspective-Extruded Space Obstacle & 3D Ship Roll Paints (Zero GC)
   private val obstacleSideDarkPaint =
@@ -1398,8 +1428,10 @@ class RiftArenaView(
       drawFreeFluxCoreOrb(canvas, viewLeft, viewRight, viewTop, viewBottom)
     }
 
-    // 5. Circular Dynamic-Radius Containment Perimeter + 2.5D Perspective-Extruded Space Obstacles
-    drawCircularContainmentPerimeter(canvas, effectiveCamX, effectiveCamY, viewLeft, viewRight, viewTop, viewBottom)
+    // 5. Circular Dynamic-Radius Containment Perimeter (skipped in Fracture) + 2.5D Space Obstacles
+    if (engine.isOuterStormWallActive()) {
+      drawCircularContainmentPerimeter(canvas, effectiveCamX, effectiveCamY, viewLeft, viewRight, viewTop, viewBottom)
+    }
     for (w in engine.walls) {
       if (fractureModeActive && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) {
         continue
@@ -3457,13 +3489,30 @@ class RiftArenaView(
     val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
     val cx = engine.arenaCenterX
     val cy = engine.arenaCenterY
+    val highGfxBackdrop = if (!RiftSpriteBaker.lowGraphicsMode) resolveFractureStationBackdropBitmap() else null
+    val useHighGfxBackdrop =
+      !RiftSpriteBaker.lowGraphicsMode && highGfxBackdrop != null && !highGfxBackdrop.isRecycled
+    engine.loadFractureStationAlphaMask(if (useHighGfxBackdrop) highGfxBackdrop else null)
 
-    // 1. Connecting Energy Tether between North & South Linked Phase Rifts
+    // 0. High-Graphics Ruined Concentric Rift Station Artwork over Deep-Space Starfield
+    if (useHighGfxBackdrop && highGfxBackdrop != null) {
+      val arenaR = engine.arenaRadius
+      fractureBackdropDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
+      canvas.drawBitmap(highGfxBackdrop, null, fractureBackdropDestRect, fractureBackdropPaint)
+    }
+
+    // 1. Connecting Diagonal Energy Tether between Offset North (Top-Left) & South (Bottom-Right) Phase Rifts
     val nx = engine.fractureNorthRiftX
     val ny = engine.fractureNorthRiftY
     val sx = engine.fractureSouthRiftX
     val sy = engine.fractureSouthRiftY
-    if (nx >= viewLeft - 240f && nx <= viewRight + 240f) {
+    val minTetherX = min(nx, sx)
+    val maxTetherX = max(nx, sx)
+    val minTetherY = min(ny, sy)
+    val maxTetherY = max(ny, sy)
+    if (maxTetherX >= viewLeft - 240f && minTetherX <= viewRight + 240f &&
+      maxTetherY >= viewTop - 240f && minTetherY <= viewBottom + 240f
+    ) {
       anomalyRingPaint.strokeWidth = 7.5f
       anomalyRingPaint.color = Color.argb((38 + (24 * pulse).toInt()).coerceIn(24, 90), 45, 212, 191)
       canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
@@ -3471,21 +3520,116 @@ class RiftArenaView(
       anomalyRingPaint.color = Color.argb((120 + (60 * pulse).toInt()).coerceIn(90, 210), 56, 189, 248)
       canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
 
-      // Animated bi-directional phase energy pulses traveling along the tether
+      // Animated bi-directional phase energy pulses traveling along the diagonal tether
       for (i in 0 until 6) {
         val fracA = ((tSec * 0.28f + i / 6f) % 1f)
+        val pxA = nx + (sx - nx) * fracA
         val pyA = ny + (sy - ny) * fracA
-        if (pyA >= viewTop - 60f && pyA <= viewBottom + 60f) {
+        if (pxA >= viewLeft - 60f && pxA <= viewRight + 60f && pyA >= viewTop - 60f && pyA <= viewBottom + 60f) {
           anomalyFillPaint.color = Color.argb(165, 45, 212, 191)
-          canvas.drawCircle(nx, pyA, 5.5f + 2.5f * pulse, anomalyFillPaint)
+          canvas.drawCircle(pxA, pyA, 5.5f + 2.5f * pulse, anomalyFillPaint)
         }
         val fracB = 1f - fracA
+        val pxB = nx + (sx - nx) * fracB
         val pyB = ny + (sy - ny) * fracB
-        if (pyB >= viewTop - 60f && pyB <= viewBottom + 60f) {
+        if (pxB >= viewLeft - 60f && pxB <= viewRight + 60f && pyB >= viewTop - 60f && pyB <= viewBottom + 60f) {
           anomalyFillPaint.color = Color.argb(145, 56, 189, 248)
-          canvas.drawCircle(nx, pyB, 4.5f + 2.0f * pulse, anomalyFillPaint)
+          canvas.drawCircle(pxB, pyB, 4.5f + 2.0f * pulse, anomalyFillPaint)
         }
       }
+    }
+
+    // 1b. West (Cyan) & East (Amber/Orange) MOBA Team Capacitors with HP rings, bars, and labels
+    val capR = engine.fractureCapacitorRadius
+    val capMaxHp = engine.fractureCapacitorMaxHp.coerceAtLeast(1f)
+    for (capTeam in 0..1) {
+      val capX = if (capTeam == 0) engine.fractureWestCapacitorX else engine.fractureEastCapacitorX
+      val capY = if (capTeam == 0) engine.fractureWestCapacitorY else engine.fractureEastCapacitorY
+      if (capX + capR * 1.8f < viewLeft || capX - capR * 1.8f > viewRight ||
+        capY + capR * 1.8f < viewTop || capY - capR * 1.8f > viewBottom
+      ) {
+        continue
+      }
+      val capHp = (if (capTeam == 0) engine.fractureWestCapacitorHp else engine.fractureEastCapacitorHp).coerceIn(0f, capMaxHp)
+      val hpFrac = (capHp / capMaxHp).coerceIn(0f, 1f)
+      val hpPct = (hpFrac * 100f).roundToInt().coerceIn(0, 100)
+      val primaryCapCol = if (capTeam == 0) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B")
+      val secondaryCapCol = if (capTeam == 0) Color.parseColor("#38BDF8") else Color.parseColor("#FB923C")
+      val coreDarkCol = if (capTeam == 0) Color.rgb(6, 28, 44) else Color.rgb(44, 22, 8)
+
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
+        canvas = canvas,
+        cx = capX,
+        cy = capY,
+        radius = capR * 1.12f,
+        timeSec = tSec * (if (capTeam == 0) 1.0f else -1.0f),
+        outerColor = primaryCapCol,
+        midColor = secondaryCapCol,
+        coreColor = Color.WHITE,
+        opacity = 0.82f,
+        turbulence = 0.85f + (1f - hpFrac) * 0.65f,
+        glowIntensity = 1.18f,
+        borderWeight = 1.15f,
+      )
+
+      // Armored Capacitor Core Structure
+      anomalyFillPaint.color = coreDarkCol
+      canvas.drawCircle(capX, capY, capR * 0.68f, anomalyFillPaint)
+      anomalyFillPaint.color =
+        Color.argb(
+          (140 + (75 * pulse).toInt()).coerceIn(110, 235),
+          Color.red(primaryCapCol),
+          Color.green(primaryCapCol),
+          Color.blue(primaryCapCol),
+        )
+      canvas.drawCircle(capX, capY, capR * (0.28f + 0.08f * hpFrac), anomalyFillPaint)
+      anomalyFillPaint.color = Color.argb(230, 248, 250, 252)
+      canvas.drawCircle(capX, capY, capR * 0.12f, anomalyFillPaint)
+
+      // Rotating inner containment brackets
+      arcRect.set(capX - capR * 0.78f, capY - capR * 0.78f, capX + capR * 0.78f, capY + capR * 0.78f)
+      anomalyRingPaint.strokeWidth = 4.5f
+      anomalyRingPaint.color = secondaryCapCol
+      val capSpin = (tSec * (if (capTeam == 0) 48f else -48f)) % 360f
+      canvas.drawArc(arcRect, capSpin, 70f, false, anomalyRingPaint)
+      canvas.drawArc(arcRect, capSpin + 120f, 70f, false, anomalyRingPaint)
+      canvas.drawArc(arcRect, capSpin + 240f, 70f, false, anomalyRingPaint)
+
+      // Outer 360-degree Health Ring
+      arcRect.set(capX - capR, capY - capR, capX + capR, capY + capR)
+      anomalyRingPaint.strokeWidth = 8.5f
+      anomalyRingPaint.color = Color.argb(95, 15, 23, 42)
+      canvas.drawCircle(capX, capY, capR, anomalyRingPaint)
+      anomalyRingPaint.color = primaryCapCol
+      canvas.drawArc(arcRect, -90f, 360f * hpFrac, false, anomalyRingPaint)
+
+      // Crisp horizontal HP bar above the Capacitor
+      val barHalfW = capR * 0.92f
+      val barH = 14f
+      val barTop = capY - capR - 30f
+      ambientDarknessPaint.color = Color.argb(190, 4, 10, 20)
+      canvas.drawRect(capX - barHalfW, barTop, capX + barHalfW, barTop + barH, ambientDarknessPaint)
+      anomalyFillPaint.color = primaryCapCol
+      canvas.drawRect(
+        capX - barHalfW + 2f,
+        barTop + 2f,
+        capX - barHalfW + 2f + (barHalfW * 2f - 4f) * hpFrac,
+        barTop + barH - 2f,
+        anomalyFillPaint,
+      )
+      wallCyanSeamPaint.strokeWidth = 1.8f
+      wallCyanSeamPaint.color = secondaryCapCol
+      canvas.drawRect(capX - barHalfW, barTop, capX + barHalfW, barTop + barH, wallCyanSeamPaint)
+
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = if (capTeam == 0) "WEST CAPACITOR • $hpPct%" else "EAST CAPACITOR • $hpPct%",
+        worldX = capX,
+        worldY = barTop - 10f,
+        fillColor = primaryCapCol,
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.15f,
+      )
     }
 
     // 2. Contested Center Flux Hold Ring (`fractureCenterRadius`) + `+35% FLUX` Anchor Indicator
@@ -3633,7 +3777,8 @@ class RiftArenaView(
       )
     }
 
-    // 4. Solid Ruined Concentric-Ring Station Bulkhead Segments (always rendered 1:1 over deep space in both High & Low Graphics)
+    // 4. Procedural Solid Ruined Concentric-Ring Station Bulkheads (Low Graphics or artwork fallback only)
+    if (useHighGfxBackdrop) return
     val bulkheads = engine.fractureStationWalls
     val trimAlpha = (155 + (40 * pulse).toInt()).coerceIn(135, 210)
     for (i in 0 until bulkheads.size) {
@@ -3916,10 +4061,10 @@ class RiftArenaView(
       val vh = height.toFloat()
       val screenX = currentRenderPivotX + (worldX - currentRenderCamX) * safeScale
       val screenY = currentRenderPivotY + (worldY - currentRenderCamY) * safeScale
-      val halfTextScreenW = (shipLabelFillPaint.measureText(text) * safeScale) * 0.5f
-      val padX = max(100f * dpDensity, halfTextScreenW)
-      val padY = 64f * dpDensity
-      if (screenX > -padX && screenX < vw + padX && screenY > -padY && screenY < vh + padY) {
+      val nearEdgePadPx = 24f * dpDensity
+      if (screenX in -nearEdgePadPx..(vw + nearEdgePadPx) &&
+        screenY in -nearEdgePadPx..(vh + nearEdgePadPx)
+      ) {
         var clampedScreenX = screenX
         var clampedScreenY = screenY
         val guardLeftX = vw * 0.72f
@@ -4322,6 +4467,7 @@ class RiftArenaView(
     viewTop: Float,
     viewBottom: Float,
   ) {
+    if (!engine.isOuterStormWallActive()) return
     val cx = engine.arenaCenterX
     val cy = engine.arenaCenterY
     val r = engine.arenaRadius

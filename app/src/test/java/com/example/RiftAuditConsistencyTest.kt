@@ -2157,11 +2157,11 @@ class RiftAuditConsistencyTest {
       testEngine.fractureStationWalls.isNotEmpty(),
     )
 
-    // Linked North / South Phase Rift coordinates must stay symmetric at arenaCenterY +/- arenaRadius * 0.72f
-    assertEquals(testEngine.arenaCenterX, testEngine.fractureNorthRiftX, 0.5f)
-    assertEquals(testEngine.arenaCenterY - testEngine.arenaRadius * 0.72f, testEngine.fractureNorthRiftY, 0.5f)
-    assertEquals(testEngine.arenaCenterX, testEngine.fractureSouthRiftX, 0.5f)
-    assertEquals(testEngine.arenaCenterY + testEngine.arenaRadius * 0.72f, testEngine.fractureSouthRiftY, 0.5f)
+    // Linked North (top-left) / South (bottom-right) Phase Rift coordinates are offset from cross-map lanes
+    assertEquals(testEngine.arenaCenterX - testEngine.arenaRadius * 0.28f, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY - testEngine.arenaRadius * 0.48f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(testEngine.arenaCenterX + testEngine.arenaRadius * 0.28f, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY + testEngine.arenaRadius * 0.48f, testEngine.fractureSouthRiftY, 0.5f)
 
     // Place Freq 0 local pilot inside contested center ring and move all other ships outside center ring
     val cx = testEngine.arenaCenterX
@@ -2628,6 +2628,153 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must contain Build #222", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 222 })
     assertTrue("Changelog must preserve Build #221", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 221 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build223_fractureMobaCapacitors_andMaskBarriers_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+    testEngine.walls.retainAll { it.style == com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER }
+    testEngine.brickWalls.clear()
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Verify West & East Capacitors exist at arenaCenterX +/- arenaRadius * 0.74f with 25,000 HP
+    assertEquals(25000f, testEngine.fractureCapacitorMaxHp, 0.1f)
+    assertEquals(cx - r * 0.74f, testEngine.fractureWestCapacitorX, 0.5f)
+    assertEquals(cy, testEngine.fractureWestCapacitorY, 0.5f)
+    assertEquals(cx + r * 0.74f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals(cy, testEngine.fractureEastCapacitorY, 0.5f)
+    assertEquals(25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+    assertEquals(25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    // 2. Verify offset Phase Rifts (top-left and bottom-right) & no outer storm wall in Fracture
+    assertEquals(cx - r * 0.28f, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(cy - r * 0.48f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(cx + r * 0.28f, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(cy + r * 0.48f, testEngine.fractureSouthRiftY, 0.5f)
+    assertFalse("Outer storm wall must be disabled in Fracture", testEngine.isOuterStormWallActive())
+
+    // 3. Verify center ring gives 1.35f Flux boost with ZERO passive point tick generation
+    val pilot = testEngine.localPlayer
+    pilot.freq = 0
+    pilot.respawnTimer = 0f
+    pilot.x = cx
+    pilot.y = cy
+    pilot.vx = 0f
+    pilot.vy = 0f
+    for (s in testEngine.ships) {
+      if (s.id == pilot.id) continue
+      s.respawnTimer = 0f
+      s.x = cx - r * 0.60f
+      s.y = cy - r * 0.60f
+      s.vx = 0f
+      s.vy = 0f
+    }
+    testEngine.fractureWestScore = 0f
+    testEngine.fractureEastScore = 0f
+    repeat(10) {
+      pilot.x = cx
+      pilot.y = cy
+      testEngine.stepSimulation(0.10f)
+    }
+    assertEquals("West team holding center must own center ring", 0, testEngine.fractureHolderFreq)
+    assertEquals(1.35f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+    assertEquals("Center ring must generate zero West score ticks", 0f, testEngine.fractureWestScore, 0.001f)
+    assertEquals("Center ring must generate zero East score ticks", 0f, testEngine.fractureEastScore, 0.001f)
+
+    // 4. Verify outer storm wall does not bounce ships past arenaRadius in Fracture
+    pilot.x = cx + r + 120f
+    pilot.y = cy - 420f
+    pilot.vx = 200f
+    pilot.vy = 0f
+    testEngine.stepSimulation(0.05f)
+    assertTrue("Ship beyond arenaRadius must not be bounced back by outer storm wall in Fracture", pilot.x > cx + r + 100f)
+
+    // 5. Verify destroying enemy East Capacitor wins match, awards +85 Shards & +30 Resonance, and resets Capacitor HP
+    val startShards = testEngine.riftShards
+    val startResonance = testEngine.liveResonance
+    // Friendly fire against West Capacitor must deal 0 damage
+    testEngine.damageFractureCapacitor(targetTeamFreq = 0, attacker = pilot, rawDamage = 5000f)
+    assertEquals("Friendly fire must not damage own Capacitor", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+    // Enemy damage against East Capacitor reduces HP and destroying it triggers victory + clean reset
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = pilot, rawDamage = 10000f)
+    assertEquals(15000f, testEngine.fractureEastCapacitorHp, 0.1f)
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = pilot, rawDamage = 15000f)
+    assertEquals("Destroying enemy Capacitor must award +85 Rift Shards", startShards + 85L, testEngine.riftShards)
+    assertTrue("Destroying enemy Capacitor must award +30 Resonance", testEngine.liveResonance >= startResonance + 30)
+    assertTrue(
+      "Victory banner must announce Fracture Victory",
+      testEngine.highBountyShutdownBanner?.contains("FRACTURE VICTORY", ignoreCase = true) == true,
+    )
+    assertEquals("Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    // 6. Verify bitmap alpha mask blocks opaque mid-ring barriers while keeping center ring & middle lane open
+    val bmpSize = 160
+    val bmp = android.graphics.Bitmap.createBitmap(bmpSize, bmpSize, android.graphics.Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(android.graphics.Color.TRANSPARENT)
+    val opaqueWallColor = android.graphics.Color.argb(255, 76, 138, 182)
+    // Paint opaque barrier strip in upper-right mid-ring (gx 104..120, gy 40..56), clear of center/lanes/rifts/capacitors
+    for (gy in 40..56) {
+      for (gx in 104..120) {
+        bmp.setPixel(gx, gy, opaqueWallColor)
+      }
+    }
+    // Paint opaque strip across center ring and middle lane to verify protected carving keeps them open
+    for (gy in 76..84) {
+      for (gx in 40..120) {
+        bmp.setPixel(gx, gy, opaqueWallColor)
+      }
+    }
+
+    try {
+      testEngine.loadFractureStationAlphaMask(bmp)
+
+      val originX = cx - r
+      val originY = cy - r
+      val span = r * 2f
+
+      val barrierWx = originX + ((112.5f / bmpSize.toFloat()) * span)
+      val barrierWy = originY + ((48.5f / bmpSize.toFloat()) * span)
+      assertTrue(
+        "circleIntersectsWalls must return true on opaque Fracture station barrier strip",
+        testEngine.circleIntersectsWalls(barrierWx, barrierWy, 24f),
+      )
+
+      val voidWx = originX + ((48.5f / bmpSize.toFloat()) * span)
+      val voidWy = originY + ((112.5f / bmpSize.toFloat()) * span)
+      assertFalse(
+        "circleIntersectsWalls must return false in transparent Fracture void lanes",
+        testEngine.circleIntersectsWalls(voidWx, voidWy, 24f),
+      )
+
+      assertFalse(
+        "Protected center Flux ring must remain unblocked even if artwork has opaque pixels at center",
+        testEngine.isFractureMaskCellBlocked(cx, cy),
+      )
+      assertFalse(
+        "Protected middle cross-map lane must remain unblocked even if artwork has opaque pixels along center Y",
+        testEngine.isFractureMaskCellBlocked(cx + r * 0.35f, cy),
+      )
+    } finally {
+      bmp.recycle()
+    }
+
+    // 7. Verify Build #223 version lockstep and cumulative changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 223", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 223)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #223", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 223 })
+    assertTrue("Changelog must preserve Build #222", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 222 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
 }

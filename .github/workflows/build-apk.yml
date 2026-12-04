@@ -79,7 +79,7 @@ jobs:
 
           def target_edge_for_stem(stem: str) -> int:
               if stem.startswith("bg_arena_"):
-                  return 1024
+                  return 2048
               if stem.startswith("ship_"):
                   return 256
               if stem.startswith("station_"):

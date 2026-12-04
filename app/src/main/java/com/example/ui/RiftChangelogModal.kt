@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 222
+const val CURRENT_RIFT_BUILD_VERSION = 223
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 223,
+      versionTag = "v1.0.223 // BUILD #223",
+      releaseDate = "Dec 4, 2026",
+      headline = "Fracture MOBA Capacitor Mode, New Station Artwork + Pixel-Masked Solid Barriers, Offset Phase Rifts & No Outer Storm Wall",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Fracture MOBA Team Capacitors & Center Flux Control Point: Added 25,000 HP West (cyan) and East (amber) Team Capacitors with health rings, overhead bars, and full weapon/drone/ship damage support—destroying the opposing Capacitor wins the Fracture match (+85 Rift Shards & +30 Resonance), while holding the center control ring provides the +35% Flux recharge benefit with zero passive score ticking.",
+          "Offset Linked Phase Rifts & No Outer Storm Wall: Moved Fracture's linked Phase Rifts offset left (top) and offset right (bottom) with a diagonal energy tether away from direct lanes, and removed the outer Rift storm wall boundary physics and lightning in Fracture mode.",
+          "2048px Station Artwork, Pixel-Masked Solid Barriers & Off-Screen Banner Guard: Upgraded bg_arena_ auto-filing to 2048px, backed High-Graphics Fracture station artwork with a 160x160 alpha-masked collision grid carving open lanes, Capacitors, Phase Rifts, and the center ring (with procedural bulkhead fallback in Low Graphics), and restricted overhead banner clamping strictly to banners on or within 24dp of the screen.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 222,
       versionTag = "v1.0.222 // BUILD #222",
       releaseDate = "Dec 4, 2026",
       headline = "Active-Match Overwatch Title & Telemetry Sync + 1:1 Ship-Centered Anti-Cheat Camera Lock in Team Matches",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH LOCK",
       accentColorHex = "#38BDF8",
       highlights =
         listOf(
