@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 218
+const val CURRENT_RIFT_BUILD_VERSION = 219
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 219,
+      versionTag = "v1.0.219 // BUILD #219",
+      releaseDate = "Dec 3, 2026",
+      headline = "Umbra Nanites Primary (Stacking Damage Over Time with Capped DPS) & Rift Frame Parity",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#C084FC",
+      highlights =
+        listOf(
+          "Umbra Nanites Primary & Rift Frame Parity: Added the Nanites primary weapon (12 Pts, 14 Flux, 2x26 hit damage, 0.14s cooldown, 980 px/s) to both Umbra and the modular Rift Frame arsenal while maintaining exact 100-Point Parity and Umbra's Stealth Cloak + 0-Flux Decloak EMP secondary.",
+          "Stacking Nanites Burn with Hard DPS Cap: Each unshielded Nanites hit adds +1 stack up to a hard cap of 6 stacks, ticking every 0.50s for 18 DPS per stack (108 max DoT DPS over 3.5s) and refreshing the target's 1.50s 25% Under Fire recharge tier while burning.",
+          "Zero-Allocation Cleanup & RIFT AI Sync: Cleared active Nanites stacks cleanly on timer expiry, elimination, or respawn, synced #rift-ai documentation with Umbra's Nanites mechanics, and verified stack capping and DoT math in unit tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 218,
       versionTag = "v1.0.218 // BUILD #218",
       releaseDate = "Dec 3, 2026",
       headline = "Fracture Top HUD Readout, +35% Flux Anchor Indicator, Tactical Codex & RIFT AI Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE HUD & CODEX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

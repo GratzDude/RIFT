@@ -37,11 +37,11 @@ FLIGHT, CONTROLS & 3-TIER COMBAT FLUX RECHARGE:
 1. Pulsar (id=1) — Interceptor. Primary: 1-Bounce Rail-Laser (1x175 DMG, 1 bounce, +10% bank bonus). Secondary: Phase Dash (320 Flux, 135px blink, 0.65s shield, +35% speed/damage on next shot).
 2. Quasar (id=4) — Heavy Vanguard. Primary: Heavy Twin Plasma (2x124 DMG, 0 bounces). Secondary: Siege Warhead (520 Flux, 780 DMG, 1 bounce, tap mid-flight to detonate).
 3. Orion (id=5) — Assault Striker. Primary: Parallel Autocannon (2x78 DMG, 0 bounces). Secondary: Always-On 4-Bolt Multi-Fan passive secondary (0 Flux, permanently active — never turns off; upgrades to 5-stream overdrive when carrying Multi-Shot crate ammo).
-4. Umbra (id=6) — Stealth Recon. Primary: Ion Needler (2x68 DMG, 0 bounces). Secondary: Stealth Cloak (36 Flux/s) + 0-Flux Decloak EMP (-25% Max Flux capped at 650, 2.0s recharge lock; taking fire breaks cloak without firing EMP).
+4. Umbra (id=6) — Stealth Recon. Primary: Nanites (2x26 DMG hit, 0 bounces, +1 stack per hit up to 6 stacks / 108 DoT DPS over 3.5s, refreshing 1.50s 25% damaged recharge). Secondary: Stealth Cloak (36 Flux/s, 4.5s CD) + 0-Flux Decloak EMP (-25% Max Flux capped at 650, 2.0s recharge lock; taking fire breaks cloak without firing EMP).
 5. Solaris (id=7) — Fleet Support. Primary: Tri-Prism Splitter (3x53 DMG, 0 bounces). Secondary: Flux Conduit Field (320 Flux, 240px allied +110 Flux/s for 8.0s, zero enemy benefit).
 6. Manta (id=8) — Area Denial. Primary: Scatter Blaster (4x46 DMG close-quarters spread, 0 bounces). Secondary: Magnetic Proximity Mines (280 Flux, 620 DMG, 165px lunge, max 6, +1 starting Repel).
 7. Eclipse (id=9) — Zone Interdictor. Primary: Ricochet Pulse (2x80 DMG, 1 bounce, +10% bank bonus). Secondary: Two-Way Stasis Dome (320 Flux, 275px containment dome, 6.0s).
-8. Rift Frame (id=10) — Custom 100-Point Modular Hull (Frames A–E, click-only Hangar drydock with 5 Hull Stat Dials, 8 Primaries, and 15 Secondaries, plus Side-by-Side Weapon Compare and a 1:1 live Mini-Rift preview).
+8. Rift Frame (id=10) — Custom 100-Point Modular Hull (Frames A–E, click-only Hangar drydock with 5 Hull Stat Dials, 9 Primaries including Nanites, and 15 Secondaries, plus Side-by-Side Weapon Compare and a 1:1 live Mini-Rift preview).
 
 CLOSED 2 x ACTIVE SHIPS SUPPLY CRATE ECONOMY & EXACT 13-CRATE POOL (100% WEIGHT):
 - Closed Conservation Economy: Total active buffs (playfield crates + held ship buffs) are conserved at 2 x active ships (minimum 6 in live modes, minimum 12 in Practice Rift). Eliminated ships drop a visible crate beside their wreckage; shattering a Crystal Asteroid guarantees a visible Supply Pod drop; AI bots avoid hoarding extra crates once holding 2 buffs unless below 55% Flux.

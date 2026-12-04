@@ -376,6 +376,13 @@ data class ShipEntity(
   var lifeLastKillerShipId: Int = 0,
   var lifeLastKillerShipName: String = "",
   var lifeLastKillerWeaponLabel: String = "",
+  var naniteStacks: Int = 0,
+  var naniteTimerSec: Float = 0f,
+  var naniteTickAccumSec: Float = 0f,
+  var naniteSourceId: String = "",
+  var naniteSourceCallsign: String = "",
+  var naniteSourceShipLabel: String = "Umbra",
+  var naniteSourceIsHuman: Boolean = false,
 ) {
   var empDisableTimer: Float
     get() = empTimer
@@ -424,6 +431,7 @@ data class BulletEntity(
   val ownerShipLabel: String = "Pulsar",
   val weaponLabel: String = "Primary Blaster",
   val triggeredByShipId: String = "",
+  val primaryArchetype: String = "",
 )
 
 data class BombEntity(
@@ -1979,6 +1987,7 @@ class RiftGameEngine(
     localPlayer.afterburning = false
     localPlayer.primaryAttackRegenTimer = 0f
     localPlayer.damagedRegenTimer = 0f
+    clearNaniteDebuff(localPlayer)
     clearShipToggleBuffs(localPlayer, clearSlotIfActive = true)
     spectatingTargetShipId = ""
     if (isTeamBasedRankedMode() || !hasActiveSafeZone()) {
@@ -2110,7 +2119,7 @@ class RiftGameEngine(
     val dtPct = customCfg?.let { com.example.data.snapCustomFivePercentScale(it.damageTakenScalePct) } ?: 100
     val fcPct = customCfg?.let { com.example.data.snapCustomFivePercentScale(it.weaponFluxCostScalePct) } ?: 100
     val sid = ship.spec.id.coerceIn(1, 10)
-    val primaryArchetype = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(sid)
+    val primaryArchetype = RiftCodex.resolvePrimaryArchetypeForSpec(ship.spec)
     val frameCode =
       if (sid == 10) {
         val slot = RiftCodex.activeCustomShipSlot
@@ -6030,9 +6039,16 @@ class RiftGameEngine(
       }
 
     // Determine streams, spread, and per-stream damage according to exact Class & Multi-Shot rules:
+    val bulletPrimaryArchetype = RiftCodex.resolvePrimaryArchetypeForSpec(spec)
+    val basePrimaryDamage =
+      if (bulletPrimaryArchetype == "NANITE_SWARM" && kotlin.math.abs(spec.primaryDamage - 30f) < 0.01f) {
+        RiftCodex.getPrimaryWeaponStats("NANITE_SWARM").damagePerBolt
+      } else {
+        spec.primaryDamage
+      }
     var streams = spec.primaryStreams
     var spread = spec.primarySpreadRad
-    var damagePerBolt = spec.primaryDamage * overchargeMult
+    var damagePerBolt = basePrimaryDamage * overchargeMult
     var useParallelTwin = spec.isParallelTwin
 
     if (ship.spec.supportsNativeMultifire) {
@@ -6040,7 +6056,7 @@ class RiftGameEngine(
         // Native Multi-Shot ship WITH Shot-Limited Multi-Shot crate -> +25% bonus damage / 5-stream overdrive!
         ship.multiShotCharges--
         if (ship.isLocalPlayer) buffVersion++
-        val totalBaseDmg = spec.primaryDamage * spec.primaryStreams * 1.25f * overchargeMult
+        val totalBaseDmg = basePrimaryDamage * spec.primaryStreams * 1.25f * overchargeMult
         streams = 5
         spread = 0.085f
         damagePerBolt = totalBaseDmg / 5f
@@ -6050,13 +6066,13 @@ class RiftGameEngine(
           // 5-Twinfang Native Multi-Shot ON -> 4-bolt fan with proportional damage split (50% per bolt = 100% total)
           streams = 4
           spread = 0.075f
-          damagePerBolt = (spec.primaryDamage * 0.50f) * overchargeMult
+          damagePerBolt = (basePrimaryDamage * 0.50f) * overchargeMult
           useParallelTwin = false
         } else {
           // 3-Suppressor (or Rift Frame Native Split) -> 3 spread streams where each deals exact 1/3 (33.3%) damage at 0 extra Flux cost
           streams = 3
           spread = 0.095f
-          damagePerBolt = (spec.primaryDamage / 3.0f) * overchargeMult
+          damagePerBolt = (basePrimaryDamage / 3.0f) * overchargeMult
           useParallelTwin = false
         }
       }
@@ -6069,7 +6085,7 @@ class RiftGameEngine(
       if (ship.isLocalPlayer) buffVersion++
       streams = spec.primaryStreams + 2
       spread = max(0.09f, spec.primarySpreadRad * 1.5f)
-      damagePerBolt = spec.primaryDamage * 0.60f * overchargeMult
+      damagePerBolt = basePrimaryDamage * 0.60f * overchargeMult
       useParallelTwin = false
     }
 
@@ -6108,6 +6124,7 @@ class RiftGameEngine(
             isHeavyBurst = bounces > 0 || overcharged,
             ownerShipLabel = shipLbl,
             weaponLabel = wepLbl,
+            primaryArchetype = bulletPrimaryArchetype,
           ),
         )
       }
@@ -6145,6 +6162,7 @@ class RiftGameEngine(
           isHeavyBurst = bounces > 0 || overcharged,
           ownerShipLabel = shipLbl,
           weaponLabel = wepLbl,
+          primaryArchetype = bulletPrimaryArchetype,
         ),
       )
     }
@@ -8931,6 +8949,34 @@ class RiftGameEngine(
     }
   }
 
+  internal fun clearNaniteDebuff(ship: ShipEntity) {
+    ship.naniteStacks = 0
+    ship.naniteTimerSec = 0f
+    ship.naniteTickAccumSec = 0f
+    ship.naniteSourceId = ""
+    ship.naniteSourceCallsign = ""
+    ship.naniteSourceShipLabel = "Umbra"
+    ship.naniteSourceIsHuman = false
+  }
+
+  internal fun applyNaniteHitStack(
+    target: ShipEntity,
+    sourceId: String,
+    sourceCallsign: String,
+    sourceShipLabel: String = "Umbra",
+    sourceIsHuman: Boolean = false,
+  ) {
+    if (target.respawnTimer > 0f || target.phaseShieldTimer > 0f || target.phaseDashTimer > 0f) return
+    if (isInsideSafeZone(target.x, target.y)) return
+    target.naniteStacks = (target.naniteStacks + 1).coerceAtMost(6)
+    target.naniteTimerSec = 3.5f
+    target.damagedRegenTimer = max(target.damagedRegenTimer, 1.50f)
+    target.naniteSourceId = sourceId
+    target.naniteSourceCallsign = sourceCallsign
+    target.naniteSourceShipLabel = sourceShipLabel.ifBlank { "Umbra" }
+    target.naniteSourceIsHuman = sourceIsHuman
+  }
+
   internal fun applyProjectileDamage(
     target: ShipEntity,
     attackerId: String,
@@ -9158,6 +9204,7 @@ class RiftGameEngine(
       }
       target.primaryAttackRegenTimer = 0f
       target.damagedRegenTimer = 0f
+      clearNaniteDebuff(target)
       target.isCloaked = false
       target.sniperOverchargeReady = false
       target.rocketBoostTimer = 0f
@@ -9621,6 +9668,7 @@ class RiftGameEngine(
   }
 
   private fun handleRankedModeShipEliminated(victim: ShipEntity, attacker: ShipEntity?) {
+    clearNaniteDebuff(victim)
     clearShipToggleBuffs(victim, clearSlotIfActive = true)
 
     // 1. Mode 3: FLUX_CORE — Eject Flux Core at 1,650 px/s upon carrier elimination
@@ -10109,6 +10157,7 @@ class RiftGameEngine(
     target.deaths++
     target.primaryAttackRegenTimer = 0f
     target.damagedRegenTimer = 0f
+    clearNaniteDebuff(target)
     target.playfieldIdleTimer = 0f
     target.safeZoneStayTimer = 0f
     target.isIdleDraining = false
@@ -10223,6 +10272,7 @@ class RiftGameEngine(
     target.specialWeaponType = "NONE"
     target.specialWeaponCharges = 0
     target.specialWeaponStacks = 0
+    clearNaniteDebuff(target)
     clearShipToggleBuffs(target, clearSlotIfActive = true)
     target.maxFlux = target.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
     target.hasBouncingBulletsUpgrade = false
@@ -12311,6 +12361,7 @@ class RiftGameEngine(
           s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
           s.primaryAttackRegenTimer = 0f
           s.damagedRegenTimer = 0f
+          clearNaniteDebuff(s)
           s.safeZoneStayTimer = 0f
           s.safeZoneLockoutTimer = 0f
           s.playfieldIdleTimer = 0f
@@ -12524,6 +12575,38 @@ class RiftGameEngine(
         } else if (s.phaseShieldTimer > 0f) {
           s.phaseShieldTimer = max(0f, s.phaseShieldTimer - dt)
         }
+      }
+
+      if (s.naniteStacks > 0 && s.naniteTimerSec > 0f) {
+        s.naniteTimerSec = max(0f, s.naniteTimerSec - dt)
+        s.naniteTickAccumSec += dt
+        while (s.naniteTickAccumSec >= 0.4999f && s.naniteStacks > 0 && s.respawnTimer <= 0f) {
+          s.naniteTickAccumSec = max(0f, s.naniteTickAccumSec - 0.50f)
+          val clampedStacks = s.naniteStacks.coerceAtMost(6)
+          val naniteTickDamage = clampedStacks * 9f
+          if (!currentlyInSafe) {
+            s.damagedRegenTimer = max(s.damagedRegenTimer, 1.50f)
+          }
+          applyProjectileDamage(
+            target = s,
+            attackerId = s.naniteSourceId.ifBlank { "nanite_dot" },
+            attackerIsHuman = s.naniteSourceIsHuman,
+            rawDamage = naniteTickDamage,
+            impactAngle = s.angle,
+            isHeavyImpact = false,
+            isEmp = false,
+            attackerShipLabel = s.naniteSourceShipLabel.ifBlank { "Umbra" },
+            weaponLabel = "Nanites (${clampedStacks}x)",
+          )
+        }
+        if (s.naniteTimerSec <= 0f || s.respawnTimer > 0f) {
+          clearNaniteDebuff(s)
+        }
+        if (s.respawnTimer > 0f) {
+          continue
+        }
+      } else if (s.naniteStacks > 0) {
+        clearNaniteDebuff(s)
       }
 
       val isCarrierOfFluxCore =
@@ -13350,6 +13433,11 @@ class RiftGameEngine(
         if (!(isInLobbyStaging && s.isLocalPlayer) && !isBulletAlliedWithShip(b, s) && s.respawnTimer <= 0f) {
           if (hypot(s.x - b.x, s.y - b.y) < s.radius + bulletHitPadding) {
             val incAngle = atan2(b.y - s.y, b.x - s.x)
+            val canApplyNanites =
+              b.primaryArchetype == "NANITE_SWARM" &&
+                s.phaseShieldTimer <= 0f &&
+                s.phaseDashTimer <= 0f &&
+                !isInsideSafeZone(s.x, s.y)
             applyProjectileDamage(
               target = s,
               attackerId = b.ownerId,
@@ -13363,6 +13451,15 @@ class RiftGameEngine(
               stationTriggeredByShipId = b.triggeredByShipId,
               isBankShot = b.bouncesUsed > 0,
             )
+            if (canApplyNanites && s.respawnTimer <= 0f) {
+              applyNaniteHitStack(
+                target = s,
+                sourceId = b.ownerId,
+                sourceCallsign = b.ownerCallsign,
+                sourceShipLabel = b.ownerShipLabel,
+                sourceIsHuman = b.ownerIsHuman,
+              )
+            }
             bullets.removeAt(i)
             break
           }
@@ -15520,6 +15617,7 @@ class RiftGameEngine(
           val customSpd = currentCustomGame?.speedMult ?: 1.0f
           for (s in ships) {
             if (s.respawnTimer > 0f) continue
+            if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
             val dx = s.x - anom.x
             val dy = s.y - anom.y
             val dist = hypot(dx, dy).coerceAtLeast(0.01f)
@@ -15650,6 +15748,7 @@ class RiftGameEngine(
 
           for (s in ships) {
             if (s.respawnTimer > 0f) continue
+            if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
             val dx = anom.x - s.x
             val dy = anom.y - s.y
             val dist = hypot(dx, dy).coerceAtLeast(0.01f)

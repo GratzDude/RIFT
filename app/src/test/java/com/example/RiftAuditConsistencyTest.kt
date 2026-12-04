@@ -2261,7 +2261,198 @@ class RiftAuditConsistencyTest {
     assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 218", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 218)
     assertTrue("Changelog must contain Build #217", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 217 })
     assertTrue("Changelog must contain Build #218", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 218 })
-    assertEquals("Latest changelog entry must be Build #218", 218, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build219_umbraNanites_stackCapAndDoT() {
+    // 1. Verify NANITE_SWARM canonical primary spec and Umbra (#6) / Rift Frame parity
+    val naniteStats = RiftCodex.getPrimaryWeaponStats("NANITE_SWARM")
+    assertEquals("NANITE_SWARM", naniteStats.id)
+    assertEquals("Nanites", naniteStats.title)
+    assertEquals("NANITES", naniteStats.shortLabel)
+    assertEquals(12, naniteStats.pointCost)
+    assertEquals(2, naniteStats.streams)
+    assertEquals(26f, naniteStats.damagePerBolt, 0.01f)
+    assertEquals(0.14f, naniteStats.cooldown, 0.001f)
+    assertEquals(14f, naniteStats.fluxCost, 0.01f)
+    assertEquals(980f, naniteStats.speed, 0.01f)
+    assertEquals(0.035f, naniteStats.spreadRad, 0.001f)
+    assertEquals(0, naniteStats.bounces)
+    assertTrue(
+      "Rift Frame PRIMARY_OPTIONS must include NANITE_SWARM",
+      CustomShipLoadoutSlot.PRIMARY_OPTIONS.any { it.id == "NANITE_SWARM" },
+    )
+
+    RiftCodex.resetShipsToDefaults()
+    val umbra = RiftCodex.getShipById(6)
+    assertEquals("NANITE_SWARM", RiftCodex.resolvePrimaryArchetypeForSpec(umbra))
+    assertEquals("Nanites", umbra.primaryTitle)
+    assertEquals("NANITES", umbra.primaryShortLabel)
+    assertEquals(12, umbra.primaryPts)
+    assertEquals(26f, umbra.primaryDamage, 0.01f)
+    assertEquals("CLOAK_EMP", umbra.bombType)
+    assertEquals("Umbra must maintain exact 100-Point Parity", 100, umbra.totalAllocatedPoints)
+
+    // 2. Verify live NANITE_SWARM projectile hits apply +1 stack up to hard cap of 6, blocked by Emergence Shield
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+    testEngine.greens.clear()
+
+    val attacker = testEngine.localPlayer
+    val target = testEngine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }.copy(isHuman = true)
+    testEngine.ships.clear()
+    testEngine.ships.add(attacker)
+    testEngine.ships.add(target)
+    attacker.spec = umbra
+    attacker.shipId = 6
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    attacker.phaseShieldTimer = 0f
+    attacker.x = 1800f
+    attacker.y = 1800f
+    attacker.vx = 0f
+    attacker.vy = 0f
+
+    target.freq = 1
+    target.respawnTimer = 0f
+    target.x = 2000f
+    target.y = 1800f
+    target.vx = 0f
+    target.vy = 0f
+    target.maxFlux = 4000f
+    target.flux = 4000f
+    target.damageShieldStacks = 0
+    target.empTimer = 0f
+    target.phaseDashTimer = 0f
+
+    // Emergence Shield must block Nanite stack application completely
+    target.phaseShieldTimer = 2.0f
+    testEngine.bullets.clear()
+    testEngine.bullets.add(
+      com.example.engine.BulletEntity(
+        ownerId = attacker.id,
+        ownerShipId = 6,
+        ownerCallsign = attacker.callsign,
+        ownerSyndicateTag = attacker.syndicateTag,
+        ownerArmadaName = attacker.armadaName,
+        ownerIsHuman = true,
+        freq = attacker.freq,
+        x = target.x,
+        y = target.y,
+        vx = 980f,
+        vy = 0f,
+        damage = 26f,
+        bouncesLeft = 0,
+        life = 1.5f,
+        color = android.graphics.Color.CYAN,
+        ownerShipLabel = "Umbra",
+        weaponLabel = "Nanites",
+        primaryArchetype = "NANITE_SWARM",
+      )
+    )
+    testEngine.stepSimulation(0.01f)
+    assertEquals("Emergence Shield must block Nanite stacks", 0, target.naniteStacks)
+
+    // Unshielded hits add +1 stack per hit and clamp strictly at 6 stacks
+    target.phaseShieldTimer = 0f
+    repeat(10) {
+      target.x = 2000f
+      target.y = 1800f
+      target.vx = 0f
+      target.vy = 0f
+      target.flux = 4000f
+      testEngine.bullets.add(
+        com.example.engine.BulletEntity(
+          ownerId = attacker.id,
+          ownerShipId = 6,
+          ownerCallsign = attacker.callsign,
+          ownerSyndicateTag = attacker.syndicateTag,
+          ownerArmadaName = attacker.armadaName,
+          ownerIsHuman = true,
+          freq = attacker.freq,
+          x = target.x,
+          y = target.y,
+          vx = 980f,
+          vy = 0f,
+          damage = 26f,
+          bouncesLeft = 0,
+          life = 1.5f,
+          color = android.graphics.Color.CYAN,
+          ownerShipLabel = "Umbra",
+          weaponLabel = "Nanites",
+          primaryArchetype = "NANITE_SWARM",
+        )
+      )
+      testEngine.stepSimulation(0.01f)
+    }
+    assertEquals("Nanite stacks must clamp at hard cap of 6", 6, target.naniteStacks)
+    assertTrue("Nanite duration must refresh close to 3.5s", target.naniteTimerSec >= 3.4f)
+    assertTrue("Nanite hit must stamp 1.50s 25% Under Fire recharge timer", target.damagedRegenTimer >= 1.45f)
+
+    // 3. Verify 6-stack DoT deals exact 108 DPS (54 per 0.50s tick) with EMP locking regen so net Flux loss is exact
+    attacker.x = 5600f
+    attacker.y = 5600f
+    testEngine.bullets.clear()
+    testEngine.bombs.clear()
+    target.empTimer = 5.0f
+    target.naniteTimerSec = 3.5f
+    target.naniteTickAccumSec = 0f
+    target.currentLifeDamageTaken = 0f
+    target.flux = 3000f
+    target.x = 2000f
+    target.y = 1800f
+    target.vx = 0f
+    target.vy = 0f
+    val fluxBeforeDoT = target.flux
+    repeat(20) {
+      target.x = 2000f
+      target.y = 1800f
+      target.vx = 0f
+      target.vy = 0f
+      target.gunTimer = 5.0f
+      target.bombTimer = 5.0f
+      target.afterburning = false
+      testEngine.stepSimulation(0.05f)
+    }
+    val damageOverOneSecond = fluxBeforeDoT - target.flux
+    assertEquals(
+      "6-stack Nanites DoT must deal exact 108 DPS over 1.0s (2 ticks x 54f)",
+      108f,
+      damageOverOneSecond,
+      0.5f,
+    )
+    assertEquals(
+      "6-stack Nanites DoT recorded damage taken must be exact 108f",
+      108f,
+      target.currentLifeDamageTaken,
+      0.5f,
+    )
+    assertTrue("Nanite DoT ticks must keep target in 25% damaged recharge tier", target.damagedRegenTimer >= 1.0f)
+
+    // Stepping past remaining 2.5s must expire and clear Nanite stacks cleanly
+    repeat(55) {
+      target.x = 2000f
+      target.y = 1800f
+      target.vx = 0f
+      target.vy = 0f
+      target.gunTimer = 5.0f
+      target.bombTimer = 5.0f
+      target.afterburning = false
+      testEngine.stepSimulation(0.05f)
+    }
+    assertEquals("Nanite stacks must clear when 3.5s timer expires", 0, target.naniteStacks)
+    assertEquals("Nanite timer must reach 0f after expiry", 0f, target.naniteTimerSec, 0.001f)
+
+    // 4. Verify RIFT AI ground truth & Build #219 version lockstep
+    val aiPrompt = RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION
+    assertTrue("RIFT AI prompt must document Umbra Nanites primary", aiPrompt.contains("Nanites", ignoreCase = true))
+    assertTrue("RIFT AI prompt must document 108 DoT DPS cap", aiPrompt.contains("108 DoT DPS", ignoreCase = true))
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 219", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 219)
+    assertEquals("Latest changelog entry must be Build #219", 219, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
 }

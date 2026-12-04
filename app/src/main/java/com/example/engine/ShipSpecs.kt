@@ -1013,6 +1013,22 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         isParallel = false,
         summary = "Rapid twin-stream ion bolts (13 Flux • 2x68 DMG • 0 Bounces)",
       ),
+    "NANITE_SWARM" to
+      PrimaryWeaponStats(
+        id = "NANITE_SWARM",
+        title = "Nanites",
+        shortLabel = "NANITES",
+        pointCost = 12,
+        streams = 2,
+        damagePerBolt = 26f,
+        cooldown = 0.14f,
+        fluxCost = 14f,
+        speed = 980f,
+        spreadRad = 0.035f,
+        bounces = 0,
+        isParallel = false,
+        summary = "Nanites: 2x26 hit + stacking damage over time up to 6 stacks (108 DoT DPS over 3.5s)",
+      ),
     "TWIN_SCATTER" to
       PrimaryWeaponStats(
         id = "TWIN_SCATTER",
@@ -1661,6 +1677,26 @@ object RiftCodex {
     return PRIMARY_WEAPON_STATS[norm] ?: PRIMARY_WEAPON_STATS.getValue("LIGHT_PULSE")
   }
 
+  fun resolvePrimaryArchetypeForSpec(spec: ShipSpec): String {
+    if (spec.isCustomModularFrame) {
+      return CustomShipLoadoutSlot.normalizeLegacyPrimaryCode(activeCustomShipSlot.primaryArchetype)
+    }
+    return PRIMARY_WEAPON_STATS.values.firstOrNull {
+      it.shortLabel.equals(spec.primaryShortLabel, ignoreCase = true) ||
+        it.title.equals(spec.primaryTitle, ignoreCase = true)
+    }?.id
+      ?: when (spec.id) {
+        1 -> "SNIPER_RAIL"
+        4 -> "HEAVY_PLASMA"
+        5 -> "PARALLEL_AUTOCANNON"
+        6 -> "NANITE_SWARM"
+        7 -> "TRI_PRISM"
+        8 -> "TWIN_SCATTER"
+        9 -> "ANGLED_PULSE"
+        else -> "LIGHT_PULSE"
+      }
+  }
+
   val primaryWeaponOptions: List<PrimaryWeaponOption>
     get() = CustomShipLoadoutSlot.PRIMARY_OPTIONS
 
@@ -2203,7 +2239,7 @@ object RiftCodex {
     val rail = getPrimaryWeaponStats("SNIPER_RAIL")
     val plasma = getPrimaryWeaponStats("HEAVY_PLASMA")
     val auto = getPrimaryWeaponStats("PARALLEL_AUTOCANNON")
-    val needler = getPrimaryWeaponStats("ION_NEEDLER")
+    val nanites = getPrimaryWeaponStats("NANITE_SWARM")
     val prism = getPrimaryWeaponStats("TRI_PRISM")
     val scatter = getPrimaryWeaponStats("TWIN_SCATTER")
     val ricochet = getPrimaryWeaponStats("ANGLED_PULSE")
@@ -2346,34 +2382,34 @@ object RiftCodex {
         id = 6,
         name = "Umbra",
         role = "Stealth Recon",
-        tacticalLore = "Cloaks invisibly (36 Flux/s, 20 Flux entry, 50% cloaked AB drain, 4.5s CD) and unleashes a 0-Flux 360° EMP burst on decloak (-25% Max Flux capped at 650 + 2.0s recharge freeze).",
+        tacticalLore = "Fires twin Nanites bolts (2x26 hit + stacking DoT up to 6 stacks / 108 DPS over 3.5s), cloaks invisibly (36 Flux/s, 20 Flux entry, 50% cloaked AB drain, 4.5s CD), and unleashes a 0-Flux 360° EMP burst on decloak (-25% Max Flux capped at 650 + 2.0s recharge freeze).",
         silhouetteDesc = "Wide stingray hydrofoil with gold-plated arc emitters and a pulsing V-cyan capacitor.",
-        weaponSummary = "PRI: ${needler.shortLabel} (${needler.fluxCost.toInt()} Flux) • SEC: CLOAK (36/s • 4.5s CD) + 0-Flux Decloak EMP (Cap 650)",
-        primaryTitle = needler.title,
+        weaponSummary = "PRI: ${nanites.shortLabel} (${nanites.fluxCost.toInt()} Flux • 6x DoT) • SEC: CLOAK (36/s • 4.5s CD) + 0-Flux Decloak EMP (Cap 650)",
+        primaryTitle = nanites.title,
         secondaryTitle = "Stealth Cloak (36 Flux/s • 4.5s CD) + 0-Flux Decloak EMP (25% Cap 650 • 2.0s Freeze)",
-        primaryShortLabel = needler.shortLabel,
+        primaryShortLabel = nanites.shortLabel,
         secondaryShortLabel = "CLOAK",
         turnPts = 20,
         speedPts = 20,
         rechargePts = 13,
         thrustPts = 6,
-        maxFluxPts = 6,
-        primaryPts = needler.pointCost,
+        maxFluxPts = 4,
+        primaryPts = nanites.pointCost,
         secondaryPts = 25,
-        maxFlux = computeMaxFlux(6),
+        maxFlux = computeMaxFlux(4),
         rechargeRate = computeRecharge(13),
         topSpeed = computeTopSpeed(20),
         afterburnerSpeed = computeTopSpeed(20) * 1.32f,
         thrust = computeThrust(6),
         turnRate = computeTurnRate(20),
-        primaryCost = needler.fluxCost,
-        primaryCooldown = needler.cooldown,
-        primaryDamage = needler.damagePerBolt,
-        primarySpeed = needler.speed,
-        primaryStreams = needler.streams,
-        primarySpreadRad = needler.spreadRad,
-        primaryBounces = needler.bounces,
-        isParallelTwin = needler.isParallel,
+        primaryCost = nanites.fluxCost,
+        primaryCooldown = nanites.cooldown,
+        primaryDamage = nanites.damagePerBolt,
+        primarySpeed = nanites.speed,
+        primaryStreams = nanites.streams,
+        primarySpreadRad = nanites.spreadRad,
+        primaryBounces = nanites.bounces,
+        isParallelTwin = nanites.isParallel,
         hasBomb = true,
         bombType = "CLOAK_EMP",
         bombCost = 0f,
