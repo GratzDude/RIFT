@@ -1853,7 +1853,8 @@ private class NexusConsoleUiState(
         RankedGameMode.RIFT_SKIRMISH ->
           if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
-        RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.SYNDICATE_WARS,
+        RankedGameMode.FRACTURE ->
           if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
         RankedGameMode.STASIS_BREACH -> 10
         RankedGameMode.SECTOR_CONVERGENCE,
@@ -2055,7 +2056,8 @@ private class NexusConsoleUiState(
         RankedGameMode.RIFT_SKIRMISH ->
           if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
-        RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.SYNDICATE_WARS,
+        RankedGameMode.FRACTURE ->
           if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
         RankedGameMode.STASIS_BREACH -> 10
         RankedGameMode.SECTOR_CONVERGENCE,
@@ -4885,14 +4887,17 @@ private fun OrbitalHubSpatialStage(
                   when (mode) {
                     RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
                     RankedGameMode.RIFT_CONTROL,
-                    RankedGameMode.SYNDICATE_WARS -> listOf(3, 5, 10)
+                    RankedGameMode.SYNDICATE_WARS,
+                    RankedGameMode.FRACTURE -> listOf(3, 5, 10)
                     else -> emptyList()
                   }
                 val resolvedBracket =
                   when {
                     bracketOptions.isNotEmpty() && bracket in bracketOptions -> bracket
                     mode == RankedGameMode.RIFT_SKIRMISH -> 3
-                    mode == RankedGameMode.RIFT_CONTROL || mode == RankedGameMode.SYNDICATE_WARS -> 5
+                    mode == RankedGameMode.RIFT_CONTROL ||
+                      mode == RankedGameMode.SYNDICATE_WARS ||
+                      mode == RankedGameMode.FRACTURE -> 5
                     else -> bracket
                   }
                 val modeSummary =
@@ -4909,6 +4914,8 @@ private fun OrbitalHubSpatialStage(
                       "Eliminated pilots are detained in the rival Stasis Vault. Crack the enemy Stasis Vault shield to trigger a team-wide breakout or sweep all opposing pilots."
                     RankedGameMode.SYNDICATE_WARS ->
                       "${resolvedBracket}v${resolvedBracket} chartered Syndicate warfare for official war record standings and sector dominance."
+                    RankedGameMode.FRACTURE ->
+                      "${resolvedBracket}v${resolvedBracket} battle across a ruined concentric-ring Rift Station with linked North/South Phase Rifts and a contested center ring granting +35% Flux recharge to the holding team."
                   }
                 val modeAccentHex =
                   when (mode) {
@@ -4918,6 +4925,7 @@ private fun OrbitalHubSpatialStage(
                     RankedGameMode.RIFT_CONTROL -> 0xFF34D399L
                     RankedGameMode.STASIS_BREACH -> 0xFFC084FCL
                     RankedGameMode.SYNDICATE_WARS -> 0xFFFB7185L
+                    RankedGameMode.FRACTURE -> 0xFF2DD4BFL
                   }
                 return OverwatchCircularPrompt.InfoStageInspect(
                   kicker = "RANKED GAME MODE",
@@ -4941,7 +4949,8 @@ private fun OrbitalHubSpatialStage(
                       { nextSize ->
                         when (mode) {
                           RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(nextSize)
-                          RankedGameMode.RIFT_CONTROL -> onSelectRiftControlBracket(nextSize)
+                          RankedGameMode.RIFT_CONTROL,
+                          RankedGameMode.FRACTURE -> onSelectRiftControlBracket(nextSize)
                           RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(nextSize)
                           else -> Unit
                         }

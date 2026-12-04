@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 216
+const val CURRENT_RIFT_BUILD_VERSION = 218
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 218,
+      versionTag = "v1.0.218 // BUILD #218",
+      releaseDate = "Dec 3, 2026",
+      headline = "Fracture Top HUD Readout, +35% Flux Anchor Indicator, Tactical Codex & RIFT AI Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Fracture Top HUD & Scoreboard Readout: Added dedicated Fracture match telemetry to the top HUD banner showing your team score, bracket, countdown timer, live YOUR HOLD / ENEMY HOLD / CONTESTED / NEUTRAL center status, and enemy score.",
+          "Live +35% Flux Anchor Indicator: Displayed a pulsing FRACTURE ANCHOR • +35% FLUX pill directly beneath the top banner whenever your hull is receiving the contested center ring recharge boost, with automatic clearance above tactical toasts.",
+          "Tactical Codex & RIFT AI Sync: Added Fracture Mode to the Tactical Codex MODES tab and updated RIFT AI ground truth with both Fracture Mode rules and the always-visible mirrored bottom-console Flux bars.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 217,
+      versionTag = "v1.0.217 // BUILD #217",
+      releaseDate = "Dec 3, 2026",
+      headline = "Fracture Mode: Ruined Concentric Rift Station, Linked Phase Rifts & Contested Center Flux Ring",
+      badgeLabel = "FRACTURE MODE",
+      accentColorHex = "#2DD4BF",
+      highlights =
+        listOf(
+          "Fracture Mode (3v3 / 5v5 / 10v10 • 4M): Launched the seventh canonical ranked mode inside a ruined concentric-ring Rift Station with flyable bulkhead gaps for close-quarters cover and +10% bank-shot angles, racing to 1,000 points.",
+          "Linked North & South Phase Rifts: Placed permanent opposing Phase Rifts at the North and South outer lanes that warp ships, decoys, Swarm Drones, primary bolts, bombs, and aim bounce previews across the split station with full momentum preserved.",
+          "Contested Center Flux Hold Ring (+35% Flux): Replaced the central sanctuary with an open contested hold zone that scores points for the uncontested holding team and grants +35% Flux recharge to allies defending inside the ring, fully wired into Active Rifts and Custom Rifts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 216,
       versionTag = "v1.0.216 // BUILD #216",
       releaseDate = "Dec 3, 2026",
       headline = "Mirrored Bottom Flux Bars (Minimap On/Off), Playfield Copy Continuity, Ongoing-Rift Rejoin Sync & Solo Cloud Throttling",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "MIRRORED FLUX HUD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -132,6 +132,12 @@ enum class RankedGameMode(
     "Syndicate Wars",
     "Ranked Syndicate-vs-Syndicate Battles",
     "3v3 / 5v5 / 10v10",
+  ),
+  FRACTURE(
+    "FRACTURE",
+    "Fracture",
+    "Ruined Ring Station • Linked Phase Rifts • Center Flux Hold",
+    "3v3 - 10v10 • 4M",
   );
 
   companion object {
@@ -145,6 +151,7 @@ enum class RankedGameMode(
           "BREACH", "JAILBREAK", "10V10" -> STASIS_BREACH
           "CONTROL", "RIFT_CONTROL", "TUG", "KOTH" -> RIFT_CONTROL
           "WARS", "CLAN_WARS" -> SYNDICATE_WARS
+          "FRACTURE", "TRENCH" -> FRACTURE
           else -> SECTOR_CONVERGENCE
         }
     }
@@ -1074,6 +1081,22 @@ class RiftGameEngine(
   var riftControlEastScore: Float = 0f
   var riftControlMatchTimerSec: Float = 180f
 
+  // Mode 7 (FRACTURE): Ruined Concentric Rift Station, Linked N/S Phase Rifts & Contested Center Flux Ring
+  val fractureStationWalls = mutableListOf<WallRect>()
+  var fractureNorthRiftX: Float = 4000f
+  var fractureNorthRiftY: Float = 4000f - 2800f * 0.72f
+  var fractureSouthRiftX: Float = 4000f
+  var fractureSouthRiftY: Float = 4000f + 2800f * 0.72f
+  val fracturePhaseRiftRadius: Float = 110f
+  val fractureCenterRadius: Float = 360f
+  var fractureHolderFreq: Int = -1 // -1 = neutral/contested, 0 = West, 1 = East
+  var fractureIsContested: Boolean = false
+  var fractureCenterWestCount: Int = 0
+  var fractureCenterEastCount: Int = 0
+  var fractureWestScore: Float = 0f
+  var fractureEastScore: Float = 0f
+  var fractureMatchTimerSec: Float = 240f
+
   // Fluid Up-to-5-Man Named Armada State (Strictly Real Human Players Only)
   var activeArmadaName: String = "" // "" = SOLO
   val activeArmadaSlots = mutableListOf<ArmadaMemberSlot>()
@@ -1663,7 +1686,7 @@ class RiftGameEngine(
           ?: when (rankedMode) {
             RankedGameMode.RIFT_SKIRMISH -> 5
             RankedGameMode.STASIS_BREACH -> 10
-            RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> 5
+            RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> 5
             else -> 20
           }
       publicMatchDurationSec = 0f
@@ -1705,6 +1728,7 @@ class RiftGameEngine(
       westBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
       eastBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
       resetRiftControlZones()
+      resetFractureState()
 
       if (customConfig != null) {
         for (s in ships) {
@@ -1920,6 +1944,11 @@ class RiftGameEngine(
     val riftOffset = (arenaRadius * 0.40f).coerceIn(820f, 1450f)
     riftAlphaX = arenaCenterX - riftOffset
     riftOmegaX = arenaCenterX + riftOffset
+
+    fractureNorthRiftX = arenaCenterX
+    fractureNorthRiftY = arenaCenterY - arenaRadius * 0.72f
+    fractureSouthRiftX = arenaCenterX
+    fractureSouthRiftY = arenaCenterY + arenaRadius * 0.72f
 
     if (regenerateObstacles || radiusChanged || walls.isEmpty()) {
       generateSectorArena(currentArenaSeed)
@@ -2888,6 +2917,7 @@ class RiftGameEngine(
         RankedGameMode.STASIS_BREACH,
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
+        RankedGameMode.FRACTURE,
       )
 
   fun isStasisBreachRulesActive(): Boolean =
@@ -2903,6 +2933,17 @@ class RiftGameEngine(
 
   fun isRiftControlRulesActive(): Boolean =
     effectiveModeRules() == RankedGameMode.RIFT_CONTROL
+
+  fun isFractureRulesActive(): Boolean =
+    effectiveModeRules() == RankedGameMode.FRACTURE
+
+  fun fractureFluxRechargeBoostForShip(ship: ShipEntity): Float {
+    if (!isFractureRulesActive()) return 1.0f
+    if (fractureHolderFreq != 0 && fractureHolderFreq != 1) return 1.0f
+    if (ship.freq != fractureHolderFreq) return 1.0f
+    val dist = hypot(ship.x - arenaCenterX, ship.y - arenaCenterY)
+    return if (dist <= fractureCenterRadius * 1.15f) 1.35f else 1.0f
+  }
 
   fun hasActiveSafeZone(): Boolean {
     val m = effectiveModeRules()
@@ -3144,6 +3185,7 @@ class RiftGameEngine(
     westBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
     eastBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
     resetRiftControlZones()
+    resetFractureState()
     bullets.clear()
     bombs.clear()
     decoys.clear()
@@ -3192,6 +3234,20 @@ class RiftGameEngine(
     riftControlMatchTimerSec = 180f
   }
 
+  private fun resetFractureState() {
+    fractureHolderFreq = -1
+    fractureIsContested = false
+    fractureCenterWestCount = 0
+    fractureCenterEastCount = 0
+    fractureWestScore = 0f
+    fractureEastScore = 0f
+    fractureMatchTimerSec = 240f
+    fractureNorthRiftX = arenaCenterX
+    fractureNorthRiftY = arenaCenterY - arenaRadius * 0.72f
+    fractureSouthRiftX = arenaCenterX
+    fractureSouthRiftY = arenaCenterY + arenaRadius * 0.72f
+  }
+
   fun activeMatchSectorTag(): String =
     if (!hasJoinedMatch || isEphemeralPracticeRift) {
       "NEXUS_LOBBY"
@@ -3212,6 +3268,7 @@ class RiftGameEngine(
         "STASIS_BREACH", "BREACH", "JAILBREAK", "10V10" -> RankedGameMode.STASIS_BREACH
         "RIFT_CONTROL", "CONTROL", "TUG", "KOTH" -> RankedGameMode.RIFT_CONTROL
         "SYNDICATE_WARS", "WARS", "CLAN_WARS" -> RankedGameMode.SYNDICATE_WARS
+        "FRACTURE", "TRENCH" -> RankedGameMode.FRACTURE
         else -> null
       }
     return mapped == targetMode
@@ -3386,7 +3443,7 @@ class RiftGameEngine(
     val cap =
       when (activeRankedMode) {
         RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> (activeTeamSizeBracket.coerceIn(3, 10) * 2)
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> (activeTeamSizeBracket.coerceIn(3, 10) * 2)
         else -> 20
       }
     if (ships.size >= cap) {
@@ -3453,7 +3510,7 @@ class RiftGameEngine(
       when (mode) {
         RankedGameMode.RIFT_SKIRMISH -> teamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE ->
           when {
             teamSizeBracket >= 10 -> 10
             teamSizeBracket >= 5 -> 5
@@ -3481,6 +3538,7 @@ class RiftGameEngine(
     westBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
     eastBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
     resetRiftControlZones()
+    resetFractureState()
 
     bullets.clear()
     bombs.clear()
@@ -3688,60 +3746,69 @@ class RiftGameEngine(
   fun generateSectorArena(seed: Int) {
     currentArenaSeed = seed
     walls.clear()
+    fractureStationWalls.clear()
     pendingAsteroidRespawns.clear()
     swarmDrones.clear()
     getSafeZoneRadius()
 
     val cx = arenaCenterX
     val cy = arenaCenterY
+    fractureNorthRiftX = cx
+    fractureNorthRiftY = cy - arenaRadius * 0.72f
+    fractureSouthRiftX = cx
+    fractureSouthRiftY = cy + arenaRadius * 0.72f
 
-    var rng = seed
-    fun nextRand(): Float {
-      rng = rng * 1664525 + 1013904223
-      return ((rng ushr 8) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
-    }
+    if (isFractureRulesActive()) {
+      buildFractureStationLayout(cx, cy, seed)
+    } else {
+      var rng = seed
+      fun nextRand(): Float {
+        rng = rng * 1664525 + 1013904223
+        return ((rng ushr 8) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
+      }
 
-    val openStyles =
-      listOf(
-        SpaceObstacleStyle.ORBITAL_STATION,
-        SpaceObstacleStyle.ASTEROID_STATION,
-        SpaceObstacleStyle.CRYSTAL_ASTEROID,
-        SpaceObstacleStyle.FLOATING_DEBRIS,
-      )
-    val clusterCount = ((arenaRadius / 3800f) * 18f).toInt().coerceIn(9, 18)
-    for (i in 0 until clusterCount) {
-      val radialMin = 680f
-      val radialMax = (arenaRadius - 320f).coerceAtLeast(radialMin + 220f)
-      val dist = radialMin + nextRand() * (radialMax - radialMin)
-      val theta = nextRand() * (PI.toFloat() * 0.46f) + 0.04f
-      val stylePick = openStyles[(i + (nextRand() * 4f).toInt()) % openStyles.size]
-      val (w, h) =
-        when (stylePick) {
-          SpaceObstacleStyle.ORBITAL_STATION -> 168f to 168f
-          SpaceObstacleStyle.ASTEROID_STATION -> 168f to 168f
-          SpaceObstacleStyle.CRYSTAL_ASTEROID -> 164f to 164f
-          else -> 160f to 160f
-        }
-
-      val offX = ((cos(theta) * dist).toInt() / 32) * 32f
-      val offY = ((sin(theta) * dist).toInt() / 32) * 32f
-      val candidates =
+      val openStyles =
         listOf(
-          WallRect(cx - offX - w * 0.5f, cy - offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 1),
-          WallRect(cx + offX - w * 0.5f, cy - offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 2),
-          WallRect(cx - offX - w * 0.5f, cy + offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 3),
-          WallRect(cx + offX - w * 0.5f, cy + offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 4),
+          SpaceObstacleStyle.ORBITAL_STATION,
+          SpaceObstacleStyle.ASTEROID_STATION,
+          SpaceObstacleStyle.CRYSTAL_ASTEROID,
+          SpaceObstacleStyle.FLOATING_DEBRIS,
         )
-      for (cand in candidates) {
-        val overlapsExisting =
-          walls.any { ex ->
-            cand.x < ex.x + ex.w + 96f &&
-              cand.x + cand.w + 96f > ex.x &&
-              cand.y < ex.y + ex.h + 96f &&
-              cand.y + cand.h + 96f > ex.y
+      val clusterCount = ((arenaRadius / 3800f) * 18f).toInt().coerceIn(9, 18)
+      for (i in 0 until clusterCount) {
+        val radialMin = 680f
+        val radialMax = (arenaRadius - 320f).coerceAtLeast(radialMin + 220f)
+        val dist = radialMin + nextRand() * (radialMax - radialMin)
+        val theta = nextRand() * (PI.toFloat() * 0.46f) + 0.04f
+        val stylePick = openStyles[(i + (nextRand() * 4f).toInt()) % openStyles.size]
+        val (w, h) =
+          when (stylePick) {
+            SpaceObstacleStyle.ORBITAL_STATION -> 168f to 168f
+            SpaceObstacleStyle.ASTEROID_STATION -> 168f to 168f
+            SpaceObstacleStyle.CRYSTAL_ASTEROID -> 164f to 164f
+            else -> 160f to 160f
           }
-        if (!overlapsExisting && !rectOverlapsProtectedZone(cand.x, cand.y, cand.w, cand.h)) {
-          walls.add(cand)
+
+        val offX = ((cos(theta) * dist).toInt() / 32) * 32f
+        val offY = ((sin(theta) * dist).toInt() / 32) * 32f
+        val candidates =
+          listOf(
+            WallRect(cx - offX - w * 0.5f, cy - offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 1),
+            WallRect(cx + offX - w * 0.5f, cy - offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 2),
+            WallRect(cx - offX - w * 0.5f, cy + offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 3),
+            WallRect(cx + offX - w * 0.5f, cy + offY - h * 0.5f, w, h, stylePick, seed + i * 31 + 4),
+          )
+        for (cand in candidates) {
+          val overlapsExisting =
+            walls.any { ex ->
+              cand.x < ex.x + ex.w + 96f &&
+                cand.x + cand.w + 96f > ex.x &&
+                cand.y < ex.y + ex.h + 96f &&
+                cand.y + cand.h + 96f > ex.y
+            }
+          if (!overlapsExisting && !rectOverlapsProtectedZone(cand.x, cand.y, cand.w, cand.h)) {
+            walls.add(cand)
+          }
         }
       }
     }
@@ -3757,6 +3824,78 @@ class RiftGameEngine(
     val initialCap = computeAvailablePlayfieldCrateSlots()
     repeat(initialCap) { spawnGreenCrate() }
     bakeStaticRadarBitmap()
+  }
+
+  /**
+   * Constructs the Fracture ruined concentric-ring station layout (`fractureStationWalls`):
+   * - Inner fractured ring bastions around the contested center Flux ring (wide N/S/E/W breach channels).
+   * - Mid-ring broken radial struts for tactical cover and `+10%` bank-shot bounce angles.
+   * - Outer ruined concentric armor ring segments with wide exploded void gaps clear of West/East
+   *   spawn zones and the North/South linked Phase Rift portals.
+   */
+  private fun buildFractureStationLayout(cx: Float, cy: Float, seed: Int) {
+    var segIdx = 0
+    fun addBulkhead(centerX: Float, centerY: Float, w: Float, h: Float) {
+      val left = centerX - w * 0.5f
+      val top = centerY - h * 0.5f
+      val distCenter = hypot(centerX - cx, centerY - cy)
+      if (distCenter < fractureCenterRadius + 95f) return
+      if (distCenter > arenaRadius - 210f) return
+      val distNorthRift = hypot(centerX - fractureNorthRiftX, centerY - fractureNorthRiftY)
+      val distSouthRift = hypot(centerX - fractureSouthRiftX, centerY - fractureSouthRiftY)
+      if (distNorthRift < fracturePhaseRiftRadius + 150f || distSouthRift < fracturePhaseRiftRadius + 150f) return
+      val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
+      val distWestGate = hypot(centerX - (cx - gateOffset), centerY - cy)
+      val distEastGate = hypot(centerX - (cx + gateOffset), centerY - cy)
+      if (distWestGate < 340f || distEastGate < 340f) return
+      val wall =
+        WallRect(
+          x = left,
+          y = top,
+          w = w,
+          h = h,
+          style = SpaceObstacleStyle.PERMANENT_BARRIER,
+          variantSeed = seed + 700 + segIdx++,
+          hp = 999999f,
+          maxHp = 999999f,
+        )
+      fractureStationWalls.add(wall)
+      walls.add(wall)
+    }
+
+    // 1. Inner Ruined Concentric Ring (4 diagonal quadrant arcs; wide N/S/E/W entry breaches)
+    val rInner = (fractureCenterRadius + 225f).coerceAtLeast(585f)
+    val innerAnglesDeg = floatArrayOf(32f, 58f, 122f, 148f, 212f, 238f, 302f, 328f)
+    for (deg in innerAnglesDeg) {
+      val rad = deg * (PI.toFloat() / 180f)
+      val bx = cx + cos(rad) * rInner
+      val by = cy + sin(rad) * rInner
+      val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
+      val bw = if (tangentialWide) 152f else 62f
+      val bh = if (tangentialWide) 62f else 152f
+      addBulkhead(bx, by, bw, bh)
+    }
+
+    // 2. Broken Radial Struts (4 fractured structural spokes between inner & outer rings)
+    val rOuter = (arenaRadius * 0.52f).coerceIn(1060f, 1620f)
+    val rMid = (rInner + rOuter) * 0.52f
+    val strutAnglesDeg = floatArrayOf(45f, 135f, 225f, 315f)
+    for (deg in strutAnglesDeg) {
+      val rad = deg * (PI.toFloat() / 180f)
+      addBulkhead(cx + cos(rad) * rMid, cy + sin(rad) * rMid, 108f, 108f)
+    }
+
+    // 3. Outer Ruined Concentric Armor Ring (broken arc segments separated by wide flyable void channels)
+    val outerAnglesDeg = floatArrayOf(18f, 70f, 110f, 162f, 198f, 250f, 290f, 342f)
+    for (deg in outerAnglesDeg) {
+      val rad = deg * (PI.toFloat() / 180f)
+      val bx = cx + cos(rad) * rOuter
+      val by = cy + sin(rad) * rOuter
+      val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
+      val bw = if (tangentialWide) 196f else 68f
+      val bh = if (tangentialWide) 68f else 196f
+      addBulkhead(bx, by, bw, bh)
+    }
   }
 
   fun bakeStaticRadarBitmap() {
@@ -4174,7 +4313,7 @@ class RiftGameEngine(
   }
 
   private fun getOuterGateSpawnPosition(freq: Int): Pair<Float, Float> {
-    if (isSkirmishRulesActive() || isStasisBreachRulesActive() || isRiftControlRulesActive()) {
+    if (isSkirmishRulesActive() || isStasisBreachRulesActive() || isRiftControlRulesActive() || isFractureRulesActive()) {
       return getSkirmishGateSpawnPosition(freq)
     }
     val outerBandMin = (arenaRadius * 0.55f).coerceAtLeast(900f)
@@ -4213,7 +4352,7 @@ class RiftGameEngine(
       when (resolvedMode) {
         RankedGameMode.RIFT_SKIRMISH -> activeTeamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> activeTeamSizeBracket.coerceIn(3, 10)
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> activeTeamSizeBracket.coerceIn(3, 10)
         else -> 20
       }
     teamSize = if (isTeamMode) perTeamTarget else 20
@@ -4964,7 +5103,7 @@ class RiftGameEngine(
       val cap =
         when (activeRankedMode) {
           RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-          RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+          RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE ->
             (activeTeamSizeBracket.coerceIn(3, 10) * 2)
           else -> 20
         }
@@ -8376,11 +8515,15 @@ class RiftGameEngine(
         }
       }
 
-      // Check linked Phase Rift A ⇄ B portal warps closer than the closest wall hit
-      var closestPortalEntry: Pair<Float, SpatialAnomalyEntity>? = null
+      // Check linked Phase Rift A ⇄ B portal warps (plus Fracture N ⇄ S linked portals) closer than the closest wall hit
+      var closestPortalT = bestT
+      var closestPortalPartnerX = 0f
+      var closestPortalPartnerY = 0f
+      var closestPortalPartnerId = ""
       for (anom in anomalies) {
         if (anom.type != AnomalyType.PHASE_RIFT_A && anom.type != AnomalyType.PHASE_RIFT_B) continue
         if (anom.id == lastExitedPartnerId || anom.partnerId.isEmpty()) continue
+        val partner = anomalies.firstOrNull { it.id == anom.partnerId } ?: continue
         val portalR = anom.physicalRadius * 0.52f
         val fx = curX - anom.x
         val fy = curY - anom.y
@@ -8389,28 +8532,51 @@ class RiftGameEngine(
         val disc = b * b - c
         if (disc >= 0f) {
           val tHit = -b - sqrt(disc)
-          if (tHit > 1.5f && tHit < bestT) {
-            if (closestPortalEntry == null || tHit < closestPortalEntry.first) {
-              closestPortalEntry = Pair(tHit, anom)
+          if (tHit > 1.5f && tHit < closestPortalT) {
+            closestPortalT = tHit
+            closestPortalPartnerX = partner.x
+            closestPortalPartnerY = partner.y
+            closestPortalPartnerId = partner.id
+          }
+        }
+      }
+      if (isFractureRulesActive()) {
+        val fPortalR = fracturePhaseRiftRadius * 0.62f
+        for (i in 0..1) {
+          val pId = if (i == 0) "fracture_north_rift" else "fracture_south_rift"
+          if (pId == lastExitedPartnerId) continue
+          val px = if (i == 0) fractureNorthRiftX else fractureSouthRiftX
+          val py = if (i == 0) fractureNorthRiftY else fractureSouthRiftY
+          val destX = if (i == 0) fractureSouthRiftX else fractureNorthRiftX
+          val destY = if (i == 0) fractureSouthRiftY else fractureNorthRiftY
+          val destId = if (i == 0) "fracture_south_rift" else "fracture_north_rift"
+          val fx = curX - px
+          val fy = curY - py
+          val b = fx * dirX + fy * dirY
+          val c = fx * fx + fy * fy - fPortalR * fPortalR
+          val disc = b * b - c
+          if (disc >= 0f) {
+            val tHit = -b - sqrt(disc)
+            if (tHit > 1.5f && tHit < closestPortalT) {
+              closestPortalT = tHit
+              closestPortalPartnerX = destX
+              closestPortalPartnerY = destY
+              closestPortalPartnerId = destId
             }
           }
         }
       }
 
-      val portalEntry = closestPortalEntry
-      if (portalEntry != null) {
-        val partner = anomalies.firstOrNull { it.id == portalEntry.second.partnerId }
-        if (partner != null) {
-          val entryX = curX + dirX * portalEntry.first
-          val entryY = curY + dirY * portalEntry.first
-          pts.add(TrajectoryPoint(entryX, entryY, isBounce = false, isWarp = true))
-          pts.add(TrajectoryPoint(partner.x, partner.y, isBounce = true, isWarp = true))
-          curX = partner.x + dirX * 2f
-          curY = partner.y + dirY * 2f
-          lastExitedPartnerId = partner.id
-          warpsUsed++
-          continue
-        }
+      if (closestPortalPartnerId.isNotEmpty()) {
+        val entryX = curX + dirX * closestPortalT
+        val entryY = curY + dirY * closestPortalT
+        pts.add(TrajectoryPoint(entryX, entryY, isBounce = false, isWarp = true))
+        pts.add(TrajectoryPoint(closestPortalPartnerX, closestPortalPartnerY, isBounce = true, isWarp = true))
+        curX = closestPortalPartnerX + dirX * 2f
+        curY = closestPortalPartnerY + dirY * 2f
+        lastExitedPartnerId = closestPortalPartnerId
+        warpsUsed++
+        continue
       }
 
       val hit = closestHit
@@ -12369,6 +12535,7 @@ class RiftGameEngine(
       val rechargeSurgeMult =
         (1f + s.rechargeOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
           fluxCoreRchMult *
+          fractureFluxRechargeBoostForShip(s) *
           (currentCustomGame?.rechargeMult ?: 1.0f)
       if (!currentlyInSafe) {
         if (s.maxFlux > 1f && s.flux < s.maxFlux * 0.15f) {
@@ -14185,6 +14352,217 @@ class RiftGameEngine(
 
     // 11. Step STASIS BREACH 3-Minute Capture Counter & Match Timer
     stepStasisBreachMode(rawDt)
+
+    // 12. Step FRACTURE Mode: Linked North/South Phase Rifts & Contested Center Flux Ring Hold
+    stepFractureMode(rawDt)
+  }
+
+  private fun stepFractureMode(rawDt: Float) {
+    if (!isFractureRulesActive()) return
+
+    // 1. Linked North ⇄ South Phase Rift Portal Teleportation (ships, decoys, swarm drones, bullets, bombs)
+    val portalR = fracturePhaseRiftRadius * 0.62f
+    val phaseCd = RiftCalibrationState.phaseRiftCooldownSec
+    val northX = fractureNorthRiftX
+    val northY = fractureNorthRiftY
+    val southX = fractureSouthRiftX
+    val southY = fractureSouthRiftY
+
+    for (s in ships) {
+      if (s.respawnTimer > 0f || s.phaseRiftCooldownTimer > 0f) continue
+      val hitNorth = hypot(s.x - northX, s.y - northY) < portalR + s.radius * 0.5f
+      val hitSouth = !hitNorth && hypot(s.x - southX, s.y - southY) < portalR + s.radius * 0.5f
+      if (hitNorth || hitSouth) {
+        val srcX = if (hitNorth) northX else southX
+        val srcY = if (hitNorth) northY else southY
+        val dstX = if (hitNorth) southX else northX
+        val dstY = if (hitNorth) southY else northY
+        s.x = dstX
+        s.y = dstY
+        s.phaseRiftCooldownTimer = phaseCd
+        spawnExplosion(srcX, srcY, Color.parseColor("#2DD4BF"))
+        spawnExplosion(dstX, dstY, Color.parseColor("#2DD4BF"))
+        if (s.isLocalPlayer) {
+          sfx.playWarp()
+          spawnPooledFct("PHASE RIFT TRANSIT", s.x, s.y - 36f, Color.parseColor("#2DD4BF"))
+        }
+      }
+    }
+
+    for (d in decoys) {
+      if (d.phaseRiftCooldownTimer > 0f) continue
+      val hitNorth = hypot(d.x - northX, d.y - northY) < portalR + 18f
+      val hitSouth = !hitNorth && hypot(d.x - southX, d.y - southY) < portalR + 18f
+      if (hitNorth || hitSouth) {
+        d.x = if (hitNorth) southX else northX
+        d.y = if (hitNorth) southY else northY
+        d.phaseRiftCooldownTimer = phaseCd
+        spawnExplosion(northX, northY, Color.parseColor("#2DD4BF"))
+        spawnExplosion(southX, southY, Color.parseColor("#2DD4BF"))
+      }
+    }
+
+    for (dr in swarmDrones) {
+      if (dr.phaseRiftCooldownTimer > 0f) continue
+      val hitNorth = hypot(dr.x - northX, dr.y - northY) < portalR + 14f
+      val hitSouth = !hitNorth && hypot(dr.x - southX, dr.y - southY) < portalR + 14f
+      if (hitNorth || hitSouth) {
+        dr.x = if (hitNorth) southX else northX
+        dr.y = if (hitNorth) southY else northY
+        dr.phaseRiftCooldownTimer = phaseCd
+      }
+    }
+
+    for (b in bullets) {
+      if (b.phaseRiftCooldownTimer > 0f) continue
+      val hitNorth = hypot(b.x - northX, b.y - northY) < portalR
+      val hitSouth = !hitNorth && hypot(b.x - southX, b.y - southY) < portalR
+      if (hitNorth || hitSouth) {
+        b.x = if (hitNorth) southX else northX
+        b.y = if (hitNorth) southY else northY
+        b.phaseRiftCooldownTimer = phaseCd
+      }
+    }
+
+    for (bm in bombs) {
+      if (bm.phaseRiftCooldownTimer > 0f) continue
+      val hitNorth = hypot(bm.x - northX, bm.y - northY) < portalR
+      val hitSouth = !hitNorth && hypot(bm.x - southX, bm.y - southY) < portalR
+      if (hitNorth || hitSouth) {
+        bm.x = if (hitNorth) southX else northX
+        bm.y = if (hitNorth) southY else northY
+        bm.phaseRiftCooldownTimer = phaseCd
+      }
+    }
+
+    // 2. Contested Center Flux Ring Hold & Score Race (Target 1,000 or 4:00 Timer)
+    var westInside = 0
+    var eastInside = 0
+    for (s in ships) {
+      if (
+        !(isInLobbyStaging && s.isLocalPlayer) &&
+          s.respawnTimer <= 0f &&
+          !s.isCloaked &&
+          hypot(s.x - arenaCenterX, s.y - arenaCenterY) <= fractureCenterRadius
+      ) {
+        if (s.freq == 0) westInside++ else if (s.freq == 1) eastInside++
+      }
+    }
+    fractureCenterWestCount = westInside
+    fractureCenterEastCount = eastInside
+
+    val targetScore =
+      currentCustomGame?.scoreCap?.takeIf { it >= 100 }?.toFloat()?.coerceIn(100f, 5000f) ?: 1000f
+    when {
+      westInside > eastInside -> {
+        fractureHolderFreq = 0
+        fractureIsContested = false
+        fractureWestScore = (fractureWestScore + 10.0f * rawDt).coerceAtMost(targetScore)
+      }
+      eastInside > westInside -> {
+        fractureHolderFreq = 1
+        fractureIsContested = false
+        fractureEastScore = (fractureEastScore + 10.0f * rawDt).coerceAtMost(targetScore)
+      }
+      westInside > 0 -> {
+        fractureHolderFreq = -1
+        fractureIsContested = true
+      }
+      else -> {
+        fractureHolderFreq = -1
+        fractureIsContested = false
+      }
+    }
+
+    fractureMatchTimerSec = max(0f, fractureMatchTimerSec - rawDt)
+
+    if (fractureWestScore >= targetScore || fractureEastScore >= targetScore || fractureMatchTimerSec <= 0f) {
+      if (hasJoinedMatch) {
+        val westWon =
+          when {
+            fractureWestScore >= targetScore && fractureWestScore >= fractureEastScore -> true
+            fractureEastScore >= targetScore -> false
+            fractureWestScore > fractureEastScore + 0.5f -> true
+            fractureEastScore > fractureWestScore + 0.5f -> false
+            else -> fractureHolderFreq != 1
+          }
+        val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
+        val winTeamLabel = if (westWon) "WEST HORIZON" else "EAST HORIZON"
+        onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
+        if (localTeamWon) {
+          riftShards += 85L
+          convergencesWon++
+          adjustLocalResonance(30, "FRACTURE WIN")
+          awardPilotXp(bountyKilledXp = 120f, notifyChange = false)
+          onExtraCareerStatsDelta(1L, 0L, 0L, 0L, 0L, 0L)
+          onSyndicateContribution(0L, localPlayer.bounty.toLong(), 1L)
+          val msg =
+            "FRACTURE VICTORY! $winTeamLabel ${fractureWestScore.toInt()}-${fractureEastScore.toInt()} (+85 RIFT SHARDS)"
+          highBountyShutdownBanner = msg
+          highBountyShutdownTimer = 5.0f
+          sfx.playPrize()
+          onPrizeToast(msg)
+          onStatsUpdated()
+        } else {
+          onExtraCareerStatsDelta(1L, 1L, 0L, 0L, 0L, 0L)
+          if (liveResonance >= 200) {
+            adjustLocalResonance(-12, "MATCH LOSS")
+          }
+          val msg =
+            "FRACTURE CONCLUDED — $winTeamLabel WON ${fractureWestScore.toInt()}-${fractureEastScore.toInt()}"
+          highBountyShutdownBanner = msg
+          highBountyShutdownTimer = 4.5f
+          sfx.playWarp()
+          onPrizeToast(msg)
+          onStatsUpdated()
+        }
+      }
+      swarmDrones.clear()
+      brickWalls.clear()
+      shipDebrisChunks.clear()
+      reactivePrecipitates.clear()
+      reactiveFilaments.clear()
+      resetFractureState()
+      reattachRemotePilotsToRoster()
+      for (s in ships) {
+        if (s.respawnTimer <= 0f) {
+          recordAndResetShipLife(s, endReason = "MATCH_END", minDurationSec = 1.0f)
+        } else {
+          resetShipLifeTelemetryCounters(s)
+        }
+        s.deathLingerTimer = 0f
+        s.warpInAnimTimer = 0.65f
+        s.maxFlux = s.spec.maxFlux * (currentCustomGame?.healthMult ?: 1.0f)
+        s.flux = s.maxFlux
+        s.vx = 0f
+        s.vy = 0f
+        if (s.isLocalPlayer && !hasJoinedMatch) {
+          s.respawnTimer = 999f
+          s.x = arenaCenterX
+          s.y = arenaCenterY
+        } else {
+          s.respawnTimer = 0f
+          val sp = getSkirmishGateSpawnPosition(s.freq)
+          s.x = sp.first
+          s.y = sp.second
+          if (s.isHuman && !s.isLocalPlayer) {
+            s.netTargetX = s.x
+            s.netTargetY = s.y
+            s.netTargetVx = 0f
+            s.netTargetVy = 0f
+            s.netPacketAgeSec = 0f
+            s.netSmoothOffsetX = 0f
+            s.netSmoothOffsetY = 0f
+            s.netSmoothVelX = 0f
+            s.netSmoothVelY = 0f
+            s.netWasRespawning = false
+            s.netLocalKillGraceSec = 0f
+            s.netRespawnHoldSec = 0f
+          }
+          s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
+        }
+      }
+    }
   }
 
   private fun stepStasisBreachMode(rawDt: Float) {
@@ -16047,6 +16425,35 @@ class RiftGameEngine(
         lockedBy = riftOmegaLockedBy,
         westCnt = riftOmegaWestCount,
         eastCnt = riftOmegaEastCount,
+      )
+    }
+
+    if (isFractureRulesActive()) {
+      val colorHex =
+        when {
+          fractureIsContested -> 0xFFFACC15L
+          fractureHolderFreq == localFreq -> 0xFF00F5D4L
+          fractureHolderFreq == (1 - localFreq) -> 0xFFFB7185L
+          else -> 0xFFFACC15L
+        }
+      val suffix =
+        when {
+          fractureIsContested -> " CONTESTED"
+          fractureHolderFreq == localFreq -> " +35% FLUX"
+          fractureHolderFreq == (1 - localFreq) -> " ENEMY"
+          else -> " OPEN"
+        }
+      out.add(
+        OffScreenTacticalTarget(
+          id = "obj_fracture_center",
+          kind = OffScreenTargetKind.RIFT_CONTROL_POINT,
+          label = "FLUX RING$suffix",
+          worldX = arenaCenterX,
+          worldY = arenaCenterY,
+          distanceMeters = (hypot(arenaCenterX - p.x, arenaCenterY - p.y) / 10f).roundToInt(),
+          colorHex = colorHex,
+          isUrgent = fractureIsContested || fractureHolderFreq == (1 - localFreq),
+        )
       )
     }
 

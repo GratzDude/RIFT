@@ -1353,6 +1353,12 @@ class RiftArenaView(
       drawRiftControlZones(canvas, p, viewLeft, viewRight, viewTop, viewBottom)
     }
 
+    // 4b-3. FRACTURE: Ruined Concentric Rift Station Bulkheads, Linked N/S Phase Rifts & Contested Center Flux Ring
+    val fractureModeActive = engine.isFractureRulesActive()
+    if (fractureModeActive) {
+      drawFractureArenaStructures(canvas, viewLeft, viewRight, viewTop, viewBottom)
+    }
+
     // 4c. FLUX_CORE: Free/Ejected Singularity Orb & Supersonic Velocity Trail
     if (engine.isFluxCoreRulesActive() && engine.fluxCoreCarrierEntityId.isEmpty()) {
       drawFreeFluxCoreOrb(canvas, viewLeft, viewRight, viewTop, viewBottom)
@@ -1361,6 +1367,9 @@ class RiftArenaView(
     // 5. Circular Dynamic-Radius Containment Perimeter + 2.5D Perspective-Extruded Space Obstacles
     drawCircularContainmentPerimeter(canvas, effectiveCamX, effectiveCamY, viewLeft, viewRight, viewTop, viewBottom)
     for (w in engine.walls) {
+      if (fractureModeActive && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) {
+        continue
+      }
       if (w.x + w.w < viewLeft - 48f || w.x > viewRight + 48f || w.y + w.h < viewTop - 48f || w.y > viewBottom + 48f) {
         continue
       }
@@ -3393,6 +3402,287 @@ class RiftArenaView(
       eastCount = engine.riftOmegaEastCount,
       zoneTitle = "RIFT OMEGA",
     )
+  }
+
+  /**
+   * Renders Fracture mode playfield structures with zero per-frame object allocations:
+   * 1. Linked North ⇄ South Phase Rift connecting energy tether and animated portal rings.
+   * 2. Contested center Flux hold ring (`fractureCenterRadius`) with `+35% FLUX` anchor ring indicator.
+   * 3. Ruined concentric-ring station bulkhead segments (`fractureStationWalls`) with metallic rim
+   *    highlights and scorched exposed fracture edges over open flyable deep-space void gaps.
+   */
+  private fun drawFractureArenaStructures(
+    canvas: Canvas,
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+  ) {
+    val tSec = currentMonoTimeSec
+    val pulse = 0.5f + 0.5f * sin(tSec * 3.2f)
+    val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
+
+    // 1. Connecting Energy Tether between North & South Linked Phase Rifts
+    val nx = engine.fractureNorthRiftX
+    val ny = engine.fractureNorthRiftY
+    val sx = engine.fractureSouthRiftX
+    val sy = engine.fractureSouthRiftY
+    if (nx >= viewLeft - 240f && nx <= viewRight + 240f) {
+      anomalyRingPaint.strokeWidth = 7.5f
+      anomalyRingPaint.color = Color.argb((38 + (24 * pulse).toInt()).coerceIn(24, 90), 45, 212, 191)
+      canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.2f
+      anomalyRingPaint.color = Color.argb((120 + (60 * pulse).toInt()).coerceIn(90, 210), 56, 189, 248)
+      canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
+
+      // Animated bi-directional phase energy pulses traveling along the tether
+      for (i in 0 until 6) {
+        val fracA = ((tSec * 0.28f + i / 6f) % 1f)
+        val pyA = ny + (sy - ny) * fracA
+        if (pyA >= viewTop - 60f && pyA <= viewBottom + 60f) {
+          anomalyFillPaint.color = Color.argb(165, 45, 212, 191)
+          canvas.drawCircle(nx, pyA, 5.5f + 2.5f * pulse, anomalyFillPaint)
+        }
+        val fracB = 1f - fracA
+        val pyB = ny + (sy - ny) * fracB
+        if (pyB >= viewTop - 60f && pyB <= viewBottom + 60f) {
+          anomalyFillPaint.color = Color.argb(145, 56, 189, 248)
+          canvas.drawCircle(nx, pyB, 4.5f + 2.0f * pulse, anomalyFillPaint)
+        }
+      }
+    }
+
+    // 2. Contested Center Flux Hold Ring (`fractureCenterRadius`) + `+35% FLUX` Anchor Indicator
+    val cx = engine.arenaCenterX
+    val cy = engine.arenaCenterY
+    val ringR = engine.fractureCenterRadius
+    val boostR = ringR * 1.15f
+    if (cx + boostR >= viewLeft - 90f && cx - boostR <= viewRight + 90f &&
+      cy + boostR >= viewTop - 90f && cy - boostR <= viewBottom + 90f
+    ) {
+      val holder = engine.fractureHolderFreq
+      val contested = engine.fractureIsContested
+      val primaryCol =
+        when {
+          contested -> Color.parseColor("#FACC15")
+          holder == 0 -> Color.parseColor("#00F5D4")
+          holder == 1 -> Color.parseColor("#FB7185")
+          else -> Color.parseColor("#FACC15")
+        }
+      val secondaryCol =
+        when {
+          contested -> Color.parseColor("#F59E0B")
+          holder == 0 -> Color.parseColor("#38BDF8")
+          holder == 1 -> Color.parseColor("#F43F5E")
+          else -> Color.parseColor("#F59E0B")
+        }
+
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
+        canvas = canvas,
+        cx = cx,
+        cy = cy,
+        radius = ringR,
+        timeSec = tSec,
+        outerColor = primaryCol,
+        midColor = secondaryCol,
+        coreColor = Color.WHITE,
+        opacity = if (holder != -1 || contested) 0.90f else 0.72f,
+        turbulence = if (contested) 1.35f else 1.0f,
+        glowIntensity = if (holder != -1) 1.25f else 1.0f,
+        borderWeight = if (contested) 1.25f else 1.0f,
+      )
+
+      RiftSpriteBaker.drawLocalizedIngressPlumes(
+        canvas = canvas,
+        cx = cx,
+        cy = cy,
+        outerRimR = ringR * 0.985f,
+        innerReachR = ringR * 0.56f,
+        plumeCount = 6,
+        phaseRad = -tSec * 1.2f,
+        outerColor = primaryCol,
+        midColor = secondaryCol,
+        coreColor = Color.WHITE,
+        fadeAlpha = if (holder != -1 || contested) 0.80f else 0.62f,
+        swirlBias = 0.22f,
+      )
+
+      // Subtle outer `+35% FLUX` anchor aura ring when held by either team
+      if (holder == 0 || holder == 1) {
+        anomalyRingPaint.strokeWidth = 3.2f
+        anomalyRingPaint.color =
+          Color.argb(
+            (110 + (70 * pulse).toInt()).coerceIn(90, 210),
+            Color.red(primaryCol),
+            Color.green(primaryCol),
+            Color.blue(primaryCol),
+          )
+        canvas.drawCircle(cx, cy, boostR, anomalyRingPaint)
+        arcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+        anomalyRingPaint.strokeWidth = 5.5f
+        anomalyRingPaint.color = primaryCol
+        val spinDeg = (tSec * 54f) % 360f
+        canvas.drawArc(arcRect, spinDeg, 72f, false, anomalyRingPaint)
+        canvas.drawArc(arcRect, spinDeg + 180f, 72f, false, anomalyRingPaint)
+      }
+
+      val statusLabel =
+        when {
+          contested -> "FLUX RING • CONTESTED (${engine.fractureCenterWestCount}v${engine.fractureCenterEastCount})"
+          holder == 0 -> "FLUX RING • WEST HOLD • +35% FLUX"
+          holder == 1 -> "FLUX RING • EAST HOLD • +35% FLUX"
+          else -> "CENTER FLUX RING • HOLD FOR +35% FLUX"
+        }
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = statusLabel,
+        worldX = cx,
+        worldY = cy - ringR - 22f,
+        fillColor = primaryCol,
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.18f,
+      )
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = "WEST: ${engine.fractureCenterWestCount}  |  EAST: ${engine.fractureCenterEastCount}",
+        worldX = cx,
+        worldY = cy + ringR * 0.24f,
+        fillColor = Color.parseColor("#E2E8F0"),
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.02f,
+      )
+    }
+
+    // 3. Linked North & South Phase Rift Portals
+    val portalR = engine.fracturePhaseRiftRadius
+    for (portalIdx in 0..1) {
+      val px = if (portalIdx == 0) nx else sx
+      val py = if (portalIdx == 0) ny else sy
+      if (px + portalR * 1.4f < viewLeft || px - portalR * 1.4f > viewRight ||
+        py + portalR * 1.4f < viewTop || py - portalR * 1.4f > viewBottom
+      ) {
+        continue
+      }
+      val riftType = if (portalIdx == 0) AnomalyType.PHASE_RIFT_A else AnomalyType.PHASE_RIFT_B
+      val spinDir = if (portalIdx == 0) 1f else -1f
+      RiftSpriteBaker.draw3dPlayfieldRift(
+        canvas = canvas,
+        type = riftType,
+        cx = px,
+        cy = py,
+        radius = portalR * 0.88f,
+        spinAngle = tSec * 2.1f * spinDir,
+        fadeAlpha = 1.0f,
+        parallaxOffsetX = 0f,
+        parallaxOffsetY = 0f,
+      )
+      // Animated dual portal stabilizer rings
+      val outerAnimR = portalR * (0.94f + 0.06f * pulse)
+      anomalyRingPaint.strokeWidth = 3.2f
+      anomalyRingPaint.color = Color.argb(195, 45, 212, 191)
+      canvas.drawCircle(px, py, outerAnimR, anomalyRingPaint)
+      arcRect.set(px - portalR * 0.72f, py - portalR * 0.72f, px + portalR * 0.72f, py + portalR * 0.72f)
+      anomalyRingPaint.strokeWidth = 2.6f
+      anomalyRingPaint.color = Color.argb(220, 125, 211, 252)
+      val arcBase = (tSec * 92f * spinDir) % 360f
+      canvas.drawArc(arcRect, arcBase, 110f, false, anomalyRingPaint)
+      canvas.drawArc(arcRect, arcBase + 180f, 110f, false, anomalyRingPaint)
+
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = if (portalIdx == 0) "NORTH PHASE RIFT" else "SOUTH PHASE RIFT",
+        worldX = px,
+        worldY = py - portalR - 16f,
+        fillColor = Color.parseColor("#2DD4BF"),
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.10f,
+      )
+    }
+
+    // 4. Ruined Concentric-Ring Station Bulkhead Segments (metallic rim highlights + exposed fractured edges)
+    val bulkheads = engine.fractureStationWalls
+    for (i in 0 until bulkheads.size) {
+      val w = bulkheads[i]
+      val left = w.x
+      val top = w.y
+      val right = w.x + w.w
+      val bottom = w.y + w.h
+      if (right < viewLeft - 48f || left > viewRight + 48f || bottom < viewTop - 48f || top > viewBottom + 48f) {
+        continue
+      }
+
+      // Soft offset drop shadow over deep space
+      ambientDarknessPaint.color = Color.argb(120, 2, 6, 14)
+      canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
+
+      // Dark titanium bulkhead hull plate
+      wallBodyPaint.color = Color.rgb(17, 29, 48)
+      canvas.drawRect(left, top, right, bottom, wallBodyPaint)
+
+      // Inner recessed armor deck panel
+      val inset = 7f
+      if (w.w > inset * 2.5f && w.h > inset * 2.5f) {
+        wallBodyPaint.color = Color.rgb(26, 43, 68)
+        canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
+      }
+
+      // Metallic top/left specular bevel & bottom/right deep shadow edge
+      wallTopBevelPaint.color = Color.argb(195, 148, 197, 232)
+      wallTopBevelPaint.strokeWidth = 3.0f
+      canvas.drawLine(left, top + 1.5f, right, top + 1.5f, wallTopBevelPaint)
+      canvas.drawLine(left + 1.5f, top, left + 1.5f, bottom, wallTopBevelPaint)
+      wallBottomBevelPaint.color = Color.argb(210, 7, 13, 24)
+      wallBottomBevelPaint.strokeWidth = 3.2f
+      canvas.drawLine(left, bottom - 1.5f, right, bottom - 1.5f, wallBottomBevelPaint)
+      canvas.drawLine(right - 1.5f, top, right - 1.5f, bottom, wallBottomBevelPaint)
+
+      // Cyan metallic rim highlight + structural ribs
+      wallCyanSeamPaint.color = Color.argb(150, 56, 189, 248)
+      wallCyanSeamPaint.strokeWidth = 1.8f
+      canvas.drawRect(left + 3f, top + 3f, right - 3f, bottom - 3f, wallCyanSeamPaint)
+
+      val isWide = w.w >= w.h
+      if (isWide) {
+        val midY = (top + bottom) * 0.5f
+        canvas.drawLine(left + 14f, midY, right - 14f, midY, wallCyanSeamPaint)
+        val rib1X = left + w.w * 0.33f
+        val rib2X = left + w.w * 0.67f
+        canvas.drawLine(rib1X, top + 4f, rib1X, bottom - 4f, wallCyanSeamPaint)
+        canvas.drawLine(rib2X, top + 4f, rib2X, bottom - 4f, wallCyanSeamPaint)
+        // Exposed fractured jagged edges at left & right breach ends
+        wallGoldBracketPaint.color = Color.argb(205, 245, 158, 11)
+        wallGoldBracketPaint.strokeWidth = 2.4f
+        canvas.drawLine(left, top + 6f, left + 10f, top + w.h * 0.32f, wallGoldBracketPaint)
+        canvas.drawLine(left + 10f, top + w.h * 0.32f, left + 3f, top + w.h * 0.68f, wallGoldBracketPaint)
+        canvas.drawLine(left + 3f, top + w.h * 0.68f, left, bottom - 6f, wallGoldBracketPaint)
+        canvas.drawLine(right, top + 6f, right - 10f, top + w.h * 0.36f, wallGoldBracketPaint)
+        canvas.drawLine(right - 10f, top + w.h * 0.36f, right - 3f, top + w.h * 0.72f, wallGoldBracketPaint)
+        canvas.drawLine(right - 3f, top + w.h * 0.72f, right, bottom - 6f, wallGoldBracketPaint)
+      } else {
+        val midX = (left + right) * 0.5f
+        canvas.drawLine(midX, top + 14f, midX, bottom - 14f, wallCyanSeamPaint)
+        val rib1Y = top + w.h * 0.33f
+        val rib2Y = top + w.h * 0.67f
+        canvas.drawLine(left + 4f, rib1Y, right - 4f, rib1Y, wallCyanSeamPaint)
+        canvas.drawLine(left + 4f, rib2Y, right - 4f, rib2Y, wallCyanSeamPaint)
+        // Exposed fractured jagged edges at top & bottom breach ends
+        wallGoldBracketPaint.color = Color.argb(205, 245, 158, 11)
+        wallGoldBracketPaint.strokeWidth = 2.4f
+        canvas.drawLine(left + 6f, top, left + w.w * 0.34f, top + 10f, wallGoldBracketPaint)
+        canvas.drawLine(left + w.w * 0.34f, top + 10f, left + w.w * 0.68f, top + 3f, wallGoldBracketPaint)
+        canvas.drawLine(left + w.w * 0.68f, top + 3f, right - 6f, top, wallGoldBracketPaint)
+        canvas.drawLine(left + 6f, bottom, left + w.w * 0.36f, bottom - 10f, wallGoldBracketPaint)
+        canvas.drawLine(left + w.w * 0.36f, bottom - 10f, left + w.w * 0.70f, bottom - 3f, wallGoldBracketPaint)
+        canvas.drawLine(left + w.w * 0.70f, bottom - 3f, right - 6f, bottom, wallGoldBracketPaint)
+      }
+
+      // Corner metallic rivets
+      wallRivetPaint.color = Color.argb(190, 186, 230, 253)
+      canvas.drawCircle(left + 9f, top + 9f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(right - 9f, top + 9f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(left + 9f, bottom - 9f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(right - 9f, bottom - 9f, 2.3f, wallRivetPaint)
+    }
   }
 
   /**

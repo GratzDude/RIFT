@@ -771,6 +771,7 @@ fun RiftHudOverlay(
      RankedGameMode.STASIS_BREACH -> Color(0xFFA855F7)
      RankedGameMode.RIFT_CONTROL -> Color(0xFF38BDF8)
      RankedGameMode.SYNDICATE_WARS -> Color(0xFFEF4444)
+     RankedGameMode.FRACTURE -> Color(0xFF2DD4BF)
      RankedGameMode.SECTOR_CONVERGENCE -> Color(0xFF38BDF8)
     }
     val modeAccent = if (topBarRec.isFactoryDefault) defaultAccent else Color(topBarRec.trimColorInt)
@@ -789,6 +790,8 @@ fun RiftHudOverlay(
     val enemyCoreHp = (if (localIsEast) engine.westBrigGeneratorHp else engine.eastBrigGeneratorHp).toInt()
     val yourCtrlScore = (if (localIsEast) engine.riftControlEastScore else engine.riftControlWestScore).toInt()
     val enemyCtrlScore = (if (localIsEast) engine.riftControlWestScore else engine.riftControlEastScore).toInt()
+    val yourFractureScore = (if (localIsEast) engine.fractureEastScore else engine.fractureWestScore).toInt()
+    val enemyFractureScore = (if (localIsEast) engine.fractureWestScore else engine.fractureEastScore).toInt()
     val allyBlue = Color(0xFF38BDF8)
     val enemyRed = Color(0xFFFB7185)
     val customPrefix = if (engine.isCustomGameActive()) "CUSTOM: ${engine.currentCustomGame?.title ?: "Custom Match"} • " else ""
@@ -899,6 +902,26 @@ fun RiftHudOverlay(
         }
        }
       }
+      RankedGameMode.FRACTURE -> {
+       val fSec = engine.fractureMatchTimerSec.toInt().coerceAtLeast(0)
+       val fTime = String.format(Locale.US, "%d:%02d", fSec / 60, fSec % 60)
+       val holdLabel =
+        when {
+         engine.fractureIsContested -> "CONTESTED"
+         engine.fractureHolderFreq == player.freq -> "YOUR HOLD"
+         engine.fractureHolderFreq == (1 - player.freq) -> "ENEMY HOLD"
+         else -> "CONTESTED"
+        }
+       withStyle(SpanStyle(color = allyBlue)) {
+        append("YOUR TEAM $yourFractureScore")
+       }
+       withStyle(SpanStyle(color = modeAccent)) {
+        append("  •  FRACTURE (${engine.activeTeamSizeBracket}v${engine.activeTeamSizeBracket}) $fTime • $holdLabel  •  ")
+       }
+       withStyle(SpanStyle(color = enemyRed)) {
+        append("$enemyFractureScore ENEMY TEAM")
+       }
+      }
       RankedGameMode.SECTOR_CONVERGENCE -> {
        withStyle(SpanStyle(color = modeAccent)) {
         append("SECTOR CONVERGENCE • TOP STATUS BAR")
@@ -919,6 +942,35 @@ fun RiftHudOverlay(
       Text(modeAnnotatedText, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
      }
     }
+   }
+  }
+
+  val fractureFluxAnchorActive =
+   engine.isFractureRulesActive() && !uiUnlocked && engine.fractureFluxRechargeBoostForShip(player) > 1.01f
+  if (fractureFluxAnchorActive) {
+   Row(
+    modifier =
+     Modifier.align(Alignment.TopCenter)
+      .padding(top = 30.dp)
+      .zIndex(14f)
+      .clip(RoundedCornerShape(50))
+      .background(Color(0xE6041A21))
+      .border(1.dp, Color(0xFF00F5D4).copy(alpha = 0.88f), RoundedCornerShape(50))
+      .padding(horizontal = (9f * textScale).dp, vertical = (2.2f * textScale).dp)
+      .testTag("hud_fracture_flux_anchor_pill"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+   ) {
+    FluxEmblem(sizeDp = (9f * textScale).dp)
+    Text(
+     text = "FRACTURE ANCHOR • +35% FLUX",
+     color = Color(0xFF00F5D4),
+     fontSize = (7.6f * textScale).sp,
+     fontWeight = FontWeight.Black,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
    }
   }
 
@@ -1150,6 +1202,7 @@ fun RiftHudOverlay(
        promotedBannerTierIndex >= 0 && showPracticeTutorialPanel -> 200.dp
        promotedBannerTierIndex >= 0 -> 76.dp
        showPracticeTutorialPanel -> 170.dp
+       fractureFluxAnchorActive -> 54.dp
        else -> 44.dp
       }
     )

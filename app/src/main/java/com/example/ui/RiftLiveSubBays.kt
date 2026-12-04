@@ -3313,6 +3313,7 @@ internal fun GameModesLeftRankedBay(
       RankedGameMode.RIFT_CONTROL,
       RankedGameMode.STASIS_BREACH,
       RankedGameMode.SYNDICATE_WARS,
+      RankedGameMode.FRACTURE,
     )
   }
   val modeAccentMap = remember {
@@ -3323,6 +3324,7 @@ internal fun GameModesLeftRankedBay(
       RankedGameMode.RIFT_CONTROL to Color(0xFF34D399),
       RankedGameMode.STASIS_BREACH to Color(0xFFC084FC),
       RankedGameMode.SYNDICATE_WARS to Color(0xFFFB7185),
+      RankedGameMode.FRACTURE to Color(0xFF2DD4BF),
     )
   }
 
@@ -3351,7 +3353,8 @@ internal fun GameModesLeftRankedBay(
         val bracketForMode =
           when (mode) {
             RankedGameMode.RIFT_SKIRMISH -> skirmishBracket
-            RankedGameMode.RIFT_CONTROL -> riftControlBracket
+            RankedGameMode.RIFT_CONTROL,
+            RankedGameMode.FRACTURE -> riftControlBracket
             RankedGameMode.SYNDICATE_WARS -> syndicateWarBracket
             else -> 0
           }
@@ -3365,6 +3368,7 @@ internal fun GameModesLeftRankedBay(
             RankedGameMode.RIFT_CONTROL -> "Contest Alpha and Omega rings"
             RankedGameMode.STASIS_BREACH -> "Breach rival Stasis Vault"
             RankedGameMode.SYNDICATE_WARS -> "Chartered Syndicate warfare"
+            RankedGameMode.FRACTURE -> "Ruined ring station • Linked Phase Rifts"
           }
         val badgeLabel =
           when {
@@ -3406,7 +3410,8 @@ internal fun GameModesLeftRankedBay(
 
         if (isSelected && (mode == RankedGameMode.RIFT_SKIRMISH ||
           mode == RankedGameMode.RIFT_CONTROL ||
-          mode == RankedGameMode.SYNDICATE_WARS)
+          mode == RankedGameMode.SYNDICATE_WARS ||
+          mode == RankedGameMode.FRACTURE)
         ) {
           val options =
             if (mode == RankedGameMode.RIFT_SKIRMISH) listOf(2, 3, 4, 5)
@@ -3425,7 +3430,8 @@ internal fun GameModesLeftRankedBay(
                     .clickable {
                       when (mode) {
                         RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(size)
-                        RankedGameMode.RIFT_CONTROL -> onSelectRiftControlBracket(size)
+                        RankedGameMode.RIFT_CONTROL,
+                        RankedGameMode.FRACTURE -> onSelectRiftControlBracket(size)
                         RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(size)
                         else -> Unit
                       }
@@ -3745,7 +3751,8 @@ internal fun GameModesRightCustomBay(
               when (room.baseMode) {
                 RankedGameMode.RIFT_SKIRMISH,
                 RankedGameMode.RIFT_CONTROL,
-                RankedGameMode.SYNDICATE_WARS -> " • ${room.teamSizeBracket}V${room.teamSizeBracket}"
+                RankedGameMode.SYNDICATE_WARS,
+                RankedGameMode.FRACTURE -> " • ${room.teamSizeBracket}V${room.teamSizeBracket}"
                 else -> ""
               }
             Row(
@@ -3911,6 +3918,7 @@ internal fun GameModesRightCustomBay(
               RankedGameMode.RIFT_CONTROL to "CONTROL",
               RankedGameMode.STASIS_BREACH to "BREACH",
               RankedGameMode.SYNDICATE_WARS to "SYN WARS",
+              RankedGameMode.FRACTURE to "FRACTURE",
             )
           }
 
@@ -3929,13 +3937,12 @@ internal fun GameModesRightCustomBay(
                 .testTag("hub_custom_cycle_base_mode"),
           )
 
-          for (rowIdx in 0..1) {
+          customModeChips.chunked(3).forEach { rowChips ->
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              for (colIdx in 0..2) {
-                val (modeItem, shortLabel) = customModeChips[rowIdx * 3 + colIdx]
+              rowChips.forEach { (modeItem, shortLabel) ->
                 val isSelectedMode = customBaseMode == modeItem
                 Box(
                   modifier =
@@ -3972,7 +3979,8 @@ internal fun GameModesRightCustomBay(
             when (customBaseMode) {
               RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
               RankedGameMode.RIFT_CONTROL,
-              RankedGameMode.SYNDICATE_WARS -> listOf(3, 5, 10)
+              RankedGameMode.SYNDICATE_WARS,
+              RankedGameMode.FRACTURE -> listOf(3, 5, 10)
               else -> emptyList()
             }
           if (bracketOptions.isNotEmpty()) {
@@ -6352,6 +6360,7 @@ internal fun rankedModeEmblemIndex(mode: RankedGameMode): Int =
     RankedGameMode.RIFT_CONTROL -> 3
     RankedGameMode.STASIS_BREACH -> 4
     RankedGameMode.SYNDICATE_WARS -> 5
+    RankedGameMode.FRACTURE -> 3
   }
 
 @Composable
@@ -6672,6 +6681,15 @@ internal fun HelmRightCodexBay(
         tacticalNote = "Requires an active player-founded Syndicate charter and matching Squadron bracket formation.",
         accentColor = Color(0xFFFB7185),
         accentHex = 0xFFFB7185L,
+      ),
+      CodexCardDescriptor(
+        heading = "FRACTURE",
+        badge = "3V3-10V10",
+        shortSubtitle = "Ruined ring station • Linked Phase Rifts • +35% Flux ring",
+        fullSummary = "Battle across a ruined concentric-ring Rift Station with exploded bulkhead channels between West and East team spawns, linked North and South Phase Rifts that warp ships and fire across the split hull, and a contested center ring granting +35% Flux recharge to the holding team in a 4-minute race to 1,000 points.",
+        tacticalNote = "Anchor heavy hulls inside the center Flux ring for +35% Flux recharge while flankers warp through the North and South Phase Rifts.",
+        accentColor = Color(0xFF2DD4BF),
+        accentHex = 0xFF2DD4BFL,
       ),
       CodexCardDescriptor(
         heading = "CUSTOM RIFTS & TUTORIAL",

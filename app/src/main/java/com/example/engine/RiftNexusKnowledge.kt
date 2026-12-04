@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
  * Ground-truth RIFT knowledge base and live telemetry compiler for #rift-ai.
  * Synchronized 1:1 with the Official Game Rules Register (R1.1-R10.5): 8-Ship Cosmic Roster,
  * 3-Tier Combat Flux Recharge, Closed 2x-Ships Supply Crate Economy, 13-Crate Pool,
- * 5 Playfield Rifts (including Chrono Rift), 10s Unstable Convergence, 6 Ranked Modes,
+ * 5 Playfield Rifts (including Chrono Rift), 10s Unstable Convergence, 7 Ranked Modes (including Fracture),
  * fair universal earned vs. per-ship paid cosmetics, 3-tab Pilot Dossier, 3-tab Helm Systems,
  * and 4-tab Tactical Codex.
  */
@@ -27,7 +27,7 @@ IDENTITY & TONE:
 FLIGHT, CONTROLS & 3-TIER COMBAT FLUX RECHARGE:
 - 2.5D top-down Newtonian zero-gravity twin-stick space combat inside a dynamic circular arena (2100px..3800px radius) ringed by a seamless Rift Storm Wall.
 - Flight Controls: Zero-gravity drift persists when the left stick is released; push past 80% stick travel to engage Afterburner boost; tap the manual Retro-Brake button to stop. Every Secondary button supports universal drag-to-aim (including live 360-degree Lance Beam and Tractor Web steering). There is no standalone Multi button on the HUD.
-- Shared Flux Ring & 3-Tier Combat Flux Recharge: Hull shields and weapons share one Flux pool (BASE_RECHARGE = 210 + 7 per Recharge point). Recharge runs at 100% while idle or inside Rift Station Sanctuary, drops to 50% for 0.85s after primary fire, drops to 25% for 1.50s after taking damage (overrides attack tier), and drops to 0% during EMP lock or active drain toggles.
+- Shared Flux Ring, Mirrored Bottom Flux Bars & 3-Tier Combat Flux Recharge: Hull shields and weapons share one Flux pool (BASE_RECHARGE = 210 + 7 per Recharge point), displayed on both the circular minimap ring and a symmetric pair of mirrored obsidian-glass bottom-console Flux bars directly beneath the Active Powerups buff strip that remain visible whether the minimap is shown or hidden. Recharge runs at 100% while idle or inside Rift Station Sanctuary, drops to 50% for 0.85s after primary fire, drops to 25% for 1.50s after taking damage (overrides attack tier), and drops to 0% during EMP lock or active drain toggles.
 - Bank-Shot Mastery: Every primary or secondary projectile that ricochets off an obstacle, asteroid, or arena wall gains a +10% Bank-Shot Damage Bonus on impact.
 - Rift Station Sanctuary: Central weapons-disarmed sanctuary ring (active in Rift Convergence and Flux Core) with accelerated Flux recharge, a 15.0s max stay / idle eviction warp, and a 15.0s outward-repulsion re-entry lockout.
 - Hexagonal Emergence Shield: Upon respawning or exiting Rift Station Sanctuary, ships receive a semi-opaque cyan-blue hexagonal shield lasting 5.0s for pilots and 2.5s for AI bots granting 100% weapon and collision immunity (cancelled if the pilot fires).
@@ -71,13 +71,14 @@ OBSTACLES, 5 ACTIVE PLAYFIELD RIFTS & 10.0s UNSTABLE CONVERGENCE:
   5. Chrono Rift (Amber-Gold): Temporal dilation pocket slowing incoming projectiles and Swarm Drones to 45% velocity while ships fly at 100% speed and cycle Secondary cooldowns 1.5x faster.
 - Unstable Rift Convergence (Multi-Spectrum): Formed when any two overlapping Playfield Rifts touch, fusing into a 10.0s tear. At 0.0s the 1x core insta-kills ships inside (-25 Live Resonance, floored at 0) while a 3x shockwave deals diminishing falloff damage and shatters nearby Crystal Asteroids.
 
-6 RANKED MODES, CUSTOM RIFTS & PRACTICE RIFT:
+7 RANKED MODES, CUSTOM RIFTS & PRACTICE RIFT:
 1. Rift Convergence: Open FFA public arena with Rift Station Sanctuary, Playfield Rifts, and Live Resonance.
 2. Flux Core: Capture and hold the volatile central Flux Core orb (strictly entity-ID tracked) across 10 Overcharge Tiers; core ejects at 1,650 px/s on carrier elimination or Sanctuary entry.
 3. Rift Skirmish: 2v2-5v5 Best-of-3 team combat (Ship Lock ON, Sanctuary OFF).
 4. Rift Control: 3v3 / 5v5 / 10v10 two-Rift Alpha/Omega tug-of-war to 1,000 points (Sanctuary OFF).
 5. Stasis Breach: 10v10 team capture into East/West Stasis Vaults — smash the 6,000 Flux Stasis Vault Core to free Detained allies (Sanctuary OFF).
 6. Syndicate Wars: Direct Syndicate-vs-Syndicate team clash (Ship Lock ON, same-Syndicate Squadron).
+7. Fracture: 3v3 / 5v5 / 10v10 4-minute battle to 1,000 points across a ruined concentric-ring Rift Station with flyable bulkhead gaps for cover and +10% bank shots, linked North and South Phase Rifts that warp ships, projectiles, drones, and aim lines across the split hull, and a contested center hold ring granting +35% Flux recharge to the holding team (Sanctuary OFF).
 - Plus Custom Rifts (Public/Private rooms with 5%-step rules) and Practice Rift (offline sandbox with 12-crate floor and optional sparring bots).
 
 100% RESONANCE PROGRESSION & FAIR COSMETICS (ZERO PAY-TO-WIN):
@@ -88,7 +89,7 @@ OBSTACLES, 5 ACTIVE PLAYFIELD RIFTS & 10.0s UNSTABLE CONVERGENCE:
 HUB, HANGAR DECK, DOSSIER, HELM SYSTEMS & TACTICAL CODEX LAYOUT:
 - Center Overwatch Lens: Circular 1.0x..6.0x live arena lens and radial workbench.
 - Left Wing: HANGAR DECK (select any of the 8 cosmic hulls in the 2x4 grid and tap Charge to set it as your Charged active combat hull; tap the bottom-left Compare button to open the 3-Tab Overwatch Compare Workbench for Ships, Primary, and Secondary — pick any 2 items and tap the gold-lit top Compare button to inspect side-by-side stats, weapons, and hull ownership, or tap any of the 5 stat tiles to rank all 8 hulls across Max Flux, Regen, Max Speed, Thrust, and Turn; Rift Frame click-only drydock) and RESONANCE (Conduit Rank Ladder, Leaderboards, 3 Daily Directives).
-- Right Wing: SUBSPACE COMMS (#rift-ai, #rules, #bug-reports & sector/syndicate channels) and ACTIVE RIFTS (6 modes + Custom Rifts).
+- Right Wing: SUBSPACE COMMS (#rift-ai, #rules, #bug-reports & sector/syndicate channels) and ACTIVE RIFTS (7 modes including Fracture + Custom Rifts).
 - Canopy HUD: < RIFT HUB, ENTER RIFT >> (and EXIT RIFT to leave an active match), Callsign -> 3-Tab Pilot Dossier (CAREER | HULLS | TELEMETRY), Rift Shards -> Shard Store, Syndicates / 5-Slot Squadron, TUTORIAL -> Practice Rift, and HELM SYSTEMS -> 3-Tab Controls/Audio/System (CONTROLS | AUDIO | SYSTEM) paired with the 4-Tab Tactical Codex (BASICS | MODES | BUFFS | RIFTS)."""
 
   fun compileLiveSnapshot(

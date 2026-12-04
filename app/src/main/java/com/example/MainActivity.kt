@@ -4244,7 +4244,8 @@ fun RiftArenaScreen(
                     ?: when (inst.rankedMode) {
                       RankedGameMode.RIFT_SKIRMISH,
                       RankedGameMode.RIFT_CONTROL,
-                      RankedGameMode.SYNDICATE_WARS -> 3
+                      RankedGameMode.SYNDICATE_WARS,
+                      RankedGameMode.FRACTURE -> 3
                       RankedGameMode.FLUX_CORE,
                       RankedGameMode.STASIS_BREACH -> 5
                       RankedGameMode.SECTOR_CONVERGENCE -> 20

@@ -2139,6 +2139,131 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must contain Build #204", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 204 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build217_fractureMode_ruinedStation_andCenterFluxBoost() {
+    assertEquals(RankedGameMode.FRACTURE, RankedGameMode.fromId("FRACTURE"))
+    assertEquals(RankedGameMode.FRACTURE, RankedGameMode.fromId("TRENCH"))
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+
+    assertTrue("Fracture rules must be active", testEngine.isFractureRulesActive())
+    assertTrue("Fracture must be a team-based ranked mode", testEngine.isTeamBasedRankedMode())
+    assertFalse("Fracture must disable central Sanctuary", testEngine.hasActiveSafeZone())
+    assertTrue(
+      "Fracture must generate ruined concentric-ring station walls",
+      testEngine.fractureStationWalls.isNotEmpty(),
+    )
+
+    // Linked North / South Phase Rift coordinates must stay symmetric at arenaCenterY +/- arenaRadius * 0.72f
+    assertEquals(testEngine.arenaCenterX, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY - testEngine.arenaRadius * 0.72f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(testEngine.arenaCenterX, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY + testEngine.arenaRadius * 0.72f, testEngine.fractureSouthRiftY, 0.5f)
+
+    // Place Freq 0 local pilot inside contested center ring and move all other ships outside center ring
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val holder = testEngine.localPlayer
+    holder.freq = 0
+    holder.respawnTimer = 0f
+    holder.x = cx
+    holder.y = cy
+    holder.vx = 0f
+    holder.vy = 0f
+
+    for (s in testEngine.ships) {
+      if (s.id == holder.id) continue
+      s.respawnTimer = 0f
+      s.x = cx + testEngine.fractureCenterRadius + 750f
+      s.y = cy
+      s.vx = 0f
+      s.vy = 0f
+    }
+
+    testEngine.stepSimulation(0.05f)
+
+    assertEquals("Uncontested Freq 0 pilot at center must hold Fracture center ring", 0, testEngine.fractureHolderFreq)
+    assertFalse("Uncontested Fracture center ring must not be marked contested", testEngine.fractureIsContested)
+    assertEquals(
+      "Holding team inside center ring must receive 1.35x Flux recharge boost",
+      1.35f,
+      testEngine.fractureFluxRechargeBoostForShip(holder),
+      0.001f,
+    )
+
+    val enemy =
+      requireNotNull(testEngine.ships.firstOrNull { it.id != holder.id && it.freq == 1 }) {
+        "Fracture 5v5 must spawn opposing team ships"
+      }
+    enemy.x = cx
+    enemy.y = cy
+    assertEquals(
+      "Enemy ship must not receive holding team's Flux recharge boost",
+      1.0f,
+      testEngine.fractureFluxRechargeBoostForShip(enemy),
+      0.001f,
+    )
+
+    val outsideAlly =
+      requireNotNull(testEngine.ships.firstOrNull { it.id != holder.id && it.freq == 0 }) {
+        "Fracture 5v5 must spawn allied ships"
+      }
+    outsideAlly.x = cx + testEngine.fractureCenterRadius * 1.6f
+    outsideAlly.y = cy
+    assertEquals(
+      "Holding-team ally outside center ring radius must not receive Flux recharge boost",
+      1.0f,
+      testEngine.fractureFluxRechargeBoostForShip(outsideAlly),
+      0.001f,
+    )
+
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 217", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 217)
+    assertTrue("Changelog must contain Build #217", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 217 })
+  }
+
+  @Test
+  fun build218_fractureMode_hudAndCodexSync() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+
+    // Confirm Fracture +35% Flux recharge anchor predicate holds strictly for the owning team inside the center ring
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val pilot = testEngine.localPlayer
+    pilot.freq = 0
+    pilot.respawnTimer = 0f
+    pilot.x = cx
+    pilot.y = cy
+    for (s in testEngine.ships) {
+      if (s.id == pilot.id) continue
+      s.x = cx - testEngine.fractureCenterRadius - 800f
+      s.y = cy
+    }
+    testEngine.stepSimulation(0.05f)
+    assertEquals(1.35f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+    pilot.x = cx + testEngine.fractureCenterRadius * 1.5f
+    assertEquals(1.0f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+
+    // Confirm RIFT AI ground truth is synced with Fracture Mode and Mirrored Bottom Flux Bars
+    val aiPrompt = RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION
+    assertTrue("RIFT AI prompt must document Fracture mode", aiPrompt.contains("Fracture", ignoreCase = true))
+    assertTrue("RIFT AI prompt must document +35% Flux recharge boost", aiPrompt.contains("+35% Flux recharge", ignoreCase = true))
+    assertTrue(
+      "RIFT AI prompt must document Mirrored Bottom Flux Bars",
+      aiPrompt.contains("Mirrored Bottom Flux Bars", ignoreCase = true),
+    )
+
+    // Version lockstep and cumulative changelog for Build #218
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 218", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 218)
+    assertTrue("Changelog must contain Build #217", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 217 })
+    assertTrue("Changelog must contain Build #218", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 218 })
+    assertEquals("Latest changelog entry must be Build #218", 218, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 
