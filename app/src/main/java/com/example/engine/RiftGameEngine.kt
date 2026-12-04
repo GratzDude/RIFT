@@ -3843,6 +3843,9 @@ class RiftGameEngine(
    *   spawn zones and the North/South linked Phase Rift portals.
    */
   private fun buildFractureStationLayout(cx: Float, cy: Float, seed: Int) {
+    fractureStationWalls.clear()
+    walls.removeAll { it.style == SpaceObstacleStyle.PERMANENT_BARRIER }
+
     var segIdx = 0
     fun addBulkhead(centerX: Float, centerY: Float, w: Float, h: Float) {
       val left = centerX - w * 0.5f
@@ -3886,8 +3889,8 @@ class RiftGameEngine(
     }
 
     // 2. Broken Radial Struts (4 fractured structural spokes between inner & outer rings)
-    val rOuter = (arenaRadius * 0.52f).coerceIn(1060f, 1620f)
-    val rMid = (rInner + rOuter) * 0.52f
+    val rOuter = (arenaRadius * 0.54f).coerceIn(1100f, 1720f)
+    val rMid = (rInner + rOuter) * 0.50f
     val strutAnglesDeg = floatArrayOf(45f, 135f, 225f, 315f)
     for (deg in strutAnglesDeg) {
       val rad = deg * (PI.toFloat() / 180f)
@@ -8757,10 +8760,43 @@ class RiftGameEngine(
     val dy = ship.y - closestY
     val distSq = dx * dx + dy * dy
     if (distSq < ship.radius * ship.radius) {
-      val dist = sqrt(distSq).coerceAtLeast(0.001f)
-      val nx = dx / dist
-      val ny = dy / dist
-      val pen = ship.radius - dist
+      val nx: Float
+      val ny: Float
+      val pen: Float
+      if (distSq > 0.0001f) {
+        val dist = sqrt(distSq)
+        nx = dx / dist
+        ny = dy / dist
+        pen = ship.radius - dist
+      } else {
+        val dLeft = ship.x - rx
+        val dRight = (rx + rw) - ship.x
+        val dTop = ship.y - ry
+        val dBottom = (ry + rh) - ship.y
+        val minEdge = min(min(dLeft, dRight), min(dTop, dBottom))
+        when (minEdge) {
+          dLeft -> {
+            nx = -1f
+            ny = 0f
+            pen = dLeft + ship.radius
+          }
+          dRight -> {
+            nx = 1f
+            ny = 0f
+            pen = dRight + ship.radius
+          }
+          dTop -> {
+            nx = 0f
+            ny = -1f
+            pen = dTop + ship.radius
+          }
+          else -> {
+            nx = 0f
+            ny = 1f
+            pen = dBottom + ship.radius
+          }
+        }
+      }
       ship.x += nx * (pen + 0.5f)
       ship.y += ny * (pen + 0.5f)
 

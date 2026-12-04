@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 220
+const val CURRENT_RIFT_BUILD_VERSION = 222
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 222,
+      versionTag = "v1.0.222 // BUILD #222",
+      releaseDate = "Dec 4, 2026",
+      headline = "Active-Match Overwatch Title & Telemetry Sync + 1:1 Ship-Centered Anti-Cheat Camera Lock in Team Matches",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Active-Match Overwatch Priority & Live Telemetry: Returning to the Rift Hub during any live match—including Fracture, Rift Skirmish, Rift Control, Stasis Breach, Syndicate Wars, or a Custom Rift—now locks the central Overwatch readout to your actual active match title, team format badge, human pilot count, Resonance average, and live match clock instead of falling back to Convergence.",
+          "Public Spectating Privacy Preserved: Unjoined pilots browsing the Hub still only spectate public Convergence, Flux Core, and their own eligible Custom Rifts so outsiders can never scout active ranked team matches.",
+          "1:1 Ship-Centered Anti-Cheat Camera Lock in Team Matches: While deployed in any ranked team match, opening the Rift Hub now locks the circular Overwatch lens to your exact 1:1 live playfield zoom centered on your own ship and disables pinch-zoom and panning so pilots can never zoom out to expose enemy team positions across the arena, while full-arena zoom and pan remain intact for unjoined Overwatch and free-for-all modes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 221,
+      versionTag = "v1.0.221 // BUILD #221",
+      releaseDate = "Dec 4, 2026",
+      headline = "Real Physical Fracture Lane Barriers, Crisp In-Engine Station Geometry, Banner Margin Clamp & Clean Single Flux Bar",
+      badgeLabel = "FRACTURE BARRIERS",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Real Physical Fracture Lane Barriers & Clean Rebuilds: Hardened Fracture station generation to clear stale permanent barriers on every rebuild and keep all 3 concentric armor ring tiers registered as solid colliders for ships, shots, bombs, and drones across 3v3, 5v5, and 10v10 arenas.",
+          "Crisp 1:1 In-Engine Fracture Station Geometry: Removed the stretched full-arena background image over deep space and rendered every solid metallic gunmetal bulkhead directly over the starfield in both High and Low Graphics modes with specular bevels, glowing teal trim, hit flashes, and scorched breach edges.",
+          "Screen-Edge Banner Clamping & Clean Single Flux Bar: Clamped in-match world overhead banners inside horizontal and vertical screen margins in addition to guarding the lower-right combat cluster so labels never clip off screen edges, and removed duplicate left/right Flux bar tags when the circular minimap is hidden.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 220,
       versionTag = "v1.0.220 // BUILD #220",
       releaseDate = "Dec 4, 2026",
       headline = "Fracture Arena Art & Overwatch Support, Single Flux Bar When Minimap Hidden, Nanites Telemetry & Banner Clearance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE ART & HUD",
       accentColorHex = "#2DD4BF",
       highlights =
         listOf(

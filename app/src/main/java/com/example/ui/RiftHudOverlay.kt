@@ -2969,12 +2969,6 @@ private fun UnifiedBottomFluxBar(
     .border(1.dp, borderColor, FLUX_BAR_CAPSULE_SHAPE),
   contentAlignment = Alignment.Center,
  ) {
-  // Transparent left/right semantic anchors spanning the single unified bar to preserve smoke harness bounds checks
-  Row(modifier = Modifier.fillMaxSize()) {
-   Box(modifier = Modifier.weight(1f).height(barHeight).testTag("hud_flux_bar_left"))
-   Box(modifier = Modifier.weight(1f).height(barHeight).testTag("hud_flux_bar_right"))
-  }
-
   Canvas(modifier = Modifier.fillMaxSize()) {
    if (frameTick == Int.MIN_VALUE) return@Canvas
    val w = size.width

@@ -2,8 +2,6 @@ package com.example.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -254,28 +252,12 @@ class RiftArenaView(
   private var currentRenderPivotY: Float = 0f
   private var overwatchLabelAlphaFactor: Float = 1.0f
   private val overwatchClipPath = Path()
-  private var fractureStationBackdropChecked: Boolean = false
-  private var fractureStationBackdropBitmap: Bitmap? = null
-  private val fractureBackdropDestRect = RectF()
-  private val fractureBackdropPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-  private fun resolveFractureStationBackdropBitmap(): Bitmap? {
-    if (!fractureStationBackdropChecked) {
-      fractureStationBackdropChecked = true
-      val resId =
-        context.resources.getIdentifier(
-          "bg_arena_fracture_station_3d",
-          "drawable",
-          context.packageName,
-        )
-      if (resId != 0) {
-        fractureStationBackdropBitmap =
-          runCatching { BitmapFactory.decodeResource(context.resources, resId) }.getOrNull()
-      }
-    }
-    return fractureStationBackdropBitmap
-  }
+  internal fun isTeamMatchOverwatchFogLockActive(): Boolean =
+    isHubOverwatchMode &&
+      engine.hasJoinedMatch &&
+      !engine.isEphemeralPracticeRift &&
+      engine.isTeamBasedRankedMode()
 
   override fun onWindowVisibilityChanged(visibility: Int) {
     super.onWindowVisibilityChanged(visibility)
@@ -342,6 +324,15 @@ class RiftArenaView(
     panDyPx: Float,
     zoomChange: Float,
   ): Float {
+    if (isTeamMatchOverwatchFogLockActive()) {
+      overwatchZoom = 1.0f
+      overwatchPanWorldX = 0f
+      overwatchPanWorldY = 0f
+      if (isWindowVisibleForRender && RiftSoundSynthesizer.isAppCurrentlyForeground()) {
+        postInvalidateOnAnimation()
+      }
+      return 1.0f
+    }
     val vw = width.toFloat().coerceAtLeast(1f)
     val vh = height.toFloat().coerceAtLeast(1f)
     val effectiveOverwatchR =
@@ -1150,9 +1141,10 @@ class RiftArenaView(
       if (overwatchRadiusPx > 24f) overwatchRadiusPx else (min(vw, vh) * 0.36f).coerceAtLeast(120f)
     val pivotScreenX = if (isHubOverwatchMode && overwatchCenterX > 1f) overwatchCenterX else vw * 0.5f
     val pivotScreenY = if (isHubOverwatchMode && overwatchCenterY > 1f) overwatchCenterY else vh * 0.5f
-    val activeOverwatchZoom = overwatchZoom.coerceIn(1.0f, 6.0f)
+    val fogLockActive = isTeamMatchOverwatchFogLockActive()
+    val activeOverwatchZoom = if (fogLockActive) 1.0f else overwatchZoom.coerceIn(1.0f, 6.0f)
     val worldScale =
-      if (isHubOverwatchMode) {
+      if (isHubOverwatchMode && !fogLockActive) {
         val baseOverwatchScale = computeOverwatchBaseScale(effectiveOverwatchR, engine.arenaRadius)
         baseOverwatchScale * activeOverwatchZoom
       } else {
@@ -1160,24 +1152,38 @@ class RiftArenaView(
       }
     currentRenderWorldScale = worldScale
     overwatchLabelAlphaFactor =
-      if (!isHubOverwatchMode) {
+      if (!isHubOverwatchMode || fogLockActive) {
         1.0f
       } else {
         ((activeOverwatchZoom - 1.55f) / 0.45f).coerceIn(0f, 1f)
       }
 
     val effectiveCamX =
-      if (isHubOverwatchMode) engine.arenaCenterX + overwatchPanWorldX else camX + shakeOffsetX
+      if (isHubOverwatchMode && !fogLockActive) {
+        engine.arenaCenterX + overwatchPanWorldX
+      } else if (fogLockActive) {
+        camX
+      } else {
+        camX + shakeOffsetX
+      }
     val effectiveCamY =
-      if (isHubOverwatchMode) engine.arenaCenterY + overwatchPanWorldY else camY + shakeOffsetY
+      if (isHubOverwatchMode && !fogLockActive) {
+        engine.arenaCenterY + overwatchPanWorldY
+      } else if (fogLockActive) {
+        camY
+      } else {
+        camY + shakeOffsetY
+      }
     currentRenderCamX = effectiveCamX
     currentRenderCamY = effectiveCamY
     currentRenderPivotX = pivotScreenX
     currentRenderPivotY = pivotScreenY
 
     val clippedToOverwatchCircle = isHubOverwatchMode
-    val bgCamX = if (isHubOverwatchMode) effectiveCamX + monoTimeSec * 24f else effectiveCamX
-    val bgCamY = if (isHubOverwatchMode) effectiveCamY + sin(monoTimeSec * 0.16f) * 34f else effectiveCamY
+    val bgCamX =
+      if (isHubOverwatchMode && !fogLockActive) effectiveCamX + monoTimeSec * 24f else effectiveCamX
+    val bgCamY =
+      if (isHubOverwatchMode && !fogLockActive) effectiveCamY + sin(monoTimeSec * 0.16f) * 34f else effectiveCamY
 
     // [Z-0] Deep Abyssal Space Gradient (#010308 -> #040917) — Zero background lines, grid ticks, or wireframe arcs
     val abyssalBlend = if (isHubOverwatchMode) 0f else engine.skirmishAbyssalBlend.coerceIn(0f, 1f)
@@ -3449,20 +3455,8 @@ class RiftArenaView(
     val tSec = currentMonoTimeSec
     val pulse = 0.5f + 0.5f * sin(tSec * 3.2f)
     val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
-
-    // 0. High-Graphics Ruined Concentric-Ring Rift Station Backdrop (drawn over deep-space starfield before live portals/tether/center ring)
     val cx = engine.arenaCenterX
     val cy = engine.arenaCenterY
-    val arenaR = engine.arenaRadius
-    val highGfxBackdrop = if (!RiftSpriteBaker.lowGraphicsMode) resolveFractureStationBackdropBitmap() else null
-    val useHighGfxStationBackdrop =
-      if (!RiftSpriteBaker.lowGraphicsMode && highGfxBackdrop != null && !highGfxBackdrop.isRecycled) {
-        fractureBackdropDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
-        canvas.drawBitmap(highGfxBackdrop, null, fractureBackdropDestRect, fractureBackdropPaint)
-        true
-      } else {
-        false
-      }
 
     // 1. Connecting Energy Tether between North & South Linked Phase Rifts
     val nx = engine.fractureNorthRiftX
@@ -3639,10 +3633,10 @@ class RiftArenaView(
       )
     }
 
-    // 4. Ruined Concentric-Ring Station Bulkhead Segments (procedural fallback when Low Graphics is active or high-res backdrop is absent)
-    if (!useHighGfxStationBackdrop) {
-      val bulkheads = engine.fractureStationWalls
-      for (i in 0 until bulkheads.size) {
+    // 4. Solid Ruined Concentric-Ring Station Bulkhead Segments (always rendered 1:1 over deep space in both High & Low Graphics)
+    val bulkheads = engine.fractureStationWalls
+    val trimAlpha = (155 + (40 * pulse).toInt()).coerceIn(135, 210)
+    for (i in 0 until bulkheads.size) {
       val w = bulkheads[i]
       val left = w.x
       val top = w.y
@@ -3653,33 +3647,33 @@ class RiftArenaView(
       }
 
       // Soft offset drop shadow over deep space
-      ambientDarknessPaint.color = Color.argb(120, 2, 6, 14)
+      ambientDarknessPaint.color = Color.argb(135, 2, 6, 14)
       canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
 
-      // Dark titanium bulkhead hull plate
-      wallBodyPaint.color = Color.rgb(17, 29, 48)
+      // Metallic gunmetal bulkhead armor hull plate
+      wallBodyPaint.color = Color.rgb(21, 34, 56)
       canvas.drawRect(left, top, right, bottom, wallBodyPaint)
 
-      // Inner recessed armor deck panel
+      // Inner recessed gunmetal armor deck panel
       val inset = 7f
       if (w.w > inset * 2.5f && w.h > inset * 2.5f) {
-        wallBodyPaint.color = Color.rgb(26, 43, 68)
+        wallBodyPaint.color = Color.rgb(31, 50, 78)
         canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
       }
 
-      // Metallic top/left specular bevel & bottom/right deep shadow edge
-      wallTopBevelPaint.color = Color.argb(195, 148, 197, 232)
-      wallTopBevelPaint.strokeWidth = 3.0f
+      // Chamfered top/left metallic specular bevel & bottom/right deep shadow edge
+      wallTopBevelPaint.color = Color.argb(215, 174, 217, 246)
+      wallTopBevelPaint.strokeWidth = 3.2f
       canvas.drawLine(left, top + 1.5f, right, top + 1.5f, wallTopBevelPaint)
       canvas.drawLine(left + 1.5f, top, left + 1.5f, bottom, wallTopBevelPaint)
-      wallBottomBevelPaint.color = Color.argb(210, 7, 13, 24)
-      wallBottomBevelPaint.strokeWidth = 3.2f
+      wallBottomBevelPaint.color = Color.argb(225, 6, 11, 22)
+      wallBottomBevelPaint.strokeWidth = 3.4f
       canvas.drawLine(left, bottom - 1.5f, right, bottom - 1.5f, wallBottomBevelPaint)
       canvas.drawLine(right - 1.5f, top, right - 1.5f, bottom, wallBottomBevelPaint)
 
-      // Cyan metallic rim highlight + structural ribs
-      wallCyanSeamPaint.color = Color.argb(150, 56, 189, 248)
-      wallCyanSeamPaint.strokeWidth = 1.8f
+      // Glowing cyan/teal structural trim accent seam + structural ribs
+      wallCyanSeamPaint.color = Color.argb(trimAlpha, 45, 212, 191)
+      wallCyanSeamPaint.strokeWidth = 2.0f
       canvas.drawRect(left + 3f, top + 3f, right - 3f, bottom - 3f, wallCyanSeamPaint)
 
       val isWide = w.w >= w.h
@@ -3690,9 +3684,9 @@ class RiftArenaView(
         val rib2X = left + w.w * 0.67f
         canvas.drawLine(rib1X, top + 4f, rib1X, bottom - 4f, wallCyanSeamPaint)
         canvas.drawLine(rib2X, top + 4f, rib2X, bottom - 4f, wallCyanSeamPaint)
-        // Exposed fractured jagged edges at left & right breach ends
-        wallGoldBracketPaint.color = Color.argb(205, 245, 158, 11)
-        wallGoldBracketPaint.strokeWidth = 2.4f
+        // Scorched exposed fracture edges at left & right breach ends
+        wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
+        wallGoldBracketPaint.strokeWidth = 2.6f
         canvas.drawLine(left, top + 6f, left + 10f, top + w.h * 0.32f, wallGoldBracketPaint)
         canvas.drawLine(left + 10f, top + w.h * 0.32f, left + 3f, top + w.h * 0.68f, wallGoldBracketPaint)
         canvas.drawLine(left + 3f, top + w.h * 0.68f, left, bottom - 6f, wallGoldBracketPaint)
@@ -3706,9 +3700,9 @@ class RiftArenaView(
         val rib2Y = top + w.h * 0.67f
         canvas.drawLine(left + 4f, rib1Y, right - 4f, rib1Y, wallCyanSeamPaint)
         canvas.drawLine(left + 4f, rib2Y, right - 4f, rib2Y, wallCyanSeamPaint)
-        // Exposed fractured jagged edges at top & bottom breach ends
-        wallGoldBracketPaint.color = Color.argb(205, 245, 158, 11)
-        wallGoldBracketPaint.strokeWidth = 2.4f
+        // Scorched exposed fracture edges at top & bottom breach ends
+        wallGoldBracketPaint.color = Color.argb(220, 245, 158, 11)
+        wallGoldBracketPaint.strokeWidth = 2.6f
         canvas.drawLine(left + 6f, top, left + w.w * 0.34f, top + 10f, wallGoldBracketPaint)
         canvas.drawLine(left + w.w * 0.34f, top + 10f, left + w.w * 0.68f, top + 3f, wallGoldBracketPaint)
         canvas.drawLine(left + w.w * 0.68f, top + 3f, right - 6f, top, wallGoldBracketPaint)
@@ -3717,13 +3711,20 @@ class RiftArenaView(
         canvas.drawLine(left + w.w * 0.70f, bottom - 3f, right - 6f, bottom, wallGoldBracketPaint)
       }
 
+      // Impact flash highlight when shots bank or strike the barrier
+      if (w.hitFlashTimer > 0f) {
+        val flashAlpha = ((w.hitFlashTimer / 0.22f).coerceIn(0f, 1f) * 195f).toInt()
+        wallCyanSeamPaint.color = Color.argb(flashAlpha, 186, 230, 253)
+        wallCyanSeamPaint.strokeWidth = 3.0f
+        canvas.drawRect(left + 1.5f, top + 1.5f, right - 1.5f, bottom - 1.5f, wallCyanSeamPaint)
+      }
+
       // Corner metallic rivets
-      wallRivetPaint.color = Color.argb(190, 186, 230, 253)
+      wallRivetPaint.color = Color.argb(200, 186, 230, 253)
       canvas.drawCircle(left + 9f, top + 9f, 2.3f, wallRivetPaint)
       canvas.drawCircle(right - 9f, top + 9f, 2.3f, wallRivetPaint)
       canvas.drawCircle(left + 9f, bottom - 9f, 2.3f, wallRivetPaint)
       canvas.drawCircle(right - 9f, bottom - 9f, 2.3f, wallRivetPaint)
-      }
     }
   }
 
@@ -3915,22 +3916,33 @@ class RiftArenaView(
       val vh = height.toFloat()
       val screenX = currentRenderPivotX + (worldX - currentRenderCamX) * safeScale
       val screenY = currentRenderPivotY + (worldY - currentRenderCamY) * safeScale
-      val guardLeftX = vw * 0.72f
-      val guardTopY = vh * 0.56f
-      val padX = 100f * dpDensity
+      val halfTextScreenW = (shipLabelFillPaint.measureText(text) * safeScale) * 0.5f
+      val padX = max(100f * dpDensity, halfTextScreenW)
       val padY = 64f * dpDensity
-      if (screenX > guardLeftX && screenX < vw + padX && screenY > guardTopY && screenY < vh + padY) {
-        val distToTop = screenY - guardTopY
-        val distToLeft = screenX - guardLeftX
-        val clampedScreenX: Float
-        val clampedScreenY: Float
-        if (distToTop <= distToLeft) {
-          clampedScreenX = screenX.coerceAtMost(vw - 24f * dpDensity)
-          clampedScreenY = guardTopY - 4f * dpDensity
-        } else {
-          clampedScreenX = guardLeftX - 6f * dpDensity
-          clampedScreenY = screenY.coerceAtMost(vh - 20f * dpDensity)
+      if (screenX > -padX && screenX < vw + padX && screenY > -padY && screenY < vh + padY) {
+        var clampedScreenX = screenX
+        var clampedScreenY = screenY
+        val guardLeftX = vw * 0.72f
+        val guardTopY = vh * 0.56f
+        if (clampedScreenX > guardLeftX && clampedScreenY > guardTopY) {
+          val distToTop = clampedScreenY - guardTopY
+          val distToLeft = clampedScreenX - guardLeftX
+          if (distToTop <= distToLeft) {
+            clampedScreenY = guardTopY - 4f * dpDensity
+          } else {
+            clampedScreenX = guardLeftX - 6f * dpDensity
+          }
         }
+        val leftMarginPx = 88f * dpDensity
+        val rightMarginPx = 96f * dpDensity
+        val topMarginPx = 42f * dpDensity
+        val bottomMarginPx = 92f * dpDensity
+        val minX = min(leftMarginPx, vw * 0.5f)
+        val maxX = max(minX, vw - rightMarginPx)
+        val minY = min(topMarginPx, vh * 0.5f)
+        val maxY = max(minY, vh - bottomMarginPx)
+        clampedScreenX = clampedScreenX.coerceIn(minX, maxX)
+        clampedScreenY = clampedScreenY.coerceIn(minY, maxY)
         drawWorldX = currentRenderCamX + (clampedScreenX - currentRenderPivotX) / safeScale
         drawWorldY = currentRenderCamY + (clampedScreenY - currentRenderPivotY) / safeScale
       }

@@ -2460,6 +2460,176 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #219", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 219 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build221_fractureSolidBarriersAndCenterHold() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+
+    // 1. Verify Fracture populates non-empty solid PERMANENT_BARRIER bulkheads inside walls with clean rebuilds
+    val initialBarrierCount = testEngine.fractureStationWalls.size
+    assertTrue("Fracture must populate ruined concentric-ring bulkhead segments", initialBarrierCount >= 12)
+    assertTrue(
+      "Every Fracture bulkhead must be registered as a PERMANENT_BARRIER collider in walls",
+      testEngine.fractureStationWalls.all { b ->
+        b.style == com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER && testEngine.walls.contains(b)
+      },
+    )
+    // Rebuilding the arena must clear stale barriers without duplicating them
+    testEngine.generateSectorArena(testEngine.currentArenaSeed + 7)
+    assertEquals(
+      "Rebuilding Fracture layout must not accumulate stale barriers",
+      initialBarrierCount,
+      testEngine.fractureStationWalls.size,
+    )
+    assertEquals(
+      "walls PERMANENT_BARRIER count must match fractureStationWalls 1:1",
+      testEngine.fractureStationWalls.size,
+      testEngine.walls.count { it.style == com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER },
+    )
+
+    // 2. Verify a Fracture barrier physically blocks ship movement across its center with elastic reflection
+    val barrier = testEngine.fractureStationWalls.first()
+    val barrierCx = barrier.x + barrier.w * 0.5f
+    val barrierCy = barrier.y + barrier.h * 0.5f
+    val pilot = testEngine.localPlayer
+    testEngine.anomalies.clear()
+    pilot.respawnTimer = 0f
+    pilot.phaseShieldTimer = 0f
+    pilot.afterburning = false
+    pilot.x = barrier.x - pilot.radius - 3f
+    pilot.y = barrierCy
+    pilot.vx = 460f
+    pilot.vy = 0f
+    pilot.gunTimer = 5f
+    pilot.bombTimer = 5f
+    repeat(3) {
+      testEngine.stepSimulation(0.04f)
+    }
+    assertTrue(
+      "Solid Fracture barrier must prevent ship from crossing barrier center (ship.x=${pilot.x}, barrierCx=$barrierCx)",
+      pilot.x < barrierCx,
+    )
+    assertTrue(
+      "Impact against Fracture barrier left face must elastically reflect velocity negative (vx=${pilot.vx})",
+      pilot.vx < 0f,
+    )
+
+    // 3. Verify 1.35f Flux boost for holding team inside fractureCenterRadius and 1.0f outside
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    pilot.freq = 0
+    pilot.respawnTimer = 0f
+    pilot.x = cx
+    pilot.y = cy
+    pilot.vx = 0f
+    pilot.vy = 0f
+    for (s in testEngine.ships) {
+      if (s.id == pilot.id) continue
+      s.x = cx - testEngine.fractureCenterRadius - 900f
+      s.y = cy
+    }
+    testEngine.stepSimulation(0.05f)
+    assertEquals(1.35f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+    pilot.x = cx + testEngine.fractureCenterRadius + 160f
+    assertEquals(1.0f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+
+    // 4. Verify Build #221 version lockstep and cumulative changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 221", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 221)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #221", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 221 })
+    assertTrue("Changelog must preserve Build #220", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 220 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build222_activeTeamOverwatchCameraLock_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    val arenaView = com.example.engine.RiftArenaView(ctx, testEngine)
+    arenaView.layout(0, 0, 960, 540)
+    arenaView.overwatchCenterX = 480f
+    arenaView.overwatchCenterY = 270f
+    arenaView.overwatchRadiusPx = 220f
+
+    // 1. Joined team match (Fracture) in Hub Overwatch must activate 1:1 ship-centered anti-cheat fog lock
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isEphemeralPracticeRift = false
+    arenaView.isHubOverwatchMode = true
+    assertTrue(
+      "Joined Fracture team match in Hub Overwatch must enforce 1:1 ship-centered fog lock",
+      arenaView.isTeamMatchOverwatchFogLockActive(),
+    )
+    val lockedZoom =
+      arenaView.applyOverwatchTransformGesture(
+        centroidScreenX = 480f,
+        centroidScreenY = 270f,
+        panDxPx = 140f,
+        panDyPx = -95f,
+        zoomChange = 2.5f,
+      )
+    assertEquals("Fog-locked team Overwatch must return 1.0f zoom", 1.0f, lockedZoom, 0.001f)
+    assertEquals("Fog-locked team Overwatch must keep overwatchZoom at 1.0f", 1.0f, arenaView.overwatchZoom, 0.001f)
+    assertEquals("Fog-locked team Overwatch must keep pan X at 0f", 0f, arenaView.overwatchPanWorldX, 0.001f)
+    assertEquals("Fog-locked team Overwatch must keep pan Y at 0f", 0f, arenaView.overwatchPanWorldY, 0.001f)
+
+    // 2. Unjoined Overwatch must preserve full-arena pinch-zoom & panning
+    testEngine.hasJoinedMatch = false
+    assertFalse(
+      "Unjoined Hub Overwatch must not enable team anti-cheat fog lock",
+      arenaView.isTeamMatchOverwatchFogLockActive(),
+    )
+    val unjoinedZoom =
+      arenaView.applyOverwatchTransformGesture(
+        centroidScreenX = 480f,
+        centroidScreenY = 270f,
+        panDxPx = 120f,
+        panDyPx = -80f,
+        zoomChange = 2.2f,
+      )
+    assertTrue("Unjoined Overwatch must allow zoom > 1.5x (got $unjoinedZoom)", unjoinedZoom > 1.5f)
+    assertTrue(
+      "Unjoined Overwatch must allow world panning when zoomed in",
+      hypot(arenaView.overwatchPanWorldX, arenaView.overwatchPanWorldY) > 1f,
+    )
+
+    // 3. Joined FFA (Sector Convergence) must also preserve full-arena zoom & panning
+    arenaView.resetOverwatchCamera()
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.hasJoinedMatch = true
+    testEngine.isEphemeralPracticeRift = false
+    arenaView.isHubOverwatchMode = true
+    assertFalse(
+      "Joined FFA Sector Convergence must not enable team anti-cheat fog lock",
+      arenaView.isTeamMatchOverwatchFogLockActive(),
+    )
+    val ffaZoom =
+      arenaView.applyOverwatchTransformGesture(
+        centroidScreenX = 480f,
+        centroidScreenY = 270f,
+        panDxPx = 90f,
+        panDyPx = 60f,
+        zoomChange = 2.0f,
+      )
+    assertTrue("Joined FFA Overwatch must allow zoom > 1.5x (got $ffaZoom)", ffaZoom > 1.5f)
+
+    // 4. Verify Build #222 version lockstep and cumulative changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 222", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 222)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #222", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 222 })
+    assertTrue("Changelog must preserve Build #221", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 221 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

@@ -2515,7 +2515,16 @@ fun RiftArenaScreen(
       !isLiveHudDragPillOpen
 
   val overwatchInstances =
-    remember(mergedLivePilots, cloudPublicCustomConfigs, callsign, frameTick) {
+    remember(
+      mergedLivePilots,
+      cloudPublicCustomConfigs,
+      callsign,
+      frameTick,
+      engine.hasJoinedMatch,
+      engine.isEphemeralPracticeRift,
+      engine.activeRankedMode,
+      engine.currentCustomGame?.instanceId,
+    ) {
       val cleanHumans = mergedLivePilots
       val publicHourResetSec =
         (3600 - ((System.currentTimeMillis() / 1000L) % 3600L).toInt()).coerceIn(1, 3600)
@@ -2636,11 +2645,79 @@ fun RiftArenaScreen(
           )
         )
       }
+
+      // 4. Active Joined Match Priority: when currently deployed in any real match (including team
+      // modes like Fracture / Rift Skirmish / Rift Control / Stasis Breach / Syndicate Wars or any
+      // Custom Rift), prepend the player's actual active match so Overwatch mirrors its live title,
+      // team bracket, pilot count, Resonance, and timer without allowing unjoined scouting.
+      if (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift) {
+        val activeSectorKey = engine.activeMatchSectorTag()
+        val activeMode = engine.effectiveModeRules()
+        val activeCustom = engine.currentCustomGame
+        val activePilotCount = maxOf(1, engine.ships.count { it.isHuman })
+        val activeCombinedResonance =
+          engine.ships
+            .filter { it.isHuman }
+            .sumOf {
+              if (it.isLocalPlayer) engine.liveResonance
+              else it.liveResonanceRating.coerceAtLeast(0)
+            }
+            .coerceAtLeast(engine.liveResonance)
+        val activeAvgResonance =
+          (activeCombinedResonance / activePilotCount.coerceAtLeast(1)).coerceAtLeast(0)
+        val activeRemainingSec =
+          when (activeMode) {
+            RankedGameMode.FRACTURE -> engine.fractureMatchTimerSec.toInt()
+            RankedGameMode.RIFT_CONTROL -> engine.riftControlMatchTimerSec.toInt()
+            RankedGameMode.STASIS_BREACH -> engine.stasisBreachMatchTimerSec.toInt()
+            RankedGameMode.RIFT_SKIRMISH,
+            RankedGameMode.SYNDICATE_WARS -> engine.skirmishRoundTimerSec.toInt()
+            else -> (engine.publicMatchCycleLimitSec - engine.publicMatchDurationSec).toInt()
+          }.coerceAtLeast(0)
+        val activeMatchInstance =
+          OverwatchRiftInstance(
+            key = activeSectorKey,
+            modeTitle =
+              (activeCustom?.title?.takeIf { it.isNotBlank() } ?: activeMode.title)
+                .uppercase(Locale.US),
+            riftLabel =
+              if (activeCustom != null) {
+                "CUSTOM"
+              } else if (engine.isTeamBasedRankedMode()) {
+                "${engine.activeTeamSizeBracket}V${engine.activeTeamSizeBracket}"
+              } else {
+                ""
+              },
+            rankedMode = activeMode,
+            customConfig = activeCustom,
+            pilotCount = activePilotCount,
+            combinedResonance = activeCombinedResonance,
+            seedSalt = engine.currentArenaSeed,
+            avgResonance = activeAvgResonance,
+            remainingSeconds = activeRemainingSec,
+          )
+        list.removeAll { it.key.equals(activeSectorKey, ignoreCase = true) }
+        list.add(0, activeMatchInstance)
+      }
+
       list.toList()
     }
 
   val effectiveOverwatchInstance =
-    remember(overwatchInstances, userSelectedOverwatchKey, favoriteOverwatchKey) {
+    remember(
+      overwatchInstances,
+      userSelectedOverwatchKey,
+      favoriteOverwatchKey,
+      engine.hasJoinedMatch,
+      engine.isEphemeralPracticeRift,
+      engine.activeMatchSectorTag(),
+    ) {
+      if (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift) {
+        val activeSectorKey = engine.activeMatchSectorTag()
+        return@remember overwatchInstances.firstOrNull {
+          it.key.equals(activeSectorKey, ignoreCase = true)
+        } ?: overwatchInstances.first()
+      }
       val normUserKey = userSelectedOverwatchKey.removeSuffix("_1")
       val normFavKey = favoriteOverwatchKey.removeSuffix("_1")
       val manualMatch =

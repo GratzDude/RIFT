@@ -926,7 +926,7 @@ class RiftViewportSmokeTest {
       )
       assertNoBannedCopyOrEmojis()
 
-      // Minimap OFF: circular radar is hidden while both mirrored bottom Flux bars remain visible inside bounds with zero overlap
+      // Minimap OFF: circular radar is hidden and the bottom console renders a single unified Flux bar with zero overlap
       RiftCalibrationState.minimapHidden = true
       settleUi()
       composeTestRule.mainClock.advanceTimeByFrame()
@@ -934,17 +934,23 @@ class RiftViewportSmokeTest {
         "Circular radar minimap must hide when RiftCalibrationState.minimapHidden is true",
         composeTestRule.onAllNodesWithTag("hud_circular_radar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
       )
+      assertTrue(
+        "Mirrored left Flux bar tag must not exist when minimap is hidden",
+        composeTestRule.onAllNodesWithTag("hud_flux_bar_left", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertTrue(
+        "Mirrored right Flux bar tag must not exist when minimap is hidden",
+        composeTestRule.onAllNodesWithTag("hud_flux_bar_right", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
       assertAllVisibleTagsInsideRoot(
         listOf(
           "hud_bottom_flux_bars_row",
-          "hud_flux_bar_left",
-          "hud_flux_bar_right",
+          "hud_flux_bar_single",
           "hud_sanctuary_status_banner",
           "hud_tactical_toast",
         )
       )
-      assertNoOverlap("hud_flux_bar_left", "hud_tactical_toast")
-      assertNoOverlap("hud_flux_bar_right", "hud_tactical_toast")
+      assertNoOverlap("hud_flux_bar_single", "hud_tactical_toast")
       assertNoOverlap("hud_sanctuary_status_banner", "hud_bottom_flux_bars_row")
 
       RiftCalibrationState.minimapHidden = false
