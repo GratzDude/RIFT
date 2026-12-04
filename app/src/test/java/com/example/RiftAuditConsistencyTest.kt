@@ -2777,6 +2777,93 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #222", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 222 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build224_fractureMobaPatchVerification() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    assertTrue("Fracture rules must be active", testEngine.isFractureRulesActive())
+    assertFalse("Outer Rift storm wall must be disabled in Fracture", testEngine.isOuterStormWallActive())
+
+    // 1. Static offset Phase Rifts & zero random Playfield Rifts (no random spawns or Unstable merges)
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+    assertTrue("Fracture must start with zero random Playfield Rifts", testEngine.anomalies.isEmpty())
+    assertTrue("North Phase Rift must stay offset left/north of center push lane", testEngine.fractureNorthRiftX < cx && testEngine.fractureNorthRiftY < cy)
+    assertTrue("South Phase Rift must stay offset right/south of center push lane", testEngine.fractureSouthRiftX > cx && testEngine.fractureSouthRiftY > cy)
+
+    // Inject overlapping random rifts and step simulation: Fracture must clear them with zero merges/respawns
+    testEngine.spawnSingleAnomaly(AnomalyType.PLASMA_RIFT)
+    testEngine.spawnSingleAnomaly(AnomalyType.GRAVITY_RIFT)
+    testEngine.stepSimulation(0.05f)
+    assertTrue("Fracture must clear any stray random Playfield Rifts without merging or respawning", testEngine.anomalies.isEmpty())
+
+    // 2. Center control ring grants +35% Flux recharge boost with ZERO point generation
+    val pilot = testEngine.localPlayer
+    pilot.freq = 0
+    pilot.respawnTimer = 0f
+    pilot.isCloaked = false
+    pilot.x = cx
+    pilot.y = cy
+    for (s in testEngine.ships) {
+      if (s.id != pilot.id) {
+        s.x = cx + r * 0.55f
+        s.y = cy + r * 0.35f
+      }
+    }
+    testEngine.stepSimulation(0.5f)
+    assertEquals("West team must hold center ring", 0, testEngine.fractureHolderFreq)
+    assertFalse("Uncontested center hold must not be flagged contested", testEngine.fractureIsContested)
+    assertEquals(1.35f, testEngine.fractureFluxRechargeBoostForShip(pilot), 0.001f)
+    assertEquals("Center ring must not add West score points", 0f, testEngine.fractureWestScore, 0.001f)
+    assertEquals("Center ring must not add East score points", 0f, testEngine.fractureEastScore, 0.001f)
+
+    // 3. No outer storm wall boundary bounce/damage in Fracture
+    pilot.x = cx + r + 150f
+    pilot.y = cy - 380f
+    pilot.vx = 180f
+    pilot.vy = 0f
+    val preOutsideFlux = pilot.flux
+    testEngine.stepSimulation(0.05f)
+    assertTrue("Ship beyond arenaRadius must not bounce off outer storm wall in Fracture", pilot.x > cx + r + 120f)
+    assertTrue("Outer storm wall must not deal boundary damage in Fracture", pilot.flux >= preOutsideFlux - 1f)
+
+    // 4. West & East Capacitor destruction win check, rewards, and clean HP reset
+    val eastAttacker = testEngine.ships.firstOrNull { it.freq == 1 && !it.isLocalPlayer }
+      ?: error("Expected at least one East ship in Fracture roster")
+    testEngine.damageFractureCapacitor(targetTeamFreq = 0, attacker = eastAttacker, rawDamage = 4000f)
+    assertEquals("East attacker must damage West Capacitor", 21000f, testEngine.fractureWestCapacitorHp, 0.1f)
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = eastAttacker, rawDamage = 4000f)
+    assertEquals("East friendly fire must not damage East Capacitor", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    val startShards = testEngine.riftShards
+    val startResonance = testEngine.liveResonance
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = pilot, rawDamage = 25000f)
+    assertEquals("Destroying enemy Capacitor must award +85 Rift Shards", startShards + 85L, testEngine.riftShards)
+    assertTrue("Destroying enemy Capacitor must award +30 Resonance", testEngine.liveResonance >= startResonance + 30)
+    assertEquals("West Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+    assertEquals("East Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    // 5. Verify Build #224 version lockstep and full Build #1..#224 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 224", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 224)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #224", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 224 })
+    assertEquals(
+      "Build #223 badgeLabel must be updated to FRACTURE MOBA",
+      "FRACTURE MOBA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 223 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

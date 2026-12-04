@@ -3279,6 +3279,9 @@ class RiftGameEngine(
     fractureMatchTimerSec = 240f
     fractureWestCapacitorHp = fractureCapacitorMaxHp
     fractureEastCapacitorHp = fractureCapacitorMaxHp
+    if (isFractureRulesActive()) {
+      anomalies.clear()
+    }
     syncFractureLandmarkCoordinates()
   }
 
@@ -4429,6 +4432,7 @@ class RiftGameEngine(
 
   private fun spawnInitialSpatialAnomalies() {
     anomalies.clear()
+    if (isFractureRulesActive()) return
     spawnSingleAnomaly(AnomalyType.PLASMA_RIFT)
     spawnSingleAnomaly(AnomalyType.REPULSOR_RIFT)
     spawnSingleAnomaly(AnomalyType.GRAVITY_RIFT)
@@ -5638,7 +5642,9 @@ class RiftGameEngine(
     }
 
     val riftsArr = root.optJSONArray("rifts")
-    if (riftsArr != null) {
+    if (isFractureRulesActive()) {
+      anomalies.clear()
+    } else if (riftsArr != null) {
       val seenRiftIds = mutableSetOf<String>()
       val allTypes = AnomalyType.entries
       for (i in 0 until riftsArr.length()) {
@@ -13092,7 +13098,7 @@ class RiftGameEngine(
           val rDx = hx - arenaCenterX
           val rDy = hy - arenaCenterY
           val rDist = hypot(rDx, rDy)
-          if (rDist > maxRemoteRadial && rDist > 0.001f) {
+          if (isOuterStormWallActive() && rDist > maxRemoteRadial && rDist > 0.001f) {
             hx = arenaCenterX + (rDx / rDist) * maxRemoteRadial
             hy = arenaCenterY + (rDy / rDist) * maxRemoteRadial
           }
@@ -13109,7 +13115,7 @@ class RiftGameEngine(
           val rDx = drX - arenaCenterX
           val rDy = drY - arenaCenterY
           val rDist = hypot(rDx, rDy)
-          if (rDist > maxRemoteRadial && rDist > 0.001f) {
+          if (isOuterStormWallActive() && rDist > maxRemoteRadial && rDist > 0.001f) {
             drX = arenaCenterX + (rDx / rDist) * maxRemoteRadial
             drY = arenaCenterY + (rDy / rDist) * maxRemoteRadial
           }
@@ -14503,6 +14509,19 @@ class RiftGameEngine(
               baseDamage = b.damage * 0.75f,
               attackerId = b.ownerId,
             )
+            if (isFractureRulesActive() && (b.freq == 0 || b.freq == 1)) {
+              val targetCapFreq = if (b.freq == 0) 1 else 0
+              val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
+              val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
+              if (hypot(b.x - capX, b.y - capY) <= blastRadius + fractureCapacitorRadius) {
+                val shooter = ships.firstOrNull { it.id == b.ownerId }
+                damageFractureCapacitor(
+                  targetTeamFreq = targetCapFreq,
+                  attacker = shooter,
+                  rawDamage = b.damage * 0.65f,
+                )
+              }
+            }
             spawnExplosion(
               b.x,
               b.y,
@@ -15618,6 +15637,14 @@ class RiftGameEngine(
       if (dr.phaseRiftCooldownTimer > 0f) {
         dr.phaseRiftCooldownTimer = max(0f, dr.phaseRiftCooldownTimer - dt)
       }
+    }
+
+    // FRACTURE Mode uses static offset North/South Phase Rifts only — never spawn, merge, or respawn random Playfield Rifts
+    if (isFractureRulesActive()) {
+      if (anomalies.isNotEmpty()) {
+        anomalies.clear()
+      }
+      return
     }
 
     // 1b. Live Unstable Rift Convergence: when ANY two active Playfield Rifts (including Paired Phase Rifts) overlap, merge into a calm-spinning 10.0s Unstable Rift!
@@ -17073,6 +17100,23 @@ class RiftGameEngine(
           distanceMeters = (hypot(arenaCenterX - p.x, arenaCenterY - p.y) / 10f).roundToInt(),
           colorHex = colorHex,
           isUrgent = fractureIsContested || fractureHolderFreq == (1 - localFreq),
+        )
+      )
+      val enemyCapFreq = 1 - localFreq
+      val enemyCapX = if (enemyCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
+      val enemyCapY = if (enemyCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
+      val enemyCapHp = if (enemyCapFreq == 1) fractureEastCapacitorHp else fractureWestCapacitorHp
+      val enemyCapPct = ((enemyCapHp / fractureCapacitorMaxHp.coerceAtLeast(1f)) * 100f).roundToInt().coerceIn(0, 100)
+      out.add(
+        OffScreenTacticalTarget(
+          id = "obj_fracture_enemy_capacitor",
+          kind = OffScreenTargetKind.STASIS_ENEMY_BRIG,
+          label = "ENEMY CAP $enemyCapPct%",
+          worldX = enemyCapX,
+          worldY = enemyCapY,
+          distanceMeters = (hypot(enemyCapX - p.x, enemyCapY - p.y) / 10f).roundToInt(),
+          colorHex = if (enemyCapFreq == 1) 0xFFF59E0BL else 0xFF00F5D4L,
+          isUrgent = enemyCapPct <= 35,
         )
       )
     }

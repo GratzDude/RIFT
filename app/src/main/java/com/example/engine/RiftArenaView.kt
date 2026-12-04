@@ -4067,6 +4067,19 @@ class RiftArenaView(
       ) {
         var clampedScreenX = screenX
         var clampedScreenY = screenY
+        // Guard lower-left thrust stick cluster so on-screen banners never overlap flight stick
+        val thrustRightX = vw * 0.28f
+        val thrustTopY = vh * 0.58f
+        if (clampedScreenX < thrustRightX && clampedScreenY > thrustTopY) {
+          val distToTop = clampedScreenY - thrustTopY
+          val distToRight = thrustRightX - clampedScreenX
+          if (distToTop <= distToRight) {
+            clampedScreenY = thrustTopY - 4f * dpDensity
+          } else {
+            clampedScreenX = thrustRightX + 6f * dpDensity
+          }
+        }
+        // Guard lower-right combat button cluster (REPEL / BOMB / GUNS)
         val guardLeftX = vw * 0.72f
         val guardTopY = vh * 0.56f
         if (clampedScreenX > guardLeftX && clampedScreenY > guardTopY) {
@@ -4080,8 +4093,8 @@ class RiftArenaView(
         }
         val leftMarginPx = 88f * dpDensity
         val rightMarginPx = 96f * dpDensity
-        val topMarginPx = 42f * dpDensity
-        val bottomMarginPx = 92f * dpDensity
+        val topMarginPx = 54f * dpDensity
+        val bottomMarginPx = 96f * dpDensity
         val minX = min(leftMarginPx, vw * 0.5f)
         val maxX = max(minX, vw - rightMarginPx)
         val minY = min(topMarginPx, vh * 0.5f)

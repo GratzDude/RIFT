@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 223
+const val CURRENT_RIFT_BUILD_VERSION = 224
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 224,
+      versionTag = "v1.0.224 // BUILD #224",
+      releaseDate = "Dec 4, 2026",
+      headline = "Fracture MOBA Patch: Capacitor Destruction Win Check, Static Offset Phase Rifts, Zero Center Point Ticks & No Outer Storm Wall",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Static Offset Phase Rifts & Zero Random Rifts in Fracture: Disabled random Playfield Rift spawning, respawning, and Unstable Rift convergence merges during Fracture so only the static offset North (top-left) and South (bottom-right) linked Phase Rifts remain clear of cross-map push lanes.",
+          "Hardened Fracture MOBA Capacitor & Outer Storm Wall Invariants: Verified enemy bullets, bombs, splash blasts, drones, beams, and ship rams damage the opposing team's 25,000 HP Capacitor with instant victory resolution (+85 Rift Shards & +30 Resonance) and clean HP reset, added an enemy Capacitor tactical waypoint, kept center ring control strictly at +35% Flux recharge with zero point ticking, and removed outer storm wall clamping across both local and remote ships in Fracture.",
+          "Clean World Overhead Labels & Thrust-Stick Clearance: Reinforced the 24dp off-screen banner guard and added lower-left thrust-stick plus top/bottom HUD bar clearance for on-screen world banners so labels never overlap flight controls or Flux bars.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 223,
       versionTag = "v1.0.223 // BUILD #223",
       releaseDate = "Dec 4, 2026",
       headline = "Fracture MOBA Capacitor Mode, New Station Artwork + Pixel-Masked Solid Barriers, Offset Phase Rifts & No Outer Storm Wall",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE MOBA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
