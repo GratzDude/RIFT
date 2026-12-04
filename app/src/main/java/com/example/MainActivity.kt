@@ -2329,6 +2329,8 @@ fun RiftArenaScreen(
     viewModel.setHubMetaStreamsActive(isNexusShellOpen || !engine.hasJoinedMatch)
   }
 
+  val latestRemoteOnlyLivePilots by androidx.compose.runtime.rememberUpdatedState(remoteOnlyLivePilots)
+
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
     pushLivePilotHeartbeatNow()
@@ -2337,7 +2339,15 @@ fun RiftArenaScreen(
         matchmakingQueueState.isQueueActive ||
           suspendedActiveMatch != null ||
           (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift)
-      val intervalMs = if (inActiveCombatOrQueue) 95L else 2500L
+      val hasRemoteHumansInMatch =
+        latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
+          engine.hasRemotePilotsInActiveSector()
+      val intervalMs =
+        when {
+          !inActiveCombatOrQueue -> 2500L
+          matchmakingQueueState.isQueueActive || hasRemoteHumansInMatch -> 95L
+          else -> 650L
+        }
       delay(intervalMs)
       pushLivePilotHeartbeatNow()
     }
@@ -2345,15 +2355,28 @@ fun RiftArenaScreen(
 
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
+    var lastSeededInstanceSectorTag = ""
     while (true) {
       delay(350L)
+      if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift) {
+        lastSeededInstanceSectorTag = ""
+        continue
+      }
+      val sectorTag = engine.activeMatchSectorTag()
+      val hasRemoteHumansInMatch =
+        latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
+          engine.hasRemotePilotsInActiveSector()
+      val shouldPublishInstance =
+        hasRemoteHumansInMatch ||
+          sectorTag.startsWith("CUSTOM_", ignoreCase = true) ||
+          lastSeededInstanceSectorTag != sectorTag
       if (
         suspendedActiveMatch == null &&
-          engine.hasJoinedMatch &&
-          !engine.isEphemeralPracticeRift &&
           engine.effectiveModeRules() != RankedGameMode.SECTOR_CONVERGENCE &&
-          engine.isLocalObjectiveHost(currentUserId)
+          engine.isLocalObjectiveHost(currentUserId) &&
+          shouldPublishInstance
       ) {
+        lastSeededInstanceSectorTag = sectorTag
         viewModel.publishSectorInstanceState(engine.exportSectorInstanceState(currentUserId))
       }
     }
@@ -2361,16 +2384,29 @@ fun RiftArenaScreen(
 
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
+    var lastSeededWorldSectorTag = ""
     while (true) {
       delay(380L)
+      if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift) {
+        lastSeededWorldSectorTag = ""
+        continue
+      }
+      val sectorTag = engine.activeMatchSectorTag()
+      val hasRemoteHumansInMatch =
+        latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
+          engine.hasRemotePilotsInActiveSector()
+      val shouldPublishWorld =
+        hasRemoteHumansInMatch ||
+          sectorTag.startsWith("CUSTOM_", ignoreCase = true) ||
+          lastSeededWorldSectorTag != sectorTag
       if (
         suspendedActiveMatch == null &&
-          engine.hasJoinedMatch &&
-          !engine.isEphemeralPracticeRift &&
-          engine.isLocalObjectiveHost(currentUserId)
+          engine.canPublishSectorWorldState(currentUserId) &&
+          shouldPublishWorld
       ) {
+        lastSeededWorldSectorTag = sectorTag
         viewModel.publishSectorWorldState(
-          sectorId = engine.activeMatchSectorTag(),
+          sectorId = sectorTag,
           payloadJson = engine.exportSectorWorldStateJson(currentUserId),
         )
       }
@@ -3393,6 +3429,7 @@ fun RiftArenaScreen(
                         syncEquippedCosmeticsToEngine(engine)
                         selectedMode = mode.id
                         localPrefs.setPreferredMode(mode.id)
+                        viewModel.setActiveSector(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
                         engine.deployToRankedMode(
                           mode,
                           bracket,
@@ -3441,6 +3478,7 @@ fun RiftArenaScreen(
                       syncEquippedCosmeticsToEngine(engine)
                       selectedMode = mode.id
                       localPrefs.setPreferredMode(mode.id)
+                      viewModel.setActiveSector(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
                       engine.deployToRankedMode(
                         mode,
                         bracket,
@@ -4237,6 +4275,7 @@ fun RiftArenaScreen(
                     )
                     syncEquippedCosmeticsToEngine(engine)
                     if (customCfg != null) {
+                      viewModel.setActiveSector("CUSTOM_${customCfg.instanceId}")
                       if (engine.activeCustomGames.any { it.instanceId == customCfg.instanceId }) {
                         engine.joinCustomGame(customCfg.instanceId)
                       } else {
@@ -4247,6 +4286,7 @@ fun RiftArenaScreen(
                     } else {
                       selectedMode = inst.rankedMode.id
                       localPrefs.setPreferredMode(inst.rankedMode.id)
+                      viewModel.setActiveSector(inst.rankedMode.id)
                       engine.deployToRankedMode(
                         inst.rankedMode,
                         targetBracket,
@@ -4294,6 +4334,7 @@ fun RiftArenaScreen(
                   } else {
                     customCfg
                   }
+                viewModel.setActiveSector("CUSTOM_${stampedCfg.instanceId}")
                 engine.createAndJoinCustomGame(stampedCfg)
                 RiftCalibrationState.botsEnabled = stampedCfg.botsEnabled
                 RiftCalibrationState.applyCalibrationChangesLive(engine, context)
@@ -4322,6 +4363,14 @@ fun RiftArenaScreen(
                 engine.isShipLockedForMatch = false
                 engine.switchLocalPlayerShip(deployShipId, forceFromHangar = true)
                 syncEquippedCosmeticsToEngine(engine)
+                val targetCustomInstId =
+                  engine.activeCustomGames.firstOrNull {
+                    it.instanceId.equals(instanceId, ignoreCase = true) ||
+                      (it.roomCode.isNotBlank() &&
+                        (it.roomCode.equals(instanceId, ignoreCase = true) ||
+                          instanceId.endsWith("_${it.roomCode}", ignoreCase = true)))
+                  }?.instanceId ?: instanceId
+                viewModel.setActiveSector("CUSTOM_$targetCustomInstId")
                 engine.joinCustomGame(instanceId)
                 engine.currentCustomGame?.let { joinedCfg ->
                   RiftCalibrationState.botsEnabled = joinedCfg.botsEnabled

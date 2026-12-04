@@ -922,7 +922,7 @@ fun RiftHudOverlay(
    }
   }
 
-  // Unobtrusive Rift-Styled 10s Between-Round Ready-Up Pill & 1v1 Abyssal Escalation Alert (Deathmatch / Syndicate Wars)
+  // Unobtrusive Rift-Styled 10s Between-Round Ready-Up Pill & 1v1 Abyssal Escalation Alert (Rift Skirmish / Syndicate Wars)
   if (engine.isSkirmishRulesActive() && !uiUnlocked) {
    val readyRem = engine.skirmishReadyCountdownSec
    val show1v1Banner = engine.skirmishIs1v1Escalated || engine.skirmish1v1AlertTimer > 0f
@@ -1183,16 +1183,17 @@ fun RiftHudOverlay(
 
   if (safeZoneActive && player.inSafeZone && player.respawnTimer <= 0f && !uiUnlocked) {
    val stayRemSec = (RiftCalibrationState.safeZoneIdleLimitSec - player.safeZoneStayTimer).coerceAtLeast(0f)
+   val sanctuaryBottomPadding = if (RiftCalibrationState.minimapHidden) 160.dp else 172.dp
    Box(
     modifier =
      Modifier.align(Alignment.BottomCenter)
-      .padding(bottom = 148.dp)
+      .padding(bottom = sanctuaryBottomPadding)
       .zIndex(8f)
       .clip(RoundedCornerShape(50))
       .background(Color(0xDC041422))
       .border(1.dp, Color(0xAA00F5D4), RoundedCornerShape(50))
       .padding(horizontal = (12f * textScale).dp, vertical = (4.5f * textScale).dp)
-      .testTag("hud_safe_harbor_status_banner"),
+      .testTag("hud_sanctuary_status_banner"),
     contentAlignment = Alignment.Center,
    ) {
     Text(
@@ -1281,6 +1282,37 @@ fun RiftHudOverlay(
     contentAlignment = Alignment.Center,
    ) {
     ActivePowerupsDock(player, engine.buffVersion, tickRead, textScale, uiUnlocked, buffRec)
+   }
+
+   Row(
+    modifier = Modifier.zIndex(3f).padding(bottom = 4.dp).testTag("hud_bottom_flux_bars_row"),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+   ) {
+    MirroredBottomFluxBar(
+     flux = player.flux,
+     maxFlux = player.maxFlux,
+     isIdleDraining = player.isIdleDraining,
+     isEmpLocked = player.empTimer > 0f,
+     isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
+     isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
+     isRightWing = false,
+     frameTick = tickRead,
+     textScale = textScale,
+     modifier = Modifier.testTag("hud_flux_bar_left"),
+    )
+    MirroredBottomFluxBar(
+     flux = player.flux,
+     maxFlux = player.maxFlux,
+     isIdleDraining = player.isIdleDraining,
+     isEmpLocked = player.empTimer > 0f,
+     isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
+     isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
+     isRightWing = true,
+     frameTick = tickRead,
+     textScale = textScale,
+     modifier = Modifier.testTag("hud_flux_bar_right"),
+    )
    }
 
    SymmetricBottomConsoleLayout(
@@ -2614,5 +2646,188 @@ private fun PermanentUpgradeBadge(
    style = WingTelemetryTextStyle,
    maxLines = 1,
   )
+ }
+}
+
+private val FLUX_BAR_CAPSULE_SHAPE = RoundedCornerShape(50)
+private val FLUX_BAR_OBSIDIAN_BG = Color(0xEB050C18)
+private val FLUX_BAR_SCRIM_COLOR = Color(0xA6030812)
+private val FLUX_BAR_TICK_COLOR = Color(0x3D38BDF8)
+private val FLUX_BAR_SPECULAR_COLOR = Color(0x38FFFFFF)
+
+// Pre-allocated gradient brushes for zero per-frame allocations inside MirroredBottomFluxBar Canvas
+private val FLUX_BAR_BRUSH_CRIT_LEFT = Brush.horizontalGradient(listOf(Color(0xFFF97316), Color(0xFFEF4444)))
+private val FLUX_BAR_BRUSH_CRIT_RIGHT = Brush.horizontalGradient(listOf(Color(0xFFEF4444), Color(0xFFF97316)))
+private val FLUX_BAR_BRUSH_WARN_LEFT = Brush.horizontalGradient(listOf(Color(0xFFEF4444), Color(0xFFF59E0B)))
+private val FLUX_BAR_BRUSH_WARN_RIGHT = Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFEF4444)))
+private val FLUX_BAR_BRUSH_MID_LEFT = Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFF38BDF8)))
+private val FLUX_BAR_BRUSH_MID_RIGHT = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFF10B981)))
+private val FLUX_BAR_BRUSH_HIGH_LEFT = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFF00F5D4)))
+private val FLUX_BAR_BRUSH_HIGH_RIGHT = Brush.horizontalGradient(listOf(Color(0xFF00F5D4), Color(0xFF38BDF8)))
+
+@Composable
+private fun MirroredBottomFluxBar(
+ flux: Float,
+ maxFlux: Float,
+ isIdleDraining: Boolean,
+ isEmpLocked: Boolean,
+ isUnderFire: Boolean,
+ isFiring: Boolean,
+ isRightWing: Boolean,
+ frameTick: Int,
+ textScale: Float,
+ modifier: Modifier = Modifier,
+) {
+ val fluxPct = (flux / maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
+ val fluxInt = flux.roundToInt().coerceAtLeast(0)
+ val nowMs = System.currentTimeMillis()
+ val isCritical = isIdleDraining || fluxPct < 0.20f
+ val critPulse =
+  if (isCritical) 0.48f + 0.52f * (0.5f + 0.5f * sin((nowMs % 320L) / 320f * 6.283185f))
+  else 1.0f
+ val rechargePulse =
+  if (isEmpLocked || isUnderFire || isFiring) {
+   0.46f + 0.54f * (0.5f + 0.5f * sin((nowMs % 420L) / 420f * 6.283185f))
+  } else {
+   1.0f
+  }
+
+ val fluxPrimaryColor =
+  when {
+   isCritical -> Color(0xFFEF4444)
+   fluxPct < 0.35f -> Color(0xFFF59E0B)
+   fluxPct < 0.70f -> Color(0xFF38BDF8)
+   else -> Color(0xFF00F5D4)
+  }
+ val fillBrush =
+  when {
+   isCritical -> if (isRightWing) FLUX_BAR_BRUSH_CRIT_RIGHT else FLUX_BAR_BRUSH_CRIT_LEFT
+   fluxPct < 0.35f -> if (isRightWing) FLUX_BAR_BRUSH_WARN_RIGHT else FLUX_BAR_BRUSH_WARN_LEFT
+   fluxPct < 0.70f -> if (isRightWing) FLUX_BAR_BRUSH_MID_RIGHT else FLUX_BAR_BRUSH_MID_LEFT
+   else -> if (isRightWing) FLUX_BAR_BRUSH_HIGH_RIGHT else FLUX_BAR_BRUSH_HIGH_LEFT
+  }
+ val rechargePipColor =
+  when {
+   isIdleDraining -> Color(0xFFEF4444)
+   isEmpLocked -> Color(0xFFC084FC)
+   isUnderFire -> Color(0xFFFB7185)
+   isFiring -> Color(0xFFF59E0B)
+   else -> Color(0xFF10B981)
+  }
+ val borderColor =
+  when {
+   isCritical -> fluxPrimaryColor.copy(alpha = (0.95f * critPulse).coerceIn(0.45f, 1.0f))
+   isEmpLocked || isUnderFire || isFiring ->
+    lerp(fluxPrimaryColor, rechargePipColor, 0.38f * rechargePulse).copy(alpha = 0.88f)
+   else -> fluxPrimaryColor.copy(alpha = 0.85f)
+  }
+
+ Box(
+  modifier =
+   modifier
+    .width((128f * textScale).dp)
+    .height((14f * textScale).dp)
+    .clip(FLUX_BAR_CAPSULE_SHAPE)
+    .background(FLUX_BAR_OBSIDIAN_BG)
+    .border(1.dp, borderColor, FLUX_BAR_CAPSULE_SHAPE),
+  contentAlignment = if (isRightWing) Alignment.CenterStart else Alignment.CenterEnd,
+ ) {
+  Canvas(modifier = Modifier.fillMaxSize()) {
+   if (frameTick == Int.MIN_VALUE) return@Canvas
+   val w = size.width
+   val h = size.height
+   if (w <= 1f || h <= 1f) return@Canvas
+
+   // Subtle 25/50/75% capacitor scale ticks
+   val tickStrokePx = 0.8.dp.toPx()
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.25f, h * 0.20f), Offset(w * 0.25f, h * 0.80f), tickStrokePx)
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.86f), tickStrokePx)
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.75f, h * 0.20f), Offset(w * 0.75f, h * 0.80f), tickStrokePx)
+
+   // Mirrored Flux plasma fill growing outward from the inner center edge
+   val fillW = (w * fluxPct).coerceIn(0f, w)
+   if (fillW > 0.5f) {
+    val fillLeft = if (isRightWing) 0f else (w - fillW)
+    val fillAlpha = if (isCritical) (0.76f * critPulse).coerceIn(0.35f, 0.92f) else 0.78f
+    drawRect(
+     brush = fillBrush,
+     topLeft = Offset(fillLeft, 0f),
+     size = Size(fillW, h),
+     alpha = fillAlpha,
+    )
+    // Specular glass highlight along top edge of filled bar
+    drawRect(
+     color = FLUX_BAR_SPECULAR_COLOR,
+     topLeft = Offset(fillLeft, 0f),
+     size = Size(fillW, h * 0.34f),
+    )
+    // Bright moving plasma frontier tip
+    val tipX = if (isRightWing) fillW else fillLeft
+    drawLine(
+     color = Color.White.copy(alpha = if (isCritical) critPulse else 0.85f),
+     start = Offset(tipX, h * 0.12f),
+     end = Offset(tipX, h * 0.88f),
+     strokeWidth = 1.6.dp.toPx(),
+    )
+   }
+
+   // Subtle contrast scrim behind inner numeric readout
+   val scrimW = (w * 0.44f).coerceAtLeast(32.dp.toPx())
+   val scrimLeft = if (isRightWing) 0f else (w - scrimW)
+   drawRect(
+    color = FLUX_BAR_SCRIM_COLOR,
+    topLeft = Offset(scrimLeft, 0f),
+    size = Size(scrimW, h),
+   )
+
+   // 3-tier Combat Flux Recharge state pip & subtle edge tint anchored on outer end
+   val pipX = if (isRightWing) (w - 6.5.dp.toPx()) else 6.5.dp.toPx()
+   val pipY = h * 0.5f
+   val pipAlpha = if (isIdleDraining) critPulse else rechargePulse
+   drawCircle(
+    color = rechargePipColor.copy(alpha = 0.28f * pipAlpha),
+    radius = 4.2.dp.toPx(),
+    center = Offset(pipX, pipY),
+   )
+   drawCircle(
+    color = rechargePipColor.copy(alpha = (0.94f * pipAlpha).coerceIn(0.38f, 1.0f)),
+    radius = 2.0.dp.toPx(),
+    center = Offset(pipX, pipY),
+   )
+  }
+
+  Row(
+   modifier =
+    Modifier.padding(
+     start = if (isRightWing) (5f * textScale).dp else 0.dp,
+     end = if (isRightWing) 0.dp else (5f * textScale).dp,
+    ),
+   verticalAlignment = Alignment.CenterVertically,
+   horizontalArrangement = Arrangement.spacedBy((2.5f * textScale).dp),
+  ) {
+   if (!isRightWing) {
+    FluxEmblem(sizeDp = (9.5f * textScale).dp)
+    Text(
+     text = "$fluxInt",
+     color = fluxPrimaryColor,
+     fontSize = (7.6f * textScale).sp,
+     fontWeight = FontWeight.Bold,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+   } else {
+    Text(
+     text = "$fluxInt",
+     color = fluxPrimaryColor,
+     fontSize = (7.6f * textScale).sp,
+     fontWeight = FontWeight.Bold,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+    FluxEmblem(sizeDp = (9.5f * textScale).dp)
+   }
+  }
  }
 }

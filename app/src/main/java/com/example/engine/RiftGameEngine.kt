@@ -1034,6 +1034,7 @@ class RiftGameEngine(
   var activeWorldHostUid: String = ""
   var lastWorldSnapshotReceivedElapsedMs: Long = 0L
   private var sectorJoinedElapsedMs: Long = 0L
+  var hasReceivedInitialWorldSnapshotForSector: Boolean = false
   var cachedSectorWorldJsonBySector: MutableMap<String, String> = mutableMapOf()
 
   // Mode 4 (STASIS_BREACH) 10v10 Circular Stasis Bubble Jail, 3:00 Timer & Capture Counters
@@ -3099,6 +3100,7 @@ class RiftGameEngine(
     }
     activeCustomGames.add(0, config)
     sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    hasReceivedInitialWorldSnapshotForSector = false
     activeWorldHostUid = ""
     lastWorldSnapshotReceivedElapsedMs = 0L
     joinCustomGame(config.instanceId)
@@ -3165,6 +3167,7 @@ class RiftGameEngine(
     spawnLocalPlayerCleanly()
     reattachRemotePilotsToRoster()
     sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    hasReceivedInitialWorldSnapshotForSector = false
     activeWorldHostUid = ""
     lastWorldSnapshotReceivedElapsedMs = 0L
     applyCachedOngoingSectorWorldIfPresent()
@@ -3214,8 +3217,17 @@ class RiftGameEngine(
     return mapped == targetMode
   }
 
+  private fun canonicalSectorWorldCacheKey(rawSectorId: String): String {
+    val clean = rawSectorId.trim()
+    if (clean.equals("FFA", ignoreCase = true) || clean.equals("SECTOR_CONVERGENCE", ignoreCase = true)) {
+      return RankedGameMode.SECTOR_CONVERGENCE.id
+    }
+    return clean.uppercase(java.util.Locale.US)
+  }
+
   fun matchesCurrentInstanceSector(rawSectorId: String): Boolean {
-    val clean = rawSectorId.trim().uppercase()
+    val rawClean = rawSectorId.trim().uppercase(java.util.Locale.US)
+    val clean = if (rawClean == "FFA") RankedGameMode.SECTOR_CONVERGENCE.id else rawClean
     if (clean.isEmpty() || clean == "NEXUS_LOBBY") return false
     val myCustom = currentCustomGame
     if (myCustom != null) {
@@ -3326,6 +3338,10 @@ class RiftGameEngine(
     isShipLockedForMatch = false
     currentCustomGame = null
     activeSectorInstanceOverride = null
+    hasReceivedInitialWorldSnapshotForSector = false
+    activeWorldHostUid = ""
+    lastWorldSnapshotReceivedElapsedMs = 0L
+    sectorJoinedElapsedMs = 0L
     resetDeathmatchEscalationAndReadyState()
     spectatingTargetShipId = ""
     ships.clear()
@@ -3480,6 +3496,7 @@ class RiftGameEngine(
     rebuildRosterForMode(mode.id)
     spawnLocalPlayerCleanly()
     sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
+    hasReceivedInitialWorldSnapshotForSector = false
     activeWorldHostUid = ""
     lastWorldSnapshotReceivedElapsedMs = 0L
     applyCachedOngoingSectorWorldIfPresent()
@@ -5018,7 +5035,12 @@ class RiftGameEngine(
 
   private fun applyCachedOngoingSectorWorldIfPresent() {
     if (!hasJoinedMatch || isEphemeralPracticeRift) return
-    val ongoingJson = cachedSectorWorldJsonBySector[activeMatchSectorTag()]
+    val rawTag = activeMatchSectorTag()
+    val canonicalTag = canonicalSectorWorldCacheKey(rawTag)
+    val ongoingJson =
+      cachedSectorWorldJsonBySector[canonicalTag]
+        ?: cachedSectorWorldJsonBySector[rawTag]
+        ?: if (canonicalTag == RankedGameMode.SECTOR_CONVERGENCE.id) cachedSectorWorldJsonBySector["FFA"] else null
     val hasOtherHumanInSector =
       remotePilots.isNotEmpty() ||
         onlineRemoteSectorByUid.any { (uid, sec) ->
@@ -5032,32 +5054,46 @@ class RiftGameEngine(
   fun isLocalObjectiveHost(currentUid: String): Boolean {
     if (!hasJoinedMatch || isEphemeralPracticeRift || currentUid.isBlank()) return false
     val nowElapsed = android.os.SystemClock.elapsedRealtime()
+    val inJoinGraceWindow = (nowElapsed - sectorJoinedElapsedMs) < 3_200L
     if (
       activeWorldHostUid.isNotBlank() &&
         activeWorldHostUid != currentUid &&
-        remotePilots.containsKey(activeWorldHostUid) &&
+        (remotePilots.containsKey(activeWorldHostUid) || inJoinGraceWindow) &&
         (nowElapsed - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
     ) {
       return false
     }
-    if (
-      remotePilots.isNotEmpty() &&
-        activeWorldHostUid.isBlank() &&
-        (nowElapsed - sectorJoinedElapsedMs) < 2_500L
-    ) {
+    if (activeWorldHostUid.isBlank() && inJoinGraceWindow) {
       return false
     }
     val lowestRemoteUid = remotePilots.keys.minOrNull()
     return lowestRemoteUid == null || currentUid <= lowestRemoteUid
   }
 
-  fun isFollowingRemoteWorldHost(currentUid: String): Boolean =
-    hasJoinedMatch &&
-      !isEphemeralPracticeRift &&
-      remotePilots.isNotEmpty() &&
-      !isLocalObjectiveHost(currentUid) &&
+  fun canPublishSectorWorldState(currentUid: String): Boolean {
+    if (!isLocalObjectiveHost(currentUid)) return false
+    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+    if (!hasReceivedInitialWorldSnapshotForSector) {
+      if ((nowElapsed - sectorJoinedElapsedMs) < 3_200L) {
+        return false
+      }
+      hasReceivedInitialWorldSnapshotForSector = true
+    }
+    return true
+  }
+
+  fun hasRemotePilotsInActiveSector(): Boolean = remotePilots.isNotEmpty()
+
+  fun isFollowingRemoteWorldHost(currentUid: String): Boolean {
+    if (!hasJoinedMatch || isEphemeralPracticeRift) return false
+    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+    val inJoinGraceWindow = (nowElapsed - sectorJoinedElapsedMs) < 3_200L
+    return !isLocalObjectiveHost(currentUid) &&
       activeWorldHostUid.isNotBlank() &&
-      (android.os.SystemClock.elapsedRealtime() - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+      activeWorldHostUid != currentUid &&
+      (remotePilots.isNotEmpty() || inJoinGraceWindow) &&
+      (nowElapsed - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
+  }
 
   fun exportSectorWorldStateJson(currentUid: String): String {
     val root = org.json.JSONObject()
@@ -5091,6 +5127,15 @@ class RiftGameEngine(
       riftsArr.put(encoded)
     }
     root.put("rifts", riftsArr)
+
+    val cratesArr = org.json.JSONArray()
+    var crateCount = 0
+    for (g in greens) {
+      if (crateCount >= 40) break
+      cratesArr.put("${g.buffType}|${g.x.roundToInt()}|${g.y.roundToInt()}")
+      crateCount++
+    }
+    root.put("crates", cratesArr)
     return root.toString()
   }
 
@@ -5100,11 +5145,13 @@ class RiftGameEngine(
     val sectorId = root.optString("sectorId", "").trim()
     val hostUid = root.optString("hostUid", "").trim()
     if (sectorId.isNotBlank()) {
-      cachedSectorWorldJsonBySector[sectorId] = rawJson
+      cachedSectorWorldJsonBySector[canonicalSectorWorldCacheKey(sectorId)] = rawJson
     }
     if (!hasJoinedMatch || isEphemeralPracticeRift) return
-    if (hostUid.isBlank() || hostUid == currentUid) return
     if (!matchesCurrentInstanceSector(sectorId)) return
+    if (hostUid.isBlank()) return
+    hasReceivedInitialWorldSnapshotForSector = true
+    if (hostUid == currentUid) return
 
     val nowWorldElapsedMs = android.os.SystemClock.elapsedRealtime()
     if (activeWorldHostUid.isNotBlank() && activeWorldHostUid != hostUid) {
@@ -5116,6 +5163,7 @@ class RiftGameEngine(
     activeWorldHostUid = hostUid
     lastWorldSnapshotReceivedElapsedMs = nowWorldElapsedMs
     if (isLocalObjectiveHost(currentUid)) return
+    pendingBuffSpawns.clear()
 
     val arenaSeed = root.optInt("arenaSeed", 0)
     if (arenaSeed != 0 && arenaSeed != currentArenaSeed) {
@@ -5309,6 +5357,56 @@ class RiftGameEngine(
       }
       anomalies.removeAll { it.id !in seenRiftIds }
     }
+
+    val cratesArr = root.optJSONArray("crates")
+    if (cratesArr != null) {
+      val maxCrates = minOf(cratesArr.length(), 40)
+      val matchedExistingIndices = BooleanArray(greens.size)
+      val reconciledCrates = ArrayList<GreenCrate>(maxCrates)
+      for (i in 0 until maxCrates) {
+        val raw = cratesArr.optString(i, "")
+        val parts = raw.split("|")
+        if (parts.size < 3) continue
+        val cType = parts[0].toIntOrNull() ?: continue
+        val cx = parts[1].toFloatOrNull() ?: continue
+        val cy = parts[2].toFloatOrNull() ?: continue
+        var bestIdx = -1
+        var bestDist = 90f
+        for (j in greens.indices) {
+          if (matchedExistingIndices[j]) continue
+          val existing = greens[j]
+          if (existing.buffType != cType) continue
+          val d = hypot(existing.x - cx, existing.y - cy)
+          if (d < bestDist) {
+            bestDist = d
+            bestIdx = j
+          }
+        }
+        if (bestIdx >= 0) {
+          matchedExistingIndices[bestIdx] = true
+          val reused = greens[bestIdx]
+          if (bestDist < 45f) {
+            reused.x += (cx - reused.x) * 0.55f
+            reused.y += (cy - reused.y) * 0.55f
+          } else {
+            reused.x = cx
+            reused.y = cy
+          }
+          reconciledCrates.add(reused)
+        } else {
+          reconciledCrates.add(
+            GreenCrate(
+              x = cx,
+              y = cy,
+              spinPhase = Random.nextFloat() * PI.toFloat() * 2f,
+              buffType = cType,
+            )
+          )
+        }
+      }
+      greens.clear()
+      greens.addAll(reconciledCrates)
+    }
   }
 
   fun exportSectorInstanceState(currentUid: String): com.example.data.SectorInstanceState {
@@ -5478,7 +5576,7 @@ class RiftGameEngine(
           wasHvt = award >= RiftCalibrationState.hvtBountyThreshold / 2,
         )
       } else if (
-        isLocalObjectiveHost(currentUid) &&
+        !isFollowingRemoteWorldHost(currentUid) &&
           (ev.eventType == "BOT_HIT" || ev.eventType == "BOT_ELIMINATED") &&
           ev.targetUid.isNotBlank()
       ) {
@@ -11832,34 +11930,38 @@ class RiftGameEngine(
     // Advance pending buff replacement spawns and maintain closed 2x-ships buff conservation budget
     val totalBuffBudget = computeTotalRiftBuffBudget()
     val targetBuffCap = computeAvailablePlayfieldCrateSlots()
-    if (pendingBuffSpawns.isNotEmpty()) {
-      val spawnIter = pendingBuffSpawns.listIterator()
-      while (spawnIter.hasNext()) {
-        val remainingTime = spawnIter.next() - dt
-        if (remainingTime <= 0f) {
-          spawnIter.remove()
-          if (greens.size < targetBuffCap) {
-            spawnGreenCrate()
+    if (!isFollowingRemoteWorldHost(currentAuthenticatedUid)) {
+      if (pendingBuffSpawns.isNotEmpty()) {
+        val spawnIter = pendingBuffSpawns.listIterator()
+        while (spawnIter.hasNext()) {
+          val remainingTime = spawnIter.next() - dt
+          if (remainingTime <= 0f) {
+            spawnIter.remove()
+            if (greens.size < targetBuffCap) {
+              spawnGreenCrate()
+            }
+          } else {
+            spawnIter.set(remainingTime)
           }
-        } else {
-          spawnIter.set(remainingTime)
         }
       }
-    }
-    while (pendingBuffSpawns.isNotEmpty() && greens.size + pendingBuffSpawns.size > targetBuffCap) {
-      pendingBuffSpawns.removeAt(pendingBuffSpawns.lastIndex)
-    }
-    if (greens.size + pendingBuffSpawns.size < targetBuffCap && RiftCalibrationState.buffRespawnFrequency > 0.001f) {
-      if (greens.isEmpty()) {
-        spawnGreenCrate()
+      while (pendingBuffSpawns.isNotEmpty() && greens.size + pendingBuffSpawns.size > targetBuffCap) {
+        pendingBuffSpawns.removeAt(pendingBuffSpawns.lastIndex)
       }
-      val deficit = (targetBuffCap - (greens.size + pendingBuffSpawns.size)).coerceAtLeast(0)
-      repeat(deficit) {
-        val jitter = (Random.nextFloat() * 1.5f - 0.75f)
-        val baseDelay = (RiftCalibrationState.buffBaseRespawnDelay + jitter).coerceAtLeast(0.5f)
-        val effectiveDelay = (baseDelay / RiftCalibrationState.buffRespawnFrequency).coerceAtLeast(0.45f)
-        pendingBuffSpawns.add(effectiveDelay)
+      if (greens.size + pendingBuffSpawns.size < targetBuffCap && RiftCalibrationState.buffRespawnFrequency > 0.001f) {
+        if (greens.isEmpty()) {
+          spawnGreenCrate()
+        }
+        val deficit = (targetBuffCap - (greens.size + pendingBuffSpawns.size)).coerceAtLeast(0)
+        repeat(deficit) {
+          val jitter = (Random.nextFloat() * 1.5f - 0.75f)
+          val baseDelay = (RiftCalibrationState.buffBaseRespawnDelay + jitter).coerceAtLeast(0.5f)
+          val effectiveDelay = (baseDelay / RiftCalibrationState.buffRespawnFrequency).coerceAtLeast(0.45f)
+          pendingBuffSpawns.add(effectiveDelay)
+        }
       }
+    } else if (pendingBuffSpawns.isNotEmpty()) {
+      pendingBuffSpawns.clear()
     }
     while (greens.size > totalBuffBudget && greens.isNotEmpty()) {
       val removed = greens.removeAt(greens.size - 1)

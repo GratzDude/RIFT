@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 215
+const val CURRENT_RIFT_BUILD_VERSION = 216
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 216,
+      versionTag = "v1.0.216 // BUILD #216",
+      releaseDate = "Dec 3, 2026",
+      headline = "Mirrored Bottom Flux Bars (Minimap On/Off), Playfield Copy Continuity, Ongoing-Rift Rejoin Sync & Solo Cloud Throttling",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Always-Visible Mirrored Bottom Flux Bars: Added a symmetric pair of mirrored obsidian-glass Flux bars directly below Active Powerups and above the bottom console—filling outward from the center with live Flux emblems, numeric readouts, color thresholds, and 3-tier Combat Flux Recharge indicators whether the circular minimap is shown or hidden.",
+          "Playfield HUD Continuity & Clearance: Standardized the Sanctuary status banner tag and clearance above the dual Flux bars, updated Rift Skirmish HUD metadata, and verified both minimap-visible and minimap-hidden HUD states with zero clipping or toast overlap in the viewport smoke suite.",
+          "Ongoing-Rift Rejoin & Authoritative Crate Sync: Extended the join host-election grace window to 3.2 seconds, gated world publishing on initial sector sync, exported up to 40 live playfield Supply Crates inside host snapshots, scoped Custom Rift physics listeners per room, and throttled solo cloud writes until another pilot joins.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 215,
       versionTag = "v1.0.215 // BUILD #215",
       releaseDate = "Dec 3, 2026",
       headline = "In-Match HUD, Calibration & Respawn Legacy Copy Cleanup and Smoke Harness Guard",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUD & SMOKE GUARD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

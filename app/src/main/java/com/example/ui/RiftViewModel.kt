@@ -383,13 +383,16 @@ class RiftViewModel(
       )
 
   val latestCalibrationBroadcast: StateFlow<RiftRepository.LiveCalibrationBroadcast?> =
-    cloudReadyFlow
-      .flatMapLatest { ready ->
-        if (!ready) {
+    combine(cloudReadyFlow, _activeSectorId) { ready, sector ->
+        if (ready && sector.startsWith("CUSTOM_", ignoreCase = true)) sector else ""
+      }
+      .distinctUntilChanged()
+      .flatMapLatest { customSector ->
+        if (customSector.isBlank()) {
           flowOf(null)
         } else {
           repository
-            .observeCustomGameCalibration()
+            .observeCustomGameCalibrationForRoom(customSector)
             .retryWithExponentialBackoff("customCalibration")
             .catch { error ->
               if (error is CancellationException) throw error

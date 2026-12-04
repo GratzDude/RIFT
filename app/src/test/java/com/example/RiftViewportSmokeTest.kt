@@ -832,6 +832,7 @@ class RiftViewportSmokeTest {
       engine.localPlayer.safeZoneLockoutTimer = 3.2f
       engine.localPlayer.safeZoneStayTimer = 2f
       RiftCalibrationState.isUiUnlockedForDragging = false
+      RiftCalibrationState.minimapHidden = false
 
       composeTestRule.setContent {
         MyApplicationTheme {
@@ -866,6 +867,48 @@ class RiftViewportSmokeTest {
       settleUi()
       composeTestRule.mainClock.advanceTimeByFrame()
 
+      fun assertNoOverlap(tagA: String, tagB: String) {
+        val nodeA = composeTestRule.onAllNodesWithTag(tagA, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val nodeB = composeTestRule.onAllNodesWithTag(tagB, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val aLeft = nodeA.positionInRoot.x
+        val aTop = nodeA.positionInRoot.y
+        val aRight = aLeft + nodeA.size.width
+        val aBottom = aTop + nodeA.size.height
+        val bLeft = nodeB.positionInRoot.x
+        val bTop = nodeB.positionInRoot.y
+        val bRight = bLeft + nodeB.size.width
+        val bBottom = bTop + nodeB.size.height
+        val overlaps = aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop
+        assertFalse(
+          "Expected '$tagA' ($aLeft,$aTop-$aRight,$aBottom) not to overlap '$tagB' ($bLeft,$bTop-$bRight,$bBottom)",
+          overlaps,
+        )
+      }
+
+      // Minimap ON: circular radar, both mirrored bottom Flux bars, Sanctuary banner, and tactical toast all fit with zero overlap
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hud_circular_radar",
+          "hud_bottom_flux_bars_row",
+          "hud_flux_bar_left",
+          "hud_flux_bar_right",
+          "hud_sanctuary_status_banner",
+          "hud_tactical_toast",
+        )
+      )
+      assertNoOverlap("hud_flux_bar_left", "hud_tactical_toast")
+      assertNoOverlap("hud_flux_bar_right", "hud_tactical_toast")
+      assertNoOverlap("hud_sanctuary_status_banner", "hud_tactical_toast")
+      assertNoOverlap("hud_sanctuary_status_banner", "hud_bottom_flux_bars_row")
+      val leftFluxNode = composeTestRule.onAllNodesWithTag("hud_flux_bar_left", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val rightFluxNode = composeTestRule.onAllNodesWithTag("hud_flux_bar_right", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertEquals("Mirrored bottom Flux bars must have identical width", leftFluxNode.size.width, rightFluxNode.size.width)
+      assertEquals("Mirrored bottom Flux bars must have identical height", leftFluxNode.size.height, rightFluxNode.size.height)
+      assertTrue(
+        "Left Flux bar must sit cleanly to the left of right Flux bar",
+        leftFluxNode.positionInRoot.x + leftFluxNode.size.width < rightFluxNode.positionInRoot.x,
+      )
+
       assertTrue(
         "HUD Sanctuary banner must render RIFT STATION SANCTUARY",
         composeTestRule.onAllNodesWithText("RIFT STATION SANCTUARY", substring = true, useUnmergedTree = true)
@@ -883,6 +926,28 @@ class RiftViewportSmokeTest {
       )
       assertNoBannedCopyOrEmojis()
 
+      // Minimap OFF: circular radar is hidden while both mirrored bottom Flux bars remain visible inside bounds with zero overlap
+      RiftCalibrationState.minimapHidden = true
+      settleUi()
+      composeTestRule.mainClock.advanceTimeByFrame()
+      assertTrue(
+        "Circular radar minimap must hide when RiftCalibrationState.minimapHidden is true",
+        composeTestRule.onAllNodesWithTag("hud_circular_radar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hud_bottom_flux_bars_row",
+          "hud_flux_bar_left",
+          "hud_flux_bar_right",
+          "hud_sanctuary_status_banner",
+          "hud_tactical_toast",
+        )
+      )
+      assertNoOverlap("hud_flux_bar_left", "hud_tactical_toast")
+      assertNoOverlap("hud_flux_bar_right", "hud_tactical_toast")
+      assertNoOverlap("hud_sanctuary_status_banner", "hud_bottom_flux_bars_row")
+
+      RiftCalibrationState.minimapHidden = false
       RiftCalibrationState.isUiUnlockedForDragging = true
       showCalibrationOverlay = true
       settleUi()
@@ -895,6 +960,7 @@ class RiftViewportSmokeTest {
       )
       assertNoBannedCopyOrEmojis()
     } finally {
+      RiftCalibrationState.minimapHidden = false
       RiftCalibrationState.isUiUnlockedForDragging = false
       composeTestRule.mainClock.autoAdvance = true
       sfx.release()

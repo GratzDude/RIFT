@@ -1776,6 +1776,19 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     }
   }
 
+  private fun calibrationDocIdForRoom(customGameId: String): String {
+    val trimmed = customGameId.trim()
+    if (
+      trimmed.isEmpty() ||
+        trimmed.equals("global_custom", ignoreCase = true) ||
+        trimmed.equals("custom", ignoreCase = true)
+    ) {
+      return "custom_game_calibration"
+    }
+    val roomToken = sanitizeCustomRoomCode(trimmed.substringAfterLast('_')).ifEmpty { "default" }
+    return "custom_calib_$roomToken"
+  }
+
   suspend fun broadcastCustomGameCalibration(
     customGameId: String,
     authorCallsign: String,
@@ -1785,6 +1798,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     val fs = firestore ?: return false
     val safeGameId = customGameId.trim().take(40).ifEmpty { "custom" }
     val safeAuthor = sanitizeCallsign(authorCallsign)
+    val docId = calibrationDocIdForRoom(safeGameId)
     val payload =
       mapOf(
         "customGameId" to safeGameId,
@@ -1794,7 +1808,7 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
       )
     return try {
       fs.collection("global_state")
-        .document("custom_game_calibration")
+        .document(docId)
         .set(payload)
         .await()
       true
@@ -1805,16 +1819,20 @@ class RiftRepository(private val dbProvider: () -> FirebaseFirestore) {
     }
   }
 
-  fun observeCustomGameCalibration(): Flow<LiveCalibrationBroadcast?> = callbackFlow {
+  fun observeCustomGameCalibration(): Flow<LiveCalibrationBroadcast?> =
+    observeCustomGameCalibrationForRoom("custom")
+
+  fun observeCustomGameCalibrationForRoom(customGameId: String): Flow<LiveCalibrationBroadcast?> = callbackFlow {
     val fs = firestore
     if (fs == null || !isAuthenticatedNonGuest()) {
       trySend(null)
       close()
       return@callbackFlow
     }
+    val docId = calibrationDocIdForRoom(customGameId)
     val reg =
       fs.collection("global_state")
-        .document("custom_game_calibration")
+        .document(docId)
         .addSnapshotListener { snapshot, error ->
           if (error != null) {
             return@addSnapshotListener
