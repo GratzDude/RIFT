@@ -2369,7 +2369,12 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       params.engine?.currentCustomGame,
       params.engine?.hasJoinedMatch,
     ) {
-      val allowedModes = setOf(RankedGameMode.SECTOR_CONVERGENCE, RankedGameMode.FLUX_CORE)
+      val allowedModes =
+        setOf(
+          RankedGameMode.SECTOR_CONVERGENCE,
+          RankedGameMode.FLUX_CORE,
+          RankedGameMode.FRACTURE,
+        )
       val filtered =
         params.overwatchInstances.filter { inst ->
           val cfg = inst.customConfig
@@ -2383,7 +2388,24 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             isOwnCustom && cfg.baseMode in allowedModes
           }
         }
-      filtered.ifEmpty {
+      val publicHourResetSec =
+        (3600 - ((System.currentTimeMillis() / 1000L) % 3600L).toInt()).coerceIn(1, 3600)
+      val fracturePilotCount =
+        params.engine?.getHumanPilotCountForSectorKey("FRACTURE", RankedGameMode.FRACTURE) ?: 0
+      val defaultFractureInstance =
+        OverwatchRiftInstance(
+          key = "FRACTURE",
+          modeTitle = "FRACTURE",
+          riftLabel = "",
+          rankedMode = RankedGameMode.FRACTURE,
+          customConfig = null,
+          pilotCount = fracturePilotCount,
+          combinedResonance = 980,
+          seedSalt = 303,
+          avgResonance = 164,
+          remainingSeconds = publicHourResetSec,
+        )
+      if (filtered.isEmpty()) {
         listOf(
           OverwatchRiftInstance(
             key = "SECTOR_CONVERGENCE",
@@ -2395,7 +2417,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             combinedResonance = 1040,
             seedSalt = 101,
             avgResonance = 175,
-            remainingSeconds = 3600,
+            remainingSeconds = publicHourResetSec,
           ),
           OverwatchRiftInstance(
             key = "FLUX_CORE",
@@ -2407,20 +2429,60 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             combinedResonance = 920,
             seedSalt = 202,
             avgResonance = 154,
-            remainingSeconds = 3600,
+            remainingSeconds = publicHourResetSec,
           ),
+          defaultFractureInstance,
         )
+      } else if (filtered.none { it.customConfig == null && it.rankedMode == RankedGameMode.FRACTURE }) {
+        filtered + defaultFractureInstance
+      } else {
+        filtered
       }
     }
+  var localOverwatchKeyOverride by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(params.selectedOverwatchKey) {
+    if (params.selectedOverwatchKey.isNotBlank() &&
+      params.overwatchInstances.any { it.key.equals(params.selectedOverwatchKey, ignoreCase = true) }
+    ) {
+      localOverwatchKeyOverride = null
+    }
+  }
+  val effectiveSelectedOverwatchKey = localOverwatchKeyOverride ?: params.selectedOverwatchKey
+  val handleSelectOverwatchKey: (String) -> Unit = { nextKey ->
+    val normNext = nextKey.trim()
+    if (normNext.equals("FRACTURE", ignoreCase = true) ||
+      params.overwatchInstances.none { it.key.equals(normNext, ignoreCase = true) }
+    ) {
+      localOverwatchKeyOverride = normNext
+    } else {
+      localOverwatchKeyOverride = null
+    }
+    params.onSelectOverwatchKey(normNext)
+  }
   val activeOverwatchInstance =
-    remember(resolvedOverwatchInstances, params.selectedOverwatchKey, params.favoriteOverwatchKey) {
-      resolvedOverwatchInstances.firstOrNull { it.key == params.selectedOverwatchKey }
+    remember(resolvedOverwatchInstances, effectiveSelectedOverwatchKey, params.favoriteOverwatchKey) {
+      resolvedOverwatchInstances.firstOrNull { it.key.equals(effectiveSelectedOverwatchKey, ignoreCase = true) }
         ?: params.favoriteOverwatchKey
           .takeIf { it.isNotBlank() }
-          ?.let { fav -> resolvedOverwatchInstances.firstOrNull { it.key == fav } }
+          ?.let { fav -> resolvedOverwatchInstances.firstOrNull { it.key.equals(fav, ignoreCase = true) } }
         ?: resolvedOverwatchInstances.maxByOrNull { it.combinedResonance }
         ?: resolvedOverwatchInstances.first()
     }
+  LaunchedEffect(activeOverwatchInstance.key, params.activeNode, params.engine?.hasJoinedMatch) {
+    val eng = params.engine
+    if (params.activeNode == NexusCoreNode.ORBITAL_HUB && eng != null && !eng.hasJoinedMatch) {
+      if (activeOverwatchInstance.rankedMode == RankedGameMode.FRACTURE ||
+        eng.activeRankedMode == RankedGameMode.FRACTURE
+      ) {
+        eng.configureHubOverwatchInstance(
+          instanceKey = activeOverwatchInstance.key,
+          rankedMode = activeOverwatchInstance.rankedMode,
+          customConfig = activeOverwatchInstance.customConfig,
+          seedSalt = activeOverwatchInstance.seedSalt,
+        )
+      }
+    }
+  }
 
   NexusConsoleSideEffects(
     params = params,
@@ -2578,6 +2640,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             gateDeployShipId = gateDeployShipId,
             resolvedOverwatchInstances = resolvedOverwatchInstances,
             activeOverwatchInstance = activeOverwatchInstance,
+            onSelectOverwatchKey = handleSelectOverwatchKey,
             hubStageAlpha = hubStageAlpha,
           )
         }
@@ -2668,6 +2731,7 @@ private fun NexusOrbitalHubStageHost(
   gateDeployShipId: Int,
   resolvedOverwatchInstances: List<OverwatchRiftInstance>,
   activeOverwatchInstance: OverwatchRiftInstance,
+  onSelectOverwatchKey: (String) -> Unit,
   hubStageAlpha: Float,
 ) {
   Box(
@@ -2892,7 +2956,7 @@ private fun NexusOrbitalHubStageHost(
       overwatchInstances = resolvedOverwatchInstances,
       activeOverwatchInstance = activeOverwatchInstance,
       favoriteOverwatchKey = params.favoriteOverwatchKey,
-      onSelectOverwatchKey = params.onSelectOverwatchKey,
+      onSelectOverwatchKey = onSelectOverwatchKey,
       onToggleFavoriteOverwatchKey = params.onToggleFavoriteOverwatchKey,
       onQuickZoneIntoOverwatch = { inst ->
         if (uiState.chargedShipId in 1..10) {
@@ -11093,7 +11157,7 @@ private fun resolveWeaponOwnerHullName(isPrimary: Boolean, weaponId: String): St
       "SNIPER_RAIL" -> "PULSAR"
       "HEAVY_PLASMA" -> "QUASAR"
       "PARALLEL_AUTOCANNON" -> "ORION"
-      "ION_NEEDLER" -> "UMBRA"
+      "NANITE_SWARM", "ION_NEEDLER" -> "UMBRA"
       "TRI_PRISM" -> "SOLARIS"
       "TWIN_SCATTER" -> "MANTA"
       "ANGLED_PULSE" -> "ECLIPSE"
@@ -11925,7 +11989,7 @@ private fun resolvePrimaryIconIdForShip(ship: ShipSpec, activeCustomSlot: Custom
     1 -> "SNIPER_RAIL"
     4 -> "HEAVY_PLASMA"
     5 -> "PARALLEL_AUTOCANNON"
-    6 -> "ION_NEEDLER"
+    6 -> "NANITE_SWARM"
     7 -> "TRI_PRISM"
     8 -> "TWIN_SCATTER"
     9 -> "ANGLED_PULSE"
@@ -11969,9 +12033,48 @@ private fun resolveWeaponTelemetry(
   weaponId: String,
   shipOverride: ShipSpec? = null,
 ): WeaponTelemetryInfo {
-  val normId = weaponId.trim().uppercase(Locale.US)
+  val normId =
+    if (isPrimary) CustomShipLoadoutSlot.normalizeLegacyPrimaryCode(weaponId)
+    else weaponId.trim().uppercase(Locale.US)
   if (isPrimary) {
     val opt = CustomShipLoadoutSlot.PRIMARY_OPTIONS.firstOrNull { it.id.equals(normId, ignoreCase = true) }
+    if (normId == "NANITE_SWARM") {
+      val nanites = RiftCodex.getPrimaryWeaponStats("NANITE_SWARM")
+      val pts = shipOverride?.primaryPts ?: opt?.pointCost ?: nanites.pointCost
+      val volleyTotal = nanites.streams * nanites.damagePerBolt
+      val cd = nanites.cooldown.coerceAtLeast(0.01f)
+      val directDps = volleyTotal / cd
+      val maxDotDps = 108f
+      val fluxPerSec = nanites.fluxCost / cd
+      val volleyText = "${nanites.streams}x${nanites.damagePerBolt.toInt()} (${volleyTotal.toInt()})"
+      val cleanTitle = (shipOverride?.primaryTitle?.takeIf { it.isNotBlank() } ?: opt?.title ?: nanites.title).trim()
+      val cleanShort = (shipOverride?.primaryShortLabel?.takeIf { it.isNotBlank() } ?: opt?.shortLabel ?: nanites.shortLabel).trim()
+      return WeaponTelemetryInfo(
+        isPrimary = true,
+        weaponId = "NANITE_SWARM",
+        iconId = "NANITE_SWARM",
+        title = cleanTitle,
+        shortLabel = cleanShort,
+        pointCost = pts,
+        dpsLabel = "${directDps.roundToInt()}/s + ${maxDotDps.toInt()}/s DoT",
+        dpsValue = directDps + maxDotDps,
+        volleyLabel = volleyText,
+        volleyValue = volleyTotal,
+        cooldownLabel = "${String.format(Locale.US, "%.2f", nanites.cooldown)}s",
+        cooldownSec = nanites.cooldown,
+        speedLabel = "${nanites.speed.toInt()} px/s",
+        speedValue = nanites.speed,
+        fluxCostLabel = "${nanites.fluxCost.toInt()}F",
+        fluxCostValue = nanites.fluxCost,
+        fluxPerSecLabel = "${fluxPerSec.roundToInt()}F/s",
+        fluxPerSecValue = fluxPerSec,
+        bouncesLabel = "${nanites.bounces}",
+        bouncesValue = nanites.bounces,
+        specEffectLabel = "6-STACK DOT",
+        summary =
+          "Twin nanite bolts (2x26 hit) apply stacking damage over time up to 6 stacks (18/s per stack, 108 max DoT DPS over 3.5s) while locking the target in the 25% damaged recharge tier.",
+      )
+    }
     val spec =
       shipOverride
         ?: RiftCodex.buildShipSpecFromCustomSlot(
@@ -12319,7 +12422,7 @@ private fun OverwatchWeaponInspectView(
               Text(
                 text = statVal,
                 color = statCol,
-                fontSize = 9.8.sp,
+                fontSize = if (statVal.length > 10) 7.8.sp else 9.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -12347,11 +12450,12 @@ private fun OverwatchWeaponInspectView(
     Text(
       text = info.summary,
       color = Color(0xFFE2E8F0),
-      fontSize = 9.0.sp,
+      fontSize = 8.4.sp,
+      lineHeight = 10.6.sp,
       fontWeight = FontWeight.SemiBold,
       fontFamily = FontFamily.Monospace,
       textAlign = TextAlign.Center,
-      maxLines = 2,
+      maxLines = 4,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.fillMaxWidth(0.86f),
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -12416,9 +12520,9 @@ private fun OverwatchWeaponCompareView(
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth(0.92f),
+      modifier = Modifier.fillMaxWidth(0.76f),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Box(
         modifier =
@@ -12449,12 +12553,15 @@ private fun OverwatchWeaponCompareView(
       Text(
         text = if (isPrimary) "PRIMARY COMPARE" else "SECONDARY COMPARE",
         color = Color(0xFFFFD700),
-        fontSize = 10.4.sp,
+        fontSize = 9.8.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.7.sp,
+        letterSpacing = 0.5.sp,
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f),
         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
     }
@@ -14731,6 +14838,8 @@ private fun OverwatchInspectLeftInfoBay(
         "Player-created Custom Rift (${customCfg.baseMode.name.replace("_", " ")}). Damage Taken ${(customCfg.damageTakenScalePct)}% • Weapon Flux Cost ${(customCfg.weaponFluxCostScalePct)}% • Speed ${String.format(Locale.US, "%.2fx", customCfg.speedMult)}."
       activeInstance.rankedMode == RankedGameMode.FLUX_CORE ->
         "Two teams battle around the central Safe Zone to secure and escort the Flux Core while contesting Supply Crates and Playfield Rifts."
+      activeInstance.rankedMode == RankedGameMode.FRACTURE ->
+        "Team battle across a ruined concentric-ring Rift Station with linked North and South Phase Rifts and a contested center ring granting +35% Flux recharge to the holding team."
       else ->
         "Open free-for-all sector combat around the central Safe Zone. Build Resonance, harvest Supply Crates, and ride Playfield Rifts."
     }

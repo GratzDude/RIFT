@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 219
+const val CURRENT_RIFT_BUILD_VERSION = 220
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 220,
+      versionTag = "v1.0.220 // BUILD #220",
+      releaseDate = "Dec 4, 2026",
+      headline = "Fracture Arena Art & Overwatch Support, Single Flux Bar When Minimap Hidden, Nanites Telemetry & Banner Clearance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#2DD4BF",
+      highlights =
+        listOf(
+          "Fracture High-Graphics Station Backdrop & Asset Auto-Filer: Enabled 1024px bg_arena_ artwork auto-filing and added lazy cached rendering for the ruined concentric-ring Rift Station over deep space beneath live Phase Rifts, energy tether, and contested center ring, with automatic procedural bulkhead fallback in Low Graphics mode.",
+          "Live Fracture Overwatch & World Label Clearance: Added Fracture to Hub Overwatch so inspecting Fracture renders its live ruined station arena and FRACTURE header, and clamped in-match world overhead banners away from the lower-right combat cluster so labels stay clear of REPEL, BOMB, and GUNS.",
+          "Single Unified Bottom Flux Bar When Minimap Is Hidden: Switched the bottom console to a single sleek horizontal Flux bar with centered numeric readout and 3-tier recharge indicator whenever the circular minimap is hidden, while preserving mirrored flanking bars when the minimap is shown.",
+          "Umbra Nanites Telemetry & Weapon Compare Header Fix: Mapped Umbra directly to canonical Nanites weapon stats (2x26 volley, 371/s direct + 108/s capped DoT DPS with full stacking explanation) across Weapon Intel and Compare, and constrained the Compare header inside the circular Overwatch chord so titles never clip the rim.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 219,
       versionTag = "v1.0.219 // BUILD #219",
       releaseDate = "Dec 3, 2026",
       headline = "Umbra Nanites Primary (Stacking Damage Over Time with Capped DPS) & Rift Frame Parity",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "UMBRA NANITES",
       accentColorHex = "#C084FC",
       highlights =
         listOf(

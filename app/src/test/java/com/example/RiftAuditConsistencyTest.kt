@@ -2452,7 +2452,12 @@ class RiftAuditConsistencyTest {
     assertTrue("RIFT AI prompt must document Umbra Nanites primary", aiPrompt.contains("Nanites", ignoreCase = true))
     assertTrue("RIFT AI prompt must document 108 DoT DPS cap", aiPrompt.contains("108 DoT DPS", ignoreCase = true))
     assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 219", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 219)
-    assertEquals("Latest changelog entry must be Build #219", 219, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #219", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 219 })
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
 }

@@ -2,6 +2,8 @@ package com.example.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -248,8 +250,32 @@ class RiftArenaView(
   private var currentRenderWorldScale: Float = 1.0f
   private var currentRenderCamX: Float = 4000f
   private var currentRenderCamY: Float = 4000f
+  private var currentRenderPivotX: Float = 0f
+  private var currentRenderPivotY: Float = 0f
   private var overwatchLabelAlphaFactor: Float = 1.0f
   private val overwatchClipPath = Path()
+  private var fractureStationBackdropChecked: Boolean = false
+  private var fractureStationBackdropBitmap: Bitmap? = null
+  private val fractureBackdropDestRect = RectF()
+  private val fractureBackdropPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+  private fun resolveFractureStationBackdropBitmap(): Bitmap? {
+    if (!fractureStationBackdropChecked) {
+      fractureStationBackdropChecked = true
+      val resId =
+        context.resources.getIdentifier(
+          "bg_arena_fracture_station_3d",
+          "drawable",
+          context.packageName,
+        )
+      if (resId != 0) {
+        fractureStationBackdropBitmap =
+          runCatching { BitmapFactory.decodeResource(context.resources, resId) }.getOrNull()
+      }
+    }
+    return fractureStationBackdropBitmap
+  }
 
   override fun onWindowVisibilityChanged(visibility: Int) {
     super.onWindowVisibilityChanged(visibility)
@@ -1146,6 +1172,8 @@ class RiftArenaView(
       if (isHubOverwatchMode) engine.arenaCenterY + overwatchPanWorldY else camY + shakeOffsetY
     currentRenderCamX = effectiveCamX
     currentRenderCamY = effectiveCamY
+    currentRenderPivotX = pivotScreenX
+    currentRenderPivotY = pivotScreenY
 
     val clippedToOverwatchCircle = isHubOverwatchMode
     val bgCamX = if (isHubOverwatchMode) effectiveCamX + monoTimeSec * 24f else effectiveCamX
@@ -3422,6 +3450,20 @@ class RiftArenaView(
     val pulse = 0.5f + 0.5f * sin(tSec * 3.2f)
     val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
 
+    // 0. High-Graphics Ruined Concentric-Ring Rift Station Backdrop (drawn over deep-space starfield before live portals/tether/center ring)
+    val cx = engine.arenaCenterX
+    val cy = engine.arenaCenterY
+    val arenaR = engine.arenaRadius
+    val highGfxBackdrop = if (!RiftSpriteBaker.lowGraphicsMode) resolveFractureStationBackdropBitmap() else null
+    val useHighGfxStationBackdrop =
+      if (!RiftSpriteBaker.lowGraphicsMode && highGfxBackdrop != null && !highGfxBackdrop.isRecycled) {
+        fractureBackdropDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
+        canvas.drawBitmap(highGfxBackdrop, null, fractureBackdropDestRect, fractureBackdropPaint)
+        true
+      } else {
+        false
+      }
+
     // 1. Connecting Energy Tether between North & South Linked Phase Rifts
     val nx = engine.fractureNorthRiftX
     val ny = engine.fractureNorthRiftY
@@ -3453,8 +3495,6 @@ class RiftArenaView(
     }
 
     // 2. Contested Center Flux Hold Ring (`fractureCenterRadius`) + `+35% FLUX` Anchor Indicator
-    val cx = engine.arenaCenterX
-    val cy = engine.arenaCenterY
     val ringR = engine.fractureCenterRadius
     val boostR = ringR * 1.15f
     if (cx + boostR >= viewLeft - 90f && cx - boostR <= viewRight + 90f &&
@@ -3599,9 +3639,10 @@ class RiftArenaView(
       )
     }
 
-    // 4. Ruined Concentric-Ring Station Bulkhead Segments (metallic rim highlights + exposed fractured edges)
-    val bulkheads = engine.fractureStationWalls
-    for (i in 0 until bulkheads.size) {
+    // 4. Ruined Concentric-Ring Station Bulkhead Segments (procedural fallback when Low Graphics is active or high-res backdrop is absent)
+    if (!useHighGfxStationBackdrop) {
+      val bulkheads = engine.fractureStationWalls
+      for (i in 0 until bulkheads.size) {
       val w = bulkheads[i]
       val left = w.x
       val top = w.y
@@ -3682,6 +3723,7 @@ class RiftArenaView(
       canvas.drawCircle(right - 9f, top + 9f, 2.3f, wallRivetPaint)
       canvas.drawCircle(left + 9f, bottom - 9f, 2.3f, wallRivetPaint)
       canvas.drawCircle(right - 9f, bottom - 9f, 2.3f, wallRivetPaint)
+      }
     }
   }
 
@@ -3866,8 +3908,36 @@ class RiftArenaView(
     shipLabelFillPaint.alpha = clampedAlpha
     shipLabelFillPaint.textAlign = Paint.Align.CENTER
 
-    canvas.drawText(text, worldX, worldY, shipLabelStrokePaint)
-    canvas.drawText(text, worldX, worldY, shipLabelFillPaint)
+    var drawWorldX = worldX
+    var drawWorldY = worldY
+    if (!isHubOverwatchMode && width > 0 && height > 0) {
+      val vw = width.toFloat()
+      val vh = height.toFloat()
+      val screenX = currentRenderPivotX + (worldX - currentRenderCamX) * safeScale
+      val screenY = currentRenderPivotY + (worldY - currentRenderCamY) * safeScale
+      val guardLeftX = vw * 0.72f
+      val guardTopY = vh * 0.56f
+      val padX = 100f * dpDensity
+      val padY = 64f * dpDensity
+      if (screenX > guardLeftX && screenX < vw + padX && screenY > guardTopY && screenY < vh + padY) {
+        val distToTop = screenY - guardTopY
+        val distToLeft = screenX - guardLeftX
+        val clampedScreenX: Float
+        val clampedScreenY: Float
+        if (distToTop <= distToLeft) {
+          clampedScreenX = screenX.coerceAtMost(vw - 24f * dpDensity)
+          clampedScreenY = guardTopY - 4f * dpDensity
+        } else {
+          clampedScreenX = guardLeftX - 6f * dpDensity
+          clampedScreenY = screenY.coerceAtMost(vh - 20f * dpDensity)
+        }
+        drawWorldX = currentRenderCamX + (clampedScreenX - currentRenderPivotX) / safeScale
+        drawWorldY = currentRenderCamY + (clampedScreenY - currentRenderPivotY) / safeScale
+      }
+    }
+
+    canvas.drawText(text, drawWorldX, drawWorldY, shipLabelStrokePaint)
+    canvas.drawText(text, drawWorldX, drawWorldY, shipLabelFillPaint)
   }
 
   @Suppress("UNUSED_PARAMETER")

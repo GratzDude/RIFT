@@ -48,6 +48,7 @@ jobs:
           ALLOWED_PREFIXES = (
               "ic_hub_",
               "bg_hub_",
+              "bg_arena_",
               "ship_",
               "obs_",
               "station_",
@@ -77,6 +78,8 @@ jobs:
               return f"{stem}{ext}"
 
           def target_edge_for_stem(stem: str) -> int:
+              if stem.startswith("bg_arena_"):
+                  return 1024
               if stem.startswith("ship_"):
                   return 256
               if stem.startswith("station_"):

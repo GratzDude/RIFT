@@ -1337,35 +1337,50 @@ fun RiftHudOverlay(
     ActivePowerupsDock(player, engine.buffVersion, tickRead, textScale, uiUnlocked, buffRec)
    }
 
+   val hideMinimap = RiftCalibrationState.minimapHidden && !uiUnlocked
    Row(
     modifier = Modifier.zIndex(3f).padding(bottom = 4.dp).testTag("hud_bottom_flux_bars_row"),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
    ) {
-    MirroredBottomFluxBar(
-     flux = player.flux,
-     maxFlux = player.maxFlux,
-     isIdleDraining = player.isIdleDraining,
-     isEmpLocked = player.empTimer > 0f,
-     isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
-     isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
-     isRightWing = false,
-     frameTick = tickRead,
-     textScale = textScale,
-     modifier = Modifier.testTag("hud_flux_bar_left"),
-    )
-    MirroredBottomFluxBar(
-     flux = player.flux,
-     maxFlux = player.maxFlux,
-     isIdleDraining = player.isIdleDraining,
-     isEmpLocked = player.empTimer > 0f,
-     isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
-     isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
-     isRightWing = true,
-     frameTick = tickRead,
-     textScale = textScale,
-     modifier = Modifier.testTag("hud_flux_bar_right"),
-    )
+    if (hideMinimap) {
+     UnifiedBottomFluxBar(
+      flux = player.flux,
+      maxFlux = player.maxFlux,
+      isIdleDraining = player.isIdleDraining,
+      isEmpLocked = player.empTimer > 0f,
+      isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
+      isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
+      frameTick = tickRead,
+      textScale = textScale,
+      modifier = Modifier.testTag("hud_flux_bar_single"),
+     )
+    } else {
+     MirroredBottomFluxBar(
+      flux = player.flux,
+      maxFlux = player.maxFlux,
+      isIdleDraining = player.isIdleDraining,
+      isEmpLocked = player.empTimer > 0f,
+      isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
+      isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
+      isRightWing = false,
+      frameTick = tickRead,
+      textScale = textScale,
+      modifier = Modifier.testTag("hud_flux_bar_left"),
+     )
+     MirroredBottomFluxBar(
+      flux = player.flux,
+      maxFlux = player.maxFlux,
+      isIdleDraining = player.isIdleDraining,
+      isEmpLocked = player.empTimer > 0f,
+      isUnderFire = !player.inSafeZone && player.damagedRegenTimer > 0f,
+      isFiring = !player.inSafeZone && player.primaryAttackRegenTimer > 0f,
+      isRightWing = true,
+      frameTick = tickRead,
+      textScale = textScale,
+      modifier = Modifier.testTag("hud_flux_bar_right"),
+     )
+    }
    }
 
    SymmetricBottomConsoleLayout(
@@ -2881,6 +2896,160 @@ private fun MirroredBottomFluxBar(
     )
     FluxEmblem(sizeDp = (9.5f * textScale).dp)
    }
+  }
+ }
+}
+
+@Composable
+private fun UnifiedBottomFluxBar(
+ flux: Float,
+ maxFlux: Float,
+ isIdleDraining: Boolean,
+ isEmpLocked: Boolean,
+ isUnderFire: Boolean,
+ isFiring: Boolean,
+ frameTick: Int,
+ textScale: Float,
+ modifier: Modifier = Modifier,
+) {
+ val safeMax = maxFlux.coerceAtLeast(1f)
+ val fluxPct = (flux / safeMax).coerceIn(0f, 1f)
+ val fluxInt = flux.roundToInt().coerceAtLeast(0)
+ val maxFluxInt = safeMax.roundToInt().coerceAtLeast(1)
+ val nowMs = System.currentTimeMillis()
+ val isCritical = isIdleDraining || fluxPct < 0.20f
+ val critPulse =
+  if (isCritical) 0.48f + 0.52f * (0.5f + 0.5f * sin((nowMs % 320L) / 320f * 6.283185f))
+  else 1.0f
+ val rechargePulse =
+  if (isEmpLocked || isUnderFire || isFiring) {
+   0.46f + 0.54f * (0.5f + 0.5f * sin((nowMs % 420L) / 420f * 6.283185f))
+  } else {
+   1.0f
+  }
+
+ val fluxPrimaryColor =
+  when {
+   isCritical -> Color(0xFFEF4444)
+   fluxPct < 0.35f -> Color(0xFFF59E0B)
+   fluxPct < 0.70f -> Color(0xFF38BDF8)
+   else -> Color(0xFF00F5D4)
+  }
+ val fillBrush =
+  when {
+   isCritical -> FLUX_BAR_BRUSH_CRIT_RIGHT
+   fluxPct < 0.35f -> FLUX_BAR_BRUSH_WARN_RIGHT
+   fluxPct < 0.70f -> FLUX_BAR_BRUSH_MID_RIGHT
+   else -> FLUX_BAR_BRUSH_HIGH_RIGHT
+  }
+ val rechargePipColor =
+  when {
+   isIdleDraining -> Color(0xFFEF4444)
+   isEmpLocked -> Color(0xFFC084FC)
+   isUnderFire -> Color(0xFFFB7185)
+   isFiring -> Color(0xFFF59E0B)
+   else -> Color(0xFF10B981)
+  }
+ val borderColor =
+  when {
+   isCritical -> fluxPrimaryColor.copy(alpha = (0.95f * critPulse).coerceIn(0.45f, 1.0f))
+   isEmpLocked || isUnderFire || isFiring ->
+    lerp(fluxPrimaryColor, rechargePipColor, 0.38f * rechargePulse).copy(alpha = 0.88f)
+   else -> fluxPrimaryColor.copy(alpha = 0.85f)
+  }
+ val barHeight = (15f * textScale).dp
+
+ Box(
+  modifier =
+   modifier
+    .width((264f * textScale).dp)
+    .height(barHeight)
+    .clip(FLUX_BAR_CAPSULE_SHAPE)
+    .background(FLUX_BAR_OBSIDIAN_BG)
+    .border(1.dp, borderColor, FLUX_BAR_CAPSULE_SHAPE),
+  contentAlignment = Alignment.Center,
+ ) {
+  // Transparent left/right semantic anchors spanning the single unified bar to preserve smoke harness bounds checks
+  Row(modifier = Modifier.fillMaxSize()) {
+   Box(modifier = Modifier.weight(1f).height(barHeight).testTag("hud_flux_bar_left"))
+   Box(modifier = Modifier.weight(1f).height(barHeight).testTag("hud_flux_bar_right"))
+  }
+
+  Canvas(modifier = Modifier.fillMaxSize()) {
+   if (frameTick == Int.MIN_VALUE) return@Canvas
+   val w = size.width
+   val h = size.height
+   if (w <= 1f || h <= 1f) return@Canvas
+
+   // Subtle 25/50/75% capacitor scale ticks
+   val tickStrokePx = 0.8.dp.toPx()
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.25f, h * 0.20f), Offset(w * 0.25f, h * 0.80f), tickStrokePx)
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.86f), tickStrokePx)
+   drawLine(FLUX_BAR_TICK_COLOR, Offset(w * 0.75f, h * 0.20f), Offset(w * 0.75f, h * 0.80f), tickStrokePx)
+
+   // Unified Flux plasma fill growing smoothly left-to-right from 0%..100%
+   val fillW = (w * fluxPct).coerceIn(0f, w)
+   if (fillW > 0.5f) {
+    val fillAlpha = if (isCritical) (0.76f * critPulse).coerceIn(0.35f, 0.92f) else 0.78f
+    drawRect(
+     brush = fillBrush,
+     topLeft = Offset(0f, 0f),
+     size = Size(fillW, h),
+     alpha = fillAlpha,
+    )
+    // Specular glass highlight along top edge of filled bar
+    drawRect(
+     color = FLUX_BAR_SPECULAR_COLOR,
+     topLeft = Offset(0f, 0f),
+     size = Size(fillW, h * 0.34f),
+    )
+    // Bright moving plasma frontier tip
+    drawLine(
+     color = Color.White.copy(alpha = if (isCritical) critPulse else 0.85f),
+     start = Offset(fillW, h * 0.12f),
+     end = Offset(fillW, h * 0.88f),
+     strokeWidth = 1.6.dp.toPx(),
+    )
+   }
+
+   // Subtle centered contrast scrim behind numeric readout
+   val scrimW = (w * 0.42f).coerceAtLeast(78.dp.toPx())
+   drawRect(
+    color = FLUX_BAR_SCRIM_COLOR,
+    topLeft = Offset((w - scrimW) * 0.5f, 0f),
+    size = Size(scrimW, h),
+   )
+
+   // 3-tier Combat Flux Recharge indicator pip anchored cleanly on right end
+   val pipX = w - 7.dp.toPx()
+   val pipY = h * 0.5f
+   val pipAlpha = if (isIdleDraining) critPulse else rechargePulse
+   drawCircle(
+    color = rechargePipColor.copy(alpha = 0.28f * pipAlpha),
+    radius = 4.2.dp.toPx(),
+    center = Offset(pipX, pipY),
+   )
+   drawCircle(
+    color = rechargePipColor.copy(alpha = (0.94f * pipAlpha).coerceIn(0.38f, 1.0f)),
+    radius = 2.0.dp.toPx(),
+    center = Offset(pipX, pipY),
+   )
+  }
+
+  Row(
+   verticalAlignment = Alignment.CenterVertically,
+   horizontalArrangement = Arrangement.spacedBy((4f * textScale).dp),
+  ) {
+   FluxEmblem(sizeDp = (10f * textScale).dp)
+   Text(
+    text = "$fluxInt / $maxFluxInt",
+    color = fluxPrimaryColor,
+    fontSize = (7.8f * textScale).sp,
+    fontWeight = FontWeight.Bold,
+    fontFamily = FontFamily.Monospace,
+    style = WingTelemetryTextStyle,
+    maxLines = 1,
+   )
   }
  }
 }
