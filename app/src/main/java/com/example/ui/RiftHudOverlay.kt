@@ -1542,7 +1542,7 @@ private fun OffScreenTacticalChevronsOverlay(
  val rightArcZoneX = screenWidthPx - with(density) { 225.dp.toPx() }
  val rightArcZoneY = screenHeightPx - with(density) { 250.dp.toPx() }
  val bottomConsoleHalfW = with(density) { 305.dp.toPx() }
- val bottomConsoleZoneY = screenHeightPx - with(density) { 116.dp.toPx() }
+ val bottomConsoleZoneY = screenHeightPx - with(density) { 154.dp.toPx() }
  val topLeftMinimapX = with(density) { 165.dp.toPx() }
  val topLeftMinimapY = with(density) { 165.dp.toPx() }
  val topRightFeedX = screenWidthPx - with(density) { 225.dp.toPx() }

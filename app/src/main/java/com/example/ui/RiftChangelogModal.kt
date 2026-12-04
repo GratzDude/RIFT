@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 225
+const val CURRENT_RIFT_BUILD_VERSION = 226
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 226,
+      versionTag = "v1.0.226 // BUILD #226",
+      releaseDate = "Dec 4, 2026",
+      headline = "Resolution-Independent 2.5D Procedural Fracture Station, Hard-Lined Bulkhead Borders & Minimap Chevron Clearance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Resolution-Independent 2.5D Procedural Fracture Station: Replaced the stretched full-arena station bitmap with crisp world-scale procedural ruined station architecture—featuring layered brushed gunmetal and titanium outer hull bands, recessed radial and concentric deck lines, inner station deck plating, and West cyan / East amber power conduits leading toward the center control ring with zero pixelation across 3v3, 5v5, and 10v10 arenas.",
+          "Hard-Lined 2.5D Bulkhead Borders & 3-Lane Collider Alignment: Upgraded every solid Fracture bulkhead and outer hull boundary with deep drop shadows, brushed gunmetal armor plates, recessed deck ribs, hard dark outer borders, metallic specular top-left highlights, and pulsating cyan-teal/amber corner brackets aligned cleanly with the 3-lane circular corridor colliders.",
+          "Minimap Top-Edge Chevron Clearance: Raised the off-screen tactical chevron floor clearance from 116dp to 154dp so enemy Capacitor and objective chevrons stay cleanly above the 132dp circular minimap bezel.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 225,
       versionTag = "v1.0.225 // BUILD #225",
       releaseDate = "Dec 4, 2026",
       headline = "Single Flux Bar Only When Minimap Hidden, 3-Lane Circular Fracture Corridors & Pulsating Boundary Energy Trim",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3-LANE FRACTURE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
