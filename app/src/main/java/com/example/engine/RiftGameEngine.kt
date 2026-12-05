@@ -3921,30 +3921,28 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. Inner Ruined Bulkhead Ring (r around arenaRadius * 0.255f) with wide N/S/E/W + diagonal breach openings
-    val rInnerBulkhead = (arenaRadius * 0.255f).coerceAtLeast(fractureCenterRadius + 150f)
-    val innerAnglesDeg = floatArrayOf(30f, 62f, 118f, 150f, 210f, 242f, 298f, 330f)
-    for (deg in innerAnglesDeg) {
-      val rad = deg * (PI.toFloat() / 180f)
+    // 1. Inner Ruined Bulkhead Ring (`fractureInnerBulkheadRadius()`) with wide N/S/E/W + diagonal breach openings
+    val rInnerBulkhead = fractureInnerBulkheadRadius()
+    for (i in 0 until fractureInnerBulkheadAnglesDeg.size) {
+      val rad = fractureInnerBulkheadAnglesDeg[i] * (PI.toFloat() / 180f)
       val bx = cx + cos(rad) * rInnerBulkhead
       val by = cy + sin(rad) * rInnerBulkhead
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 144f else 58f
-      val bh = if (tangentialWide) 58f else 144f
+      val bw = if (tangentialWide) 154f else 60f
+      val bh = if (tangentialWide) 60f else 154f
       addBulkhead(bx, by, bw, bh)
     }
 
-    // 2. Interstitial Space Ruined Outer Bulkhead Ring (r around arenaRadius * 0.56f)
-    // Solid bulkhead armor plates separated by intentional wide breach openings into the interstitial space bays
-    val rOuterBulkhead = (arenaRadius * 0.56f).coerceIn(1120f, 2140f)
-    val outerAnglesDeg = floatArrayOf(20f, 68f, 112f, 160f, 200f, 248f, 292f, 340f)
-    for (deg in outerAnglesDeg) {
-      val rad = deg * (PI.toFloat() / 180f)
+    // 2. Interstitial Space Ruined Outer Bulkhead Ring (`fractureOuterBulkheadRadius()`)
+    // Bold Trench Wars bulkhead armor plates separated by wide cardinal & diagonal breach bays into interstitial space
+    val rOuterBulkhead = fractureOuterBulkheadRadius()
+    for (i in 0 until fractureOuterBulkheadAnglesDeg.size) {
+      val rad = fractureOuterBulkheadAnglesDeg[i] * (PI.toFloat() / 180f)
       val bx = cx + cos(rad) * rOuterBulkhead
       val by = cy + sin(rad) * rOuterBulkhead
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 204f else 68f
-      val bh = if (tangentialWide) 68f else 204f
+      val bw = if (tangentialWide) 220f else 72f
+      val bh = if (tangentialWide) 72f else 220f
       addBulkhead(bx, by, bw, bh)
     }
   }
@@ -4035,11 +4033,41 @@ class RiftGameEngine(
     return hypot(x - arenaCenterX, y - arenaCenterY) <= safeR + halfSafeZoneWidth
   }
 
+  /** Single-source inner bulkhead ring angles (degrees) flanking N/S/E/W and diagonal breaches. */
+  val fractureInnerBulkheadAnglesDeg: FloatArray = floatArrayOf(28f, 62f, 118f, 152f, 208f, 242f, 298f, 332f)
+
+  /** Single-source outer bulkhead ring angles (degrees) flanking interstitial space breach bays. */
+  val fractureOuterBulkheadAnglesDeg: FloatArray = floatArrayOf(20f, 68f, 112f, 160f, 200f, 248f, 292f, 340f)
+
+  /** Single-source diagonal interstitial space breach bay center angles (degrees). */
+  val fractureDiagonalBreachAnglesDeg: FloatArray = floatArrayOf(45f, 135f, 225f, 315f)
+
   /**
    * Solid circular outer hull radius for the Fracture station (`arenaRadius - 64f`).
    * Keeps ships and ordnance contained inside the circular station without any outer Rift storm wall.
    */
   fun fractureOuterHullRadius(): Float = (arenaRadius - 64f).coerceAtLeast(600f)
+
+  /** Single-source inner boundary of the Fracture Outer Armored Corridor (`arenaRadius * 0.62f`). */
+  fun fractureOuterCorridorInnerRadius(): Float = arenaRadius * 0.62f
+
+  /** Single-source radial centerline of the Fracture Ruined Outer Bulkhead Ring (`arenaRadius * 0.565f`). */
+  fun fractureOuterBulkheadRadius(): Float = (arenaRadius * 0.565f).coerceIn(1120f, 2140f)
+
+  /** Single-source outer boundary of the Fracture Inner Armored Corridor (`arenaRadius * 0.46f`). */
+  fun fractureInnerCorridorOuterRadius(): Float = arenaRadius * 0.46f
+
+  /** Single-source inner boundary of the Fracture Inner Armored Corridor (`arenaRadius * 0.30f`). */
+  fun fractureInnerCorridorInnerRadius(): Float = arenaRadius * 0.30f
+
+  /** Single-source radial centerline of the Fracture Inner Ruined Bulkhead Ring (`arenaRadius * 0.265f`). */
+  fun fractureInnerBulkheadRadius(): Float = (arenaRadius * 0.265f).coerceAtLeast(fractureCenterRadius + 160f)
+
+  /** Single-source half-width of the Horizontal Middle Corridor connecting West/East Capacitors. */
+  fun fractureMiddleCorridorHalfWidth(): Float = 166f
+
+  /** Single-source half-width of the North/South cardinal breach cross-lanes. */
+  fun fractureCardinalBreachHalfWidth(): Float = 126f
 
   /**
    * Compatibility no-op hook retained for callers in `RiftArenaView`.

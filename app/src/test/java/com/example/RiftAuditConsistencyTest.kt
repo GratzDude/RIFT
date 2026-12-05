@@ -3471,6 +3471,99 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build233_fractureTrenchWarsLayout_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    // 1. Verify compact 3v3 roster & exact 2100f Trench Wars footprint with single-source radial/angular spec
+    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
+    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
+    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
+    assertEquals("Fracture arenaRadius must stay locked at 2100f", 2100f, testEngine.arenaRadius, 0.5f)
+    assertEquals("fractureOuterHullRadius must be arenaRadius - 64f", 2036f, testEngine.fractureOuterHullRadius(), 0.5f)
+    assertEquals("Outer corridor inner radius must match 0.62R", 2100f * 0.62f, testEngine.fractureOuterCorridorInnerRadius(), 0.5f)
+    assertEquals("Inner corridor outer radius must match 0.46R", 2100f * 0.46f, testEngine.fractureInnerCorridorOuterRadius(), 0.5f)
+    assertEquals("Inner corridor inner radius must match 0.30R", 2100f * 0.30f, testEngine.fractureInnerCorridorInnerRadius(), 0.5f)
+    assertEquals("Inner bulkhead angle spec must define 8 segments", 8, testEngine.fractureInnerBulkheadAnglesDeg.size)
+    assertEquals("Outer bulkhead angle spec must define 8 segments", 8, testEngine.fractureOuterBulkheadAnglesDeg.size)
+    assertEquals("Diagonal breach angle spec must define 4 bays", 4, testEngine.fractureDiagonalBreachAnglesDeg.size)
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
+
+    // 2. Verify all 16 single-source PERMANENT_BARRIER Trench Wars bulkheads + outer hull block 1:1 while corridors & breach bays stay open
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+    val diag = kotlin.math.sqrt(0.5f)
+
+    assertEquals(
+      "Fracture 3v3 station must populate all 16 single-source Trench Wars bulkheads",
+      testEngine.fractureInnerBulkheadAnglesDeg.size + testEngine.fractureOuterBulkheadAnglesDeg.size,
+      testEngine.fractureStationWalls.size,
+    )
+    for (w in testEngine.fractureStationWalls) {
+      assertEquals(com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER, w.style)
+      assertTrue(
+        "Every Trench Wars bulkhead must block isFractureCorridorBlocked 1:1",
+        testEngine.isFractureCorridorBlocked(w.x + w.w * 0.5f, w.y + w.h * 0.5f, 24f),
+      )
+    }
+    assertTrue(
+      "Outer station hull must block past fractureOuterHullRadius()",
+      testEngine.isFractureCorridorBlocked(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+
+    // Verify open corridors, cardinal breaches, diagonal interstitial space bays, and Control Center
+    assertFalse("Control Center must be open", testEngine.isFractureCorridorBlocked(cx, cy, 24f))
+    assertFalse("Horizontal Middle Corridor West must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.42f, cy, 24f))
+    assertFalse("Horizontal Middle Corridor East must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.42f, cy, 24f))
+    assertFalse("North Cardinal Breach must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.56f, 24f))
+    assertFalse("South Cardinal Breach must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.56f, 24f))
+    assertFalse("Outer Corridor North must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.78f, 24f))
+    assertFalse("Outer Corridor South must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.78f, 24f))
+    assertFalse("Inner Corridor NE must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.38f * diag, cy - r * 0.38f * diag, 24f))
+    assertFalse("Interstitial Space NE Breach Bay must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.54f * diag, cy - r * 0.54f * diag, 24f))
+    assertFalse("Interstitial Space SW Breach Bay must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f))
+
+    // 3. Verify 3.5s Capacitor destruction celebration hold resets cleanly
+    val attacker = testEngine.localPlayer
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    val timerBeforeDestroy = testEngine.fractureMatchTimerSec
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    assertEquals(3.5f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals(0f, testEngine.fractureEastCapacitorHp, 0.1f)
+    repeat(15) { testEngine.stepSimulation(0.10f) }
+    assertTrue("Hold timer must remain active mid-celebration", testEngine.fracturePostMatchHoldTimerSec > 1.5f)
+    assertEquals("Match timer must freeze during celebration hold", timerBeforeDestroy, testEngine.fractureMatchTimerSec, 0.01f)
+    var holdSteps = 0
+    while (testEngine.fracturePostMatchHoldTimerSec > 0f && holdSteps < 30) {
+      testEngine.stepSimulation(0.10f)
+      holdSteps++
+    }
+    assertEquals("Hold timer must expire cleanly to 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals("East Capacitor HP must reset to 25,000", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+    assertEquals("West Capacitor HP must reset to 25,000", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+
+    // 4. Verify Build #233 version lockstep and cumulative Build #1..#233 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 233", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 233)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #233", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 233 })
+    assertEquals(
+      "Build #232 badgeLabel must be updated to SKIRMISH & CAMERA",
+      "SKIRMISH & CAMERA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 232 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

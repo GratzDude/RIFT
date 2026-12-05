@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 232
+const val CURRENT_RIFT_BUILD_VERSION = 233
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 233,
+      versionTag = "v1.0.233 // BUILD #233",
+      releaseDate = "Dec 5, 2026",
+      headline = "Fracture Trench Wars Playfield: Hard Bulkhead Barriers, Corridor Lanes, Breach Openings & Interstitial Space Bays",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Single-Source Trench Wars Bulkheads, Corridors & Breaches: Unified Fracture's compact 3v3 2100f station layout under a single radial and angular specification in RiftGameEngine so all 16 solid inner and outer bulkhead barriers, concentric corridor lanes, cardinal cross-lanes, breach openings, and dark interstitial space bays match 1:1 between physics collision and rendering.",
+          "Clean 2.5D Trench Wars Rendering & Zero-Allocation Canvas Pass: Removed leftover wireframe mask overlay draw code and rendered dark-gunmetal corridor lanes with West Cyan and East Amber conduits, solid 2.5D beveled bulkhead plates (#030712 outer border, #CBD5E1 top-left specular bevel, rivets, containment trim, and gold corner brackets), circular outer hull collar, West/East 25,000 HP Capacitors, center +35% Flux ring, and tethered North/South Phase Rifts with zero per-frame allocations.",
+          "3.5-Second Capacitor Victory Hold & Lockstep Verification: Preserved the 3.5-second Capacitor destruction celebration hold, zero outer Rift storm wall in Fracture, and added deterministic Build #233 layout and Build #1..#233 changelog lockstep test coverage.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 232,
       versionTag = "v1.0.232 // BUILD #232",
       releaseDate = "Dec 5, 2026",
       headline = "Skirmish Round-End Camera & Backdrop Continuity Fix: Simultaneous Trade & Ready-Up Void Guard",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SKIRMISH & CAMERA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
