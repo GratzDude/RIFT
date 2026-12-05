@@ -2158,10 +2158,10 @@ class RiftAuditConsistencyTest {
     )
 
     // Linked North (top-left) / South (bottom-right) Phase Rift coordinates are offset from cross-map lanes
-    assertEquals(testEngine.arenaCenterX - testEngine.arenaRadius * 0.28f, testEngine.fractureNorthRiftX, 0.5f)
-    assertEquals(testEngine.arenaCenterY - testEngine.arenaRadius * 0.48f, testEngine.fractureNorthRiftY, 0.5f)
-    assertEquals(testEngine.arenaCenterX + testEngine.arenaRadius * 0.28f, testEngine.fractureSouthRiftX, 0.5f)
-    assertEquals(testEngine.arenaCenterY + testEngine.arenaRadius * 0.48f, testEngine.fractureSouthRiftY, 0.5f)
+    assertEquals(testEngine.arenaCenterX - testEngine.arenaRadius * 0.398f, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY - testEngine.arenaRadius * 0.398f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(testEngine.arenaCenterX + testEngine.arenaRadius * 0.398f, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(testEngine.arenaCenterY + testEngine.arenaRadius * 0.398f, testEngine.fractureSouthRiftY, 0.5f)
 
     // Place Freq 0 local pilot inside contested center ring and move all other ships outside center ring
     val cx = testEngine.arenaCenterX
@@ -2645,20 +2645,20 @@ class RiftAuditConsistencyTest {
     val cy = testEngine.arenaCenterY
     val r = testEngine.arenaRadius
 
-    // 1. Verify West & East Capacitors exist at arenaCenterX +/- arenaRadius * 0.74f with 25,000 HP
+    // 1. Verify West & East Capacitors exist at arenaCenterX +/- arenaRadius * 0.816f with 25,000 HP
     assertEquals(25000f, testEngine.fractureCapacitorMaxHp, 0.1f)
-    assertEquals(cx - r * 0.74f, testEngine.fractureWestCapacitorX, 0.5f)
+    assertEquals(cx - r * 0.816f, testEngine.fractureWestCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureWestCapacitorY, 0.5f)
-    assertEquals(cx + r * 0.74f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals(cx + r * 0.816f, testEngine.fractureEastCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureEastCapacitorY, 0.5f)
     assertEquals(25000f, testEngine.fractureWestCapacitorHp, 0.1f)
     assertEquals(25000f, testEngine.fractureEastCapacitorHp, 0.1f)
 
     // 2. Verify offset Phase Rifts (top-left and bottom-right) & no outer storm wall in Fracture
-    assertEquals(cx - r * 0.28f, testEngine.fractureNorthRiftX, 0.5f)
-    assertEquals(cy - r * 0.48f, testEngine.fractureNorthRiftY, 0.5f)
-    assertEquals(cx + r * 0.28f, testEngine.fractureSouthRiftX, 0.5f)
-    assertEquals(cy + r * 0.48f, testEngine.fractureSouthRiftY, 0.5f)
+    assertEquals(cx - r * 0.398f, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(cy - r * 0.398f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(cx + r * 0.398f, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(cy + r * 0.398f, testEngine.fractureSouthRiftY, 0.5f)
     assertFalse("Outer storm wall must be disabled in Fracture", testEngine.isOuterStormWallActive())
 
     // 3. Verify center ring gives 1.35f Flux boost with ZERO passive point tick generation
@@ -2996,6 +2996,57 @@ class RiftAuditConsistencyTest {
       "Build #226 badgeLabel must be updated to 2.5D STATION",
       "2.5D STATION",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 226 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build228_fractureMaster2048ArtworkAlignment_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Verify 1:1 landmark alignment to the master 2048x2048 circular Fracture station artwork
+    assertEquals(cx - r * 0.816f, testEngine.fractureWestCapacitorX, 0.5f)
+    assertEquals(cy, testEngine.fractureWestCapacitorY, 0.5f)
+    assertEquals(cx + r * 0.816f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals(cy, testEngine.fractureEastCapacitorY, 0.5f)
+    assertEquals(cx - r * 0.398f, testEngine.fractureNorthRiftX, 0.5f)
+    assertEquals(cy - r * 0.398f, testEngine.fractureNorthRiftY, 0.5f)
+    assertEquals(cx + r * 0.398f, testEngine.fractureSouthRiftX, 0.5f)
+    assertEquals(cy + r * 0.398f, testEngine.fractureSouthRiftY, 0.5f)
+
+    // 2. Verify all 3 lanes + center ring open, outer hull solid, and inner-ring cover bulkheads active
+    assertFalse("Center control ring must be open", testEngine.circleIntersectsWalls(cx, cy, 24f))
+    assertFalse("Top lane must be open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
+    assertFalse("Bottom lane must be open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
+    assertTrue(
+      "Outer station hull must remain solid",
+      testEngine.circleIntersectsWalls(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+    assertTrue(
+      "Inner-ring cover bulkheads must populate >= 12 colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 12,
+    )
+
+    // 3. Verify Build #228 version lockstep and full Build #1..#228 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 228", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 228)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #228", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 228 })
+    assertEquals(
+      "Build #227 badgeLabel must be updated to 2.5D DECKS",
+      "2.5D DECKS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 227 }.badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }

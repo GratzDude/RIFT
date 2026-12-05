@@ -1091,16 +1091,16 @@ class RiftGameEngine(
 
   // Mode 7 (FRACTURE): MOBA Team Capacitors, Ruined Concentric Station, Offset Linked Phase Rifts & Center Flux Ring
   val fractureStationWalls = mutableListOf<WallRect>()
-  var fractureNorthRiftX: Float = 4000f - 2800f * 0.28f
-  var fractureNorthRiftY: Float = 4000f - 2800f * 0.48f
-  var fractureSouthRiftX: Float = 4000f + 2800f * 0.28f
-  var fractureSouthRiftY: Float = 4000f + 2800f * 0.48f
+  var fractureNorthRiftX: Float = 4000f - 2800f * 0.398f
+  var fractureNorthRiftY: Float = 4000f - 2800f * 0.398f
+  var fractureSouthRiftX: Float = 4000f + 2800f * 0.398f
+  var fractureSouthRiftY: Float = 4000f + 2800f * 0.398f
   val fracturePhaseRiftRadius: Float = 110f
   val fractureCenterRadius: Float = 360f
   val fractureCapacitorMaxHp: Float = 25000f
-  var fractureWestCapacitorX: Float = 4000f - 2800f * 0.74f
+  var fractureWestCapacitorX: Float = 4000f - 2800f * 0.816f
   var fractureWestCapacitorY: Float = 4000f
-  var fractureEastCapacitorX: Float = 4000f + 2800f * 0.74f
+  var fractureEastCapacitorX: Float = 4000f + 2800f * 0.816f
   var fractureEastCapacitorY: Float = 4000f
   val fractureCapacitorRadius: Float = 135f
   var fractureWestCapacitorHp: Float = fractureCapacitorMaxHp
@@ -3251,13 +3251,13 @@ class RiftGameEngine(
   }
 
   private fun syncFractureLandmarkCoordinates() {
-    fractureNorthRiftX = arenaCenterX - arenaRadius * 0.28f
-    fractureNorthRiftY = arenaCenterY - arenaRadius * 0.48f
-    fractureSouthRiftX = arenaCenterX + arenaRadius * 0.28f
-    fractureSouthRiftY = arenaCenterY + arenaRadius * 0.48f
-    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.74f
+    fractureNorthRiftX = arenaCenterX - arenaRadius * 0.398f
+    fractureNorthRiftY = arenaCenterY - arenaRadius * 0.398f
+    fractureSouthRiftX = arenaCenterX + arenaRadius * 0.398f
+    fractureSouthRiftY = arenaCenterY + arenaRadius * 0.398f
+    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.816f
     fractureWestCapacitorY = arenaCenterY
-    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.74f
+    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.816f
     fractureEastCapacitorY = arenaCenterY
   }
 
@@ -3899,20 +3899,20 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. Inner Ruined Concentric Ring (4 diagonal quadrant arcs; wide N/S/E/W entry breaches)
-    val rInner = (fractureCenterRadius + 225f).coerceAtLeast(585f)
-    val innerAnglesDeg = floatArrayOf(32f, 58f, 122f, 148f, 212f, 238f, 302f, 328f)
+    // 1. Inner Ruined Concentric Ring (aligned 1:1 with the 2048x2048 artwork's 8 broken inner armor arcs)
+    val rInner = (arenaRadius * 0.41f).coerceAtLeast(fractureCenterRadius + 225f)
+    val innerAnglesDeg = floatArrayOf(24f, 68f, 112f, 156f, 204f, 248f, 292f, 336f)
     for (deg in innerAnglesDeg) {
       val rad = deg * (PI.toFloat() / 180f)
       val bx = cx + cos(rad) * rInner
       val by = cy + sin(rad) * rInner
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 152f else 62f
-      val bh = if (tangentialWide) 62f else 152f
+      val bw = if (tangentialWide) 168f else 66f
+      val bh = if (tangentialWide) 66f else 168f
       addBulkhead(bx, by, bw, bh)
     }
 
-    // 2. Broken Radial Struts (4 fractured structural spokes between inner & outer rings)
+    // 2. Broken Radial Struts (NE & SW girder struts clear of NW/SE Phase Rifts)
     val rOuter = (arenaRadius * 0.54f).coerceIn(1100f, 1720f)
     val rMid = (rInner + rOuter) * 0.50f
     val strutAnglesDeg = floatArrayOf(45f, 135f, 225f, 315f)

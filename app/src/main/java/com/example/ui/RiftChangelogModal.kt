@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 227
+const val CURRENT_RIFT_BUILD_VERSION = 228
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 228,
+      versionTag = "v1.0.228 // BUILD #228",
+      releaseDate = "Dec 4, 2026",
+      headline = "Master 2048x2048 Fracture Station Artwork, Exact 1:1 Landmark Alignment & Non-Obscuring Live Tactical Overlays",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Master 2048x2048 Circular Fracture Station Artwork: Replaced the legacy 1024x1024 Fracture texture with the full-resolution 2048x2048 weathered industrial station artwork featuring transparent circular outer framing, West cyan and East amber reactor hubs, broken inner armor arcs, middle bridge, center control core, and diagonal NW/SE Phase Rifts.",
+          "1:1 Pixel-Aligned Fracture Landmarks & Inner-Ring Bulkheads: Aligned West/East MOBA Capacitors (+/-0.816 arenaRadius), offset NW/SE Phase Rifts (+/-0.398 arenaRadius), and inner broken-ring solid cover bulkheads (0.41 arenaRadius) dead-center over the master artwork while keeping Top, Middle, and Bottom lanes plus the Center Control Ring wide open.",
+          "Full-Clarity Artwork Rendering with Live Tactical FX: Rendered the 2048x2048 Fracture artwork at full opacity in High Graphics without opaque procedural slabs covering it—layering crisp animated Capacitor HP rings, diagonal lightning energy pulses, clean center +35% Flux hold arcs, and translucent bulkhead boundary trims directly on top while keeping the full 2.5D procedural station for Low Graphics.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 227,
       versionTag = "v1.0.227 // BUILD #227",
       releaseDate = "Dec 4, 2026",
       headline = "Explicit Rich 2.5D Procedural Fracture Station, Subtle Station Artwork Underlay & Hard-Lined Bulkheads",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2.5D DECKS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
