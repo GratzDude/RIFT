@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 229
+const val CURRENT_RIFT_BUILD_VERSION = 230
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 230,
+      versionTag = "v1.0.230 // BUILD #230",
+      releaseDate = "Dec 4, 2026",
+      headline = "Pure 2.5D Procedural Trench Wars Fracture Arena, Hard-Lined Bulkheads with Interstitial Space Breaches & Decisive Capacitor Victory Hold",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Concentric Trench Wars Fracture Architecture & Interstitial Space Breaches: Rebuilt the Fracture station layout with an Outer Armored Corridor, starry Interstitial Space bays, a Ruined Outer Bulkhead Ring with wide breach openings for flanking and +10% bank shots, an Inner Armored Corridor, an Inner Ruined Bulkhead Ring with cardinal and diagonal breaches into the Control Center, and an open Horizontal Middle Corridor linking Capacitor A and Capacitor B.",
+          "Pure Resolution-Independent 2.5D Station Rendering: Removed the raster station bitmap completely in Fracture so both High and Low Graphics render crisp 1:1 world-scale dark-gunmetal corridor decks, West cyan and East amber power conduits, dark starry interstitial space rings, a hard-lined outer hull collar, and beveled 2.5D bulkheads with specular highlights and gold corner brackets.",
+          "Decisive 3.5-Second Capacitor Victory Celebration Hold: Added a 3.5-second post-match hold when either Capacitor reaches 0 HP—freezing Capacitor damage and match timer ticks so the explosion, dual shockwaves, and Fracture Victory banner register cleanly before resetting Capacitors and respawning teams at their gates.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 229,
       versionTag = "v1.0.229 // BUILD #229",
       releaseDate = "Dec 4, 2026",
       headline = "Fracture MOBA Full Gameplay Loop: Bulkhead Collision, Capacitor Combat Reach, Fracture Bot AI & Live Capacitor HUD",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE LOOP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

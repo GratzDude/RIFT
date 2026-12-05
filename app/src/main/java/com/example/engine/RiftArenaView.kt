@@ -3,7 +3,6 @@ package com.example.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -492,32 +491,6 @@ class RiftArenaView(
     }
 
   // High-Contrast Brushed Gunmetal & Neon Bulkhead Wall Paints (Pre-allocated, Zero GC)
-  private var fractureStationBackdropAttempted: Boolean = false
-  private var fractureStationBackdropBitmap: Bitmap? = null
-  private val fractureBackdropDestRect = RectF()
-  private val fractureBackdropPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      alpha = 255
-    }
-
-  private fun resolveFractureStationBackdropBitmap(): Bitmap? {
-    val cached = fractureStationBackdropBitmap
-    if (cached != null && !cached.isRecycled) return cached
-    if (fractureStationBackdropAttempted) return null
-    fractureStationBackdropAttempted = true
-    return runCatching {
-      val resId = resources.getIdentifier("bg_arena_fracture_station_3d", "drawable", context.packageName)
-      if (resId == 0) {
-        null
-      } else {
-        val opts = BitmapFactory.Options().apply { inScaled = false }
-        BitmapFactory.decodeResource(resources, resId, opts)?.also { bmp ->
-          fractureStationBackdropBitmap = bmp
-        }
-      }
-    }.getOrNull()
-  }
-
   private val wallBodyPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.FILL
@@ -3490,80 +3463,76 @@ class RiftArenaView(
     val cy = engine.arenaCenterY
     val arenaR = engine.arenaRadius
     val outerHullR = engine.fractureOuterHullRadius()
-    val outerCorridorInnerR = arenaR * 0.58f
-    val innerCorridorOuterR = arenaR * 0.50f
+    val outerCorridorInnerR = arenaR * 0.62f
+    val innerCorridorOuterR = arenaR * 0.46f
+    val innerCorridorInnerR = arenaR * 0.30f
     val centerDeckInnerR = engine.fractureCenterRadius * 1.12f
     engine.loadFractureStationAlphaMask(null)
 
-    // 0. Master 2048x2048 Circular Fracture Station Artwork (High Graphics) or Rich 2.5D Procedural Station (Low Graphics)
-    val highResBackdrop =
-      if (!RiftSpriteBaker.lowGraphicsMode) {
-        resolveFractureStationBackdropBitmap()?.takeIf { !it.isRecycled }
-      } else {
-        null
-      }
-    val hasHighResArt = highResBackdrop != null
+    // 0. Pure Resolution-Independent 2.5D Trench Wars Station (High & Low Graphics, Zero Bitmap Pixelation, Zero GC)
     val stationVisR = arenaR + 80f
     if (cx + stationVisR >= viewLeft && cx - stationVisR <= viewRight &&
       cy + stationVisR >= viewTop && cy - stationVisR <= viewBottom
     ) {
-      if (highResBackdrop != null) {
-        fractureBackdropPaint.alpha = 255
-        fractureBackdropDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
-        canvas.drawBitmap(highResBackdrop, null, fractureBackdropDestRect, fractureBackdropPaint)
-      } else {
-        val cyanConduitAlpha = (115 + (55 * pulse).toInt()).coerceIn(95, 195)
-        val amberConduitAlpha = (115 + (55 * pulse).toInt()).coerceIn(95, 195)
+      val cyanConduitAlpha = (120 + (55 * pulse).toInt()).coerceIn(100, 195)
+      val amberConduitAlpha = (120 + (55 * pulse).toInt()).coerceIn(100, 195)
 
-        // 0a. Outer Circular Station Deck (arenaRadius * 0.58f .. outerHullR)
-        val outerBandW = (outerHullR - outerCorridorInnerR).coerceAtLeast(80f)
-        val outerBandMidR = outerCorridorInnerR + outerBandW * 0.5f
-        // Wide deep-gunmetal hull band
-        anomalyRingPaint.strokeWidth = outerBandW
-        anomalyRingPaint.color = Color.argb(175, 13, 21, 38)
-        canvas.drawCircle(cx, cy, outerBandMidR, anomalyRingPaint)
-      // Brushed mid-ring deck band
-      anomalyRingPaint.strokeWidth = outerBandW * 0.54f
-      anomalyRingPaint.color = Color.argb(110, 26, 39, 62)
+      // 0a. Outer Armored Corridor Deck Runner (arenaRadius * 0.62f .. outerHullR)
+      val outerBandW = (outerHullR - outerCorridorInnerR).coerceAtLeast(80f)
+      val outerBandMidR = outerCorridorInnerR + outerBandW * 0.5f
+      // Subtle dark-gunmetal station deck base (#0E1628)
+      anomalyRingPaint.strokeWidth = outerBandW
+      anomalyRingPaint.color = Color.argb(172, 14, 22, 40)
       canvas.drawCircle(cx, cy, outerBandMidR, anomalyRingPaint)
-      // Inner shadowed lip
-      anomalyRingPaint.strokeWidth = 14f
-      anomalyRingPaint.color = Color.argb(200, 5, 9, 18)
-      canvas.drawCircle(cx, cy, outerCorridorInnerR + 7f, anomalyRingPaint)
-      // Subtle concentric recessed deck seams across the outer ring corridor
+      // Brushed mid-ring deck runner (#16223A)
+      anomalyRingPaint.strokeWidth = outerBandW * 0.54f
+      anomalyRingPaint.color = Color.argb(138, 22, 34, 58)
+      canvas.drawCircle(cx, cy, outerBandMidR, anomalyRingPaint)
+      // Hard dark inner edge lip bordering the starry Outer Interstitial Space
+      anomalyRingPaint.strokeWidth = 10f
+      anomalyRingPaint.color = Color.argb(210, 3, 7, 18)
+      canvas.drawCircle(cx, cy, outerCorridorInnerR + 5f, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.2f
+      anomalyRingPaint.color = Color.argb(145, 71, 85, 105)
+      canvas.drawCircle(cx, cy, outerCorridorInnerR + 11f, anomalyRingPaint)
+      // Concentric recessed deck seams across the Outer Corridor
       anomalyRingPaint.strokeWidth = 3.0f
-      anomalyRingPaint.color = Color.argb(150, 8, 14, 26)
+      anomalyRingPaint.color = Color.argb(155, 8, 14, 26)
       canvas.drawCircle(cx, cy, outerCorridorInnerR + outerBandW * 0.28f, anomalyRingPaint)
       canvas.drawCircle(cx, cy, outerCorridorInnerR + outerBandW * 0.72f, anomalyRingPaint)
       anomalyRingPaint.strokeWidth = 1.8f
-      anomalyRingPaint.color = Color.argb(125, 51, 65, 85)
+      anomalyRingPaint.color = Color.argb(120, 51, 65, 85)
       canvas.drawCircle(cx, cy, outerBandMidR, anomalyRingPaint)
-      // Outer metallic titanium rim
+      // Outer metallic titanium inner-collar trim
       anomalyRingPaint.strokeWidth = 12f
       anomalyRingPaint.color = Color.argb(190, 71, 85, 105)
       canvas.drawCircle(cx, cy, outerHullR - 6f, anomalyRingPaint)
 
-      // 0b. Inner Station Ring Deck (fractureCenterRadius * 1.12f .. arenaRadius * 0.50f)
-      if (innerCorridorOuterR > centerDeckInnerR + 24f) {
-        val innerBandW = innerCorridorOuterR - centerDeckInnerR
-        val innerBandMidR = centerDeckInnerR + innerBandW * 0.5f
-        // Dark slate deck armor
+      // 0b. Inner Armored Corridor Deck Runner (arenaRadius * 0.30f .. arenaRadius * 0.46f)
+      // Leaves Inner Interstitial Space (center..0.30R) & Outer Interstitial Space (0.46R..0.62R) dark starry deep space
+      if (innerCorridorOuterR > innerCorridorInnerR + 24f) {
+        val innerBandW = innerCorridorOuterR - innerCorridorInnerR
+        val innerBandMidR = innerCorridorInnerR + innerBandW * 0.5f
+        // Subtle dark-gunmetal deck runner (#0E1628) + recessed inner track (#16223A)
         anomalyRingPaint.strokeWidth = innerBandW
-        anomalyRingPaint.color = Color.argb(165, 15, 24, 42)
+        anomalyRingPaint.color = Color.argb(168, 14, 22, 40)
+        canvas.drawCircle(cx, cy, innerBandMidR, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = innerBandW * 0.52f
+        anomalyRingPaint.color = Color.argb(132, 22, 34, 58)
         canvas.drawCircle(cx, cy, innerBandMidR, anomalyRingPaint)
 
-        // Concentric structural rings (#334155 and #080E1A)
+        // Hard dark borders & metallic structural track lines
         anomalyRingPaint.strokeWidth = 5.0f
-        anomalyRingPaint.color = Color.parseColor("#080E1A")
-        canvas.drawCircle(cx, cy, centerDeckInnerR + 3f, anomalyRingPaint)
-        canvas.drawCircle(cx, cy, innerCorridorOuterR - 3f, anomalyRingPaint)
-        anomalyRingPaint.strokeWidth = 2.6f
-        anomalyRingPaint.color = Color.parseColor("#334155")
-        canvas.drawCircle(cx, cy, centerDeckInnerR + 9f, anomalyRingPaint)
+        anomalyRingPaint.color = Color.rgb(3, 7, 18)
+        canvas.drawCircle(cx, cy, innerCorridorInnerR + 2.5f, anomalyRingPaint)
+        canvas.drawCircle(cx, cy, innerCorridorOuterR - 2.5f, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 2.4f
+        anomalyRingPaint.color = Color.rgb(51, 65, 85)
+        canvas.drawCircle(cx, cy, innerCorridorInnerR + 9f, anomalyRingPaint)
         canvas.drawCircle(cx, cy, innerCorridorOuterR - 9f, anomalyRingPaint)
         canvas.drawCircle(cx, cy, innerBandMidR, anomalyRingPaint)
 
-        // West Cyan (#00F5D4) & East Amber (#F59E0B) inner ring power conduits framing the center ring
+        // West Cyan (#00F5D4) & East Amber (#F59E0B) Inner Corridor power conduits
         arcRect.set(cx - innerBandMidR, cy - innerBandMidR, cx + innerBandMidR, cy + innerBandMidR)
         anomalyRingPaint.strokeWidth = 3.8f
         anomalyRingPaint.color = Color.argb(cyanConduitAlpha, 0, 245, 212)
@@ -3572,72 +3541,82 @@ class RiftArenaView(
         canvas.drawArc(arcRect, -82f, 164f, false, anomalyRingPaint)
       }
 
-      // 0c. Middle Cross-Map Lane & Cardinal Connector Power Conduits leading into the Central Control Ring
+      // 0c. Horizontal Middle Corridor Deck Runner (West Capacitor A <-> Control Center <-> East Capacitor B)
       val midRailHalfY = 166f
       val westRailStart = cx - outerHullR + 36f
       val westRailEnd = cx - centerDeckInnerR + 12f
       val eastRailStart = cx + centerDeckInnerR - 12f
       val eastRailEnd = cx + outerHullR - 36f
       if (cy + midRailHalfY >= viewTop - 24f && cy - midRailHalfY <= viewBottom + 24f) {
-        // Dark slate mid-lane armor runner
-        ambientDarknessPaint.color = Color.argb(128, 15, 24, 42)
+        // Dark gunmetal mid-lane armor runner (#0E1628 base + #16223A inner deck strip)
+        ambientDarknessPaint.color = Color.argb(165, 14, 22, 40)
         canvas.drawRect(westRailStart, cy - midRailHalfY, eastRailEnd, cy + midRailHalfY, ambientDarknessPaint)
-        // West Cyan Power Conduits (x < cx)
-        wallCyanSeamPaint.strokeWidth = 3.4f
+        ambientDarknessPaint.color = Color.argb(128, 22, 34, 58)
+        canvas.drawRect(westRailStart, cy - midRailHalfY * 0.56f, eastRailEnd, cy + midRailHalfY * 0.56f, ambientDarknessPaint)
+        // Hard dark outer bridge rails
+        wallBottomBevelPaint.strokeWidth = 3.2f
+        wallBottomBevelPaint.color = Color.rgb(3, 7, 18)
+        canvas.drawLine(westRailStart, cy - midRailHalfY, eastRailEnd, cy - midRailHalfY, wallBottomBevelPaint)
+        canvas.drawLine(westRailStart, cy + midRailHalfY, eastRailEnd, cy + midRailHalfY, wallBottomBevelPaint)
+        // West Cyan (#00F5D4) Power Conduits (x < cx)
+        wallCyanSeamPaint.strokeWidth = 3.6f
         wallCyanSeamPaint.color = Color.argb(cyanConduitAlpha, 0, 245, 212)
-        canvas.drawLine(westRailStart, cy - midRailHalfY, westRailEnd, cy - midRailHalfY, wallCyanSeamPaint)
-        canvas.drawLine(westRailStart, cy + midRailHalfY, westRailEnd, cy + midRailHalfY, wallCyanSeamPaint)
-        // East Amber Power Conduits (x >= cx)
-        wallGoldBracketPaint.strokeWidth = 3.4f
+        canvas.drawLine(westRailStart, cy - midRailHalfY + 8f, westRailEnd, cy - midRailHalfY + 8f, wallCyanSeamPaint)
+        canvas.drawLine(westRailStart, cy + midRailHalfY - 8f, westRailEnd, cy + midRailHalfY - 8f, wallCyanSeamPaint)
+        // East Amber (#F59E0B) Power Conduits (x >= cx)
+        wallGoldBracketPaint.strokeWidth = 3.6f
         wallGoldBracketPaint.color = Color.argb(amberConduitAlpha, 245, 158, 11)
-        canvas.drawLine(eastRailStart, cy - midRailHalfY, eastRailEnd, cy - midRailHalfY, wallGoldBracketPaint)
-        canvas.drawLine(eastRailStart, cy + midRailHalfY, eastRailEnd, cy + midRailHalfY, wallGoldBracketPaint)
+        canvas.drawLine(eastRailStart, cy - midRailHalfY + 8f, eastRailEnd, cy - midRailHalfY + 8f, wallGoldBracketPaint)
+        canvas.drawLine(eastRailStart, cy + midRailHalfY - 8f, eastRailEnd, cy + midRailHalfY - 8f, wallGoldBracketPaint)
       }
 
-      // North / South Cardinal Connector Conduits (West edge Cyan, East edge Amber)
+      // North / South Cardinal Breach Connector Runners (West edge Cyan, East edge Amber)
       val nsRailHalfX = 126f
       if (cx + nsRailHalfX >= viewLeft - 24f && cx - nsRailHalfX <= viewRight + 24f) {
         val northStart = cy - outerHullR + 36f
         val northEnd = cy - centerDeckInnerR + 12f
         val southStart = cy + centerDeckInnerR - 12f
         val southEnd = cy + outerHullR - 36f
-        ambientDarknessPaint.color = Color.argb(110, 15, 24, 42)
+        ambientDarknessPaint.color = Color.argb(140, 14, 22, 40)
         canvas.drawRect(cx - nsRailHalfX, northStart, cx + nsRailHalfX, northEnd, ambientDarknessPaint)
         canvas.drawRect(cx - nsRailHalfX, southStart, cx + nsRailHalfX, southEnd, ambientDarknessPaint)
+        ambientDarknessPaint.color = Color.argb(105, 22, 34, 58)
+        canvas.drawRect(cx - nsRailHalfX * 0.54f, northStart, cx + nsRailHalfX * 0.54f, northEnd, ambientDarknessPaint)
+        canvas.drawRect(cx - nsRailHalfX * 0.54f, southStart, cx + nsRailHalfX * 0.54f, southEnd, ambientDarknessPaint)
         wallCyanSeamPaint.strokeWidth = 3.0f
         wallCyanSeamPaint.color = Color.argb(cyanConduitAlpha, 0, 245, 212)
-        canvas.drawLine(cx - nsRailHalfX, northStart, cx - nsRailHalfX, northEnd, wallCyanSeamPaint)
-        canvas.drawLine(cx - nsRailHalfX, southStart, cx - nsRailHalfX, southEnd, wallCyanSeamPaint)
+        canvas.drawLine(cx - nsRailHalfX + 6f, northStart, cx - nsRailHalfX + 6f, northEnd, wallCyanSeamPaint)
+        canvas.drawLine(cx - nsRailHalfX + 6f, southStart, cx - nsRailHalfX + 6f, southEnd, wallCyanSeamPaint)
         wallGoldBracketPaint.strokeWidth = 3.0f
         wallGoldBracketPaint.color = Color.argb(amberConduitAlpha, 245, 158, 11)
-        canvas.drawLine(cx + nsRailHalfX, northStart, cx + nsRailHalfX, northEnd, wallGoldBracketPaint)
-        canvas.drawLine(cx + nsRailHalfX, southStart, cx + nsRailHalfX, southEnd, wallGoldBracketPaint)
+        canvas.drawLine(cx + nsRailHalfX - 6f, northStart, cx + nsRailHalfX - 6f, northEnd, wallGoldBracketPaint)
+        canvas.drawLine(cx + nsRailHalfX - 6f, southStart, cx + nsRailHalfX - 6f, southEnd, wallGoldBracketPaint)
       }
 
-      // Outer corridor team-tinted power conduits (West cyan, East amber)
+      // Outer Corridor team-tinted power conduits (West cyan, East amber)
       val outerConduitR = outerHullR - 34f
       arcRect.set(cx - outerConduitR, cy - outerConduitR, cx + outerConduitR, cy + outerConduitR)
-      anomalyRingPaint.strokeWidth = 3.4f
+      anomalyRingPaint.strokeWidth = 3.6f
       anomalyRingPaint.color = Color.argb(cyanConduitAlpha, 0, 245, 212)
       canvas.drawArc(arcRect, 96f, 168f, false, anomalyRingPaint)
       anomalyRingPaint.color = Color.argb(amberConduitAlpha, 245, 158, 11)
       canvas.drawArc(arcRect, -84f, 168f, false, anomalyRingPaint)
 
-      // 0d. Solid Outer Circular Station Hull Collar (layered brushed gunmetal + titanium armor bands)
+      // 0d. Solid Outer Circular Station Hull Collar (hard-lined brushed gunmetal + titanium armor ring)
       val hullCollarMidR = outerHullR + 30f
       anomalyRingPaint.strokeWidth = 66f
       anomalyRingPaint.color = Color.rgb(2, 6, 18) // Deep shadow outer hull backing
       canvas.drawCircle(cx, cy, hullCollarMidR + 4f, anomalyRingPaint)
 
       anomalyRingPaint.strokeWidth = 54f
-      anomalyRingPaint.color = Color.rgb(22, 34, 56) // Brushed gunmetal hull ring
+      anomalyRingPaint.color = Color.rgb(24, 36, 60) // Solid gunmetal armor collar (#18243C)
       canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
 
       anomalyRingPaint.strokeWidth = 24f
-      anomalyRingPaint.color = Color.rgb(32, 50, 78) // Recessed titanium armor rib
+      anomalyRingPaint.color = Color.rgb(35, 53, 84) // Recessed titanium armor rib (#233554)
       canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
 
-      // Radial structural bulkhead ribs around the outer hull collar & deck joints (24 spokes)
+      // Radial structural bulkhead ribs around the outer hull collar & outer corridor expansion joints (24 spokes)
       val spokeStep = (PI.toFloat() * 2f) / 24f
       for (k in 0 until 24) {
         val ang = k * spokeStep
@@ -3660,21 +3639,21 @@ class RiftArenaView(
         canvas.drawLine(rx0, ry0, cx + ca * outerHullR, cy + sa * outerHullR, wallCyanSeamPaint)
         // Heavy titanium rib across the solid outer hull collar
         wallTopBevelPaint.strokeWidth = 3.2f
-        wallTopBevelPaint.color = Color.argb(175, 203, 213, 225)
+        wallTopBevelPaint.color = Color.argb(185, 203, 213, 225)
         canvas.drawLine(cx + ca * (outerHullR + 4f), cy + sa * (outerHullR + 4f), rx1, ry1, wallTopBevelPaint)
       }
 
-        // Hard dark outer collision border (#030712) + crisp metallic specular highlight (#CBD5E1) on inner hull rim
-        anomalyRingPaint.strokeWidth = 5.0f
-        anomalyRingPaint.color = Color.rgb(3, 7, 18)
-        canvas.drawCircle(cx, cy, outerHullR, anomalyRingPaint)
-        anomalyRingPaint.strokeWidth = 2.6f
-        anomalyRingPaint.color = Color.argb(225, 203, 213, 225)
-        canvas.drawCircle(cx, cy, outerHullR + 3.4f, anomalyRingPaint)
-      }
+      // Hard dark outer collision border (#030712) + crisp metallic specular highlight (#CBD5E1) on hull collar
+      anomalyRingPaint.strokeWidth = 5.0f
+      anomalyRingPaint.color = Color.rgb(3, 7, 18)
+      canvas.drawCircle(cx, cy, outerHullR, anomalyRingPaint)
+      canvas.drawCircle(cx, cy, outerHullR + 58f, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.6f
+      anomalyRingPaint.color = Color.argb(230, 203, 213, 225)
+      canvas.drawCircle(cx, cy, outerHullR + 3.4f, anomalyRingPaint)
     }
 
-    // 1. Connecting Diagonal Energy Tether between Offset North (Top-Left) & South (Bottom-Right) Phase Rifts
+    // 1. Connecting Diagonal Energy Tether between Offset Phase A (NW) & Phase B (SE) Portals
     val nx = engine.fractureNorthRiftX
     val ny = engine.fractureNorthRiftY
     val sx = engine.fractureSouthRiftX
@@ -3686,19 +3665,12 @@ class RiftArenaView(
     if (maxTetherX >= viewLeft - 240f && minTetherX <= viewRight + 240f &&
       maxTetherY >= viewTop - 240f && minTetherY <= viewBottom + 240f
     ) {
-      if (!hasHighResArt) {
-        anomalyRingPaint.strokeWidth = 7.5f
-        anomalyRingPaint.color = Color.argb((38 + (24 * pulse).toInt()).coerceIn(24, 90), 45, 212, 191)
-        canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
-        anomalyRingPaint.strokeWidth = 2.2f
-        anomalyRingPaint.color = Color.argb((120 + (60 * pulse).toInt()).coerceIn(90, 210), 56, 189, 248)
-        canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
-      } else {
-        // Subtle animated glow shimmer synced to the artwork's diagonal cyan lightning bolt
-        anomalyRingPaint.strokeWidth = 4.5f
-        anomalyRingPaint.color = Color.argb((26 + (26 * pulse).toInt()).coerceIn(18, 64), 56, 189, 248)
-        canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
-      }
+      anomalyRingPaint.strokeWidth = 7.5f
+      anomalyRingPaint.color = Color.argb((38 + (24 * pulse).toInt()).coerceIn(24, 90), 45, 212, 191)
+      canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.2f
+      anomalyRingPaint.color = Color.argb((120 + (60 * pulse).toInt()).coerceIn(90, 210), 56, 189, 248)
+      canvas.drawLine(nx, ny, sx, sy, anomalyRingPaint)
 
       // Animated bi-directional phase energy pulses traveling along the diagonal tether
       for (i in 0 until 6) {
@@ -3719,7 +3691,7 @@ class RiftArenaView(
       }
     }
 
-    // 1b. West (Cyan) & East (Amber/Orange) MOBA Team Capacitors with HP rings, bars, and labels
+    // 1b. West (Cyan, Capacitor A) & East (Amber, Capacitor B) MOBA Team Capacitors with HP rings, bars, and labels
     val capR = engine.fractureCapacitorRadius
     val capMaxHp = engine.fractureCapacitorMaxHp.coerceAtLeast(1f)
     for (capTeam in 0..1) {
@@ -3733,29 +3705,29 @@ class RiftArenaView(
       val capHp = (if (capTeam == 0) engine.fractureWestCapacitorHp else engine.fractureEastCapacitorHp).coerceIn(0f, capMaxHp)
       val hpFrac = (capHp / capMaxHp).coerceIn(0f, 1f)
       val hpPct = (hpFrac * 100f).roundToInt().coerceIn(0, 100)
-      val primaryCapCol = if (capTeam == 0) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B")
-      val secondaryCapCol = if (capTeam == 0) Color.parseColor("#38BDF8") else Color.parseColor("#FB923C")
+      val primaryCapCol = if (capTeam == 0) Color.rgb(0, 245, 212) else Color.rgb(245, 158, 11)
+      val secondaryCapCol = if (capTeam == 0) Color.rgb(56, 189, 248) else Color.rgb(251, 146, 60)
       val coreDarkCol = if (capTeam == 0) Color.rgb(6, 28, 44) else Color.rgb(44, 22, 8)
 
-      if (!hasHighResArt) {
-        RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
-          canvas = canvas,
-          cx = capX,
-          cy = capY,
-          radius = capR * 1.12f,
-          timeSec = tSec * (if (capTeam == 0) 1.0f else -1.0f),
-          outerColor = primaryCapCol,
-          midColor = secondaryCapCol,
-          coreColor = Color.WHITE,
-          opacity = 0.82f,
-          turbulence = 0.85f + (1f - hpFrac) * 0.65f,
-          glowIntensity = 1.18f,
-          borderWeight = 1.15f,
-        )
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
+        canvas = canvas,
+        cx = capX,
+        cy = capY,
+        radius = capR * 1.12f,
+        timeSec = tSec * (if (capTeam == 0) 1.0f else -1.0f),
+        outerColor = primaryCapCol,
+        midColor = secondaryCapCol,
+        coreColor = Color.WHITE,
+        opacity = if (hpFrac > 0f) 0.82f else 0.25f,
+        turbulence = 0.85f + (1f - hpFrac) * 0.65f,
+        glowIntensity = if (hpFrac > 0f) 1.18f else 0.45f,
+        borderWeight = 1.15f,
+      )
 
-        // Armored Capacitor Core Structure (Low-Graphics procedural fallback)
-        anomalyFillPaint.color = coreDarkCol
-        canvas.drawCircle(capX, capY, capR * 0.68f, anomalyFillPaint)
+      // Armored Capacitor Core Structure
+      anomalyFillPaint.color = coreDarkCol
+      canvas.drawCircle(capX, capY, capR * 0.68f, anomalyFillPaint)
+      if (hpFrac > 0f) {
         anomalyFillPaint.color =
           Color.argb(
             (140 + (75 * pulse).toInt()).coerceIn(110, 235),
@@ -3766,16 +3738,6 @@ class RiftArenaView(
         canvas.drawCircle(capX, capY, capR * (0.28f + 0.08f * hpFrac), anomalyFillPaint)
         anomalyFillPaint.color = Color.argb(230, 248, 250, 252)
         canvas.drawCircle(capX, capY, capR * 0.12f, anomalyFillPaint)
-      } else {
-        // Subtle live breathing reactor aura aligned over the artwork's West Cyan / East Amber Capacitor orb
-        anomalyFillPaint.color =
-          Color.argb(
-            (34 + (32 * pulse).toInt()).coerceIn(24, 72),
-            Color.red(primaryCapCol),
-            Color.green(primaryCapCol),
-            Color.blue(primaryCapCol),
-          )
-        canvas.drawCircle(capX, capY, capR * (0.58f + 0.10f * hpFrac), anomalyFillPaint)
       }
 
       // Rotating inner containment brackets
@@ -3824,7 +3786,7 @@ class RiftArenaView(
       )
     }
 
-    // 2. Contested Center Flux Hold Ring (`fractureCenterRadius`) + `+35% FLUX` Anchor Indicator
+    // 2. Contested Control Center Flux Hold Ring (`fractureCenterRadius`) + `+35% FLUX` Anchor Indicator
     val ringR = engine.fractureCenterRadius
     val boostR = ringR * 1.15f
     if (cx + boostR >= viewLeft - 90f && cx - boostR <= viewRight + 90f &&
@@ -3834,20 +3796,20 @@ class RiftArenaView(
       val contested = engine.fractureIsContested
       val primaryCol =
         when {
-          contested -> Color.parseColor("#FACC15")
-          holder == 0 -> Color.parseColor("#00F5D4")
-          holder == 1 -> Color.parseColor("#FB7185")
-          else -> Color.parseColor("#FACC15")
+          contested -> Color.rgb(250, 204, 21)
+          holder == 0 -> Color.rgb(0, 245, 212)
+          holder == 1 -> Color.rgb(251, 113, 133)
+          else -> Color.rgb(250, 204, 21)
         }
       val secondaryCol =
         when {
-          contested -> Color.parseColor("#F59E0B")
-          holder == 0 -> Color.parseColor("#38BDF8")
-          holder == 1 -> Color.parseColor("#F43F5E")
-          else -> Color.parseColor("#F59E0B")
+          contested -> Color.rgb(245, 158, 11)
+          holder == 0 -> Color.rgb(56, 189, 248)
+          holder == 1 -> Color.rgb(244, 63, 94)
+          else -> Color.rgb(245, 158, 11)
         }
 
-      // Clean, unobstructed Center `+35%` Flux Control Ring (no volumetric storm coil obscuring the center lane)
+      // Clean, unobstructed Center `+35%` Flux Control Ring
       anomalyFillPaint.color =
         Color.argb(
           if (holder != -1 || contested) (26 + (14 * pulse).toInt()).coerceIn(20, 46) else 18,
@@ -3866,7 +3828,7 @@ class RiftArenaView(
       anomalyRingPaint.color = primaryCol
       canvas.drawCircle(cx, cy, ringR, anomalyRingPaint)
 
-      // Subtle inner concentric tactical ring + cardinal anchor ticks
+      // Subtle inner concentric tactical ring
       anomalyRingPaint.strokeWidth = 1.8f
       anomalyRingPaint.color =
         Color.argb(
@@ -3916,7 +3878,7 @@ class RiftArenaView(
       )
     }
 
-    // 3. Linked North & South Phase Rift Portals
+    // 3. Linked Offset Phase A (NW) & Phase B (SE) Portals
     val portalR = engine.fracturePhaseRiftRadius
     for (portalIdx in 0..1) {
       val px = if (portalIdx == 0) nx else sx
@@ -3927,20 +3889,18 @@ class RiftArenaView(
         continue
       }
       val spinDir = if (portalIdx == 0) 1f else -1f
-      if (!hasHighResArt) {
-        val riftType = if (portalIdx == 0) AnomalyType.PHASE_RIFT_A else AnomalyType.PHASE_RIFT_B
-        RiftSpriteBaker.draw3dPlayfieldRift(
-          canvas = canvas,
-          type = riftType,
-          cx = px,
-          cy = py,
-          radius = portalR * 0.88f,
-          spinAngle = tSec * 2.1f * spinDir,
-          fadeAlpha = 1.0f,
-          parallaxOffsetX = 0f,
-          parallaxOffsetY = 0f,
-        )
-      }
+      val riftType = if (portalIdx == 0) AnomalyType.PHASE_RIFT_A else AnomalyType.PHASE_RIFT_B
+      RiftSpriteBaker.draw3dPlayfieldRift(
+        canvas = canvas,
+        type = riftType,
+        cx = px,
+        cy = py,
+        radius = portalR * 0.88f,
+        spinAngle = tSec * 2.1f * spinDir,
+        fadeAlpha = 1.0f,
+        parallaxOffsetX = 0f,
+        parallaxOffsetY = 0f,
+      )
       // Animated dual portal stabilizer rings
       val outerAnimR = portalR * (0.94f + 0.06f * pulse)
       anomalyRingPaint.strokeWidth = 3.2f
@@ -3958,16 +3918,16 @@ class RiftArenaView(
         text = if (portalIdx == 0) "NORTH PHASE RIFT" else "SOUTH PHASE RIFT",
         worldX = px,
         worldY = py - portalR - 16f,
-        fillColor = Color.parseColor("#2DD4BF"),
+        fillColor = Color.rgb(45, 212, 191),
         worldScale = curWorldScale,
         sizeMultiplier = 1.10f,
       )
     }
 
-    // 4. Hard-Lined 2.5D Fracture Bulkheads (non-obscuring containment framing over 2048x2048 art; solid plates in Low Graphics)
+    // 4. Hard-Lined 2.5D Beveled Fracture Bulkheads (solid armor plates in both High & Low Graphics)
     val bulkheads = engine.fractureStationWalls
-    val bulkheadTrimAlpha = (if (hasHighResArt) 110 + (55 * pulse).toInt() else 145 + (65 * pulse).toInt()).coerceIn(90, 230)
-    val bracketAlpha = (if (hasHighResArt) 155 + (55 * pulse).toInt() else 180 + (55 * pulse).toInt()).coerceIn(130, 245)
+    val bulkheadTrimAlpha = (145 + (65 * pulse).toInt()).coerceIn(120, 230)
+    val bracketAlpha = (185 + (55 * pulse).toInt()).coerceIn(155, 248)
     for (i in 0 until bulkheads.size) {
       val w = bulkheads[i]
       val left = w.x
@@ -3978,81 +3938,82 @@ class RiftArenaView(
         continue
       }
 
+      val isWestSide = (left + right) * 0.5f < cx
       val hitBoost = if (w.hitFlashTimer > 0f) ((w.hitFlashTimer / 0.22f).coerceIn(0f, 1f) * 115f).toInt() else 0
 
-      if (!hasHighResArt) {
-        // Offset drop shadow (+7f, +9f, Color.argb(150, 2, 6, 14))
-        ambientDarknessPaint.color = Color.argb(150, 2, 6, 14)
-        canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
+      // Offset drop shadow (+7f, +9f)
+      ambientDarknessPaint.color = Color.argb(155, 2, 6, 14)
+      canvas.drawRect(left + 7f, top + 9f, right + 7f, bottom + 9f, ambientDarknessPaint)
 
-        // Solid gunmetal plate fill (Color.rgb(22, 34, 56))
-        wallBodyPaint.color = Color.rgb(22, 34, 56)
-        canvas.drawRect(left, top, right, bottom, wallBodyPaint)
+      // Solid gunmetal armor plate fill (#18243C)
+      wallBodyPaint.color = Color.rgb(24, 36, 60)
+      canvas.drawRect(left, top, right, bottom, wallBodyPaint)
 
-        // Inner armor deck (Color.rgb(32, 50, 78))
-        val inset = 8f
-        if (w.w > inset * 2.4f && w.h > inset * 2.4f) {
-          wallBodyPaint.color = Color.rgb(32, 50, 78)
-          canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
-        }
-
-        // Internal structural deck ribs
-        wallCyanSeamPaint.color = Color.argb(105, 148, 163, 184)
-        wallCyanSeamPaint.strokeWidth = 1.6f
-        val isWide = w.w >= w.h
-        if (isWide) {
-          val midY = (top + bottom) * 0.5f
-          canvas.drawLine(left + 14f, midY, right - 14f, midY, wallCyanSeamPaint)
-          val rib1X = left + w.w * 0.33f
-          val rib2X = left + w.w * 0.67f
-          canvas.drawLine(rib1X, top + 6f, rib1X, bottom - 6f, wallCyanSeamPaint)
-          canvas.drawLine(rib2X, top + 6f, rib2X, bottom - 6f, wallCyanSeamPaint)
-        } else {
-          val midX = (left + right) * 0.5f
-          canvas.drawLine(midX, top + 14f, midX, bottom - 14f, wallCyanSeamPaint)
-          val rib1Y = top + w.h * 0.33f
-          val rib2Y = top + w.h * 0.67f
-          canvas.drawLine(left + 6f, rib1Y, right - 6f, rib1Y, wallCyanSeamPaint)
-          canvas.drawLine(left + 6f, rib2Y, right - 6f, rib2Y, wallCyanSeamPaint)
-        }
-
-        // Dark outer border (Color.rgb(3, 7, 18), strokeWidth = 3.4f)
-        wallBottomBevelPaint.color = Color.rgb(3, 7, 18)
-        wallBottomBevelPaint.strokeWidth = 3.4f
-        canvas.drawRect(left, top, right, bottom, wallBottomBevelPaint)
-
-        // Crisp top-left titanium specular highlight (Color.argb(225, 203, 213, 225), 2.6f)
-        wallTopBevelPaint.color = Color.argb(225, 203, 213, 225)
-        wallTopBevelPaint.strokeWidth = 2.6f
-        canvas.drawLine(left + 2.2f, top + 2.2f, right - 2.2f, top + 2.2f, wallTopBevelPaint)
-        canvas.drawLine(left + 2.2f, top + 2.2f, left + 2.2f, bottom - 2.2f, wallTopBevelPaint)
-
-        // Bottom-right shadow bevel (Color.argb(230, 5, 10, 20), 3.0f)
-        wallBottomBevelPaint.color = Color.argb(230, 5, 10, 20)
-        wallBottomBevelPaint.strokeWidth = 3.0f
-        canvas.drawLine(left + 2.5f, bottom - 2.2f, right - 2.2f, bottom - 2.2f, wallBottomBevelPaint)
-        canvas.drawLine(right - 2.2f, top + 2.5f, right - 2.2f, bottom - 2.2f, wallBottomBevelPaint)
-
-        // Corner metallic rivets
-        wallRivetPaint.color = Color.argb(215, 203, 213, 225)
-        canvas.drawCircle(left + 10f, top + 10f, 2.3f, wallRivetPaint)
-        canvas.drawCircle(right - 10f, top + 10f, 2.3f, wallRivetPaint)
-        canvas.drawCircle(left + 10f, bottom - 10f, 2.3f, wallRivetPaint)
-        canvas.drawCircle(right - 10f, bottom - 10f, 2.3f, wallRivetPaint)
-      } else if (hitBoost > 0) {
-        // Subtle hit flash tint over the artwork when weapons strike a solid bulkhead
-        wallBodyPaint.color = Color.argb((hitBoost * 0.45f).toInt().coerceIn(0, 72), 0, 245, 212)
-        canvas.drawRect(left, top, right, bottom, wallBodyPaint)
+      // Recessed inner armor plate (#233554)
+      val inset = 8f
+      if (w.w > inset * 2.4f && w.h > inset * 2.4f) {
+        wallBodyPaint.color = Color.rgb(35, 53, 84)
+        canvas.drawRect(left + inset, top + inset, right - inset, bottom - inset, wallBodyPaint)
       }
 
-      // Pulsating cyan-teal (#00F5D4) containment border with hit flash boost
-      wallCyanSeamPaint.strokeWidth = if (hitBoost > 0) 3.2f else if (hasHighResArt) 1.8f else 2.2f
-      wallCyanSeamPaint.color = Color.argb((bulkheadTrimAlpha + hitBoost).coerceAtMost(255), 0, 245, 212)
+      // Internal structural deck ribs
+      wallCyanSeamPaint.color = Color.argb(110, 148, 163, 184)
+      wallCyanSeamPaint.strokeWidth = 1.6f
+      val isWide = w.w >= w.h
+      if (isWide) {
+        val midY = (top + bottom) * 0.5f
+        canvas.drawLine(left + 14f, midY, right - 14f, midY, wallCyanSeamPaint)
+        val rib1X = left + w.w * 0.33f
+        val rib2X = left + w.w * 0.67f
+        canvas.drawLine(rib1X, top + 6f, rib1X, bottom - 6f, wallCyanSeamPaint)
+        canvas.drawLine(rib2X, top + 6f, rib2X, bottom - 6f, wallCyanSeamPaint)
+      } else {
+        val midX = (left + right) * 0.5f
+        canvas.drawLine(midX, top + 14f, midX, bottom - 14f, wallCyanSeamPaint)
+        val rib1Y = top + w.h * 0.33f
+        val rib2Y = top + w.h * 0.67f
+        canvas.drawLine(left + 6f, rib1Y, right - 6f, rib1Y, wallCyanSeamPaint)
+        canvas.drawLine(left + 6f, rib2Y, right - 6f, rib2Y, wallCyanSeamPaint)
+      }
+
+      // Hard dark outer border (#030712, strokeWidth = 3.4f)
+      wallBottomBevelPaint.color = Color.rgb(3, 7, 18)
+      wallBottomBevelPaint.strokeWidth = 3.4f
+      canvas.drawRect(left, top, right, bottom, wallBottomBevelPaint)
+
+      // Crisp top-left titanium specular highlight (#CBD5E1, strokeWidth = 2.6f)
+      wallTopBevelPaint.color = Color.argb(230, 203, 213, 225)
+      wallTopBevelPaint.strokeWidth = 2.6f
+      canvas.drawLine(left + 2.2f, top + 2.2f, right - 2.2f, top + 2.2f, wallTopBevelPaint)
+      canvas.drawLine(left + 2.2f, top + 2.2f, left + 2.2f, bottom - 2.2f, wallTopBevelPaint)
+
+      // Bottom-right shadow bevel
+      wallBottomBevelPaint.color = Color.argb(235, 5, 10, 20)
+      wallBottomBevelPaint.strokeWidth = 3.0f
+      canvas.drawLine(left + 2.5f, bottom - 2.2f, right - 2.2f, bottom - 2.2f, wallBottomBevelPaint)
+      canvas.drawLine(right - 2.2f, top + 2.5f, right - 2.2f, bottom - 2.2f, wallBottomBevelPaint)
+
+      // Corner metallic rivets
+      wallRivetPaint.color = Color.argb(215, 203, 213, 225)
+      canvas.drawCircle(left + 10f, top + 10f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(right - 10f, top + 10f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(left + 10f, bottom - 10f, 2.3f, wallRivetPaint)
+      canvas.drawCircle(right - 10f, bottom - 10f, 2.3f, wallRivetPaint)
+
+      // Glowing West Cyan (#00F5D4) / East Amber (#F59E0B) containment edge trim with hit-flash boost
+      val edgeAlpha = (bulkheadTrimAlpha + hitBoost).coerceAtMost(255)
+      wallCyanSeamPaint.strokeWidth = if (hitBoost > 0) 3.4f else 2.2f
+      wallCyanSeamPaint.color =
+        if (isWestSide) {
+          Color.argb(edgeAlpha, 0, 245, 212)
+        } else {
+          Color.argb(edgeAlpha, 245, 158, 11)
+        }
       canvas.drawRect(left + 3.0f, top + 3.0f, right - 3.0f, bottom - 3.0f, wallCyanSeamPaint)
 
       // Gold (#F59E0B) corner brackets
       val leg = min(16f, min(w.w, w.h) * 0.28f)
-      wallGoldBracketPaint.strokeWidth = if (hasHighResArt) 2.2f else 2.6f
+      wallGoldBracketPaint.strokeWidth = 2.6f
       wallGoldBracketPaint.color = Color.argb(bracketAlpha, 245, 158, 11)
       canvas.drawLine(left, top, left + leg, top, wallGoldBracketPaint)
       canvas.drawLine(left, top, left, top + leg, wallGoldBracketPaint)

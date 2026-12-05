@@ -1112,6 +1112,7 @@ class RiftGameEngine(
   var fractureWestScore: Float = 0f
   var fractureEastScore: Float = 0f
   var fractureMatchTimerSec: Float = 240f
+  var fracturePostMatchHoldTimerSec: Float = 0f
 
   // Fluid Up-to-5-Man Named Armada State (Strictly Real Human Players Only)
   var activeArmadaName: String = "" // "" = SOLO
@@ -3269,6 +3270,7 @@ class RiftGameEngine(
     fractureWestScore = 0f
     fractureEastScore = 0f
     fractureMatchTimerSec = 240f
+    fracturePostMatchHoldTimerSec = 0f
     fractureWestCapacitorHp = fractureCapacitorMaxHp
     fractureEastCapacitorHp = fractureCapacitorMaxHp
     if (isFractureRulesActive()) {
@@ -3853,11 +3855,19 @@ class RiftGameEngine(
   }
 
   /**
-   * Constructs the Fracture ruined concentric-ring station layout (`fractureStationWalls`):
-   * - Inner fractured ring bastions around the contested center Flux ring (wide N/S/E/W breach channels).
-   * - Mid-ring broken radial struts for tactical cover and `+10%` bank-shot bounce angles.
-   * - Outer ruined concentric armor ring segments with wide exploded void gaps clear of West/East
-   *   spawn zones and the North/South linked Phase Rift portals.
+   * Constructs the concentric Trench Wars Fracture station layout (`fractureStationWalls`):
+   * - Outer Wall of Station (`fractureOuterHullRadius()`): solid circular outer hull keeping all ships and
+   *   projectiles inside the station with zero outer Rift storm wall.
+   * - Outer Corridor (`r` in `arenaRadius * 0.62f .. outerHullR`): wide circular highway connecting West/East Capacitors.
+   * - Interstitial Space & Ruined Outer Bulkhead Ring (`r` around `arenaRadius * 0.56f`): 8 solid `PERMANENT_BARRIER`
+   *   bulkhead segments separated by wide cardinal & diagonal breach openings so ships can slip into the interstitial
+   *   space bays or bank shots (`+10%` bank bonus) off the bulkheads.
+   * - Inner Corridor (`r` in `arenaRadius * 0.30f .. arenaRadius * 0.46f`) and Inner Ruined Bulkhead Ring
+   *   (`r` around `arenaRadius * 0.25f`): 8 solid cover bulkheads with wide N/S/E/W + diagonal breach openings into
+   *   the central Control Center (`fractureCenterRadius`, `+35%` Flux recharge when held, `0` point ticks).
+   * - Horizontal Middle Corridor (`abs(dy) <= 175f`): unobstructed direct lane connecting Capacitor A (West) and
+   *   Capacitor B (East) through the Control Center, with offset Phase A (NW) & Phase B (SE) portals in the
+   *   outer/interstitial sectors.
    */
   private fun buildFractureStationLayout(cx: Float, cy: Float, seed: Int) {
     fractureStationWalls.clear()
@@ -3871,13 +3881,14 @@ class RiftGameEngine(
       val halfW = w * 0.5f
       val halfH = h * 0.5f
       if (distCenter < fractureCenterRadius * 1.15f + max(halfW, halfH)) return
-      if (distCenter > arenaRadius * 0.58f) return
+      if (distCenter > arenaRadius * 0.60f) return
       val distNorthRift = hypot(centerX - fractureNorthRiftX, centerY - fractureNorthRiftY)
       val distSouthRift = hypot(centerX - fractureSouthRiftX, centerY - fractureSouthRiftY)
       if (distNorthRift < fracturePhaseRiftRadius + 150f || distSouthRift < fracturePhaseRiftRadius + 150f) return
       val distWestCap = hypot(centerX - fractureWestCapacitorX, centerY - fractureWestCapacitorY)
       val distEastCap = hypot(centerX - fractureEastCapacitorX, centerY - fractureEastCapacitorY)
       if (distWestCap < fractureCapacitorRadius * 1.85f || distEastCap < fractureCapacitorRadius * 1.85f) return
+      // Keep the Horizontal Middle Corridor (abs(dy) <= 175f) and N/S central breach channels 100% clear
       if (kotlin.math.abs(centerY - cy) - halfH < 175f) return
       if (kotlin.math.abs(centerX - cx) - halfW < 135f) return
       val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
@@ -3899,37 +3910,30 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. Inner Ruined Concentric Ring (aligned 1:1 with the 2048x2048 artwork's 8 broken inner armor arcs)
-    val rInner = (arenaRadius * 0.41f).coerceAtLeast(fractureCenterRadius + 225f)
-    val innerAnglesDeg = floatArrayOf(24f, 68f, 112f, 156f, 204f, 248f, 292f, 336f)
+    // 1. Inner Ruined Bulkhead Ring (r around arenaRadius * 0.25f) with wide N/S/E/W + diagonal breach openings
+    val rInnerBulkhead = (arenaRadius * 0.25f).coerceAtLeast(fractureCenterRadius + 150f)
+    val innerAnglesDeg = floatArrayOf(26f, 64f, 116f, 154f, 206f, 244f, 296f, 334f)
     for (deg in innerAnglesDeg) {
       val rad = deg * (PI.toFloat() / 180f)
-      val bx = cx + cos(rad) * rInner
-      val by = cy + sin(rad) * rInner
+      val bx = cx + cos(rad) * rInnerBulkhead
+      val by = cy + sin(rad) * rInnerBulkhead
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 168f else 66f
-      val bh = if (tangentialWide) 66f else 168f
+      val bw = if (tangentialWide) 156f else 62f
+      val bh = if (tangentialWide) 62f else 156f
       addBulkhead(bx, by, bw, bh)
     }
 
-    // 2. Broken Radial Struts (NE & SW girder struts clear of NW/SE Phase Rifts)
-    val rOuter = (arenaRadius * 0.54f).coerceIn(1100f, 1720f)
-    val rMid = (rInner + rOuter) * 0.50f
-    val strutAnglesDeg = floatArrayOf(45f, 135f, 225f, 315f)
-    for (deg in strutAnglesDeg) {
-      val rad = deg * (PI.toFloat() / 180f)
-      addBulkhead(cx + cos(rad) * rMid, cy + sin(rad) * rMid, 108f, 108f)
-    }
-
-    // 3. Outer Ruined Concentric Armor Ring (broken arc segments separated by wide flyable void channels)
-    val outerAnglesDeg = floatArrayOf(18f, 70f, 110f, 162f, 198f, 250f, 290f, 342f)
+    // 2. Interstitial Space Ruined Outer Bulkhead Ring (r around arenaRadius * 0.56f)
+    // Solid bulkhead armor plates separated by intentional wide breach openings into the interstitial space bays
+    val rOuterBulkhead = (arenaRadius * 0.56f).coerceIn(1120f, 2140f)
+    val outerAnglesDeg = floatArrayOf(20f, 68f, 112f, 160f, 200f, 248f, 292f, 340f)
     for (deg in outerAnglesDeg) {
       val rad = deg * (PI.toFloat() / 180f)
-      val bx = cx + cos(rad) * rOuter
-      val by = cy + sin(rad) * rOuter
+      val bx = cx + cos(rad) * rOuterBulkhead
+      val by = cy + sin(rad) * rOuterBulkhead
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 196f else 68f
-      val bh = if (tangentialWide) 68f else 196f
+      val bw = if (tangentialWide) 204f else 68f
+      val bh = if (tangentialWide) 68f else 204f
       addBulkhead(bx, by, bw, bh)
     }
   }
@@ -4037,9 +4041,10 @@ class RiftGameEngine(
   }
 
   /**
-   * Returns `true` when `(wx, wy)` with radius `r` hits the solid outer circular Fracture station hull
-   * (`dist + r > arenaRadius - 64f`) or a solid `fractureStationWalls` bulkhead outside the open flyable
-   * corridors (center control ring, middle cross-map lane, inner/outer circular corridors, and cardinal connectors).
+   * Returns `true` ONLY when `(wx, wy)` with radius `r` hits the solid outer circular Fracture station wall
+   * (`dist + r > fractureOuterHullRadius()`) or one of the solid `fractureStationWalls` bulkhead segments.
+   * Every corridor (Outer Corridor, Inner Corridor, Middle Corridor), breach opening, Control Center,
+   * and Interstitial Space bay remains 100% flyable.
    */
   fun isFractureCorridorBlocked(wx: Float, wy: Float, r: Float = 0f): Boolean {
     if (!isFractureRulesActive()) return false
@@ -4049,7 +4054,6 @@ class RiftGameEngine(
     val outerHullR = fractureOuterHullRadius()
     if (dist + r > outerHullR) return true
 
-    // Always test solid station bulkheads first so inner/outer cover barriers block ships and ordnance cleanly
     for (i in 0 until fractureStationWalls.size) {
       val w = fractureStationWalls[i]
       val closestX = wx.coerceIn(w.x, w.x + w.w)
@@ -4062,14 +4066,6 @@ class RiftGameEngine(
         return true
       }
     }
-
-    val innerCorridorLimit = (arenaRadius - 72f).coerceAtLeast(580f)
-    val inOpenLane =
-      dist <= fractureCenterRadius * 1.15f ||
-        (dist <= innerCorridorLimit && kotlin.math.abs(dy) <= 175f) ||
-        (dist <= innerCorridorLimit && (kotlin.math.abs(dx) <= 135f || kotlin.math.abs(dy) <= 135f)) ||
-        (dist >= arenaRadius * 0.58f && dist <= innerCorridorLimit)
-    if (inOpenLane) return false
     return false
   }
 
@@ -14829,7 +14825,7 @@ class RiftGameEngine(
     attacker: ShipEntity?,
     rawDamage: Float,
   ) {
-    if (!isFractureRulesActive() || rawDamage <= 0f) return
+    if (!isFractureRulesActive() || rawDamage <= 0f || fracturePostMatchHoldTimerSec > 0f) return
     if (targetTeamFreq != 0 && targetTeamFreq != 1) return
     if (attacker != null && attacker.freq == targetTeamFreq) return
 
@@ -14853,44 +14849,13 @@ class RiftGameEngine(
     if (fractureWestCapacitorHp <= 0f || fractureEastCapacitorHp <= 0f) {
       spawnExplosion(capX, capY, capCol)
       shockwaves.add(ShockwaveEntity(capX, capY, 24f, 440f, capCol))
+      shockwaves.add(ShockwaveEntity(capX, capY, 48f, 620f, Color.WHITE))
       val winningFreq = if (fractureEastCapacitorHp <= 0f) 0 else 1
       finishFractureMatch(winningFreq = winningFreq, destroyedCapacitor = true)
     }
   }
 
-  private fun finishFractureMatch(winningFreq: Int, destroyedCapacitor: Boolean) {
-    val westWon = winningFreq == 0
-    if (hasJoinedMatch) {
-      val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
-      val winTeamLabel = if (westWon) "WEST HORIZON" else "EAST HORIZON"
-      val reasonLabel = if (destroyedCapacitor) "CAPACITOR DESTROYED" else "MATCH COMPLETE"
-      onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
-      if (localTeamWon) {
-        riftShards += 85L
-        convergencesWon++
-        adjustLocalResonance(30, "FRACTURE WIN")
-        awardPilotXp(bountyKilledXp = 120f, notifyChange = false)
-        onExtraCareerStatsDelta(1L, 0L, 0L, 0L, 0L, 0L)
-        onSyndicateContribution(0L, localPlayer.bounty.toLong(), 1L)
-        val msg = "FRACTURE VICTORY! $winTeamLabel — $reasonLabel (+85 RIFT SHARDS)"
-        highBountyShutdownBanner = msg
-        highBountyShutdownTimer = 5.0f
-        sfx.playPrize()
-        onPrizeToast(msg)
-        onStatsUpdated()
-      } else {
-        onExtraCareerStatsDelta(1L, 1L, 0L, 0L, 0L, 0L)
-        if (liveResonance >= 200) {
-          adjustLocalResonance(-12, "MATCH LOSS")
-        }
-        val msg = "FRACTURE CONCLUDED — $winTeamLabel WON ($reasonLabel)"
-        highBountyShutdownBanner = msg
-        highBountyShutdownTimer = 4.5f
-        sfx.playWarp()
-        onPrizeToast(msg)
-        onStatsUpdated()
-      }
-    }
+  private fun completeFractureMatchReset() {
     swarmDrones.clear()
     brickWalls.clear()
     shipDebrisChunks.clear()
@@ -14938,8 +14903,59 @@ class RiftGameEngine(
     }
   }
 
+  private fun finishFractureMatch(winningFreq: Int, destroyedCapacitor: Boolean) {
+    if (fracturePostMatchHoldTimerSec > 0f) return
+    val westWon = winningFreq == 0
+    if (hasJoinedMatch) {
+      val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
+      val winTeamLabel = if (westWon) "WEST HORIZON" else "EAST HORIZON"
+      val reasonLabel = if (destroyedCapacitor) "CAPACITOR DESTROYED" else "MATCH COMPLETE"
+      onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
+      if (localTeamWon) {
+        riftShards += 85L
+        convergencesWon++
+        adjustLocalResonance(30, "FRACTURE WIN")
+        awardPilotXp(bountyKilledXp = 120f, notifyChange = false)
+        onExtraCareerStatsDelta(1L, 0L, 0L, 0L, 0L, 0L)
+        onSyndicateContribution(0L, localPlayer.bounty.toLong(), 1L)
+        val msg = "FRACTURE VICTORY! $winTeamLabel — $reasonLabel (+85 RIFT SHARDS)"
+        highBountyShutdownBanner = msg
+        highBountyShutdownTimer = 5.0f
+        sfx.playPrize()
+        onPrizeToast(msg)
+        onStatsUpdated()
+      } else {
+        onExtraCareerStatsDelta(1L, 1L, 0L, 0L, 0L, 0L)
+        if (liveResonance >= 200) {
+          adjustLocalResonance(-12, "MATCH LOSS")
+        }
+        val msg = "FRACTURE CONCLUDED — $winTeamLabel WON ($reasonLabel)"
+        highBountyShutdownBanner = msg
+        highBountyShutdownTimer = 4.5f
+        sfx.playWarp()
+        onPrizeToast(msg)
+        onStatsUpdated()
+      }
+    }
+    if (destroyedCapacitor) {
+      // Hold celebration state for 3.5s so explosion, shockwaves, and FRACTURE VICTORY! banner register decisively
+      fracturePostMatchHoldTimerSec = 3.5f
+    } else {
+      completeFractureMatchReset()
+    }
+  }
+
   private fun stepFractureMode(rawDt: Float) {
     if (!isFractureRulesActive()) return
+
+    // 0. Post-match Capacitor destruction celebration hold (3.5s) — freezes Capacitor damage & match timer ticks
+    if (fracturePostMatchHoldTimerSec > 0f) {
+      fracturePostMatchHoldTimerSec = max(0f, fracturePostMatchHoldTimerSec - rawDt)
+      if (fracturePostMatchHoldTimerSec <= 0f) {
+        completeFractureMatchReset()
+      }
+      return
+    }
 
     // 1. Offset Linked North (Top-Left) ⇄ South (Bottom-Right) Phase Rift Portal Teleportation
     val portalR = fracturePhaseRiftRadius * 0.62f

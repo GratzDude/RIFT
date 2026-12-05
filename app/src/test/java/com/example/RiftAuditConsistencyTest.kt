@@ -2715,6 +2715,8 @@ class RiftAuditConsistencyTest {
       "Victory banner must announce Fracture Victory",
       testEngine.highBountyShutdownBanner?.contains("FRACTURE VICTORY", ignoreCase = true) == true,
     )
+    // Advance past the 3.5s Capacitor destruction celebration hold so match reset completes
+    repeat(36) { testEngine.stepSimulation(0.10f) }
     assertEquals("Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
 
     // 6. Verify compatibility alpha-mask hook does not block open station corridors while bulkheads & outer hull remain solid
@@ -2820,6 +2822,8 @@ class RiftAuditConsistencyTest {
     testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = pilot, rawDamage = 25000f)
     assertEquals("Destroying enemy Capacitor must award +85 Rift Shards", startShards + 85L, testEngine.riftShards)
     assertTrue("Destroying enemy Capacitor must award +30 Resonance", testEngine.liveResonance >= startResonance + 30)
+    // Advance past the 3.5s celebration hold so Capacitors reset cleanly to 25,000
+    repeat(36) { testEngine.stepSimulation(0.10f) }
     assertEquals("West Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
     assertEquals("East Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
 
@@ -3105,11 +3109,12 @@ class RiftAuditConsistencyTest {
       westBot.vx > 15f,
     )
 
-    // 3. Verify destroying the East Capacitor resolves the Fracture match and resets Capacitor HP to 25,000
+    // 3. Verify destroying the East Capacitor triggers victory hold and resets Capacitor HP to 25,000 after hold
     val attacker = testEngine.localPlayer
     attacker.freq = 0
     attacker.respawnTimer = 0f
     testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    repeat(36) { testEngine.stepSimulation(0.10f) }
     assertEquals(
       "East Capacitor HP must reset cleanly to 25,000 after Fracture match resolution",
       25000f,
@@ -3135,6 +3140,109 @@ class RiftAuditConsistencyTest {
       "Build #228 badgeLabel must be updated to 2048 STATION ART",
       "2048 STATION ART",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 228 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build230_fractureTrenchBreachesAndHardBulkheads_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Verify Outer Corridor, Inner Corridor, Middle Corridor, Interstitial Space bays, and Control Center are unblocked
+    assertFalse("Control Center must be open", testEngine.circleIntersectsWalls(cx, cy, 24f))
+    assertFalse("Middle Corridor West must be open", testEngine.circleIntersectsWalls(cx - r * 0.42f, cy, 24f))
+    assertFalse("Middle Corridor East must be open", testEngine.circleIntersectsWalls(cx + r * 0.42f, cy, 24f))
+    assertFalse("Outer Corridor North must be open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
+    assertFalse("Outer Corridor South must be open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
+    val diag = kotlin.math.sqrt(0.5f)
+    assertFalse(
+      "Inner Corridor NE sector must be open",
+      testEngine.circleIntersectsWalls(cx + r * 0.38f * diag, cy - r * 0.38f * diag, 24f),
+    )
+    assertFalse(
+      "Interstitial Space NE breach bay must be open",
+      testEngine.circleIntersectsWalls(cx + r * 0.54f * diag, cy - r * 0.54f * diag, 24f),
+    )
+    assertFalse(
+      "Interstitial Space SW breach bay must be open",
+      testEngine.circleIntersectsWalls(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f),
+    )
+
+    // 2. Verify solid fractureStationWalls bulkheads and outer station wall block movement/shots
+    assertTrue(
+      "Fracture must populate >= 12 solid Trench Wars bulkhead segments (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 12,
+    )
+    for (w in testEngine.fractureStationWalls) {
+      assertTrue(
+        "Every Fracture bulkhead must block circleIntersectsWalls",
+        testEngine.circleIntersectsWalls(w.x + w.w * 0.5f, w.y + w.h * 0.5f, 24f),
+      )
+    }
+    assertFalse("Outer Rift storm wall must stay inactive in Fracture", testEngine.isOuterStormWallActive())
+    assertTrue(
+      "Solid outer station wall must block past fractureOuterHullRadius",
+      testEngine.circleIntersectsWalls(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+
+    // 3. Verify destroying enemy Capacitor triggers victory and holds 3.5s celebration state cleanly before resetting
+    val attacker = testEngine.localPlayer
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    val startShards = testEngine.riftShards
+    val startResonance = testEngine.liveResonance
+    val timerBeforeDestroy = testEngine.fractureMatchTimerSec
+
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    assertEquals("Destroying enemy Capacitor must award +85 Shards immediately", startShards + 85L, testEngine.riftShards)
+    assertTrue("Destroying enemy Capacitor must award +30 Resonance immediately", testEngine.liveResonance >= startResonance + 30)
+    assertTrue(
+      "Victory banner must announce FRACTURE VICTORY!",
+      testEngine.highBountyShutdownBanner?.contains("FRACTURE VICTORY!", ignoreCase = true) == true,
+    )
+    assertEquals(
+      "Destroying a Capacitor must enter the 3.5s post-match celebration hold",
+      3.5f,
+      testEngine.fracturePostMatchHoldTimerSec,
+      0.01f,
+    )
+    assertEquals("Destroyed East Capacitor must remain at 0 HP during celebration hold", 0f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    // Step 1.5s into the 3.5s hold: timer & Capacitor damage must stay frozen
+    repeat(15) { testEngine.stepSimulation(0.10f) }
+    assertTrue("Celebration hold timer must still be active at 1.5s", testEngine.fracturePostMatchHoldTimerSec > 1.5f)
+    assertEquals("Match timer must stay frozen during celebration hold", timerBeforeDestroy, testEngine.fractureMatchTimerSec, 0.01f)
+    val eastBot = testEngine.ships.firstOrNull { it.freq == 1 && !it.isLocalPlayer }
+    testEngine.damageFractureCapacitor(targetTeamFreq = 0, attacker = eastBot, rawDamage = 6000f)
+    assertEquals("Capacitor damage must stay frozen during celebration hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+    assertEquals("East Capacitor must still sit at 0 HP mid-celebration", 0f, testEngine.fractureEastCapacitorHp, 0.1f)
+
+    // Step remaining 2.2s past the 3.5s celebration hold: Capacitor HP & match state must reset cleanly
+    repeat(22) { testEngine.stepSimulation(0.10f) }
+    assertEquals("Celebration hold timer must finish at 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals("East Capacitor HP must reset to 25,000 after celebration hold", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+    assertEquals("West Capacitor HP must reset to 25,000 after celebration hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+
+    // 4. Verify Build #230 version lockstep and cumulative Build #1..#230 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 230", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 230)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #230", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 230 })
+    assertEquals(
+      "Build #229 badgeLabel must be updated to FRACTURE LOOP",
+      "FRACTURE LOOP",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 229 }.badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
