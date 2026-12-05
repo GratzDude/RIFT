@@ -3,6 +3,7 @@ package com.example.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -489,6 +490,30 @@ class RiftArenaView(
       textAlign = Paint.Align.CENTER
       color = Color.argb(185, 56, 189, 248)
     }
+
+  // Cached High-Graphics Cutout Fracture Station Playfield Asset (Zero Per-Frame GC)
+  private var fractureStationBitmapAttempted: Boolean = false
+  private var fractureStationBitmap: Bitmap? = null
+  private val fractureStationDestRect = RectF()
+  private val fractureStationPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      isDither = true
+    }
+
+  private fun resolveFractureStationBitmap(): Bitmap? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val existing = fractureStationBitmap
+    if (existing != null && !existing.isRecycled) return existing
+    if (fractureStationBitmapAttempted) return null
+    fractureStationBitmapAttempted = true
+    val resId = resources.getIdentifier("bg_arena_fracture_station_3d", "drawable", context.packageName)
+    if (resId == 0) return null
+    val opts = BitmapFactory.Options().apply { inScaled = false }
+    val decoded = BitmapFactory.decodeResource(resources, resId, opts) ?: return null
+    fractureStationBitmap = decoded
+    engine.loadFractureStationAlphaMask(decoded)
+    return decoded
+  }
 
   // High-Contrast Brushed Gunmetal & Neon Bulkhead Wall Paints (Pre-allocated, Zero GC)
   private val wallBodyPaint =
@@ -3445,48 +3470,61 @@ class RiftArenaView(
     val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
     val cx = engine.arenaCenterX
     val cy = engine.arenaCenterY
+    val arenaR = engine.arenaRadius
     val outerHullR = engine.fractureOuterHullRadius()
+    val stationBmp = resolveFractureStationBitmap()
 
-    // 0. Authoritative Circular Outer Station Containment Collar over Clean Deep Space (Zero GC, Zero Storm Wall)
-    val collarVisR = outerHullR + 80f
-    if (cx + collarVisR >= viewLeft && cx - collarVisR <= viewRight &&
-      cy + collarVisR >= viewTop && cy - collarVisR <= viewBottom
-    ) {
-      val hullCollarMidR = outerHullR + 28f
-      // Deep shadow outer collar backing (#020612)
-      anomalyRingPaint.strokeWidth = 64f
-      anomalyRingPaint.color = Color.rgb(2, 6, 18)
-      canvas.drawCircle(cx, cy, hullCollarMidR + 3f, anomalyRingPaint)
+    // 0. High-Graphics Cutout Fracture Station Playfield OR Low-Graphics Outer Station Containment Collar (Zero GC)
+    if (stationBmp != null) {
+      engine.loadFractureStationAlphaMask(stationBmp)
+      if (cx + arenaR >= viewLeft && cx - arenaR <= viewRight &&
+        cy + arenaR >= viewTop && cy - arenaR <= viewBottom
+      ) {
+        fractureStationDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
+        canvas.drawBitmap(stationBmp, null, fractureStationDestRect, fractureStationPaint)
+      }
+    } else {
+      engine.loadFractureStationAlphaMask(null)
+      val collarVisR = outerHullR + 80f
+      if (cx + collarVisR >= viewLeft && cx - collarVisR <= viewRight &&
+        cy + collarVisR >= viewTop && cy - collarVisR <= viewBottom
+      ) {
+        val hullCollarMidR = outerHullR + 28f
+        // Deep shadow outer collar backing (#020612)
+        anomalyRingPaint.strokeWidth = 64f
+        anomalyRingPaint.color = Color.rgb(2, 6, 18)
+        canvas.drawCircle(cx, cy, hullCollarMidR + 3f, anomalyRingPaint)
 
-      // Solid gunmetal armor collar (#18243C)
-      anomalyRingPaint.strokeWidth = 52f
-      anomalyRingPaint.color = Color.rgb(24, 36, 60)
-      canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
+        // Solid gunmetal armor collar (#18243C)
+        anomalyRingPaint.strokeWidth = 52f
+        anomalyRingPaint.color = Color.rgb(24, 36, 60)
+        canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
 
-      // Recessed titanium collar band (#233554)
-      anomalyRingPaint.strokeWidth = 22f
-      anomalyRingPaint.color = Color.rgb(35, 53, 84)
-      canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
+        // Recessed titanium collar band (#233554)
+        anomalyRingPaint.strokeWidth = 22f
+        anomalyRingPaint.color = Color.rgb(35, 53, 84)
+        canvas.drawCircle(cx, cy, hullCollarMidR, anomalyRingPaint)
 
-      // Hard dark inner & outer collision borders (#030712)
-      anomalyRingPaint.strokeWidth = 4.8f
-      anomalyRingPaint.color = Color.rgb(3, 7, 18)
-      canvas.drawCircle(cx, cy, outerHullR, anomalyRingPaint)
-      canvas.drawCircle(cx, cy, outerHullR + 54f, anomalyRingPaint)
+        // Hard dark inner & outer collision borders (#030712)
+        anomalyRingPaint.strokeWidth = 4.8f
+        anomalyRingPaint.color = Color.rgb(3, 7, 18)
+        canvas.drawCircle(cx, cy, outerHullR, anomalyRingPaint)
+        canvas.drawCircle(cx, cy, outerHullR + 54f, anomalyRingPaint)
 
-      // Crisp titanium specular rim (#CBD5E1)
-      anomalyRingPaint.strokeWidth = 2.6f
-      anomalyRingPaint.color = Color.argb(232, 203, 213, 225)
-      canvas.drawCircle(cx, cy, outerHullR + 3.2f, anomalyRingPaint)
+        // Crisp titanium specular rim (#CBD5E1)
+        anomalyRingPaint.strokeWidth = 2.6f
+        anomalyRingPaint.color = Color.argb(232, 203, 213, 225)
+        canvas.drawCircle(cx, cy, outerHullR + 3.2f, anomalyRingPaint)
 
-      // Subtle West Cyan (#00F5D4) / East Amber (#F59E0B) perimeter containment trim
-      val trimAlpha = (118 + (52 * pulse).toInt()).coerceIn(95, 185)
-      arcRect.set(cx - outerHullR - 1f, cy - outerHullR - 1f, cx + outerHullR + 1f, cy + outerHullR + 1f)
-      anomalyRingPaint.strokeWidth = 3.0f
-      anomalyRingPaint.color = Color.argb(trimAlpha, 0, 245, 212)
-      canvas.drawArc(arcRect, 90f, 180f, false, anomalyRingPaint)
-      anomalyRingPaint.color = Color.argb(trimAlpha, 245, 158, 11)
-      canvas.drawArc(arcRect, -90f, 180f, false, anomalyRingPaint)
+        // Subtle West Cyan (#00F5D4) / East Amber (#F59E0B) perimeter containment trim
+        val trimAlpha = (118 + (52 * pulse).toInt()).coerceIn(95, 185)
+        arcRect.set(cx - outerHullR - 1f, cy - outerHullR - 1f, cx + outerHullR + 1f, cy + outerHullR + 1f)
+        anomalyRingPaint.strokeWidth = 3.0f
+        anomalyRingPaint.color = Color.argb(trimAlpha, 0, 245, 212)
+        canvas.drawArc(arcRect, 90f, 180f, false, anomalyRingPaint)
+        anomalyRingPaint.color = Color.argb(trimAlpha, 245, 158, 11)
+        canvas.drawArc(arcRect, -90f, 180f, false, anomalyRingPaint)
+      }
     }
 
     // 1. Subtle Connecting Energy Tether between Offset Phase A (NW) & Phase B (SE) Portals
@@ -3725,10 +3763,11 @@ class RiftArenaView(
       )
     }
 
-    // 5. 6 Solid 2.5D Beveled `fractureStationWalls` Bulkheads (Pixel-for-Pixel Parity with `isFractureCorridorBlocked`)
-    val bulkheads = engine.fractureStationWalls
-    val bulkheadTrimAlpha = (150 + (60 * pulse).toInt()).coerceIn(125, 230)
-    for (i in 0 until bulkheads.size) {
+    // 5. Low-Graphics / Missing-Asset Fallback: 6 Solid 2.5D Beveled `fractureStationWalls` Bulkheads
+    if (stationBmp == null) {
+      val bulkheads = engine.fractureStationWalls
+      val bulkheadTrimAlpha = (150 + (60 * pulse).toInt()).coerceIn(125, 230)
+      for (i in 0 until bulkheads.size) {
       val w = bulkheads[i]
       val left = w.x
       val top = w.y
@@ -3810,6 +3849,7 @@ class RiftArenaView(
           Color.argb(edgeAlpha, 245, 158, 11)
         }
       canvas.drawRect(left + 3.4f, top + 3.4f, right - 3.4f, bottom - 3.4f, wallCyanSeamPaint)
+      }
     }
   }
 

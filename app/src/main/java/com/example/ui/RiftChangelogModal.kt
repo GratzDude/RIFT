@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 234
+const val CURRENT_RIFT_BUILD_VERSION = 235
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 235,
+      versionTag = "v1.0.235 // BUILD #235",
+      releaseDate = "Dec 5, 2026",
+      headline = "Cutout Fracture Station Playfield Asset with SubSpace 1:1 Alpha-Mask Collision & Clean Low-Graphics Fallback",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "1:1 Cutout Alpha-Mask Collision Grid: Added a cached 256x256 alpha-mask collision sampler in RiftGameEngine that reads opaque bulkhead pixels from the authored cutout Fracture station playfield asset once per load while keeping the Center Flux Ring, West and East Capacitor pockets, NW and SE Phase Rifts, and Team Gate spawns permanently open and flyable.",
+          "Zero-Allocation High-Graphics Asset Rendering & Low-Graphics Fallback: Wired cached decoding and drawing of bg_arena_fracture_station_3d in RiftArenaView so High Graphics renders the authored cutout station with live Capacitor rings, Center Flux Ring, and linked Phase Rift overlays on top, while Low Graphics switches cleanly to the 6-bulkhead procedural playfield and outer containment collar.",
+          "Ship, Projectile, Radar Parity & Lockstep Verification: Synced wall collisions, ship elastic bounces, weapon ricochets, trajectory previews, and tactical radar baking to the active alpha-mask grid in High Graphics without phantom fallback boxes, and added Build #235 alpha-mask, fallback, and Build #1..#235 changelog verification.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 234,
       versionTag = "v1.0.234 // BUILD #234",
       releaseDate = "Dec 5, 2026",
       headline = "Purge Legacy Fracture Station Clutter & Rebuild Clean SubSpace-Inspired 3v3 Fracture Playfield",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLEAN RESET",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

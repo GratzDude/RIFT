@@ -3656,7 +3656,154 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build235_fractureCutoutAlphaMaskCollision_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    val prevLowGfx = com.example.engine.RiftSpriteBaker.lowGraphicsMode
+    val syntheticBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val cx = testEngine.arenaCenterX
+      val cy = testEngine.arenaCenterY
+      val r = testEngine.arenaRadius
+
+      // Start fully transparent (open corridors everywhere), then paint solid opaque bulkhead blocks
+      // plus deliberate opaque paint over protected objective pockets to verify pocket protection.
+      syntheticBmp.eraseColor(android.graphics.Color.TRANSPARENT)
+
+      fun fillWorldSquare(wx: Float, wy: Float, halfSpanWorld: Float, color: Int) {
+        val uMin = (((wx - halfSpanWorld) - (cx - r)) / (r * 2f) * 256f).toInt().coerceIn(0, 255)
+        val uMax = (((wx + halfSpanWorld) - (cx - r)) / (r * 2f) * 256f).toInt().coerceIn(0, 255)
+        val vMin = (((wy - halfSpanWorld) - (cy - r)) / (r * 2f) * 256f).toInt().coerceIn(0, 255)
+        val vMax = (((wy + halfSpanWorld) - (cy - r)) / (r * 2f) * 256f).toInt().coerceIn(0, 255)
+        for (py in vMin..vMax) {
+          for (px in uMin..uMax) {
+            syntheticBmp.setPixel(px, py, color)
+          }
+        }
+      }
+
+      val opaqueWallColor = android.graphics.Color.argb(255, 160, 180, 200)
+      // Author an opaque bulkhead wall at (cx - 600f, cy - 600f) and mirror at (cx + 600f, cy + 600f)
+      fillWorldSquare(cx - 600f, cy - 600f, 140f, opaqueWallColor)
+      fillWorldSquare(cx + 600f, cy + 600f, 140f, opaqueWallColor)
+      // Paint opaque pixels directly across protected pockets to prove the loader keeps them open
+      fillWorldSquare(cx, cy, 180f, opaqueWallColor)
+      fillWorldSquare(testEngine.fractureWestCapacitorX, testEngine.fractureWestCapacitorY, 120f, opaqueWallColor)
+      fillWorldSquare(testEngine.fractureEastCapacitorX, testEngine.fractureEastCapacitorY, 120f, opaqueWallColor)
+      fillWorldSquare(testEngine.fractureNorthRiftX, testEngine.fractureNorthRiftY, 90f, opaqueWallColor)
+      fillWorldSquare(testEngine.fractureSouthRiftX, testEngine.fractureSouthRiftY, 90f, opaqueWallColor)
+      fillWorldSquare(cx - r * 0.76f, cy, 120f, opaqueWallColor)
+      fillWorldSquare(cx + r * 0.76f, cy, 120f, opaqueWallColor)
+
+      testEngine.loadFractureStationAlphaMask(syntheticBmp)
+
+      // 1. Opaque authored bulkheads must block both corridor checks and circleIntersectsWalls
+      assertTrue(
+        "Opaque authored bulkhead (NW) must block isFractureCorridorBlocked",
+        testEngine.isFractureCorridorBlocked(cx - 600f, cy - 600f, 24f),
+      )
+      assertTrue(
+        "Opaque authored bulkhead (SE) must block isFractureCorridorBlocked",
+        testEngine.isFractureCorridorBlocked(cx + 600f, cy + 600f, 24f),
+      )
+      assertTrue(
+        "Opaque authored bulkhead must block circleIntersectsWalls",
+        testEngine.circleIntersectsWalls(cx - 600f, cy - 600f, 24f),
+      )
+
+      // 2. Transparent corridors (including over a fallback bulkhead location) must stay 100% open
+      val fallbackWall = testEngine.fractureStationWalls.first()
+      val fbCx = fallbackWall.x + fallbackWall.w * 0.5f
+      val fbCy = fallbackWall.y + fallbackWall.h * 0.5f
+      assertFalse(
+        "Transparent corridor must stay open under alpha-mask collision",
+        testEngine.isFractureCorridorBlocked(cx + 600f, cy - 600f, 24f),
+      )
+      assertFalse(
+        "Fallback rectangular bulkhead must not cause phantom collision while alpha-mask is active",
+        testEngine.circleIntersectsWalls(fbCx, fbCy, 20f),
+      )
+
+      // 3. Protected navigable objective pockets must remain unblocked even with opaque pixels underneath
+      assertFalse(
+        "Center Flux Ring pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(cx, cy, 24f),
+      )
+      assertFalse(
+        "West Capacitor pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureWestCapacitorX, testEngine.fractureWestCapacitorY, 24f),
+      )
+      assertFalse(
+        "East Capacitor pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureEastCapacitorX, testEngine.fractureEastCapacitorY, 24f),
+      )
+      assertFalse(
+        "North Phase Rift pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureNorthRiftX, testEngine.fractureNorthRiftY, 24f),
+      )
+      assertFalse(
+        "South Phase Rift pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureSouthRiftX, testEngine.fractureSouthRiftY, 24f),
+      )
+      assertFalse(
+        "West Team Gate spawn pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(cx - r * 0.76f, cy, 24f),
+      )
+      assertFalse(
+        "East Team Gate spawn pocket must remain flyable under alpha-mask",
+        testEngine.isFractureCorridorBlocked(cx + r * 0.76f, cy, 24f),
+      )
+
+      // 4. Calling loadFractureStationAlphaMask(null) must cleanly restore 6-bulkhead + 2036f outer hull fallback
+      testEngine.loadFractureStationAlphaMask(null)
+      assertEquals("fractureOuterHullRadius must remain 2036f", 2036f, testEngine.fractureOuterHullRadius(), 0.5f)
+      assertEquals("Fallback layout must keep 6 solid bulkheads", 6, testEngine.fractureStationWalls.size)
+      assertFalse(
+        "Previously opaque alpha-mask patch must be open once mask is cleared",
+        testEngine.isFractureCorridorBlocked(cx - 600f, cy - 600f, 24f),
+      )
+      assertTrue(
+        "Fallback rectangular bulkhead must resume blocking when mask is null",
+        testEngine.isFractureCorridorBlocked(fbCx, fbCy, 24f),
+      )
+      assertTrue(
+        "Outer station containment collar must still block past 2036f",
+        testEngine.isFractureCorridorBlocked(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+      )
+    } finally {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      syntheticBmp.recycle()
+    }
+
+    // 5. Verify Build #235 version lockstep and cumulative Build #1..#235 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 235", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 235)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #235", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 235 })
+    assertEquals(
+      "Build #234 badgeLabel must be updated to CLEAN RESET",
+      "CLEAN RESET",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 234 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve full historical archive", com.example.ui.RIFT_FULL_CHANGELOG.size >= 180)
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..235) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
+  }
 }
+
 
 
 
