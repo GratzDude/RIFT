@@ -1089,10 +1089,11 @@ class RiftGameEngine(
   var riftControlEastScore: Float = 0f
   var riftControlMatchTimerSec: Float = 180f
 
-  // Mode 7 (FRACTURE): SubSpace-Grounded 3v3 MOBA Playfield — Cutout Alpha-Mask / 6-Bulkhead Fallback, West/East Capacitors, Offset Phase Rifts & Center Flux Ring
+  // Mode 7 (FRACTURE): Universal 4200f 3v3/5v5/10v10 MOBA Playfield — 384x384 Cutout Alpha-Mask / 6-Bulkhead Fallback, West/East Capacitors, Offset Phase Rifts & Center Flux Ring
   val fractureStationWalls = mutableListOf<WallRect>()
   private var fractureMaskGrid: BooleanArray? = null
-  private var fractureMaskGridSize: Int = 0
+  var fractureMaskGridSize: Int = 0
+    internal set
   private var fractureMaskSourceBitmap: Bitmap? = null
   private var fractureMaskCachedRadius: Float = 0f
   private var fractureMaskCachedCenterX: Float = 0f
@@ -1708,7 +1709,12 @@ class RiftGameEngine(
       mode = rankedMode.id
       activeTeamSizeBracket =
         if (rankedMode == RankedGameMode.FRACTURE) {
-          3
+          val requested = customConfig?.teamSizeBracket ?: 3
+          when {
+            requested >= 10 -> 10
+            requested >= 5 -> 5
+            else -> 3
+          }
         } else {
           customConfig?.teamSizeBracket
             ?: when (rankedMode) {
@@ -3199,7 +3205,16 @@ class RiftGameEngine(
     activeSectorInstanceOverride = null
     activeRankedMode = cfg.baseMode
     mode = cfg.baseMode.id
-    activeTeamSizeBracket = if (cfg.baseMode == RankedGameMode.FRACTURE) 3 else cfg.teamSizeBracket
+    activeTeamSizeBracket =
+      if (cfg.baseMode == RankedGameMode.FRACTURE) {
+        when {
+          cfg.teamSizeBracket >= 10 -> 10
+          cfg.teamSizeBracket >= 5 -> 5
+          else -> 3
+        }
+      } else {
+        cfg.teamSizeBracket
+      }
     publicMatchDurationSec = 0f
     publicMatchCycleLimitSec =
       if (cfg.matchDurationMinutes <= 0) 3600f else (cfg.matchDurationMinutes.coerceIn(1, 120) * 60f)
@@ -3491,8 +3506,8 @@ class RiftGameEngine(
     val cap =
       when (activeRankedMode) {
         RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-        RankedGameMode.FRACTURE -> 6
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> (activeTeamSizeBracket.coerceIn(3, 10) * 2)
+        RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+          (activeTeamSizeBracket.coerceIn(3, 10) * 2)
         else -> 20
       }
     if (ships.size >= cap) {
@@ -3559,8 +3574,7 @@ class RiftGameEngine(
       when (mode) {
         RankedGameMode.RIFT_SKIRMISH -> teamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.FRACTURE -> 3
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
           when {
             teamSizeBracket >= 10 -> 10
             teamSizeBracket >= 5 -> 5
@@ -4044,9 +4058,10 @@ class RiftGameEngine(
   fun fractureOuterHullRadius(): Float = (arenaRadius - 128f).coerceAtLeast(600f)
 
   /**
-   * Populates (once per bitmap/arena geometry) a deterministic `256 x 256` alpha-mask occupancy grid
+   * Populates (once per bitmap/arena geometry) a deterministic `384 x 384` alpha-mask occupancy grid
    * from the authored cutout `bg_arena_fracture_station_3d` playfield asset so opaque bulkheads
-   * (`alpha >= 165`) collide 1:1 with the artwork while protected objective pockets remain 100% flyable.
+   * (`alpha >= 165`) collide 1:1 with the 3072x3072 artwork across the universal 4200f playfield while
+   * protected objective pockets remain 100% flyable.
    * Passing `null`, a recycled bitmap, or enabling `RiftSpriteBaker.lowGraphicsMode` clears the mask
    * so Fracture falls back cleanly to the 6 solid `fractureStationWalls` bulkheads + `fractureOuterHullRadius()`.
    */
@@ -4065,7 +4080,7 @@ class RiftGameEngine(
       return
     }
 
-    val gridSize = 256
+    val gridSize = 384
     if (fractureMaskGrid != null &&
       fractureMaskGridSize == gridSize &&
       fractureMaskSourceBitmap === bitmap &&
@@ -4619,7 +4634,12 @@ class RiftGameEngine(
       when (resolvedMode) {
         RankedGameMode.RIFT_SKIRMISH -> activeTeamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.FRACTURE -> 3
+        RankedGameMode.FRACTURE ->
+          when {
+            activeTeamSizeBracket >= 10 -> 10
+            activeTeamSizeBracket >= 5 -> 5
+            else -> 3
+          }
         RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> activeTeamSizeBracket.coerceIn(3, 10)
         else -> 20
       }
@@ -5371,8 +5391,7 @@ class RiftGameEngine(
       val cap =
         when (activeRankedMode) {
           RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-          RankedGameMode.FRACTURE -> 6
-          RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+          RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
             (activeTeamSizeBracket.coerceIn(3, 10) * 2)
           else -> 20
         }

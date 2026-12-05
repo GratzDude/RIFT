@@ -2802,6 +2802,7 @@ class RiftAuditConsistencyTest {
     assertTrue("Outer storm wall must not deal boundary damage in Fracture", pilot.flux >= preOutsideFlux - 1f)
 
     // 4. West & East Capacitor destruction win check, rewards, and clean HP reset
+    testEngine.interdictorBubbles.clear()
     val eastAttacker = testEngine.ships.firstOrNull { it.freq == 1 && !it.isLocalPlayer }
       ?: error("Expected at least one East ship in Fracture roster")
     testEngine.damageFractureCapacitor(targetTeamFreq = 0, attacker = eastAttacker, rawDamage = 4000f)
@@ -3252,14 +3253,17 @@ class RiftAuditConsistencyTest {
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
-    // 1. Verify compact 3v3 roster (3 West vs 3 East = 6 total ships) and tight 2100f 3v3 arenaRadius
-    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
-    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
-    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
-    assertEquals("Fracture West roster must have 3 ships", 3, testEngine.ships.count { it.freq == 0 })
-    assertEquals("Fracture East roster must have 3 ships", 3, testEngine.ships.count { it.freq == 1 })
+    // 1. Verify requested Fracture bracket (3v3/5v5/10v10) roster symmetry and universal 4200f arenaRadius
+    assertTrue(
+      "Fracture activeTeamSizeBracket must be in {3, 5, 10}",
+      testEngine.activeTeamSizeBracket in setOf(3, 5, 10),
+    )
+    assertEquals("Fracture teamSize must match activeTeamSizeBracket", testEngine.activeTeamSizeBracket, testEngine.teamSize)
+    assertEquals("Fracture must spawn 2x activeTeamSizeBracket total ships", testEngine.activeTeamSizeBracket * 2, testEngine.ships.size)
+    assertEquals("Fracture West roster must match teamSize", testEngine.activeTeamSizeBracket, testEngine.ships.count { it.freq == 0 })
+    assertEquals("Fracture East roster must match teamSize", testEngine.activeTeamSizeBracket, testEngine.ships.count { it.freq == 1 })
     assertEquals(
-      "Fracture arenaRadius must match 2x 4200f 3v3 footprint",
+      "Fracture arenaRadius must match universal 4200f footprint",
       4200f,
       testEngine.arenaRadius,
       0.5f,
@@ -3472,10 +3476,13 @@ class RiftAuditConsistencyTest {
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
-    // 1. Verify compact 3v3 roster & 2100f Fracture footprint with outer hull containment
-    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
-    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
-    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
+    // 1. Verify requested Fracture bracket (3v3/5v5/10v10) roster & universal 4200f footprint with outer hull containment
+    assertTrue(
+      "Fracture activeTeamSizeBracket must be in {3, 5, 10}",
+      testEngine.activeTeamSizeBracket in setOf(3, 5, 10),
+    )
+    assertEquals("Fracture teamSize must match activeTeamSizeBracket", testEngine.activeTeamSizeBracket, testEngine.teamSize)
+    assertEquals("Fracture must spawn 2x activeTeamSizeBracket total ships", testEngine.activeTeamSizeBracket * 2, testEngine.ships.size)
     assertEquals("Fracture arenaRadius must stay locked at 4200f", 4200f, testEngine.arenaRadius, 0.5f)
     assertEquals("fractureOuterHullRadius must be arenaRadius - 128f", 4072f, testEngine.fractureOuterHullRadius(), 0.5f)
     assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
@@ -3556,10 +3563,13 @@ class RiftAuditConsistencyTest {
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
-    // 1. Verify 3v3 4200f 2x footprint, 560f center ring, +/-0.813R Capacitors, and zero outer Rift storm wall
-    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
-    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
-    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
+    // 1. Verify universal 4200f footprint across 3/5/10 brackets, 560f center ring, +/-0.813R Capacitors, and zero outer Rift storm wall
+    assertTrue(
+      "Fracture activeTeamSizeBracket must be in {3, 5, 10}",
+      testEngine.activeTeamSizeBracket in setOf(3, 5, 10),
+    )
+    assertEquals("Fracture teamSize must match activeTeamSizeBracket", testEngine.activeTeamSizeBracket, testEngine.teamSize)
+    assertEquals("Fracture must spawn 2x activeTeamSizeBracket total ships", testEngine.activeTeamSizeBracket * 2, testEngine.ships.size)
     assertEquals("Fracture arenaRadius must be 4200f", 4200f, testEngine.arenaRadius, 0.5f)
     assertEquals("fractureOuterHullRadius must be 4072f", 4072f, testEngine.fractureOuterHullRadius(), 0.5f)
     assertEquals("fractureCenterRadius must be 560f", 560f, testEngine.fractureCenterRadius, 0.5f)
@@ -4036,7 +4046,340 @@ class RiftAuditConsistencyTest {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
   }
+
+  @Test
+  fun build237_theConduitSoloTrack_resonanceFloorRules_andSyndicateWarsSquadronGate() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = LocalPilotPrefs(ctx)
+
+    // 1. Dynamic Version Lockstep & Cumulative Changelog Preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must stay in 1:1 lockstep with CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 237", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 237)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #236 badgeLabel must be updated to 2X FRACTURE",
+      "2X FRACTURE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 236 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #237", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 237 })
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve full historical archive", com.example.ui.RIFT_FULL_CHANGELOG.size >= 181)
+
+    // 2. The Conduit 10-mission catalog integrity
+    assertEquals("The Conduit must expose exactly 10 missions", 10, LocalPilotPrefs.CONDUIT_MISSIONS.size)
+    assertEquals(
+      "Conduit mission numbers must span 1..10 sequentially",
+      (1..10).toList(),
+      LocalPilotPrefs.CONDUIT_MISSIONS.map { it.missionNumber },
+    )
+    val coveredShipIds = LocalPilotPrefs.CONDUIT_MISSIONS.map { it.requiredShipId }.toSet()
+    for (expectedShipId in listOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+      assertTrue(
+        "The Conduit track must teach canonical ship #$expectedShipId",
+        coveredShipIds.contains(expectedShipId),
+      )
+    }
+
+    // 3. Uncompleted Pilot (0 Conduit missions): can still drop all the way to 0 in PvP
+    val uidZero = "conduit_test_zero_${System.nanoTime()}"
+    prefs.setLiveResonance(60, uidZero)
+    assertEquals("0-mission pilot floor must be 0", 0, prefs.getConduitOverallResonanceFloor(uidZero))
+    assertEquals("0-mission pilot ship floor must be 0", 0, prefs.getConduitShipResonanceFloor(5, uidZero))
+    assertEquals("0-mission pilot should hold 60 Resonance before loss", 60, prefs.getLiveResonance(uidZero))
+    prefs.applyResonanceDelta(-200, uidZero)
+    assertEquals("0-mission pilot must be able to drop to 0 Live Resonance", 0, prefs.getLiveResonance(uidZero))
+    assertEquals("0-mission pilot must be able to drop to 0 per-ship Resonance", 0, prefs.getShipResonance(5, uidZero))
+
+    // 4. Rookie Pilot (starts at 0): +10 overall floor per mission up to 100, +2 per-ship floor up to 20, protected from losses
+    val uidRookie = "conduit_test_rookie_${System.nanoTime()}"
+    assertEquals(0, prefs.getLiveResonance(uidRookie))
+    for (m in 1..10) {
+      val res = prefs.recordConduitMissionCompletion(m, uidRookie)
+      assertTrue("Mission $m first-time clear must flag isFirstTimeCompletion=true", res.isFirstTimeCompletion)
+      assertEquals("Overall floor after Mission $m must be ${m * 10}", m * 10, res.overallFloor)
+      assertEquals("Per-ship floor after Mission $m must be ${m * 2}", m * 2, res.shipFloor)
+      assertEquals("Rookie Live Resonance after Mission $m must bump to ${m * 10}", m * 10, res.liveResonanceAfter)
+      assertEquals("Rookie delta on Mission $m must be +10", 10, res.grantedResonanceDelta)
+    }
+    assertEquals("Completed mission count must be 10", 10, prefs.getCompletedConduitMissionCount(uidRookie))
+    assertEquals("Overall Resonance floor at Mission 10 must cap at 100", 100, prefs.getConduitOverallResonanceFloor(uidRookie))
+    assertEquals("Per-ship Resonance floor at Mission 10 must cap at 20", 20, prefs.getConduitShipResonanceFloor(5, uidRookie))
+    assertEquals("Per-ship Resonance on Orion must be 20", 20, prefs.getShipResonance(5, uidRookie))
+    assertEquals("Per-ship Resonance on Rift Frame must be 20", 20, prefs.getShipResonance(10, uidRookie))
+
+    // Verify PvP losses cannot drop Rookie below 100 overall or 20 per-ship, and do NOT inflate Live Resonance
+    val (shipAfterLoss, liveAfterLoss, _) = prefs.applyShipResonanceDelta(5, -500, uidRookie)
+    assertEquals("Per-ship Resonance must lock at 20 floor on PvP loss", 20, shipAfterLoss)
+    assertEquals("Overall Live Resonance must lock at 100 floor on PvP loss", 100, liveAfterLoss)
+    assertEquals("getLiveResonance must remain exact 100 after PvP loss", 100, prefs.getLiveResonance(uidRookie))
+    prefs.setLiveResonance(0, uidRookie)
+    assertEquals("setLiveResonance(0) must clamp at 100 Conduit floor", 100, prefs.getLiveResonance(uidRookie))
+    assertEquals("Per-ship floor must remain 20 after setLiveResonance(0)", 20, prefs.getShipResonance(5, uidRookie))
+
+    // Verify replay gives 0 rewards
+    val rookieReplay = prefs.recordConduitMissionCompletion(1, uidRookie)
+    assertFalse("Replaying Mission 1 must flag isFirstTimeCompletion=false", rookieReplay.isFirstTimeCompletion)
+    assertEquals("Replaying completed mission must grant 0 Resonance", 0, rookieReplay.grantedResonanceDelta)
+    assertEquals("Replay must not alter Live Resonance", 100, prefs.getLiveResonance(uidRookie))
+
+    // 5. Veteran Pilot (> 100 Live Resonance): 0 farming, one-time Resonance Permission Completed badge at Mission 10, floor locked at 100/20
+    val uidVet = "conduit_test_vet_${System.nanoTime()}"
+    prefs.setLiveResonance(250, uidVet)
+    assertFalse("Veteran starts with conduitResonancePermissionCompleted=false", prefs.isConduitResonancePermissionCompleted(uidVet))
+    for (m in 1..9) {
+      val res = prefs.recordConduitMissionCompletion(m, uidVet)
+      assertTrue("Veteran Mission $m must be first-time completion", res.isFirstTimeCompletion)
+      assertEquals("Veteran (>100) must receive 0 Resonance farming on Mission $m", 0, res.grantedResonanceDelta)
+      assertEquals("Veteran Live Resonance must stay exact 250 on Mission $m", 250, prefs.getLiveResonance(uidVet))
+      assertFalse("Permission badge must not trigger before Mission 10", res.resonancePermissionCompleted)
+    }
+    val vetM10 = prefs.recordConduitMissionCompletion(10, uidVet)
+    assertTrue("Veteran Mission 10 must be first-time completion", vetM10.isFirstTimeCompletion)
+    assertEquals("Veteran (>100) must receive 0 Resonance farming on Mission 10", 0, vetM10.grantedResonanceDelta)
+    assertEquals("Veteran Live Resonance must stay exact 250 on Mission 10", 250, prefs.getLiveResonance(uidVet))
+    assertTrue("Veteran clearing all 10 missions must earn Resonance Permission Completed", vetM10.resonancePermissionCompleted)
+    assertTrue("Persisted isConduitResonancePermissionCompleted must be true", prefs.isConduitResonancePermissionCompleted(uidVet))
+
+    val vetReplay = prefs.recordConduitMissionCompletion(10, uidVet)
+    assertFalse("Veteran replay of Mission 10 must flag isFirstTimeCompletion=false", vetReplay.isFirstTimeCompletion)
+    assertEquals("Veteran replay must award 0 Resonance", 0, vetReplay.grantedResonanceDelta)
+
+    // Subsequent PvP losses for Veteran cannot drop below 100 overall or 20 per-ship
+    prefs.applyResonanceDelta(-500, uidVet)
+    assertEquals("Veteran with full Conduit clear must lock at 100 overall floor", 100, prefs.getLiveResonance(uidVet))
+    assertEquals("Veteran with full Conduit clear must lock at 20 per-ship floor", 20, prefs.getShipResonance(prefs.getLastShipId(uidVet), uidVet))
+
+    // 6. Strict Syndicate Wars Same-Syndicate Squadron Unlock Gate & War Format Options
+    val soloGate =
+      com.example.ui.evaluateSyndicateWarsSquadronGate(
+        pilotSyndicateTag = "VGD",
+        armadaSlots = listOf(com.example.data.ArmadaMemberSlot("u1", "ALPHA", "VGD", shipId = 5, isLeader = true)),
+        isDrifterOrGuest = false,
+      )
+    assertFalse("Syndicate Wars must be locked when solo (only 1 same-Syndicate pilot)", soloGate.isUnlocked)
+    assertEquals(1, soloGate.sameSyndicateSquadronCount)
+    assertEquals(0, soloGate.nonSyndicateSquadronCount)
+
+    val drifterGate =
+      com.example.ui.evaluateSyndicateWarsSquadronGate(
+        pilotSyndicateTag = "RFT",
+        armadaSlots =
+          listOf(
+            com.example.data.ArmadaMemberSlot("u1", "DRIFTER1", "RFT", shipId = 5, isLeader = true),
+            com.example.data.ArmadaMemberSlot("u2", "DRIFTER2", "RFT", shipId = 1, isLeader = false),
+          ),
+        isDrifterOrGuest = true,
+      )
+    assertFalse("Syndicate Wars must be locked for Drifters / non-player Syndicate tags", drifterGate.isUnlocked)
+
+    val mixedOutsiderGate =
+      com.example.ui.evaluateSyndicateWarsSquadronGate(
+        pilotSyndicateTag = "VGD",
+        armadaSlots =
+          listOf(
+            com.example.data.ArmadaMemberSlot("u1", "ALPHA", "VGD", shipId = 5, isLeader = true),
+            com.example.data.ArmadaMemberSlot("u2", "BRAVO", "VGD", shipId = 1, isLeader = false),
+            com.example.data.ArmadaMemberSlot("u3", "OUTSIDER", "NXS", shipId = 4, isLeader = false),
+          ),
+        isDrifterOrGuest = false,
+      )
+    assertFalse("Syndicate Wars must be locked if ANY non-Syndicate/outside member is in Squadron", mixedOutsiderGate.isUnlocked)
+    assertEquals(2, mixedOutsiderGate.sameSyndicateSquadronCount)
+    assertEquals(1, mixedOutsiderGate.nonSyndicateSquadronCount)
+
+    val drifterTeammateGate =
+      com.example.ui.evaluateSyndicateWarsSquadronGate(
+        pilotSyndicateTag = "VGD",
+        armadaSlots =
+          listOf(
+            com.example.data.ArmadaMemberSlot("u1", "ALPHA", "VGD", shipId = 5, isLeader = true),
+            com.example.data.ArmadaMemberSlot("u2", "BRAVO", "VGD", shipId = 1, isLeader = false),
+            com.example.data.ArmadaMemberSlot("u3", "GUEST", "", shipId = 6, isLeader = false),
+          ),
+        isDrifterOrGuest = false,
+      )
+    assertFalse("Syndicate Wars must be locked if an unaffiliated pilot is in Squadron", drifterTeammateGate.isUnlocked)
+    assertEquals(1, drifterTeammateGate.nonSyndicateSquadronCount)
+
+    val unlockedGate =
+      com.example.ui.evaluateSyndicateWarsSquadronGate(
+        pilotSyndicateTag = "VGD",
+        armadaSlots =
+          listOf(
+            com.example.data.ArmadaMemberSlot("u1", "ALPHA", "VGD", shipId = 5, isLeader = true),
+            com.example.data.ArmadaMemberSlot("u2", "BRAVO", "VGD", shipId = 1, isLeader = false),
+          ),
+        isDrifterOrGuest = false,
+      )
+    assertTrue("Syndicate Wars must unlock with >=2 same-Syndicate pilots and 0 outside members", unlockedGate.isUnlocked)
+    assertEquals(2, unlockedGate.sameSyndicateSquadronCount)
+    assertEquals(0, unlockedGate.nonSyndicateSquadronCount)
+    assertEquals("VGD", unlockedGate.syndicateTag)
+
+    assertEquals(
+      "Syndicate Wars must expose all 6 War Format options",
+      listOf(
+        RankedGameMode.RIFT_SKIRMISH,
+        RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_CONTROL,
+        RankedGameMode.FLUX_CORE,
+        RankedGameMode.STASIS_BREACH,
+        RankedGameMode.SECTOR_CONVERGENCE,
+      ),
+      com.example.ui.SYNDICATE_WAR_FORMAT_OPTIONS,
+    )
+  }
+
+  @Test
+  fun fractureUniversal4200_384AlphaMask_andRinglessPhaseRifts_lockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+
+    // 1. Verify Fracture supports 3v3 (6 ships), 5v5 (10 ships), and 10v10 (20 ships) on the universal 4200f playfield
+    for (bracket in listOf(3, 5, 10)) {
+      testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = bracket)
+      testEngine.hasJoinedMatch = true
+      testEngine.isInLobbyStaging = false
+
+      assertEquals("Fracture activeTeamSizeBracket must match $bracket", bracket, testEngine.activeTeamSizeBracket)
+      assertEquals("Fracture teamSize must match $bracket", bracket, testEngine.teamSize)
+      assertEquals("Fracture ${bracket}v${bracket} must spawn ${bracket * 2} total ships", bracket * 2, testEngine.ships.size)
+      assertEquals("Fracture ${bracket}v${bracket} West team must have $bracket ships", bracket, testEngine.ships.count { it.freq == 0 })
+      assertEquals("Fracture ${bracket}v${bracket} East team must have $bracket ships", bracket, testEngine.ships.count { it.freq == 1 })
+      assertEquals("Fracture ${bracket}v${bracket} must lock universal 4200f radius", 4200f, testEngine.arenaRadius, 0.5f)
+      assertEquals("Fracture ${bracket}v${bracket} must lock 4072f outer hull radius", 4072f, testEngine.fractureOuterHullRadius(), 0.5f)
+    }
+
+    // Default unspecified bracket must resolve cleanly to 3v3 on universal 4200f radius
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE)
+    assertEquals("Default Fracture bracket must be 3v3", 3, testEngine.activeTeamSizeBracket)
+    assertEquals("Default Fracture roster must be 6 ships", 6, testEngine.ships.size)
+    assertEquals("Default Fracture radius must be 4200f", 4200f, testEngine.arenaRadius, 0.5f)
+
+    // 2. Verify loadFractureStationAlphaMask builds a 384x384 high-res grid with sharp wall blocking and open objective pockets
+    val prevLowGfx = com.example.engine.RiftSpriteBaker.lowGraphicsMode
+    val highResBmp = android.graphics.Bitmap.createBitmap(384, 384, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val cx = testEngine.arenaCenterX
+      val cy = testEngine.arenaCenterY
+      val r = testEngine.arenaRadius
+
+      highResBmp.eraseColor(android.graphics.Color.TRANSPARENT)
+
+      fun paintWorldBlock(wx: Float, wy: Float, halfSpanWorld: Float, color: Int) {
+        val uMin = (((wx - halfSpanWorld) - (cx - r)) / (r * 2f) * 384f).toInt().coerceIn(0, 383)
+        val uMax = (((wx + halfSpanWorld) - (cx - r)) / (r * 2f) * 384f).toInt().coerceIn(0, 383)
+        val vMin = (((wy - halfSpanWorld) - (cy - r)) / (r * 2f) * 384f).toInt().coerceIn(0, 383)
+        val vMax = (((wy + halfSpanWorld) - (cy - r)) / (r * 2f) * 384f).toInt().coerceIn(0, 383)
+        for (py in vMin..vMax) {
+          for (px in uMin..uMax) {
+            highResBmp.setPixel(px, py, color)
+          }
+        }
+      }
+
+      val solidWallCol = android.graphics.Color.argb(255, 175, 192, 210)
+      // Paint a sharp thin bulkhead strip in open lane + deliberately paint over protected pockets to confirm carve-outs
+      paintWorldBlock(cx - 1250f, cy - 1250f, 90f, solidWallCol)
+      paintWorldBlock(cx + 1250f, cy + 1250f, 90f, solidWallCol)
+      paintWorldBlock(cx, cy, testEngine.fractureCenterRadius * 1.40f, solidWallCol)
+      paintWorldBlock(testEngine.fractureWestCapacitorX, testEngine.fractureWestCapacitorY, 220f, solidWallCol)
+      paintWorldBlock(testEngine.fractureEastCapacitorX, testEngine.fractureEastCapacitorY, 220f, solidWallCol)
+      paintWorldBlock(testEngine.fractureNorthRiftX, testEngine.fractureNorthRiftY, 180f, solidWallCol)
+      paintWorldBlock(testEngine.fractureSouthRiftX, testEngine.fractureSouthRiftY, 180f, solidWallCol)
+      paintWorldBlock(cx - r * 0.635f, cy, 200f, solidWallCol)
+      paintWorldBlock(cx + r * 0.635f, cy, 200f, solidWallCol)
+
+      testEngine.loadFractureStationAlphaMask(highResBmp)
+      assertEquals("Fracture alpha-mask grid must upgrade to 384x384", 384, testEngine.fractureMaskGridSize)
+
+      // Sharp bulkhead wall blocks precisely while adjacent open lane stays flyable
+      assertTrue(
+        "384x384 alpha-mask must block authored NW bulkhead wall",
+        testEngine.isFractureCorridorBlocked(cx - 1250f, cy - 1250f, 20f),
+      )
+      assertTrue(
+        "384x384 alpha-mask must block authored SE bulkhead wall",
+        testEngine.isFractureCorridorBlocked(cx + 1250f, cy + 1250f, 20f),
+      )
+      assertFalse(
+        "Open lane adjacent to 384x384 bulkhead must remain unblocked",
+        testEngine.isFractureCorridorBlocked(cx - 1250f, cy - 1520f, 20f),
+      )
+
+      // Protected navigable pockets must remain 100% open despite opaque pixels
+      assertFalse("Wide-open center core must stay unblocked", testEngine.isFractureCorridorBlocked(cx, cy, 24f))
+      assertFalse(
+        "Wide-open center perimeter (1.35x) must stay unblocked",
+        testEngine.isFractureCorridorBlocked(cx + testEngine.fractureCenterRadius * 1.35f, cy, 24f),
+      )
+      assertFalse(
+        "West Capacitor bay must stay unblocked",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureWestCapacitorX, testEngine.fractureWestCapacitorY, 24f),
+      )
+      assertFalse(
+        "East Capacitor bay must stay unblocked",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureEastCapacitorX, testEngine.fractureEastCapacitorY, 24f),
+      )
+      assertFalse(
+        "NW Phase Rift pocket must stay unblocked",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureNorthRiftX, testEngine.fractureNorthRiftY, 24f),
+      )
+      assertFalse(
+        "SE Phase Rift pocket must stay unblocked",
+        testEngine.isFractureCorridorBlocked(testEngine.fractureSouthRiftX, testEngine.fractureSouthRiftY, 24f),
+      )
+      assertFalse(
+        "West team gate spawn must stay unblocked",
+        testEngine.isFractureCorridorBlocked(cx - r * 0.635f, cy, 24f),
+      )
+      assertFalse(
+        "East team gate spawn must stay unblocked",
+        testEngine.isFractureCorridorBlocked(cx + r * 0.635f, cy, 24f),
+      )
+
+      testEngine.loadFractureStationAlphaMask(null)
+      assertEquals("Clearing alpha-mask must reset gridSize to 0", 0, testEngine.fractureMaskGridSize)
+    } finally {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      highResBmp.recycle()
+    }
+
+    // 3. Verify Build #238 dynamic version lockstep & cumulative Build #1..CURRENT changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must stay in 1:1 lockstep with CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 238", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 238)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #237 badgeLabel must be updated to THE CONDUIT",
+      "THE CONDUIT",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 237 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve full historical archive", com.example.ui.RIFT_FULL_CHANGELOG.size >= 182)
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
+  }
 }
+
 
 
 

@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.ArmadaMemberSlot
 import com.example.data.CloudSyncHealth
+import com.example.data.ConduitMissionDefinition
 import com.example.data.LeaderboardEntry
 import com.example.data.LocalPilotPrefs
 import com.example.data.SyndicateChatMessage
@@ -3284,6 +3285,115 @@ internal fun SquadronRightPlayfieldShipBay(
   }
 }
 
+data class SyndicateWarsSquadronGateResult(
+  val isUnlocked: Boolean,
+  val sameSyndicateSquadronCount: Int,
+  val nonSyndicateSquadronCount: Int,
+  val syndicateTag: String,
+  val reason: String,
+)
+
+val SYNDICATE_WAR_FORMAT_OPTIONS: List<RankedGameMode> =
+  listOf(
+    RankedGameMode.RIFT_SKIRMISH,
+    RankedGameMode.FRACTURE,
+    RankedGameMode.RIFT_CONTROL,
+    RankedGameMode.FLUX_CORE,
+    RankedGameMode.STASIS_BREACH,
+    RankedGameMode.SECTOR_CONVERGENCE,
+  )
+
+fun syndicateWarFormatShortLabel(mode: RankedGameMode): String =
+  when (mode) {
+    RankedGameMode.RIFT_SKIRMISH -> "SKIRMISH"
+    RankedGameMode.FRACTURE -> "FRACTURE"
+    RankedGameMode.RIFT_CONTROL -> "CONTROL"
+    RankedGameMode.FLUX_CORE -> "FLUX CORE"
+    RankedGameMode.STASIS_BREACH -> "STASIS"
+    RankedGameMode.SECTOR_CONVERGENCE -> "CONVERGENCE"
+    else -> mode.title.uppercase(Locale.US)
+  }
+
+/**
+ * Evaluates the canonical Syndicate Wars unlock rule:
+ * 1) Pilot belongs to a real player-founded Syndicate,
+ * 2) Active Squadron has at least 2 same-Syndicate pilots (`sameSyndicateSquadronCount >= 2`), AND
+ * 3) Active Squadron has zero non-Syndicate or other-Syndicate members (`nonSyndicateSquadronCount == 0`).
+ */
+fun evaluateSyndicateWarsSquadronGate(
+  pilotSyndicateTag: String,
+  armadaSlots: List<ArmadaMemberSlot>,
+  isDrifterOrGuest: Boolean = false,
+  foundedSyndicates: List<SyndicateInfo> = emptyList(),
+): SyndicateWarsSquadronGateResult {
+  val legacyFoundryTags = setOf("KSL", "AUR", "VTX", "RST")
+  val cleanTag = pilotSyndicateTag.trim().uppercase(Locale.US)
+  val matchingDirectoryEntry =
+    if (cleanTag.isNotEmpty() && foundedSyndicates.isNotEmpty()) {
+      foundedSyndicates.firstOrNull { it.tag.trim().equals(cleanTag, ignoreCase = true) }
+    } else {
+      null
+    }
+  val hasRealSyndicate =
+    !isDrifterOrGuest &&
+      cleanTag.length in 1..3 &&
+      cleanTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS &&
+      cleanTag !in legacyFoundryTags &&
+      (matchingDirectoryEntry == null || matchingDirectoryEntry.isRealPlayerFoundedSyndicate())
+
+  if (!hasRealSyndicate) {
+    return SyndicateWarsSquadronGateResult(
+      isUnlocked = false,
+      sameSyndicateSquadronCount = 0,
+      nonSyndicateSquadronCount = armadaSlots.size,
+      syndicateTag = "",
+      reason =
+        "Syndicate Wars requires a player-founded Syndicate and at least 2 same-Syndicate pilots in your Squadron with zero outside members.",
+    )
+  }
+
+  var sameCount = 0
+  var nonSameCount = 0
+  if (armadaSlots.isEmpty()) {
+    sameCount = 1
+  } else {
+    var sawLeader = false
+    for (slot in armadaSlots) {
+      if (slot.isLeader) sawLeader = true
+      val slotTag =
+        slot.syndicateTag.trim().uppercase(Locale.US).ifEmpty {
+          if (slot.isLeader) cleanTag else ""
+        }
+      if (slotTag == cleanTag) {
+        sameCount++
+      } else {
+        nonSameCount++
+      }
+    }
+    if (!sawLeader) {
+      sameCount++
+    }
+  }
+
+  val unlocked = sameCount >= 2 && nonSameCount == 0
+  val reason =
+    when {
+      nonSameCount > 0 ->
+        "Syndicate Wars is locked: remove $nonSameCount outside member${if (nonSameCount == 1) "" else "s"} so your Squadron has at least 2 [$cleanTag] pilots with zero outside members."
+      sameCount < 2 ->
+        "Syndicate Wars requires at least 2 same-Syndicate [$cleanTag] pilots in your Squadron with zero outside members ($sameCount/2 in Squadron)."
+      else ->
+        "[$cleanTag] Syndicate Wars unlocked ($sameCount same-Syndicate pilots, 0 outside members). Choose your War format below."
+    }
+  return SyndicateWarsSquadronGateResult(
+    isUnlocked = unlocked,
+    sameSyndicateSquadronCount = sameCount,
+    nonSyndicateSquadronCount = nonSameCount,
+    syndicateTag = cleanTag,
+    reason = reason,
+  )
+}
+
 @Composable
 internal fun GameModesLeftRankedBay(
   isTabletDeck: Boolean,
@@ -3298,8 +3408,15 @@ internal fun GameModesLeftRankedBay(
   onSelectRiftControlBracket: (Int) -> Unit,
   syndicateWarBracket: Int,
   onSelectSyndicateWarBracket: (Int) -> Unit,
+  selectedSyndicateWarFormat: RankedGameMode = RankedGameMode.RIFT_SKIRMISH,
+  onSelectSyndicateWarFormat: (RankedGameMode) -> Unit = {},
   humanPilotCountByMode: (RankedGameMode) -> Int,
   canQueueSyndicateWars: Pair<Boolean, String>,
+  syndicateWarsGate: SyndicateWarsSquadronGateResult? = null,
+  isConduitOpen: Boolean = false,
+  conduitCompletedCount: Int = 0,
+  conduitOverallFloor: Int = 0,
+  onOpenConduit: () -> Unit = {},
   overwatchInstances: List<OverwatchRiftInstance>,
   onSelectOverwatchKey: (String) -> Unit,
   onBackToHub: () -> Unit,
@@ -3327,6 +3444,8 @@ internal fun GameModesLeftRankedBay(
       RankedGameMode.FRACTURE to Color(0xFF2DD4BF),
     )
   }
+  val effectiveSyndicateUnlocked = syndicateWarsGate?.isUnlocked ?: canQueueSyndicateWars.first
+  val effectiveSyndicateReason = syndicateWarsGate?.reason ?: canQueueSyndicateWars.second
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("game_modes_left_ranked_bay"),
@@ -3336,8 +3455,8 @@ internal fun GameModesLeftRankedBay(
       heightDp = headerHeight,
       isRightSide = false,
       isTabletDeck = isTabletDeck,
-      sectionTitle = "ACTIVE RIFTS",
-      accent = Color(0xFFFFD700),
+      sectionTitle = if (isConduitOpen) "THE CONDUIT" else "ACTIVE RIFTS",
+      accent = if (isConduitOpen) Color(0xFF00F5D4) else Color(0xFFFFD700),
       onBackToHub = onBackToHub,
     )
 
@@ -3345,8 +3464,70 @@ internal fun GameModesLeftRankedBay(
       modifier = Modifier.weight(1f).fillMaxWidth().padding(end = 18.dp).verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+      // Dedicated Solo PvE Entry (kept separate from ranked PvP Resonance risk)
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 52.dp)
+            .cockpitReticleSurface(
+              accent = Color(0xFF00F5D4),
+              isSelected = isConduitOpen,
+              drawCornerTicks = isConduitOpen,
+              featherAlpha = if (isConduitOpen) 0.54f else 0.28f,
+            )
+            .clickable { onOpenConduit() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("active_rifts_open_conduit_btn"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+          Text(
+            text = "THE CONDUIT",
+            color = if (isConduitOpen) Color(0xFF00F5D4) else Color.White,
+            fontSize = if (isTabletDeck) 11.4.sp else 10.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "10 Solo PvE Missions • Floor $conduitOverallFloor/100 • 0 PvP Risk",
+            color = Color(0xFF94A3B8),
+            fontSize = if (isTabletDeck) 8.6.sp else 8.0.sp,
+            fontFamily = FontFamily.SansSerif,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Text(
+          text = "$conduitCompletedCount/10",
+          color = if (conduitCompletedCount >= 10) Color(0xFF34D399) else Color(0xFF00F5D4),
+          fontSize = if (isTabletDeck) 10.2.sp else 9.4.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
+
+      Text(
+        text = "RANKED PVP RIFTS",
+        color = Color(0xFF94A3B8),
+        fontSize = 8.4.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+        maxLines = 1,
+      )
+
       canonicalModes.forEach { mode ->
-        val isSelected = mode == selectedRankedMode
+        val isSelected = !isConduitOpen && mode == selectedRankedMode
         val isLiveActive = mode == activeRankedMode
         val accentCol = modeAccentMap[mode] ?: Color(0xFF00F5D4)
         val humanCount = humanPilotCountByMode(mode)
@@ -3359,7 +3540,7 @@ internal fun GameModesLeftRankedBay(
             else -> 0
           }
         val canDeploy =
-          mode != RankedGameMode.SYNDICATE_WARS || canQueueSyndicateWars.first
+          mode != RankedGameMode.SYNDICATE_WARS || effectiveSyndicateUnlocked
         val shortDesc =
           when (mode) {
             RankedGameMode.SECTOR_CONVERGENCE -> "Open Sanctuary arena"
@@ -3367,11 +3548,19 @@ internal fun GameModesLeftRankedBay(
             RankedGameMode.RIFT_SKIRMISH -> "Matched Squadron team combat"
             RankedGameMode.RIFT_CONTROL -> "Contest Alpha and Omega rings"
             RankedGameMode.STASIS_BREACH -> "Breach rival Stasis Vault"
-            RankedGameMode.SYNDICATE_WARS -> "Chartered Syndicate warfare"
+            RankedGameMode.SYNDICATE_WARS ->
+              if (canDeploy) {
+                "${syndicateWarFormatShortLabel(selectedSyndicateWarFormat)} • Syndicate War"
+              } else {
+                "Locked • 2+ Same-Syndicate Squadron"
+              }
             RankedGameMode.FRACTURE -> "Ruined ring station • Linked Phase Rifts"
           }
         val badgeLabel =
           when {
+            mode == RankedGameMode.SYNDICATE_WARS && !canDeploy -> "LOCKED"
+            mode == RankedGameMode.SYNDICATE_WARS && canDeploy ->
+              "${(syndicateWarsGate?.sameSyndicateSquadronCount ?: 2)} READY"
             isLiveActive && !isSelected -> "LIVE"
             humanCount == 1 -> "1 PILOT"
             else -> "$humanCount LIVE"
@@ -3381,20 +3570,26 @@ internal fun GameModesLeftRankedBay(
           modifier = Modifier.fillMaxWidth(),
           title = mode.title.uppercase(Locale.US),
           subtitle = shortDesc,
-          accent = accentCol,
+          accent = if (mode == RankedGameMode.SYNDICATE_WARS && !canDeploy) Color(0xFF94A3B8) else accentCol,
           secondaryAccent = if (isSelected) Color(0xFFFFD700) else Color(0xFF38BDF8),
           isRightColumn = false,
           isHighlighted = isSelected,
           isCompactPeer = !isSelected,
           badgeText = badgeLabel,
-          badgeColor = if (isLiveActive && !isSelected) Color(0xFFFFD700) else accentCol,
+          badgeColor =
+            when {
+              mode == RankedGameMode.SYNDICATE_WARS && !canDeploy -> Color(0xFFFB7185)
+              mode == RankedGameMode.SYNDICATE_WARS && canDeploy -> Color(0xFF34D399)
+              isLiveActive && !isSelected -> Color(0xFFFFD700)
+              else -> accentCol
+            },
           isTabletDeck = isTabletDeck,
-          minHeightDp = if (isSelected) 100.dp else 48.dp,
+          minHeightDp = if (isSelected) 94.dp else 48.dp,
           testTag = "game_mode_card_${mode.name}",
           visualContent = { sizeDp ->
             RankedModeDistinctEmblem(
               modeIndex = rankedModeEmblemIndex(mode),
-              sizeDp = if (isSelected) (sizeDp * 0.88f).coerceAtLeast(50.dp) else (sizeDp * 0.86f).coerceAtLeast(28.dp),
+              sizeDp = if (isSelected) (sizeDp * 0.88f).coerceAtLeast(48.dp) else (sizeDp * 0.86f).coerceAtLeast(28.dp),
             )
           },
           onClick = {
@@ -3408,7 +3603,82 @@ internal fun GameModesLeftRankedBay(
           },
         )
 
-        if (isSelected && (mode == RankedGameMode.RIFT_SKIRMISH ||
+        if (isSelected && mode == RankedGameMode.SYNDICATE_WARS && !canDeploy) {
+          Text(
+            text = effectiveSyndicateReason,
+            color = Color(0xFFFDA4AF),
+            fontSize = if (isTabletDeck) 9.2.sp else 8.6.sp,
+            lineHeight = if (isTabletDeck) 12.2.sp else 11.4.sp,
+            fontFamily = FontFamily.SansSerif,
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .testTag("syndicate_wars_lock_reason_banner"),
+          )
+        }
+
+        if (isSelected && mode == RankedGameMode.SYNDICATE_WARS && canDeploy) {
+          Text(
+            text = "WAR FORMAT",
+            color = Color(0xFFFB7185),
+            fontSize = 8.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.7.sp,
+            modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+            maxLines = 1,
+          )
+          SYNDICATE_WAR_FORMAT_OPTIONS.chunked(3).forEach { rowFormats ->
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              rowFormats.forEach { fmt ->
+                val isFmtSelected = selectedSyndicateWarFormat == fmt
+                Box(
+                  modifier =
+                    Modifier.weight(1f)
+                      .minimumInteractiveComponentSize()
+                      .heightIn(min = 48.dp)
+                      .clickable {
+                        onSelectSyndicateWarFormat(fmt)
+                        onInspectMode(RankedGameMode.SYNDICATE_WARS, bracketForMode, true)
+                      }
+                      .padding(vertical = 3.dp)
+                      .testTag("syndicate_war_format_${fmt.name}"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Box(
+                    modifier =
+                      Modifier.fillMaxWidth()
+                        .heightIn(min = 38.dp)
+                        .cockpitReticleSurface(
+                          accent = if (isFmtSelected) Color(0xFFFFD700) else Color(0xFFFB7185),
+                          isSelected = isFmtSelected,
+                          drawCornerTicks = isFmtSelected,
+                          featherAlpha = if (isFmtSelected) 0.48f else 0.16f,
+                        )
+                        .padding(horizontal = 3.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = syndicateWarFormatShortLabel(fmt),
+                      color = if (isFmtSelected) Color(0xFFFFD700) else Color(0xFFE2E8F0),
+                      fontSize = 8.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (isSelected && canDeploy && (mode == RankedGameMode.RIFT_SKIRMISH ||
           mode == RankedGameMode.RIFT_CONTROL ||
           mode == RankedGameMode.SYNDICATE_WARS ||
           mode == RankedGameMode.FRACTURE)
@@ -3467,6 +3737,167 @@ internal fun GameModesLeftRankedBay(
               }
             }
           }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun ConduitSoloTrackRightBay(
+  isTabletDeck: Boolean,
+  headerHeight: Dp,
+  wingStackGap: Dp,
+  missions: List<ConduitMissionDefinition>,
+  completedMissionNumbers: Set<Int>,
+  selectedMissionNumber: Int,
+  overallFloor: Int,
+  shipFloor: Int,
+  liveResonance: Int,
+  resonancePermissionCompleted: Boolean,
+  shipSpinDeg: Float,
+  fluxOrbitRad: Float,
+  onSelectMission: (ConduitMissionDefinition) -> Unit,
+  onBackToActiveRifts: () -> Unit,
+) {
+  val completedCount = completedMissionNumbers.size
+  Column(
+    modifier = Modifier.fillMaxSize().testTag("conduit_solo_track_right_bay"),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+  ) {
+    HubDigitizedReturnBar(
+      heightDp = headerHeight,
+      isRightSide = true,
+      isTabletDeck = isTabletDeck,
+      sectionTitle = "THE CONDUIT • $completedCount/10",
+      accent = Color(0xFF00F5D4),
+      onBackToHub = onBackToActiveRifts,
+    )
+
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "FLOOR $overallFloor/100 • SHIP CAP $shipFloor/20",
+          color = Color(0xFF00F5D4),
+          fontSize = if (isTabletDeck) 9.4.sp else 8.6.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = "0 PVP RISK",
+          color = Color(0xFF34D399),
+          fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
+      if (resonancePermissionCompleted) {
+        Text(
+          text = "RESONANCE PERMISSION COMPLETED • 100 FLOOR LOCKED",
+          color = Color(0xFFFFD700),
+          fontSize = if (isTabletDeck) 8.6.sp else 7.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag("conduit_permission_completed_banner"),
+        )
+      }
+    }
+
+    Column(
+      modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp).verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      missions.forEach { mission ->
+        val isSelected = mission.missionNumber == selectedMissionNumber
+        val isCompleted = mission.missionNumber in completedMissionNumbers
+        val accentCol = Color(mission.accentHex)
+        val badgeText =
+          when {
+            isCompleted -> "PRACTICE REPLAY"
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX && completedCount == missions.size - 1 ->
+              "PERMISSION"
+            else -> "+10 FLOOR"
+          }
+        val badgeCol =
+          when {
+            isCompleted -> Color(0xFF38BDF8)
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX -> Color(0xFFFFD700)
+            else -> accentCol
+          }
+        val missionTag = String.format(Locale.US, "M%02d", mission.missionNumber)
+
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .heightIn(min = if (isSelected) 66.dp else 52.dp)
+              .cockpitReticleSurface(
+                accent = if (isSelected) accentCol else if (isCompleted) Color(0xFF38BDF8) else Color(0xFF64748B),
+                isSelected = isSelected,
+                drawCornerTicks = isSelected,
+                featherAlpha = if (isSelected) 0.56f else 0.22f,
+              )
+              .clickable { onSelectMission(mission) }
+              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .testTag("conduit_mission_row_${mission.missionNumber}"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Spinning25dShipWithOrbitingFlux(
+            shipId = mission.requiredShipId,
+            shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
+            fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
+            isCharged = isCompleted,
+            isBestShip = false,
+            isSelected = isSelected,
+            sizeDp = if (isSelected) 40.dp else 30.dp,
+          )
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+          ) {
+            Text(
+              text = "$missionTag • ${mission.title}",
+              color = if (isSelected) Color.White else Color(0xFFE2E8F0),
+              fontSize = if (isSelected) (if (isTabletDeck) 10.6.sp else 9.8.sp) else (if (isTabletDeck) 9.4.sp else 8.8.sp),
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "${mission.requiredShipName} • ${mission.roleTag}",
+              color = accentCol.copy(alpha = if (isSelected) 1f else 0.82f),
+              fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+              fontWeight = FontWeight.SemiBold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Text(
+            text = badgeText,
+            color = badgeCol,
+            fontSize = if (isTabletDeck) 8.2.sp else 7.6.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.End,
+          )
         }
       }
     }

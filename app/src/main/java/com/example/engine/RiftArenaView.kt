@@ -3675,22 +3675,8 @@ class RiftArenaView(
         )
       canvas.drawCircle(cx, cy, ringR, anomalyFillPaint)
 
-      // Blue Rift Centerpiece anchored at true center `(cx, cy)` (`fractureCenterRadius * 0.42f`)
+      // Clean Blue Rift Centerpiece anchored at true center `(cx, cy)` (`fractureCenterRadius * 0.42f`)
       val blueRiftR = ringR * 0.42f
-      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
-        canvas = canvas,
-        cx = cx,
-        cy = cy,
-        radius = blueRiftR * 1.12f,
-        timeSec = tSec * 0.95f,
-        outerColor = Color.rgb(56, 189, 248),
-        midColor = Color.rgb(0, 245, 212),
-        coreColor = Color.WHITE,
-        opacity = 0.72f,
-        turbulence = 0.85f,
-        glowIntensity = 1.08f,
-        borderWeight = 1.05f,
-      )
       RiftSpriteBaker.draw3dPlayfieldRift(
         canvas = canvas,
         type = AnomalyType.PHASE_RIFT_A,
@@ -3702,16 +3688,6 @@ class RiftArenaView(
         parallaxOffsetX = 0f,
         parallaxOffsetY = 0f,
       )
-      val coreRingR = blueRiftR * (1.04f + 0.04f * pulse)
-      anomalyRingPaint.strokeWidth = 3.4f
-      anomalyRingPaint.color = Color.argb(195, 56, 189, 248)
-      canvas.drawCircle(cx, cy, coreRingR, anomalyRingPaint)
-      arcRect.set(cx - blueRiftR * 0.82f, cy - blueRiftR * 0.82f, cx + blueRiftR * 0.82f, cy + blueRiftR * 0.82f)
-      anomalyRingPaint.strokeWidth = 2.8f
-      anomalyRingPaint.color = Color.argb(215, 125, 211, 252)
-      val blueCoreSpin = (-tSec * 64f) % 360f
-      canvas.drawArc(arcRect, blueCoreSpin, 88f, false, anomalyRingPaint)
-      canvas.drawArc(arcRect, blueCoreSpin + 180f, 88f, false, anomalyRingPaint)
 
       // Dark outer collar + crisp tactical ring boundary
       anomalyRingPaint.strokeWidth = 11.0f
@@ -3767,6 +3743,7 @@ class RiftArenaView(
       }
       val spinDir = if (portalIdx == 0) 1f else -1f
       val riftType = if (portalIdx == 0) AnomalyType.PHASE_RIFT_A else AnomalyType.PHASE_RIFT_B
+      // Ringless torn spacetime vortex ripping through the ruined station
       RiftSpriteBaker.draw3dPlayfieldRift(
         canvas = canvas,
         type = riftType,
@@ -3778,17 +3755,6 @@ class RiftArenaView(
         parallaxOffsetX = 0f,
         parallaxOffsetY = 0f,
       )
-      // Animated dual portal stabilizer rings
-      val outerAnimR = portalR * (0.94f + 0.06f * pulse)
-      anomalyRingPaint.strokeWidth = 3.8f
-      anomalyRingPaint.color = Color.argb(190, 45, 212, 191)
-      canvas.drawCircle(px, py, outerAnimR, anomalyRingPaint)
-      arcRect.set(px - portalR * 0.72f, py - portalR * 0.72f, px + portalR * 0.72f, py + portalR * 0.72f)
-      anomalyRingPaint.strokeWidth = 3.0f
-      anomalyRingPaint.color = Color.argb(215, 125, 211, 252)
-      val arcBase = (tSec * 92f * spinDir) % 360f
-      canvas.drawArc(arcRect, arcBase, 110f, false, anomalyRingPaint)
-      canvas.drawArc(arcRect, arcBase + 180f, 110f, false, anomalyRingPaint)
 
       drawWorldOverheadBanner(
         canvas = canvas,

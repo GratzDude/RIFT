@@ -390,6 +390,13 @@ internal sealed interface OverwatchCircularPrompt {
     val modeBracketOptions: List<Int> = emptyList(),
     val selectedModeBracket: Int = 0,
     val onSelectModeBracket: ((Int) -> Unit)? = null,
+    val warFormatOptions: List<RankedGameMode> = emptyList(),
+    val selectedWarFormat: RankedGameMode? = null,
+    val onSelectWarFormat: ((RankedGameMode) -> Unit)? = null,
+  ) : OverwatchCircularPrompt
+  data class ConduitMissionBrief(
+    val missionNumber: Int,
+    val completionNonce: Int = 0,
   ) : OverwatchCircularPrompt
 }
 
@@ -4357,9 +4364,92 @@ private fun OrbitalHubSpatialStage(
       }
     }
     var selectedActiveRiftsMode by remember { mutableStateOf(activeRankedMode) }
+    var isActiveRiftsConduitOpen by remember { mutableStateOf(false) }
+    var selectedConduitMissionNumber by remember { mutableIntStateOf(1) }
+    var conduitCompletionRefreshNonce by remember { mutableIntStateOf(0) }
+    var selectedSyndicateWarFormat by remember { mutableStateOf(RankedGameMode.RIFT_SKIRMISH) }
+    val conduitUidOrNull = currentUserId.ifBlank { null }
+    val conduitCompletedSet =
+      remember(conduitUidOrNull, conduitCompletionRefreshNonce, isInMatch) {
+        localPrefs.getCompletedConduitMissionNumbers(conduitUidOrNull)
+      }
+    val conduitOverallFloor =
+      remember(conduitUidOrNull, conduitCompletionRefreshNonce, isInMatch) {
+        localPrefs.getConduitOverallResonanceFloor(conduitUidOrNull)
+      }
+    val conduitShipFloor =
+      remember(conduitUidOrNull, conduitCompletionRefreshNonce, isInMatch) {
+        localPrefs.getConduitShipResonanceFloor(1, conduitUidOrNull)
+      }
+    val conduitResonancePermissionCompleted =
+      remember(conduitUidOrNull, conduitCompletionRefreshNonce, isInMatch) {
+        localPrefs.isConduitResonancePermissionCompleted(conduitUidOrNull)
+      }
+    val syndicateWarsGate =
+      remember(syndicateTag, armadaSlots, isGoogleAuthenticated, syndicateDirectory) {
+        evaluateSyndicateWarsSquadronGate(
+          pilotSyndicateTag = syndicateTag,
+          armadaSlots = armadaSlots,
+          isDrifterOrGuest = !isGoogleAuthenticated || localPrefs.isGuestBypassEnabled(),
+          foundedSyndicates = syndicateDirectory,
+        )
+      }
+
+    // Record Conduit solo mission victory automatically when returning to Hub after clearing target count.
+    LaunchedEffect(engine, isInMatch, conduitUidOrNull) {
+      val activeMissionNum = localPrefs.getActiveConduitMissionNumber(conduitUidOrNull)
+      if (activeMissionNum in 1..LocalPilotPrefs.CONDUIT_MISSIONS.size && engine != null) {
+        val mission = LocalPilotPrefs.getConduitMission(activeMissionNum)
+        val killedTargets = engine.localPlayer.kills
+        if (killedTargets >= mission.targetBotCount) {
+          val result = localPrefs.recordConduitMissionCompletion(activeMissionNum, conduitUidOrNull)
+          localPrefs.setActiveConduitMissionNumber(0, conduitUidOrNull)
+          conduitCompletionRefreshNonce++
+          val toast =
+            when {
+              !result.isFirstTimeCompletion ->
+                "CONDUIT M${mission.missionNumber} REPLAY COMPLETE // PRACTICE ONLY (0 REWARDS)"
+              result.resonancePermissionCompleted ->
+                "CONDUIT COMPLETE // RESONANCE PERMISSION COMPLETED (100 FLOOR LOCKED)"
+              result.grantedResonanceDelta > 0 ->
+                "CONDUIT M${mission.missionNumber} CLEARED // +${result.grantedResonanceDelta} FLOOR (${result.overallFloor}/100 LOCKED)"
+              else ->
+                "CONDUIT M${mission.missionNumber} CLEARED // FLOOR LOCKED AT ${result.overallFloor}/100"
+            }
+          engine.onPrizeToast(toast)
+        } else if (!isInMatch) {
+          localPrefs.setActiveConduitMissionNumber(0, conduitUidOrNull)
+        }
+      }
+    }
+
+    fun launchConduitMission(missionNumber: Int) {
+      val mission = LocalPilotPrefs.getConduitMission(missionNumber)
+      val alreadyCompleted = localPrefs.isConduitMissionCompleted(mission.missionNumber, conduitUidOrNull)
+      localPrefs.setActiveConduitMissionNumber(mission.missionNumber, conduitUidOrNull)
+      engine?.let { eng ->
+        eng.isShipLockedForMatch = true
+        eng.switchLocalPlayerShip(mission.requiredShipId, forceFromHangar = true)
+        eng.enterEphemeralPracticeRift(startTutorial = false)
+        eng.isShipLockedForMatch = true
+        val targetCount = mission.targetBotCount.coerceIn(1, 5)
+        repeat(targetCount) { eng.spawnPracticeBot() }
+        eng.onPrizeToast(
+          if (alreadyCompleted) {
+            "CONDUIT M${mission.missionNumber}: ${mission.title} // PRACTICE REPLAY (0 REWARDS)"
+          } else {
+            "CONDUIT M${mission.missionNumber}: ${mission.title} // ${mission.requiredShipName} LOCKED (0 PVP RISK)"
+          }
+        )
+      }
+      onCloseModal()
+    }
+
     LaunchedEffect(sideBayMode) {
       if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY) {
         selectedActiveRiftsMode = activeRankedMode
+      } else {
+        isActiveRiftsConduitOpen = false
       }
       if (sideBayMode == RiftHubSideBayMode.HANGAR_BAY && selectedHangarShipId !in 1..10) {
         selectedHangarShipId = hangarIndicatedShipId.coerceIn(1, 10)
@@ -4373,6 +4463,11 @@ private fun OrbitalHubSpatialStage(
     }
     val effectiveOverwatchPrompt =
       when {
+        sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && isActiveRiftsConduitOpen ->
+          OverwatchCircularPrompt.ConduitMissionBrief(
+            missionNumber = selectedConduitMissionNumber.coerceIn(1, LocalPilotPrefs.CONDUIT_MISSIONS.size),
+            completionNonce = conduitCompletionRefreshNonce,
+          )
         overwatchPrompt == OverwatchCircularPrompt.None && sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY ->
           OverwatchCircularPrompt.RiftFrameDrydock
         overwatchPrompt == OverwatchCircularPrompt.None && sideBayMode == RiftHubSideBayMode.HANGAR_BAY ->
@@ -4946,13 +5041,17 @@ private fun OrbitalHubSpatialStage(
                 mode: RankedGameMode,
                 bracket: Int,
                 canDeploy: Boolean,
+                warFormat: RankedGameMode = selectedSyndicateWarFormat,
               ): OverwatchCircularPrompt.InfoStageInspect {
+                val effectiveCanDeploy =
+                  if (mode == RankedGameMode.SYNDICATE_WARS) syndicateWarsGate.isUnlocked else canDeploy
                 val bracketOptions =
                   when (mode) {
                     RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
                     RankedGameMode.RIFT_CONTROL,
-                    RankedGameMode.SYNDICATE_WARS,
                     RankedGameMode.FRACTURE -> listOf(3, 5, 10)
+                    RankedGameMode.SYNDICATE_WARS ->
+                      if (effectiveCanDeploy) listOf(3, 5, 10) else emptyList()
                     else -> emptyList()
                   }
                 val resolvedBracket =
@@ -4967,9 +5066,9 @@ private fun OrbitalHubSpatialStage(
                 val modeSummary =
                   when (mode) {
                     RankedGameMode.SECTOR_CONVERGENCE ->
-                      "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Sanctuary. Build per-ship and overall Resonance across 60-minute sector cycles."
+                      "Open free-for-all sector dogfighting anchored by the central 5x Rift Station Sanctuary. Build per-ship and overall Live Resonance across 60-minute sector cycles."
                     RankedGameMode.FLUX_CORE ->
-                      "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Resonance while defending against rival pilots and Squadrons."
+                      "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Live Resonance while defending against rival pilots and Squadrons."
                     RankedGameMode.RIFT_SKIRMISH ->
                       "${resolvedBracket}v${resolvedBracket} Squadron team battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
                     RankedGameMode.RIFT_CONTROL ->
@@ -4977,7 +5076,11 @@ private fun OrbitalHubSpatialStage(
                     RankedGameMode.STASIS_BREACH ->
                       "Eliminated pilots are detained in the rival Stasis Vault. Crack the enemy Stasis Vault shield to trigger a team-wide breakout or sweep all opposing pilots."
                     RankedGameMode.SYNDICATE_WARS ->
-                      "${resolvedBracket}v${resolvedBracket} chartered Syndicate warfare for official war record standings and sector dominance."
+                      if (effectiveCanDeploy) {
+                        "${resolvedBracket}v${resolvedBracket} chartered [${syndicateWarsGate.syndicateTag}] Syndicate War (${syndicateWarFormatShortLabel(warFormat)} format) with ${syndicateWarsGate.sameSyndicateSquadronCount} same-Syndicate Squadron pilots ready."
+                      } else {
+                        "Syndicate Wars requires at least 2 same-Syndicate pilots in your Squadron with zero outside members."
+                      }
                     RankedGameMode.FRACTURE ->
                       "${resolvedBracket}v${resolvedBracket} battle across a ruined concentric-ring Rift Station with linked North/South Phase Rifts and a contested center ring granting +35% Flux recharge to the holding team."
                   }
@@ -4992,14 +5095,19 @@ private fun OrbitalHubSpatialStage(
                     RankedGameMode.FRACTURE -> 0xFF2DD4BFL
                   }
                 return OverwatchCircularPrompt.InfoStageInspect(
-                  kicker = "RANKED GAME MODE",
+                  kicker = if (mode == RankedGameMode.SYNDICATE_WARS) "SYNDICATE WARFARE" else "RANKED GAME MODE",
                   title = mode.title.uppercase(Locale.US),
                   badge =
-                    if (bracketOptions.isNotEmpty()) "${resolvedBracket}V${resolvedBracket}"
-                    else "OPEN SECTOR",
+                    when {
+                      mode == RankedGameMode.SYNDICATE_WARS && !effectiveCanDeploy -> "SQUADRON LOCKED"
+                      mode == RankedGameMode.SYNDICATE_WARS ->
+                        "${syndicateWarFormatShortLabel(warFormat)} • ${resolvedBracket}V${resolvedBracket}"
+                      bracketOptions.isNotEmpty() -> "${resolvedBracket}V${resolvedBracket}"
+                      else -> "OPEN SECTOR"
+                    },
                   summary = modeSummary,
                   tacticalNote =
-                    if (!canDeploy) canQueueSyndicateWars.second
+                    if (!effectiveCanDeploy) syndicateWarsGate.reason
                     else "Tap ENTER RIFT >> below to launch immediately with 100-Point hull parity.",
                   accentHex = modeAccentHex,
                   showStationPreview =
@@ -5018,17 +5126,45 @@ private fun OrbitalHubSpatialStage(
                           RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(nextSize)
                           else -> Unit
                         }
-                        onChangeOverwatchPrompt(buildModeInspectPrompt(mode, nextSize, canDeploy))
+                        onChangeOverwatchPrompt(buildModeInspectPrompt(mode, nextSize, effectiveCanDeploy, warFormat))
                       }
                     } else {
                       null
                     },
-                  primaryActionLabel = if (canDeploy) "ENTER RIFT >>" else "SYNDICATE REQUIRED",
-                  primaryActionEnabled = canDeploy,
+                  warFormatOptions =
+                    if (mode == RankedGameMode.SYNDICATE_WARS && effectiveCanDeploy) {
+                      SYNDICATE_WAR_FORMAT_OPTIONS
+                    } else {
+                      emptyList()
+                    },
+                  selectedWarFormat = if (mode == RankedGameMode.SYNDICATE_WARS) warFormat else null,
+                  onSelectWarFormat =
+                    if (mode == RankedGameMode.SYNDICATE_WARS && effectiveCanDeploy) {
+                      { nextFormat ->
+                        selectedSyndicateWarFormat = nextFormat
+                        onChangeOverwatchPrompt(buildModeInspectPrompt(mode, resolvedBracket, true, nextFormat))
+                      }
+                    } else {
+                      null
+                    },
+                  primaryActionLabel = if (effectiveCanDeploy) "ENTER RIFT >>" else "SQUADRON LOCKED",
+                  primaryActionEnabled = effectiveCanDeploy,
                   primaryActionTestTag = "overwatch_mode_rift_in_btn",
                   onPrimaryAction = {
-                    if (canDeploy) {
-                      onStageRanked(mode, resolvedBracket)
+                    if (effectiveCanDeploy) {
+                      if (mode == RankedGameMode.SYNDICATE_WARS) {
+                        val formatBracket =
+                          when (warFormat) {
+                            RankedGameMode.RIFT_SKIRMISH -> resolvedBracket.coerceIn(2, 5)
+                            RankedGameMode.FRACTURE -> 3
+                            RankedGameMode.STASIS_BREACH -> 10
+                            RankedGameMode.RIFT_CONTROL -> resolvedBracket
+                            else -> 0
+                          }
+                        onStageRanked(warFormat, formatBracket)
+                      } else {
+                        onStageRanked(mode, resolvedBracket)
+                      }
                     }
                   },
                 )
@@ -5040,24 +5176,50 @@ private fun OrbitalHubSpatialStage(
                 wingStackGap = wingStackGap,
                 activeRankedMode = activeRankedMode,
                 selectedRankedMode = selectedActiveRiftsMode,
-                onSelectRankedMode = { selectedActiveRiftsMode = it },
+                onSelectRankedMode = { mode ->
+                  isActiveRiftsConduitOpen = false
+                  selectedActiveRiftsMode = mode
+                },
                 skirmishBracket = skirmishBracket,
                 onSelectSkirmishBracket = onSelectSkirmishBracket,
                 riftControlBracket = riftControlBracket,
                 onSelectRiftControlBracket = onSelectRiftControlBracket,
                 syndicateWarBracket = syndicateWarBracket,
                 onSelectSyndicateWarBracket = onSelectSyndicateWarBracket,
+                selectedSyndicateWarFormat = selectedSyndicateWarFormat,
+                onSelectSyndicateWarFormat = { fmt -> selectedSyndicateWarFormat = fmt },
                 humanPilotCountByMode = humanPilotCountByMode,
-                canQueueSyndicateWars = canQueueSyndicateWars,
+                canQueueSyndicateWars = syndicateWarsGate.isUnlocked to syndicateWarsGate.reason,
+                syndicateWarsGate = syndicateWarsGate,
+                isConduitOpen = isActiveRiftsConduitOpen,
+                conduitCompletedCount = conduitCompletedSet.size,
+                conduitOverallFloor = conduitOverallFloor,
+                onOpenConduit = {
+                  val firstUnfinished =
+                    LocalPilotPrefs.CONDUIT_MISSIONS.firstOrNull { it.missionNumber !in conduitCompletedSet }?.missionNumber
+                      ?: 1
+                  selectedConduitMissionNumber = firstUnfinished
+                  isActiveRiftsConduitOpen = true
+                  onChangeOverwatchPrompt(
+                    OverwatchCircularPrompt.ConduitMissionBrief(
+                      missionNumber = firstUnfinished,
+                      completionNonce = conduitCompletionRefreshNonce,
+                    )
+                  )
+                },
                 overwatchInstances = overwatchInstances,
                 onSelectOverwatchKey = onSelectOverwatchKey,
                 onBackToHub = {
+                  isActiveRiftsConduitOpen = false
                   onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                   onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
                 },
                 onInspectMode = { mode, bracket, canDeploy ->
+                  isActiveRiftsConduitOpen = false
                   selectedActiveRiftsMode = mode
-                  onChangeOverwatchPrompt(buildModeInspectPrompt(mode, bracket, canDeploy))
+                  onChangeOverwatchPrompt(
+                    buildModeInspectPrompt(mode, bracket, canDeploy, selectedSyndicateWarFormat)
+                  )
                 },
               )
             }
@@ -5635,67 +5797,97 @@ private fun OrbitalHubSpatialStage(
               )
             }
             RiftHubSideBayMode.GAME_MODES_BAY -> {
-              GameModesRightCustomBay(
-                isTabletDeck = isTabletDeck,
-                headerHeight = bayHeaderHeight,
-                wingStackGap = wingStackGap,
-                publicCustomGames = publicCustomGames,
-                engineCustomGames = engine?.activeCustomGames.orEmpty(),
-                unlockedPrivateCodes = unlockedPrivateCodes,
-                currentUserId = currentUserId,
-                callsign = callsign,
-                customIsPrivateRoom = customIsPrivateRoom,
-                onTogglePrivateRoom = onTogglePrivateRoom,
-                generatedRoomCode = generatedRoomCode,
-                joinRoomCodeDraft = joinRoomCodeDraft,
-                onJoinRoomCodeDraftChange = onJoinRoomCodeDraftChange,
-                roomCodeBanner = roomCodeBanner,
-                onJoinByRoomCode = onJoinByRoomCode,
-                customRoomTitleDraft = customRoomTitleDraft,
-                onCustomRoomTitleDraftChange = onCustomRoomTitleDraftChange,
-                customBaseMode = customBaseMode,
-                onSelectCustomBaseMode = onSelectCustomBaseMode,
-                customTeamBracket = customTeamBracket,
-                onSelectCustomTeamBracket = onSelectCustomTeamBracket,
-                customDamageTakenScalePct = customDamageTakenScalePct,
-                onSelectCustomDamageTakenScalePct = onSelectCustomDamageTakenScalePct,
-                customWeaponFluxCostScalePct = customWeaponFluxCostScalePct,
-                onSelectCustomWeaponFluxCostScalePct = onSelectCustomWeaponFluxCostScalePct,
-                customBotCount = customBotCount,
-                onSelectCustomBotCount = onSelectCustomBotCount,
-                customBotSkillLevel = customBotSkillLevel,
-                onSelectCustomBotSkillLevel = onSelectCustomBotSkillLevel,
-                customResetMinutes = customResetMinutes,
-                onSelectCustomResetMinutes = onSelectCustomResetMinutes,
-                customScoreCap = customScoreCap,
-                onSelectCustomScoreCap = onSelectCustomScoreCap,
-                customBulletSizeMult = customBulletSizeMult,
-                onSelectCustomBulletSizeMult = onSelectCustomBulletSizeMult,
-                customSpeedMult = customSpeedMult,
-                onSelectCustomSpeedMult = onSelectCustomSpeedMult,
-                customDamageMult = customDamageMult,
-                onSelectCustomDamageMult = onSelectCustomDamageMult,
-                customRechargeMult = customRechargeMult,
-                onSelectCustomRechargeMult = onSelectCustomRechargeMult,
-                customCrateSpawnMult = customCrateSpawnMult,
-                onSelectCustomCrateSpawnMult = onSelectCustomCrateSpawnMult,
-                customAllowArmadasInFfa = customAllowArmadasInFfa,
-                onToggleAllowArmadasInFfa = onToggleAllowArmadasInFfa,
-                onJoinCustomInstance = onJoinCustomInstance,
-                onDeleteCustomInstance = onDeleteCustomInstance,
-                onQuickCreateCustomGame = onQuickCreateCustomGame,
-                onOpenSliderWorkbench = { wb ->
-                  onChangeOverwatchPrompt(wb)
-                },
-                onOpenDeleteConfirmPrompt = { confirmPrompt ->
-                  onChangeOverwatchPrompt(confirmPrompt)
-                },
-                onDismissOverwatchDial = {
-                  if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
+              if (isActiveRiftsConduitOpen) {
+                ConduitSoloTrackRightBay(
+                  isTabletDeck = isTabletDeck,
+                  headerHeight = bayHeaderHeight,
+                  wingStackGap = wingStackGap,
+                  missions = LocalPilotPrefs.CONDUIT_MISSIONS,
+                  completedMissionNumbers = conduitCompletedSet,
+                  selectedMissionNumber = selectedConduitMissionNumber,
+                  overallFloor = conduitOverallFloor,
+                  shipFloor = conduitShipFloor,
+                  liveResonance = liveResonance,
+                  resonancePermissionCompleted = conduitResonancePermissionCompleted,
+                  shipSpinDeg = shipSpinDeg,
+                  fluxOrbitRad = fluxOrbitRad,
+                  onSelectMission = { mission ->
+                    selectedConduitMissionNumber = mission.missionNumber
+                    onChangeOverwatchPrompt(
+                      OverwatchCircularPrompt.ConduitMissionBrief(
+                        missionNumber = mission.missionNumber,
+                        completionNonce = conduitCompletionRefreshNonce,
+                      )
+                    )
+                  },
+                  onBackToActiveRifts = {
+                    isActiveRiftsConduitOpen = false
                     onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                  }
-                },
-              )
+                  },
+                )
+              } else {
+                GameModesRightCustomBay(
+                  isTabletDeck = isTabletDeck,
+                  headerHeight = bayHeaderHeight,
+                  wingStackGap = wingStackGap,
+                  publicCustomGames = publicCustomGames,
+                  engineCustomGames = engine?.activeCustomGames.orEmpty(),
+                  unlockedPrivateCodes = unlockedPrivateCodes,
+                  currentUserId = currentUserId,
+                  callsign = callsign,
+                  customIsPrivateRoom = customIsPrivateRoom,
+                  onTogglePrivateRoom = onTogglePrivateRoom,
+                  generatedRoomCode = generatedRoomCode,
+                  joinRoomCodeDraft = joinRoomCodeDraft,
+                  onJoinRoomCodeDraftChange = onJoinRoomCodeDraftChange,
+                  roomCodeBanner = roomCodeBanner,
+                  onJoinByRoomCode = onJoinByRoomCode,
+                  customRoomTitleDraft = customRoomTitleDraft,
+                  onCustomRoomTitleDraftChange = onCustomRoomTitleDraftChange,
+                  customBaseMode = customBaseMode,
+                  onSelectCustomBaseMode = onSelectCustomBaseMode,
+                  customTeamBracket = customTeamBracket,
+                  onSelectCustomTeamBracket = onSelectCustomTeamBracket,
+                  customDamageTakenScalePct = customDamageTakenScalePct,
+                  onSelectCustomDamageTakenScalePct = onSelectCustomDamageTakenScalePct,
+                  customWeaponFluxCostScalePct = customWeaponFluxCostScalePct,
+                  onSelectCustomWeaponFluxCostScalePct = onSelectCustomWeaponFluxCostScalePct,
+                  customBotCount = customBotCount,
+                  onSelectCustomBotCount = onSelectCustomBotCount,
+                  customBotSkillLevel = customBotSkillLevel,
+                  onSelectCustomBotSkillLevel = onSelectCustomBotSkillLevel,
+                  customResetMinutes = customResetMinutes,
+                  onSelectCustomResetMinutes = onSelectCustomResetMinutes,
+                  customScoreCap = customScoreCap,
+                  onSelectCustomScoreCap = onSelectCustomScoreCap,
+                  customBulletSizeMult = customBulletSizeMult,
+                  onSelectCustomBulletSizeMult = onSelectCustomBulletSizeMult,
+                  customSpeedMult = customSpeedMult,
+                  onSelectCustomSpeedMult = onSelectCustomSpeedMult,
+                  customDamageMult = customDamageMult,
+                  onSelectCustomDamageMult = onSelectCustomDamageMult,
+                  customRechargeMult = customRechargeMult,
+                  onSelectCustomRechargeMult = onSelectCustomRechargeMult,
+                  customCrateSpawnMult = customCrateSpawnMult,
+                  onSelectCustomCrateSpawnMult = onSelectCustomCrateSpawnMult,
+                  customAllowArmadasInFfa = customAllowArmadasInFfa,
+                  onToggleAllowArmadasInFfa = onToggleAllowArmadasInFfa,
+                  onJoinCustomInstance = onJoinCustomInstance,
+                  onDeleteCustomInstance = onDeleteCustomInstance,
+                  onQuickCreateCustomGame = onQuickCreateCustomGame,
+                  onOpenSliderWorkbench = { wb ->
+                    onChangeOverwatchPrompt(wb)
+                  },
+                  onOpenDeleteConfirmPrompt = { confirmPrompt ->
+                    onChangeOverwatchPrompt(confirmPrompt)
+                  },
+                  onDismissOverwatchDial = {
+                    if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
+                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                    }
+                  },
+                )
+              }
             }
             RiftHubSideBayMode.CONDUIT_BAY -> {
               ConduitRankTrackSideBay(
@@ -5827,7 +6019,9 @@ private fun OrbitalHubSpatialStage(
         activeShipTitle = hangarPrimaryStat,
         activeShipState = hangarBadgeText,
         sideBayMode = sideBayMode,
-        overwatchPrompt = overwatchPrompt,
+        overwatchPrompt = effectiveOverwatchPrompt,
+        isActiveRiftsConduitOpen = isActiveRiftsConduitOpen,
+        isSelectedConduitMissionCompleted = selectedConduitMissionNumber in conduitCompletedSet,
         activeCustomSlot = activeCustomSlot,
         chargedShipId = chargedShipId,
         hangarChargeTargetShipId =
@@ -5839,11 +6033,19 @@ private fun OrbitalHubSpatialStage(
         onResetOverwatchCamera = onResetOverwatchCamera,
         onQuickZoneIntoOverwatch = onQuickZoneIntoOverwatch,
         onReturnToHub = {
+          isActiveRiftsConduitOpen = false
           hangarPreviewSkinId = null
           hangarPreviewFinisherId = null
           hangarPreviewHaloId = null
           onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
           onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
+        },
+        onReturnToActiveRifts = {
+          isActiveRiftsConduitOpen = false
+          onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+        },
+        onLaunchConduitMission = {
+          launchConduitMission(selectedConduitMissionNumber)
         },
         onReturnToHangar = {
           selectedHangarShipId = 10
@@ -5883,14 +6085,20 @@ private fun OrbitalHubSpatialStage(
           }
         },
         onBottomLeftBackOrCancel = {
-          if (overwatchPrompt != OverwatchCircularPrompt.None) {
+          if (isActiveRiftsConduitOpen) {
+            isActiveRiftsConduitOpen = false
+            onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+          } else if (overwatchPrompt != OverwatchCircularPrompt.None) {
             onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
           } else if (sideBayMode != RiftHubSideBayMode.HUB_MAIN) {
             onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
           }
         },
         onBottomRightConfirmOrCharge = {
-          when (val p = overwatchPrompt) {
+          when (val p = effectiveOverwatchPrompt) {
+            is OverwatchCircularPrompt.ConduitMissionBrief -> {
+              launchConduitMission(p.missionNumber)
+            }
             is OverwatchCircularPrompt.ShipInspect -> {
               if (!p.hideChargeButton) {
                 triggerChargeShipWithSurge(p.shipId)
@@ -7343,6 +7551,8 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   @Suppress("UNUSED_PARAMETER") activeShipState: String,
   sideBayMode: RiftHubSideBayMode,
   overwatchPrompt: OverwatchCircularPrompt,
+  isActiveRiftsConduitOpen: Boolean = false,
+  isSelectedConduitMissionCompleted: Boolean = false,
   activeCustomSlot: CustomShipLoadoutSlot = CustomShipLoadoutSlot(),
   chargedShipId: Int,
   hangarChargeTargetShipId: Int = 1,
@@ -7353,6 +7563,8 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   onResetOverwatchCamera: () -> Unit,
   @Suppress("UNUSED_PARAMETER") onQuickZoneIntoOverwatch: (OverwatchRiftInstance) -> Unit,
   onReturnToHub: () -> Unit = {},
+  onReturnToActiveRifts: () -> Unit = {},
+  onLaunchConduitMission: () -> Unit = {},
   onReturnToHangar: () -> Unit = {},
   onResetToRiftFrameDrydock: () -> Unit = {},
   onBottomScoopInstallWeapon: (OverwatchCircularPrompt.WeaponInspect) -> Unit = {},
@@ -7370,6 +7582,8 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   val bottomScoopOffsetY = (overwatchRadiusDp * 0.910f + 15.dp).coerceAtMost(stageHeightDp * 0.5f - 25.dp)
 
   if (!isOverwatchCrownMode) {
+    val isConduitTrackScoop =
+      sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && isActiveRiftsConduitOpen
     val isRiftFrameSubPrompt =
       sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY &&
         overwatchPrompt != OverwatchCircularPrompt.None &&
@@ -7383,6 +7597,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           overwatchPrompt is OverwatchCircularPrompt.SingleStatCompare)
     val windowTitle =
       when {
+        isConduitTrackScoop -> "THE CONDUIT"
         isRiftFrameSubPrompt ->
           when (overwatchPrompt) {
             is OverwatchCircularPrompt.WeaponInspect -> "WEAPON INTEL"
@@ -7417,6 +7632,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
       }
     val topScoopKicker =
       when {
+        isConduitTrackScoop -> "< ACTIVE RIFTS"
         isRiftFrameSubPrompt -> "< RIFT FRAME"
         isHangarSubPrompt -> "< HANGAR"
         sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> "< HANGAR"
@@ -7456,6 +7672,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           }
           .clickable {
             when {
+              isConduitTrackScoop -> onReturnToActiveRifts()
               isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
               isHangarSubPrompt -> onBottomScoopDone()
               sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
@@ -7626,6 +7843,38 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           )
           FluxToroidIcon(sizeDp = fluxExactDp)
         }
+      }
+    } else if (isConduitTrackScoop) {
+      val launchAccent = if (isSelectedConduitMissionCompleted) Color(0xFF38BDF8) else Color(0xFF00F5D4)
+      Box(
+        modifier =
+          Modifier.align(Alignment.Center)
+            .offset(y = bottomScoopOffsetY)
+            .zIndex(3f)
+            .minimumInteractiveComponentSize()
+            .sizeIn(minWidth = 112.dp, minHeight = 48.dp)
+            .cockpitReticleSurface(
+              accent = launchAccent,
+              isSelected = true,
+              drawCornerTicks = true,
+              featherAlpha = 0.62f,
+            )
+            .clickable { onLaunchConduitMission() }
+            .padding(horizontal = 18.dp, vertical = 6.dp)
+            .testTag("overwatch_conduit_launch_btn"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = if (isSelectedConduitMissionCompleted) "REPLAY MISSION >>" else "LAUNCH MISSION >>",
+          color = Color.White,
+          fontSize = 10.6.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.9.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
       }
     }
     return
@@ -8433,6 +8682,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             when {
               isFullCircleLiveRiftMode -> 0.dp
               prompt == OverwatchCircularPrompt.RiftFrameDrydock ||
+                prompt is OverwatchCircularPrompt.ConduitMissionBrief ||
                 prompt is OverwatchCircularPrompt.SingleStatCompare ||
                 prompt is OverwatchCircularPrompt.ShipCompare ||
                 prompt is OverwatchCircularPrompt.CompareWorkbench ||
@@ -9785,6 +10035,42 @@ private fun OverwatchCircularGlassPromptOverlay(
                 }
               }
             }
+            if (prompt.warFormatOptions.isNotEmpty() && prompt.onSelectWarFormat != null) {
+              Row(
+                modifier = Modifier.fillMaxWidth(0.96f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                prompt.warFormatOptions.forEach { fmt ->
+                  val isSelFmt = prompt.selectedWarFormat == fmt
+                  Box(
+                    modifier =
+                      Modifier.minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .cockpitReticleSurface(
+                          accent = if (isSelFmt) Color(0xFFFFD700) else accentCol,
+                          isSelected = isSelFmt,
+                          drawCornerTicks = isSelFmt,
+                          featherAlpha = if (isSelFmt) 0.48f else 0.18f,
+                        )
+                        .clickable { prompt.onSelectWarFormat.invoke(fmt) }
+                        .padding(horizontal = 8.dp)
+                        .testTag("overwatch_war_format_${fmt.name}"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = syndicateWarFormatShortLabel(fmt),
+                      color = if (isSelFmt) Color(0xFFFFD700) else Color.White,
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                }
+              }
+            }
           }
 
           val hasSecondaryAction =
@@ -9948,6 +10234,196 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
               }
             }
+          }
+        }
+      }
+
+      is OverwatchCircularPrompt.ConduitMissionBrief -> {
+        val context = LocalContext.current
+        val conduitPrefs = remember(context) { LocalPilotPrefs(context) }
+        val uidOrNull = currentUserId.ifBlank { null }
+        val mission = remember(prompt.missionNumber) { LocalPilotPrefs.getConduitMission(prompt.missionNumber) }
+        val isCompleted =
+          remember(prompt.missionNumber, prompt.completionNonce, uidOrNull) {
+            conduitPrefs.isConduitMissionCompleted(mission.missionNumber, uidOrNull)
+          }
+        val completedCount =
+          remember(prompt.completionNonce, uidOrNull) {
+            conduitPrefs.getCompletedConduitMissionCount(uidOrNull)
+          }
+        val overallFloor =
+          remember(prompt.completionNonce, uidOrNull) {
+            conduitPrefs.getConduitOverallResonanceFloor(uidOrNull)
+          }
+        val permissionDone =
+          remember(prompt.completionNonce, uidOrNull) {
+            conduitPrefs.isConduitResonancePermissionCompleted(uidOrNull)
+          }
+        val requiredSpec =
+          remember(mission.requiredShipId, activeCustomSlot) {
+            if (mission.requiredShipId == 10) RiftCodex.customShip9Spec
+            else RiftCodex.getShipById(mission.requiredShipId)
+          }
+        val accentCol = Color(mission.accentHex)
+        val statusBadgeText =
+          when {
+            isCompleted -> "REPLAY PRACTICE • NO REWARDS"
+            permissionDone -> "RESONANCE PERMISSION COMPLETED"
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX && completedCount == LocalPilotPrefs.CONDUIT_MISSIONS.size - 1 ->
+              "RESONANCE PERMISSION • 100 FLOOR LOCK"
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX ->
+              "FLOOR LOCKED • ${((completedCount + 1) * LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_PER_MISSION).coerceAtMost(100)}/100"
+            else -> "+10 FLOOR • +2 SHIP FLOOR"
+          }
+        val statusBadgeCol =
+          when {
+            isCompleted -> Color(0xFF38BDF8)
+            permissionDone || liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX -> Color(0xFFFFD700)
+            else -> Color(0xFF00F5D4)
+          }
+
+        Column(
+          modifier =
+            Modifier.fillMaxWidth(0.88f)
+              .padding(top = 6.dp, bottom = 10.dp)
+              .testTag("overwatch_conduit_mission_brief"),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 5.dp else 3.dp),
+        ) {
+          Text(
+            text = "CONDUIT M${String.format(Locale.US, "%02d", mission.missionNumber)}/10 • ${mission.requiredShipName}",
+            color = accentCol,
+            fontSize = if (isTabletDeck) 10.0.sp else 9.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = mission.title,
+            color = Color.White,
+            fontSize = if (isTabletDeck) 13.0.sp else 11.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Box(
+            modifier =
+              Modifier.cockpitReticleSurface(
+                accent = statusBadgeCol,
+                isSelected = true,
+                drawCornerTicks = false,
+                featherAlpha = 0.34f,
+              )
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .testTag("overwatch_conduit_status_badge"),
+          ) {
+            Text(
+              text = statusBadgeText,
+              color = statusBadgeCol,
+              fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          // Live 1:1 Weapon & Required Ship Preview inside the Overwatch aperture
+          Box(
+            modifier =
+              Modifier.fillMaxWidth(0.92f)
+                .height(if (isTabletDeck) 96.dp else 72.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(1.dp, accentCol.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+                .testTag("overwatch_conduit_live_weapon_preview"),
+          ) {
+            HangarOverwatchLiveMiniRift(
+              ship = requiredSpec,
+              skinId = resolveShipSkin(mission.requiredShipId),
+              activeFinisherId = 0,
+              activeHaloStyleId = 0,
+              primaryArchetypeId = RiftCodex.resolvePrimaryArchetypeForSpec(requiredSpec),
+              combatFloorFraction = 0.50f,
+              isHeadless = isHeadless,
+              modifier = Modifier.fillMaxSize(),
+            )
+            Text(
+              text = "LOCKED HULL: ${mission.requiredShipName} • ${requiredSpec.primaryShortLabel} + ${requiredSpec.secondaryShortLabel}",
+              color = Color.White,
+              fontSize = if (isTabletDeck) 8.4.sp else 7.6.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier =
+                Modifier.align(Alignment.BottomCenter)
+                  .background(Color(0xA6020816), RoundedCornerShape(8.dp))
+                  .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+
+          // Scrollable Plain-English Mission Briefing & Ship Guide (zero clipping on phones/tablets)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth(0.94f)
+                .heightIn(max = if (isTabletDeck) 128.dp else 94.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            Text(
+              text = "MISSION BRIEFING",
+              color = Color(0xFF00F5D4),
+              fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.7.sp,
+            )
+            Text(
+              text = mission.missionBriefing,
+              color = Color(0xFFE2E8F0),
+              fontSize = if (isTabletDeck) 10.0.sp else 9.2.sp,
+              lineHeight = if (isTabletDeck) 13.0.sp else 11.8.sp,
+              fontFamily = FontFamily.SansSerif,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              text = "SHIP & ATTACK GUIDE",
+              color = accentCol,
+              fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.7.sp,
+              modifier = Modifier.padding(top = 2.dp),
+            )
+            Text(
+              text = mission.shipAttackGuide,
+              color = Color(0xFFCBD5E1),
+              fontSize = if (isTabletDeck) 9.8.sp else 9.0.sp,
+              lineHeight = if (isTabletDeck) 12.6.sp else 11.6.sp,
+              fontFamily = FontFamily.SansSerif,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              text = "FLUX TIP: ${mission.fluxTip}",
+              color = Color(0xFF93C5FD),
+              fontSize = if (isTabletDeck) 9.2.sp else 8.4.sp,
+              lineHeight = if (isTabletDeck) 12.0.sp else 11.0.sp,
+              fontFamily = FontFamily.SansSerif,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              text = "ACTIVE FLOOR: $overallFloor/100 OVERALL • ZERO PVP RESONANCE RISK",
+              color = Color(0xFF34D399),
+              fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              textAlign = TextAlign.Center,
+            )
           }
         }
       }

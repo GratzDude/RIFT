@@ -1440,14 +1440,17 @@ class LocalPilotPrefs(context: Context) {
 
   fun getShipResonance(shipId: Int, uid: String? = null): Int {
     ensureShipResonancesMigrated(uid)
-    return getShipResonanceRaw(shipId.coerceIn(1, 10), uid)
+    val cleanId = shipId.coerceIn(1, 10)
+    val raw = getShipResonanceRaw(cleanId, uid)
+    val floor = getConduitShipResonanceFloor(cleanId, uid)
+    return kotlin.math.max(raw, floor)
   }
 
   fun getAllShipResonances(uid: String? = null): Map<Int, Int> {
     ensureShipResonancesMigrated(uid)
     val out = LinkedHashMap<Int, Int>(10)
     for (id in 1..10) {
-      out[id] = getShipResonanceRaw(id, uid)
+      out[id] = getShipResonance(id, uid)
     }
     return out
   }
@@ -1455,17 +1458,21 @@ class LocalPilotPrefs(context: Context) {
   fun setShipResonance(shipId: Int, value: Int, uid: String? = null): Pair<Int, Int> {
     ensureShipResonancesMigrated(uid)
     val cleanId = shipId.coerceIn(1, 10)
-    val cleanVal = value.coerceAtLeast(0)
+    val shipFloor = getConduitShipResonanceFloor(cleanId, uid)
+    val overallFloor = getConduitOverallResonanceFloor(uid)
+    val effectiveVal = value.coerceAtLeast(shipFloor)
+    val storedRawVal = if (value <= shipFloor && shipFloor > 0) 0 else effectiveVal
     val base = shipResonanceBaseKey(cleanId)
-    val edShip = prefs.edit().putInt(uidKey(base, uid), cleanVal)
+    val edShip = prefs.edit().putInt(uidKey(base, uid), storedRawVal)
     if (canUseLegacyUnscopedFallback(uid)) {
-      edShip.putInt(base, cleanVal)
+      edShip.putInt(base, storedRawVal)
     }
     edShip.apply()
-    var totalLive = 0
+    var sumRaw = 0
     for (id in 1..10) {
-      totalLive += if (id == cleanId) cleanVal else getShipResonanceRaw(id, uid)
+      sumRaw += if (id == cleanId) storedRawVal else getShipResonanceRaw(id, uid)
     }
+    val totalLive = kotlin.math.max(sumRaw, overallFloor)
     val nextPeak = kotlin.math.max(getPeakResonance(uid), totalLive)
     val edTot =
       prefs
@@ -1477,16 +1484,49 @@ class LocalPilotPrefs(context: Context) {
     }
     edTot.apply()
     touchProgUpdatedAtMs(uid)
-    return cleanVal to totalLive
+    return effectiveVal to totalLive
   }
 
   fun applyShipResonanceDelta(shipId: Int, delta: Int, uid: String? = null): Triple<Int, Int, Int> {
     ensureShipResonancesMigrated(uid)
     val cleanId = shipId.coerceIn(1, 10)
-    val currentShipRes = getShipResonanceRaw(cleanId, uid)
-    val nextShipRes = (currentShipRes + delta).coerceAtLeast(0)
-    val (savedShipRes, totalLive) = setShipResonance(cleanId, nextShipRes, uid)
-    return Triple(savedShipRes, totalLive, getPeakResonance(uid))
+    val shipFloor = getConduitShipResonanceFloor(cleanId, uid)
+    val overallFloor = getConduitOverallResonanceFloor(uid)
+    val currentShipRes = getShipResonance(cleanId, uid)
+    val rawNextShip = currentShipRes + delta
+    val effectiveShipRes = rawNextShip.coerceAtLeast(shipFloor)
+    val storedRawShip = if (rawNextShip <= shipFloor && shipFloor > 0) 0 else effectiveShipRes
+    val base = shipResonanceBaseKey(cleanId)
+    val allowLegacy = canUseLegacyUnscopedFallback(uid)
+    val edShip = prefs.edit().putInt(uidKey(base, uid), storedRawShip)
+    if (allowLegacy) {
+      edShip.putInt(base, storedRawShip)
+    }
+    edShip.apply()
+
+    val currentLive = getLiveResonance(uid)
+    var sumRaw = 0
+    for (id in 1..10) {
+      sumRaw += if (id == cleanId) storedRawShip else getShipResonanceRaw(id, uid)
+    }
+    val totalLive =
+      if (overallFloor > 0) {
+        kotlin.math.max((currentLive + delta).coerceAtLeast(overallFloor), sumRaw)
+      } else {
+        sumRaw.coerceAtLeast(0)
+      }
+    val nextPeak = kotlin.math.max(getPeakResonance(uid), totalLive)
+    val edTot =
+      prefs
+        .edit()
+        .putInt(uidKey(KEY_LIVE_RESONANCE, uid), totalLive)
+        .putInt(uidKey(KEY_PEAK_RESONANCE, uid), nextPeak)
+    if (allowLegacy) {
+      edTot.putInt(KEY_LIVE_RESONANCE, totalLive).putInt(KEY_PEAK_RESONANCE, nextPeak)
+    }
+    edTot.apply()
+    touchProgUpdatedAtMs(uid)
+    return Triple(effectiveShipRes, totalLive, nextPeak)
   }
 
   private fun ensureResonanceMigrated(uid: String? = null) {
@@ -1525,19 +1565,21 @@ class LocalPilotPrefs(context: Context) {
       prefs
         .getInt(uidKey(KEY_LIVE_RESONANCE, uid), fallback)
         .coerceAtLeast(0)
-    return kotlin.math.max(sum, rawLive)
+    val overallFloor = getConduitOverallResonanceFloor(uid)
+    return kotlin.math.max(kotlin.math.max(sum, rawLive), overallFloor)
   }
 
   fun setLiveResonance(value: Int, uid: String? = null) {
     ensureShipResonancesMigrated(uid)
-    val clean = value.coerceAtLeast(0)
+    val overallFloor = getConduitOverallResonanceFloor(uid)
+    val clean = value.coerceAtLeast(overallFloor)
     var sum = 0
     for (id in 1..10) {
       sum += getShipResonanceRaw(id, uid)
     }
     val ed = prefs.edit()
     val allowLegacy = canUseLegacyUnscopedFallback(uid)
-    if (clean > sum) {
+    if (clean > sum && overallFloor == 0) {
       val diff = clean - sum
       val targetShip = getBestShipId(uid, getLastShipId(uid)).coerceIn(1, 10)
       val base = shipResonanceBaseKey(targetShip)
@@ -1592,7 +1634,7 @@ class LocalPilotPrefs(context: Context) {
       prefs
         .getInt(uidKey(KEY_LIVE_RESONANCE, uid), fallbackLive)
         .coerceAtLeast(0)
-    return kotlin.math.max(rawPeak, live)
+    return kotlin.math.max(kotlin.math.max(rawPeak, live), getConduitOverallResonanceFloor(uid))
   }
 
   fun setPeakResonance(value: Int, uid: String? = null) {
@@ -1609,6 +1651,160 @@ class LocalPilotPrefs(context: Context) {
     val activeShip = getLastShipId(uid).coerceIn(1, 10)
     val (_, nextLive, nextPeak) = applyShipResonanceDelta(activeShip, delta, uid)
     return nextLive to nextPeak
+  }
+
+  // =========================================================================
+  // THE CONDUIT — 10-MISSION SOLO PVE TRACK & RESONANCE FLOOR RULES
+  // =========================================================================
+  private fun conduitMissionKey(missionNumber: Int): String =
+    "${KEY_CONDUIT_MISSION_COMPLETED_PREFIX}${missionNumber.coerceIn(1, CONDUIT_MISSIONS.size)}"
+
+  fun isConduitMissionCompleted(missionNumber: Int, uid: String? = null): Boolean {
+    if (missionNumber !in 1..CONDUIT_MISSIONS.size) return false
+    val base = conduitMissionKey(missionNumber)
+    val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getBoolean(base, false) else false
+    return prefs.getBoolean(uidKey(base, uid), fallback)
+  }
+
+  fun getCompletedConduitMissionNumbers(uid: String? = null): Set<Int> {
+    val done = LinkedHashSet<Int>(CONDUIT_MISSIONS.size)
+    for (m in 1..CONDUIT_MISSIONS.size) {
+      if (isConduitMissionCompleted(m, uid)) {
+        done.add(m)
+      }
+    }
+    return done
+  }
+
+  fun getCompletedConduitMissionCount(uid: String? = null): Int =
+    getCompletedConduitMissionNumbers(uid).size
+
+  fun isConduitResonancePermissionCompleted(uid: String? = null): Boolean {
+    val fallback =
+      if (canUseLegacyUnscopedFallback(uid)) {
+        prefs.getBoolean(KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED, false)
+      } else {
+        false
+      }
+    return prefs.getBoolean(uidKey(KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED, uid), fallback)
+  }
+
+  fun getActiveConduitMissionNumber(uid: String? = null): Int {
+    val fallback =
+      if (canUseLegacyUnscopedFallback(uid)) {
+        prefs.getInt(KEY_CONDUIT_ACTIVE_MISSION_NUMBER, 0)
+      } else {
+        0
+      }
+    return prefs.getInt(uidKey(KEY_CONDUIT_ACTIVE_MISSION_NUMBER, uid), fallback).coerceIn(0, CONDUIT_MISSIONS.size)
+  }
+
+  fun setActiveConduitMissionNumber(missionNumber: Int, uid: String? = null) {
+    val clean = missionNumber.coerceIn(0, CONDUIT_MISSIONS.size)
+    val ed = prefs.edit().putInt(uidKey(KEY_CONDUIT_ACTIVE_MISSION_NUMBER, uid), clean)
+    if (canUseLegacyUnscopedFallback(uid)) {
+      ed.putInt(KEY_CONDUIT_ACTIVE_MISSION_NUMBER, clean)
+    }
+    ed.apply()
+  }
+
+  /**
+   * Overall Live Resonance floor unlocked by The Conduit:
+   * +10 per first-time cleared mission up to 100 max at Mission 10 (0 if no missions completed).
+   */
+  fun getConduitOverallResonanceFloor(uid: String? = null): Int =
+    (getCompletedConduitMissionCount(uid) * CONDUIT_OVERALL_FLOOR_PER_MISSION)
+      .coerceIn(0, CONDUIT_OVERALL_FLOOR_MAX)
+
+  /**
+   * Per-ship Resonance floor unlocked by The Conduit:
+   * +2 per first-time cleared mission up to 20 max per hull (0 if no missions completed).
+   */
+  fun getConduitShipResonanceFloor(
+    @Suppress("UNUSED_PARAMETER") shipId: Int,
+    uid: String? = null,
+  ): Int =
+    (getCompletedConduitMissionCount(uid) * CONDUIT_SHIP_FLOOR_PER_MISSION)
+      .coerceIn(0, CONDUIT_SHIP_FLOOR_MAX)
+
+  /**
+   * Records a Conduit solo mission victory.
+   * - First-time completion advances the overall floor (+10 up to 100) and per-ship floor (+2 up to 20).
+   * - Pilots below the newly unlocked floor are bumped up to that floor and protected from PvP drops below it.
+   * - Pilots already > 100 Live Resonance receive ZERO bonus farming, lock in the 100/20 floor, and receive the
+   *   one-time `conduitResonancePermissionCompleted` marker upon completing all 10 missions.
+   * - Replaying an already-completed mission is always permitted for practice and awards 0 Resonance.
+   */
+  fun recordConduitMissionCompletion(
+    missionNumber: Int,
+    uid: String? = null,
+  ): ConduitMissionCompletionResult {
+    ensureShipResonancesMigrated(uid)
+    val mission = getConduitMission(missionNumber)
+    val cleanNum = mission.missionNumber
+    val shipId = mission.requiredShipId.coerceIn(1, 10)
+    if (isConduitMissionCompleted(cleanNum, uid)) {
+      return ConduitMissionCompletionResult(
+        missionNumber = cleanNum,
+        isFirstTimeCompletion = false,
+        grantedResonanceDelta = 0,
+        overallFloor = getConduitOverallResonanceFloor(uid),
+        shipFloor = getConduitShipResonanceFloor(shipId, uid),
+        liveResonanceAfter = getLiveResonance(uid),
+        shipResonanceAfter = getShipResonance(shipId, uid),
+        resonancePermissionCompleted = isConduitResonancePermissionCompleted(uid),
+      )
+    }
+
+    val liveBefore = getLiveResonance(uid)
+    val allowLegacy = canUseLegacyUnscopedFallback(uid)
+    val missionBaseKey = conduitMissionKey(cleanNum)
+    val edDone = prefs.edit().putBoolean(uidKey(missionBaseKey, uid), true)
+    if (allowLegacy) {
+      edDone.putBoolean(missionBaseKey, true)
+    }
+    edDone.apply()
+
+    val completedCount = getCompletedConduitMissionCount(uid)
+    val newOverallFloor = getConduitOverallResonanceFloor(uid)
+    val newShipFloor = getConduitShipResonanceFloor(shipId, uid)
+    val edUpdate = prefs.edit()
+
+    if (liveBefore > CONDUIT_OVERALL_FLOOR_MAX) {
+      // Veteran pilot already above 100 Live Resonance: zero Resonance farming; grant one-time marker on track clear.
+      if (completedCount >= CONDUIT_MISSIONS.size) {
+        edUpdate.putBoolean(uidKey(KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED, uid), true)
+        if (allowLegacy) {
+          edUpdate.putBoolean(KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED, true)
+        }
+      }
+    } else {
+      val bumpedLive = kotlin.math.max(liveBefore, newOverallFloor)
+      val nextPeak = kotlin.math.max(getPeakResonance(uid), bumpedLive)
+      edUpdate
+        .putInt(uidKey(KEY_LIVE_RESONANCE, uid), bumpedLive)
+        .putInt(uidKey(KEY_PEAK_RESONANCE, uid), nextPeak)
+      if (allowLegacy) {
+        edUpdate
+          .putInt(KEY_LIVE_RESONANCE, bumpedLive)
+          .putInt(KEY_PEAK_RESONANCE, nextPeak)
+      }
+    }
+    edUpdate.apply()
+    touchProgUpdatedAtMs(uid)
+
+    val liveAfter = getLiveResonance(uid)
+    val grantedDelta = (liveAfter - liveBefore).coerceAtLeast(0)
+    return ConduitMissionCompletionResult(
+      missionNumber = cleanNum,
+      isFirstTimeCompletion = true,
+      grantedResonanceDelta = grantedDelta,
+      overallFloor = newOverallFloor,
+      shipFloor = newShipFloor,
+      liveResonanceAfter = liveAfter,
+      shipResonanceAfter = getShipResonance(shipId, uid),
+      resonancePermissionCompleted = isConduitResonancePermissionCompleted(uid),
+    )
   }
 
   private fun currentUtcDayIndex(): Long = System.currentTimeMillis() / 86_400_000L
@@ -2681,12 +2877,17 @@ class LocalPilotPrefs(context: Context) {
       KEY_CAREER_SHOTS_HIT,
       KEY_RIFT_CAPTURES,
       KEY_PROG_UPDATED_AT_MS,
+      KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED,
+      KEY_CONDUIT_ACTIVE_MISSION_NUMBER,
       "cosmetic_unlocked_FRAME_SLOT_PURCHASE_2",
       "cosmetic_equipped_HULL_TRIM",
       "cosmetic_equipped_KILL_FINISHER",
       "cosmetic_equipped_WARP_SIGNATURE",
       "cosmetic_equipped_HVT_HALO",
     )
+    for (m in 1..CONDUIT_MISSIONS.size) {
+      keys.add("${KEY_CONDUIT_MISSION_COMPLETED_PREFIX}$m")
+    }
     for (slot in 0..2) {
       keys.add("${KEY_DAILY_DIRECTIVE_PROGRESS_PREFIX}$slot")
       keys.add("${KEY_DAILY_DIRECTIVE_CLAIMED_PREFIX}$slot")
@@ -4793,6 +4994,181 @@ class LocalPilotPrefs(context: Context) {
     private const val KEY_RSI_ACTIVE_SESSION_ID = "rsi_active_session_id_v199"
     private const val KEY_RSI_ACTIVE_SESSION_JSON = "rsi_active_session_json_v199"
     private const val KEY_RSI_PENDING_OUTBOX_JSON = "rsi_pending_outbox_json_v199"
+    private const val KEY_CONDUIT_MISSION_COMPLETED_PREFIX = "conduit_pve_mission_done_v237_"
+    private const val KEY_CONDUIT_RESONANCE_PERMISSION_COMPLETED = "conduit_resonance_permission_completed_v237"
+    private const val KEY_CONDUIT_ACTIVE_MISSION_NUMBER = "conduit_active_mission_number_v237"
+
+    const val CONDUIT_OVERALL_FLOOR_PER_MISSION = 10
+    const val CONDUIT_OVERALL_FLOOR_MAX = 100
+    const val CONDUIT_SHIP_FLOOR_PER_MISSION = 2
+    const val CONDUIT_SHIP_FLOOR_MAX = 20
+
+    val CONDUIT_MISSIONS: List<ConduitMissionDefinition> =
+      listOf(
+        ConduitMissionDefinition(
+          missionNumber = 1,
+          title = "ORION DRIFT",
+          requiredShipId = 5,
+          requiredShipName = "ORION",
+          roleTag = "ASSAULT STRIKER",
+          accentHex = 0xFF00E5FFL,
+          targetBotCount = 3,
+          missionBriefing =
+            "Clear 3 patrol drones in open space using smooth drift control and manual braking. Eliminate all 3 targets to finish the sortie.",
+          shipAttackGuide =
+            "Orion is an agile striker with twin forward cannons that always fire a free 4-bolt fan spread. Strafe around enemies to land all four bolts up close.",
+          fluxTip =
+            "Your Multi-Fan costs zero Flux, so save your Flux bar for short afterburner dodges and let recharge ramp back up between volleys.",
+          scenarioModeId = "SECTOR_CONVERGENCE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 2,
+          title = "PULSAR INTERCEPT",
+          requiredShipId = 1,
+          requiredShipName = "PULSAR",
+          roleTag = "INTERCEPTOR",
+          accentHex = 0xFF38BDF8L,
+          targetBotCount = 3,
+          missionBriefing =
+            "Chase down 3 fast scout hulls by banking rail shots off bulkheads and blinking through tight angles. Eliminate all 3 scouts to win.",
+          shipAttackGuide =
+            "Pulsar is the fastest hull in the fleet. Its primary rail-laser bounces once off walls for bonus damage, and Phase Dash blinks forward with a short shield plus +35% damage on your next shot.",
+          fluxTip =
+            "Never spend your last 320 Flux on regular shots—keep enough in reserve for Phase Dash so you can escape or finish a wounded target.",
+          scenarioModeId = "SECTOR_CONVERGENCE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 3,
+          title = "QUASAR SIEGE",
+          requiredShipId = 4,
+          requiredShipName = "QUASAR",
+          roleTag = "HEAVY VANGUARD",
+          accentHex = 0xFFFFB300L,
+          targetBotCount = 3,
+          missionBriefing =
+            "Break 3 armored defender hulls using heavy plasma pressure and timed Siege Warhead air-bursts. Destroy all 3 defenders to complete the mission.",
+          shipAttackGuide =
+            "Quasar carries the largest Flux pool and fires heavy twin plasma bolts. Launch a 1-bounce Siege Warhead down a lane, then tap Secondary again mid-flight to detonate it right beside dodging enemies.",
+          fluxTip =
+            "Quasar turns slowly, so hold good firing lanes and pause firing for a second after launching a Siege Warhead to recover your 520 Flux burst.",
+          scenarioModeId = "FRACTURE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 4,
+          title = "UMBRA AMBUSH",
+          requiredShipId = 6,
+          requiredShipName = "UMBRA",
+          roleTag = "STEALTH RECON",
+          accentHex = 0xFFB388FFL,
+          targetBotCount = 3,
+          missionBriefing =
+            "Approach 3 target hulls under stealth cloak, disrupt their Flux with a close-range Decloak EMP, and finish them with stacking Nanites.",
+          shipAttackGuide =
+            "Umbra fires twin Nanite bolts that stack damage over time up to 6 stacks. Tap Secondary to turn invisible, then break cloak close to a rival for a free 360-degree EMP pulse that drains Flux and freezes recharge.",
+          fluxTip =
+            "Cloak drains Flux steadily while active, so drop cloak right before contact—the EMP burst costs zero Flux and sets up an easy Nanite finish.",
+          scenarioModeId = "RIFT_SKIRMISH",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 5,
+          title = "SOLARIS ANCHOR",
+          requiredShipId = 7,
+          requiredShipName = "SOLARIS",
+          roleTag = "FLEET SUPPORT",
+          accentHex = 0xFF34D399L,
+          targetBotCount = 3,
+          missionBriefing =
+            "Hold position against 3 aggressive raiders while sustaining nonstop weapon pressure inside your own Flux Conduit ring. Clear all 3 raiders to win.",
+          shipAttackGuide =
+            "Solaris fires a wide 3-stream Tri-Prism spread and deploys a glowing Flux Conduit field that rapidly refills Flux for you and nearby allies for 8 seconds.",
+          fluxTip =
+            "Drop your Flux Conduit before your bar drops below half so you can fire continuously while soaking incoming hits.",
+          scenarioModeId = "RIFT_CONTROL",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 6,
+          title = "MANTA LOCKDOWN",
+          requiredShipId = 8,
+          requiredShipName = "MANTA",
+          roleTag = "AREA DENIAL",
+          accentHex = 0xFF66BB6AL,
+          targetBotCount = 4,
+          missionBriefing =
+            "Control tight corridors against 4 rushing interceptors by laying Magnetic Proximity Mines and blasting close-range targets.",
+          shipAttackGuide =
+            "Manta has rapid thruster acceleration, a 4-bolt Scatter Blaster, and up to 6 Magnetic Proximity Mines that lunge at nearby enemies. It also starts with an extra Repel charge.",
+          fluxTip =
+            "Lay mines ahead of where pursuers are flying instead of chasing them, and save a Repel charge to knock rushers straight into your minefield.",
+          scenarioModeId = "FRACTURE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 7,
+          title = "ECLIPSE CONTAINMENT",
+          requiredShipId = 9,
+          requiredShipName = "ECLIPSE",
+          roleTag = "ZONE INTERDICTOR",
+          accentHex = 0xFFEC4899L,
+          targetBotCount = 3,
+          missionBriefing =
+            "Use Two-Way Stasis Domes to cut off incoming lanes and clear 3 sharpshooter hulls with angled bank shots. Eliminate all 3 targets to clear the mission.",
+          shipAttackGuide =
+            "Eclipse fires 1-bounce angled pulse bolts and anchors a 6-second Stasis Dome that blocks all weapon fire crossing its boundary in either direction.",
+          fluxTip =
+            "Step outside the dome edge before firing—Stasis blocks shots both ways, making it ideal for resetting your Flux recharge safely under pressure.",
+          scenarioModeId = "STASIS_BREACH",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 8,
+          title = "RIFT HAZARDS",
+          requiredShipId = 1,
+          requiredShipName = "PULSAR",
+          roleTag = "PLAYFIELD RIFTS",
+          accentHex = 0xFF2DD4BFL,
+          targetBotCount = 4,
+          missionBriefing =
+            "Master live Playfield Rifts—ride Repulsor waves, flank through linked Phase Rifts, avoid Plasma cores, and defeat 4 sector raiders.",
+          shipAttackGuide =
+            "Playfield Rifts change every fight: Repulsor Rifts launch you to high speed, Gravity Rifts curve trajectories, and Phase Rifts teleport you and your shots across the map.",
+          fluxTip =
+            "Use Repulsor boosts and Phase Rift teleports for free repositioning instead of burning your Flux bar on long afterburner flights.",
+          scenarioModeId = "FLUX_CORE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 9,
+          title = "SQUADRON TACTICS",
+          requiredShipId = 7,
+          requiredShipName = "SOLARIS",
+          roleTag = "OBJECTIVE COMMAND",
+          accentHex = 0xFFFACC15L,
+          targetBotCount = 4,
+          missionBriefing =
+            "Practice team objective pacing: hold the Center Flux Ring for +35% recharge, rotate through flank lanes, and clear 4 opposing objective defenders.",
+          shipAttackGuide =
+            "In Fracture and Rift Control, controlling key rings gives your entire Squadron a Flux advantage. Use Solaris to anchor outer corridors and keep teammates charged.",
+          fluxTip =
+            "Your Flux Conduit gives full strength in outer lanes and scales to 40% inside Fracture's +35% Center Ring, so anchor fights along flank approaches.",
+          scenarioModeId = "FRACTURE",
+        ),
+        ConduitMissionDefinition(
+          missionNumber = 10,
+          title = "RIFT FRAME CAPSTONE",
+          requiredShipId = 10,
+          requiredShipName = "RIFT FRAME",
+          roleTag = "CUSTOM 100-PT HULL",
+          accentHex = 0xFF00F5D4L,
+          targetBotCount = 5,
+          missionBriefing =
+            "Deploy your custom 100-Point Rift Frame into a 5-hull elite gauntlet. Defeat all 5 targets to finish The Conduit and lock in your 100 Live Resonance floor.",
+          shipAttackGuide =
+            "Rift Frame flies with the exact primary weapon, secondary ability, and 5 hull stat sliders you tuned in the Hangar Deck—all balanced to fair 100-Point parity.",
+          fluxTip =
+            "If your custom build runs dry mid-fight, shift a few points into Recharge or Max Flux inside the Rift Frame workbench and replay anytime to test changes.",
+          scenarioModeId = "SECTOR_CONVERGENCE",
+        ),
+      )
+
+    fun getConduitMission(missionNumber: Int): ConduitMissionDefinition =
+      CONDUIT_MISSIONS.firstOrNull { it.missionNumber == missionNumber } ?: CONDUIT_MISSIONS.first()
 
     val SESSION_INSTANCE_ID: String = UUID.randomUUID().toString()
 
@@ -4841,3 +5217,29 @@ class LocalPilotPrefs(context: Context) {
     }
   }
 }
+
+data class ConduitMissionDefinition(
+  val missionNumber: Int,
+  val title: String,
+  val requiredShipId: Int,
+  val requiredShipName: String,
+  val roleTag: String,
+  val accentHex: Long,
+  val targetBotCount: Int,
+  val missionBriefing: String,
+  val shipAttackGuide: String,
+  val fluxTip: String,
+  val scenarioModeId: String,
+)
+
+data class ConduitMissionCompletionResult(
+  val missionNumber: Int,
+  val isFirstTimeCompletion: Boolean,
+  val grantedResonanceDelta: Int,
+  val overallFloor: Int,
+  val shipFloor: Int,
+  val liveResonanceAfter: Int,
+  val shipResonanceAfter: Int,
+  val resonancePermissionCompleted: Boolean,
+)
+

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 236
+const val CURRENT_RIFT_BUILD_VERSION = 238
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 238,
+      versionTag = "v1.0.238 // BUILD #238",
+      releaseDate = "Dec 5, 2026",
+      headline = "Universal 4200f Fracture (3v3/5v5/10v10), 384x384 High-Res Alpha-Mask Grid, Ringless Phase Rifts & Clean Blue Rift Centerpiece",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Universal 4200f Fracture Across 3v3, 5v5 & 10v10: Unlocked 3v3, 5v5, and 10v10 team brackets across Fracture ranked queues, custom lobbies, Hub Overwatch, and dynamic bot replacement while locking the full 4200f arena footprint (4072f outer hull) across every bracket.",
+          "384x384 High-Res Cutout Alpha-Mask Collision: Upgraded Fracture's cached station alpha-mask grid from 256x256 to 384x384 so bulkhead collision edges align sharply with the 3072x3072 ruined station artwork while keeping the wide-open center ring, West and East Capacitor bays, NW and SE Phase Rifts, and Team Gate spawns permanently open.",
+          "Ringless Phase Rifts & Clean Blue Rift Centerpiece: Stripped outer stabilizer rings and rotating bracket arcs from the NW and SE Phase Rifts so they tear directly through the ruined station as raw spacetime vortices, and cleaned up the swirling Blue Rift Core inside the 560f center Flux Control Ring by removing redundant inner halos and ring strokes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 237,
+      versionTag = "v1.0.237 // BUILD #237",
+      releaseDate = "Dec 5, 2026",
+      headline = "The Conduit 10-Mission Solo Track, Resonance Floor Protections & Strict Syndicate Wars Squadron Gate",
+      badgeLabel = "THE CONDUIT",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "The Conduit 10-Mission Solo Training Track: Added a dedicated THE CONDUIT entry inside Active Rifts that opens a 10-mission solo progression track across Orion, Pulsar, Quasar, Umbra, Solaris, Manta, Eclipse, Rift hazards, Squadron tactics, and Rift Frame, complete with a live 1:1 weapon preview and plain-English tactical brief inside the center Overwatch lens.",
+          "Zero-Farming Resonance Floor Protections: Each first-time Conduit mission unlock raises your protected Live Resonance floor by +10 (up to 100 at Mission 10) and your per-ship floor by +2 (up to 20 per hull), bumping under-floor pilots and shielding them from PvP losses below their unlocked floor while leaving 0-mission pilots able to drop to 0, granting pilots above 100 Live Resonance a one-time Resonance Permission Completed badge with zero extra Resonance farming, and allowing free 0-reward practice replays anytime.",
+          "Strict Syndicate Wars Same-Syndicate Squadron Gate & War Format Selector: Locked Syndicate Wars in Active Rifts until you belong to a player-founded Syndicate and have at least 2 same-Syndicate pilots in your active Squadron with zero outside members, displaying a clear plain-English lock requirement when locked and exposing the 6-mode War Format selector when ready.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 236,
       versionTag = "v1.0.236 // BUILD #236",
       releaseDate = "Dec 5, 2026",
       headline = "2x Fracture Scale (4200f), Wide-Open Center Ring with Blue Rift Core, Exact Capacitor Bay Alignment, Crate Clear-Zones & Stasis/Conduit Anti-Exploit Balance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2X FRACTURE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
