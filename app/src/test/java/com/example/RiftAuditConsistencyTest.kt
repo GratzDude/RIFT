@@ -2469,7 +2469,7 @@ class RiftAuditConsistencyTest {
 
     // 1. Verify Fracture populates non-empty solid PERMANENT_BARRIER bulkheads inside walls with clean rebuilds
     val initialBarrierCount = testEngine.fractureStationWalls.size
-    assertTrue("Fracture must populate ruined concentric-ring bulkhead segments", initialBarrierCount >= 12)
+    assertTrue("Fracture must populate solid symmetric bulkhead segments", initialBarrierCount >= 6)
     assertTrue(
       "Every Fracture bulkhead must be registered as a PERMANENT_BARRIER collider in walls",
       testEngine.fractureStationWalls.all { b ->
@@ -2645,11 +2645,11 @@ class RiftAuditConsistencyTest {
     val cy = testEngine.arenaCenterY
     val r = testEngine.arenaRadius
 
-    // 1. Verify West & East Capacitors exist at arenaCenterX +/- arenaRadius * 0.816f with 25,000 HP
+    // 1. Verify West & East Capacitors exist at arenaCenterX +/- arenaRadius * 0.68f with 25,000 HP
     assertEquals(25000f, testEngine.fractureCapacitorMaxHp, 0.1f)
-    assertEquals(cx - r * 0.816f, testEngine.fractureWestCapacitorX, 0.5f)
+    assertEquals(cx - r * 0.68f, testEngine.fractureWestCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureWestCapacitorY, 0.5f)
-    assertEquals(cx + r * 0.816f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals(cx + r * 0.68f, testEngine.fractureEastCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureEastCapacitorY, 0.5f)
     assertEquals(25000f, testEngine.fractureWestCapacitorHp, 0.1f)
     assertEquals(25000f, testEngine.fractureEastCapacitorHp, 0.1f)
@@ -2719,28 +2719,20 @@ class RiftAuditConsistencyTest {
     repeat(36) { testEngine.stepSimulation(0.10f) }
     assertEquals("Capacitor HP must reset to 25,000 after match end", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
 
-    // 6. Verify compatibility alpha-mask hook does not block open station corridors while bulkheads & outer hull remain solid
-    val bmpSize = 160
-    val bmp = android.graphics.Bitmap.createBitmap(bmpSize, bmpSize, android.graphics.Bitmap.Config.ARGB_8888)
-    bmp.eraseColor(android.graphics.Color.argb(255, 76, 138, 182))
-    try {
-      testEngine.loadFractureStationAlphaMask(bmp)
-      val sampleWall = testEngine.fractureStationWalls.first()
-      assertTrue(
-        "circleIntersectsWalls must return true on solid Fracture bulkhead barriers",
-        testEngine.circleIntersectsWalls(sampleWall.x + sampleWall.w * 0.5f, sampleWall.y + sampleWall.h * 0.5f, 24f),
-      )
-      assertFalse(
-        "Protected center Flux ring must remain unblocked even if artwork has opaque pixels at center",
-        testEngine.isFractureMaskCellBlocked(cx, cy),
-      )
-      assertFalse(
-        "Protected middle cross-map lane must remain unblocked even if artwork has opaque pixels along center Y",
-        testEngine.isFractureMaskCellBlocked(cx + r * 0.35f, cy),
-      )
-    } finally {
-      bmp.recycle()
-    }
+    // 6. Verify solid Fracture bulkheads block movement while center Flux ring and middle lane remain unblocked
+    val sampleWall = testEngine.fractureStationWalls.first()
+    assertTrue(
+      "circleIntersectsWalls must return true on solid Fracture bulkhead barriers",
+      testEngine.circleIntersectsWalls(sampleWall.x + sampleWall.w * 0.5f, sampleWall.y + sampleWall.h * 0.5f, 24f),
+    )
+    assertFalse(
+      "Protected center Flux ring must remain unblocked",
+      testEngine.isFractureMaskCellBlocked(cx, cy),
+    )
+    assertFalse(
+      "Protected middle cross-map lane must remain unblocked",
+      testEngine.isFractureMaskCellBlocked(cx + r * 0.35f, cy),
+    )
 
     // 7. Verify Build #223 version lockstep and cumulative changelog preservation
     assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 223", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 223)
@@ -2926,8 +2918,8 @@ class RiftAuditConsistencyTest {
 
     // 3. Verify active hard-lined fractureStationWalls cover/bank-shot bulkheads exist & collide
     assertTrue(
-      "Fracture must populate >= 12 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Fracture must populate >= 6 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     val bulkhead = testEngine.fractureStationWalls.first()
     assertTrue(
@@ -2979,8 +2971,8 @@ class RiftAuditConsistencyTest {
 
     // 3. Verify active hard-lined 2.5D fractureStationWalls bulkheads exist and collide
     assertTrue(
-      "Fracture must populate >= 12 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Fracture must populate >= 6 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     val bulkhead = testEngine.fractureStationWalls.first()
     assertTrue(
@@ -3016,17 +3008,17 @@ class RiftAuditConsistencyTest {
     val cy = testEngine.arenaCenterY
     val r = testEngine.arenaRadius
 
-    // 1. Verify 1:1 landmark alignment to the master 2048x2048 circular Fracture station artwork
-    assertEquals(cx - r * 0.816f, testEngine.fractureWestCapacitorX, 0.5f)
+    // 1. Verify symmetric West/East Capacitor and offset North/South Phase Rift landmark alignment
+    assertEquals(cx - r * 0.68f, testEngine.fractureWestCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureWestCapacitorY, 0.5f)
-    assertEquals(cx + r * 0.816f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals(cx + r * 0.68f, testEngine.fractureEastCapacitorX, 0.5f)
     assertEquals(cy, testEngine.fractureEastCapacitorY, 0.5f)
     assertEquals(cx - r * 0.398f, testEngine.fractureNorthRiftX, 0.5f)
     assertEquals(cy - r * 0.398f, testEngine.fractureNorthRiftY, 0.5f)
     assertEquals(cx + r * 0.398f, testEngine.fractureSouthRiftX, 0.5f)
     assertEquals(cy + r * 0.398f, testEngine.fractureSouthRiftY, 0.5f)
 
-    // 2. Verify all 3 lanes + center ring open, outer hull solid, and inner-ring cover bulkheads active
+    // 2. Verify all 3 lanes + center ring open, outer hull solid, and cover bulkheads active
     assertFalse("Center control ring must be open", testEngine.circleIntersectsWalls(cx, cy, 24f))
     assertFalse("Top lane must be open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
     assertFalse("Bottom lane must be open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
@@ -3035,8 +3027,8 @@ class RiftAuditConsistencyTest {
       testEngine.circleIntersectsWalls(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
     )
     assertTrue(
-      "Inner-ring cover bulkheads must populate >= 12 colliders (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Cover bulkheads must populate >= 6 colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
 
     // 3. Verify Build #228 version lockstep and full Build #1..#228 changelog preservation
@@ -3069,8 +3061,8 @@ class RiftAuditConsistencyTest {
 
     // 1. Verify every fractureStationWalls bulkhead blocks circleIntersectsWalls(..., 24f) while open lanes stay passable
     assertTrue(
-      "Fracture must populate >= 12 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Fracture must populate >= 6 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     for (w in testEngine.fractureStationWalls) {
       assertTrue(
@@ -3178,8 +3170,8 @@ class RiftAuditConsistencyTest {
 
     // 2. Verify solid fractureStationWalls bulkheads and outer station wall block movement/shots
     assertTrue(
-      "Fracture must populate >= 12 solid Trench Wars bulkhead segments (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Fracture must populate >= 6 solid bulkhead segments (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     for (w in testEngine.fractureStationWalls) {
       assertTrue(
@@ -3293,8 +3285,8 @@ class RiftAuditConsistencyTest {
       testEngine.circleIntersectsWalls(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f),
     )
     assertTrue(
-      "Fracture must populate >= 12 hard-coded PERMANENT_BARRIER bulkheads (found ${testEngine.fractureStationWalls.size})",
-      testEngine.fractureStationWalls.size >= 12,
+      "Fracture must populate >= 6 PERMANENT_BARRIER bulkheads (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     for (w in testEngine.fractureStationWalls) {
       assertTrue(
@@ -3480,35 +3472,28 @@ class RiftAuditConsistencyTest {
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
-    // 1. Verify compact 3v3 roster & exact 2100f Trench Wars footprint with single-source radial/angular spec
+    // 1. Verify compact 3v3 roster & 2100f Fracture footprint with outer hull containment
     assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
     assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
     assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
     assertEquals("Fracture arenaRadius must stay locked at 2100f", 2100f, testEngine.arenaRadius, 0.5f)
     assertEquals("fractureOuterHullRadius must be arenaRadius - 64f", 2036f, testEngine.fractureOuterHullRadius(), 0.5f)
-    assertEquals("Outer corridor inner radius must match 0.62R", 2100f * 0.62f, testEngine.fractureOuterCorridorInnerRadius(), 0.5f)
-    assertEquals("Inner corridor outer radius must match 0.46R", 2100f * 0.46f, testEngine.fractureInnerCorridorOuterRadius(), 0.5f)
-    assertEquals("Inner corridor inner radius must match 0.30R", 2100f * 0.30f, testEngine.fractureInnerCorridorInnerRadius(), 0.5f)
-    assertEquals("Inner bulkhead angle spec must define 8 segments", 8, testEngine.fractureInnerBulkheadAnglesDeg.size)
-    assertEquals("Outer bulkhead angle spec must define 8 segments", 8, testEngine.fractureOuterBulkheadAnglesDeg.size)
-    assertEquals("Diagonal breach angle spec must define 4 bays", 4, testEngine.fractureDiagonalBreachAnglesDeg.size)
     assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
 
-    // 2. Verify all 16 single-source PERMANENT_BARRIER Trench Wars bulkheads + outer hull block 1:1 while corridors & breach bays stay open
+    // 2. Verify all PERMANENT_BARRIER bulkheads + outer hull block 1:1 while attack lanes & center ring stay open
     val cx = testEngine.arenaCenterX
     val cy = testEngine.arenaCenterY
     val r = testEngine.arenaRadius
     val diag = kotlin.math.sqrt(0.5f)
 
-    assertEquals(
-      "Fracture 3v3 station must populate all 16 single-source Trench Wars bulkheads",
-      testEngine.fractureInnerBulkheadAnglesDeg.size + testEngine.fractureOuterBulkheadAnglesDeg.size,
-      testEngine.fractureStationWalls.size,
+    assertTrue(
+      "Fracture 3v3 must populate >= 6 PERMANENT_BARRIER bulkheads (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 6,
     )
     for (w in testEngine.fractureStationWalls) {
       assertEquals(com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER, w.style)
       assertTrue(
-        "Every Trench Wars bulkhead must block isFractureCorridorBlocked 1:1",
+        "Every Fracture bulkhead must block isFractureCorridorBlocked 1:1",
         testEngine.isFractureCorridorBlocked(w.x + w.w * 0.5f, w.y + w.h * 0.5f, 24f),
       )
     }
@@ -3517,17 +3502,15 @@ class RiftAuditConsistencyTest {
       testEngine.isFractureCorridorBlocked(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
     )
 
-    // Verify open corridors, cardinal breaches, diagonal interstitial space bays, and Control Center
     assertFalse("Control Center must be open", testEngine.isFractureCorridorBlocked(cx, cy, 24f))
-    assertFalse("Horizontal Middle Corridor West must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.42f, cy, 24f))
-    assertFalse("Horizontal Middle Corridor East must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.42f, cy, 24f))
-    assertFalse("North Cardinal Breach must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.56f, 24f))
-    assertFalse("South Cardinal Breach must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.56f, 24f))
-    assertFalse("Outer Corridor North must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.78f, 24f))
-    assertFalse("Outer Corridor South must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.78f, 24f))
-    assertFalse("Inner Corridor NE must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.38f * diag, cy - r * 0.38f * diag, 24f))
-    assertFalse("Interstitial Space NE Breach Bay must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.54f * diag, cy - r * 0.54f * diag, 24f))
-    assertFalse("Interstitial Space SW Breach Bay must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f))
+    assertFalse("Middle Lane West must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.42f, cy, 24f))
+    assertFalse("Middle Lane East must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.42f, cy, 24f))
+    assertFalse("North Approach must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.56f, 24f))
+    assertFalse("South Approach must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.56f, 24f))
+    assertFalse("Top Flank Lane must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.78f, 24f))
+    assertFalse("Bottom Flank Lane must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.78f, 24f))
+    assertFalse("NE Flank Sector must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.54f * diag, cy - r * 0.54f * diag, 24f))
+    assertFalse("SW Flank Sector must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f))
 
     // 3. Verify 3.5s Capacitor destruction celebration hold resets cleanly
     val attacker = testEngine.localPlayer
@@ -3561,6 +3544,115 @@ class RiftAuditConsistencyTest {
       "Build #232 badgeLabel must be updated to SKIRMISH & CAMERA",
       "SKIRMISH & CAMERA",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 232 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build234_cleanFracturePlayfield_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    // 1. Verify compact 3v3 2100f footprint, 310f center ring, +/-0.68R Capacitors, and zero outer Rift storm wall
+    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
+    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
+    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
+    assertEquals("Fracture arenaRadius must be 2100f", 2100f, testEngine.arenaRadius, 0.5f)
+    assertEquals("fractureOuterHullRadius must be 2036f", 2036f, testEngine.fractureOuterHullRadius(), 0.5f)
+    assertEquals("fractureCenterRadius must be 310f", 310f, testEngine.fractureCenterRadius, 0.5f)
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+    assertEquals("West Capacitor X must sit at cx - 0.68R", cx - r * 0.68f, testEngine.fractureWestCapacitorX, 0.5f)
+    assertEquals("East Capacitor X must sit at cx + 0.68R", cx + r * 0.68f, testEngine.fractureEastCapacitorX, 0.5f)
+    assertEquals("West Capacitor Y must sit on cy", cy, testEngine.fractureWestCapacitorY, 0.5f)
+    assertEquals("East Capacitor Y must sit on cy", cy, testEngine.fractureEastCapacitorY, 0.5f)
+
+    // 2. Verify exactly 6 symmetric PERMANENT_BARRIER bulkheads (3 West / 3 East) with 1:1 collision parity
+    assertEquals(
+      "Clean SubSpace Fracture playfield must populate exactly 6 symmetric bulkheads",
+      6,
+      testEngine.fractureStationWalls.size,
+    )
+    val westWalls = testEngine.fractureStationWalls.filter { (it.x + it.w * 0.5f) < cx }
+    val eastWalls = testEngine.fractureStationWalls.filter { (it.x + it.w * 0.5f) > cx }
+    assertEquals("Fracture must have exactly 3 West bulkheads", 3, westWalls.size)
+    assertEquals("Fracture must have exactly 3 East bulkheads", 3, eastWalls.size)
+    for (w in testEngine.fractureStationWalls) {
+      assertEquals(com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER, w.style)
+      val wCx = w.x + w.w * 0.5f
+      val wCy = w.y + w.h * 0.5f
+      assertTrue(
+        "Every Fracture bulkhead must block isFractureCorridorBlocked 1:1",
+        testEngine.isFractureCorridorBlocked(wCx, wCy, 24f),
+      )
+      // Verify mirror-symmetric counterpart across x = cx
+      val mirrorX = cx + (cx - wCx)
+      assertTrue(
+        "Every Fracture bulkhead must have an exact East/West mirror twin",
+        testEngine.fractureStationWalls.any { other ->
+          kotlin.math.abs((other.x + other.w * 0.5f) - mirrorX) < 1f &&
+            kotlin.math.abs((other.y + other.h * 0.5f) - wCy) < 1f &&
+            kotlin.math.abs(other.w - w.w) < 1f &&
+            kotlin.math.abs(other.h - w.h) < 1f
+        },
+      )
+    }
+    assertTrue(
+      "Outer station containment collar must block past fractureOuterHullRadius()",
+      testEngine.isFractureCorridorBlocked(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+
+    // 3. Verify open center ring, West/East Capacitor approaches, and top/bottom flank lanes
+    assertFalse("Center Flux Ring must be open", testEngine.isFractureCorridorBlocked(cx, cy, 24f))
+    assertFalse("Center lane West must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.38f, cy, 24f))
+    assertFalse("Center lane East must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.38f, cy, 24f))
+    assertFalse("West Capacitor direct pocket must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.60f, cy, 24f))
+    assertFalse("East Capacitor direct pocket must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.60f, cy, 24f))
+    assertFalse("West Capacitor upper approach must be open", testEngine.isFractureCorridorBlocked(cx - r * 0.55f, cy - 260f, 24f))
+    assertFalse("East Capacitor lower approach must be open", testEngine.isFractureCorridorBlocked(cx + r * 0.55f, cy + 260f, 24f))
+    assertFalse("Top momentum flank lane must be open", testEngine.isFractureCorridorBlocked(cx, cy - r * 0.72f, 24f))
+    assertFalse("Bottom momentum flank lane must be open", testEngine.isFractureCorridorBlocked(cx, cy + r * 0.72f, 24f))
+    assertFalse("North Phase Rift approach must be open", testEngine.isFractureCorridorBlocked(testEngine.fractureNorthRiftX, testEngine.fractureNorthRiftY, 24f))
+    assertFalse("South Phase Rift approach must be open", testEngine.isFractureCorridorBlocked(testEngine.fractureSouthRiftX, testEngine.fractureSouthRiftY, 24f))
+
+    // 4. Verify 3.5s Capacitor destruction celebration hold resets cleanly
+    val attacker = testEngine.localPlayer
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    val timerBeforeDestroy = testEngine.fractureMatchTimerSec
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    assertEquals(3.5f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals(0f, testEngine.fractureEastCapacitorHp, 0.1f)
+    repeat(15) { testEngine.stepSimulation(0.10f) }
+    assertTrue("Hold timer must remain active mid-celebration", testEngine.fracturePostMatchHoldTimerSec > 1.5f)
+    assertEquals("Match timer must freeze during celebration hold", timerBeforeDestroy, testEngine.fractureMatchTimerSec, 0.01f)
+    var holdSteps = 0
+    while (testEngine.fracturePostMatchHoldTimerSec > 0f && holdSteps < 30) {
+      testEngine.stepSimulation(0.10f)
+      holdSteps++
+    }
+    assertEquals("Hold timer must expire cleanly to 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals("East Capacitor HP must reset to 25,000", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+    assertEquals("West Capacitor HP must reset to 25,000", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+
+    // 5. Verify Build #234 version lockstep and cumulative Build #1..#234 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 234", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 234)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #234", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 234 })
+    assertEquals(
+      "Build #233 badgeLabel must be updated to TRENCH PASS",
+      "TRENCH PASS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 233 }.badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }

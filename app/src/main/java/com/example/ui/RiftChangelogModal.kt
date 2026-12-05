@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 233
+const val CURRENT_RIFT_BUILD_VERSION = 234
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 234,
+      versionTag = "v1.0.234 // BUILD #234",
+      releaseDate = "Dec 5, 2026",
+      headline = "Purge Legacy Fracture Station Clutter & Rebuild Clean SubSpace-Inspired 3v3 Fracture Playfield",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Purged Legacy Corridor & Ring Clutter: Removed the crowded concentric deck rings, radial truss spokes, arc-bracket noise, alpha-mask compatibility hook, and 16-block Trench Wars ring layout from Fracture in favor of wide zero-friction SubSpace momentum lanes over clean deep-space starfields.",
+          "Clean Symmetric 6-Bulkhead 3v3 Playfield: Rebuilt Fracture around 6 mirror-symmetric solid 2.5D beveled bulkhead cover walls (4 central choke-flank plates flanking North/South approaches to the 310f Center Flux Ring plus 2 forward base-shield plates guarding the West and East 25,000 HP Capacitors at +/-0.68R) with 1:1 collision-to-visual parity and one crisp circular Outer Station Containment Collar.",
+          "Uncluttered World Labels & Lockstep Verification: Tightened world overhead labels to compact WEST CORE / EAST CORE, FLUX RING +35% / CONTESTED, and PHASE A / PHASE B callouts with zero per-frame Canvas allocations, preserved the 3.5-second Capacitor victory celebration hold, and added Build #234 deterministic layout and Build #1..#234 changelog verification.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 233,
       versionTag = "v1.0.233 // BUILD #233",
       releaseDate = "Dec 5, 2026",
       headline = "Fracture Trench Wars Playfield: Hard Bulkhead Barriers, Corridor Lanes, Breach Openings & Interstitial Space Bays",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TRENCH PASS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

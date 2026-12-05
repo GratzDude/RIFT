@@ -1089,18 +1089,18 @@ class RiftGameEngine(
   var riftControlEastScore: Float = 0f
   var riftControlMatchTimerSec: Float = 180f
 
-  // Mode 7 (FRACTURE): MOBA Team Capacitors, Ruined Concentric Station, Offset Linked Phase Rifts & Center Flux Ring
+  // Mode 7 (FRACTURE): SubSpace-Grounded 3v3 MOBA Playfield — 6 Symmetric Bulkheads, West/East Capacitors, Offset Phase Rifts & Center Flux Ring
   val fractureStationWalls = mutableListOf<WallRect>()
-  var fractureNorthRiftX: Float = 4000f - 2800f * 0.398f
-  var fractureNorthRiftY: Float = 4000f - 2800f * 0.398f
-  var fractureSouthRiftX: Float = 4000f + 2800f * 0.398f
-  var fractureSouthRiftY: Float = 4000f + 2800f * 0.398f
+  var fractureNorthRiftX: Float = 4000f - 2100f * 0.398f
+  var fractureNorthRiftY: Float = 4000f - 2100f * 0.398f
+  var fractureSouthRiftX: Float = 4000f + 2100f * 0.398f
+  var fractureSouthRiftY: Float = 4000f + 2100f * 0.398f
   val fracturePhaseRiftRadius: Float = 110f
-  val fractureCenterRadius: Float = 360f
+  val fractureCenterRadius: Float = 310f
   val fractureCapacitorMaxHp: Float = 25000f
-  var fractureWestCapacitorX: Float = 4000f - 2800f * 0.816f
+  var fractureWestCapacitorX: Float = 4000f - 2100f * 0.68f
   var fractureWestCapacitorY: Float = 4000f
-  var fractureEastCapacitorX: Float = 4000f + 2800f * 0.816f
+  var fractureEastCapacitorX: Float = 4000f + 2100f * 0.68f
   var fractureEastCapacitorY: Float = 4000f
   val fractureCapacitorRadius: Float = 135f
   var fractureWestCapacitorHp: Float = fractureCapacitorMaxHp
@@ -3265,9 +3265,9 @@ class RiftGameEngine(
     fractureNorthRiftY = arenaCenterY - arenaRadius * 0.398f
     fractureSouthRiftX = arenaCenterX + arenaRadius * 0.398f
     fractureSouthRiftY = arenaCenterY + arenaRadius * 0.398f
-    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.816f
+    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.68f
     fractureWestCapacitorY = arenaCenterY
-    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.816f
+    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.68f
     fractureEastCapacitorY = arenaCenterY
   }
 
@@ -3866,50 +3866,25 @@ class RiftGameEngine(
   }
 
   /**
-   * Constructs the concentric Trench Wars Fracture station layout (`fractureStationWalls`):
-   * - Outer Wall of Station (`fractureOuterHullRadius()`): solid circular outer hull keeping all ships and
-   *   projectiles inside the station with zero outer Rift storm wall.
-   * - Outer Corridor (`r` in `arenaRadius * 0.62f .. outerHullR`): wide circular highway connecting West/East Capacitors.
-   * - Interstitial Space & Ruined Outer Bulkhead Ring (`r` around `arenaRadius * 0.56f`): 8 solid `PERMANENT_BARRIER`
-   *   bulkhead segments separated by wide cardinal & diagonal breach openings so ships can slip into the interstitial
-   *   space bays or bank shots (`+10%` bank bonus) off the bulkheads.
-   * - Inner Corridor (`r` in `arenaRadius * 0.30f .. arenaRadius * 0.46f`) and Inner Ruined Bulkhead Ring
-   *   (`r` around `arenaRadius * 0.25f`): 8 solid cover bulkheads with wide N/S/E/W + diagonal breach openings into
-   *   the central Control Center (`fractureCenterRadius`, `+35%` Flux recharge when held, `0` point ticks).
-   * - Horizontal Middle Corridor (`abs(dy) <= 175f`): unobstructed direct lane connecting Capacitor A (West) and
-   *   Capacitor B (East) through the Control Center, with offset Phase A (NW) & Phase B (SE) portals in the
-   *   outer/interstitial sectors.
+   * Constructs the clean, SubSpace-grounded 3v3 Fracture playfield (`fractureStationWalls`):
+   * - Outer Station Containment Collar (`fractureOuterHullRadius() = arenaRadius - 64f`): solid circular
+   *   containment wall keeping ships and ordnance inside the arena with zero outer Rift storm wall.
+   * - 6 clean, mirror-symmetric solid `PERMANENT_BARRIER` bulkhead cover walls (3 West / 3 East):
+   *   - 4 central choke-flank bulkheads flanking the North and South approaches to the 310f Center Flux Ring
+   *     (leaving a wide central N/S passage and unobstructed East-West center momentum lane).
+   *   - 2 forward base-shield bulkheads guarding the West and East 25,000 HP Capacitors (`+/-0.68R`),
+   *     leaving wide top, center, and bottom attack lanes and clean Capacitor firing pockets.
    */
   private fun buildFractureStationLayout(cx: Float, cy: Float, seed: Int) {
     fractureStationWalls.clear()
     walls.removeAll { it.style == SpaceObstacleStyle.PERMANENT_BARRIER }
 
     var segIdx = 0
-    fun addBulkhead(centerX: Float, centerY: Float, w: Float, h: Float) {
-      val left = centerX - w * 0.5f
-      val top = centerY - h * 0.5f
-      val distCenter = hypot(centerX - cx, centerY - cy)
-      val halfW = w * 0.5f
-      val halfH = h * 0.5f
-      if (distCenter < fractureCenterRadius * 1.15f + max(halfW, halfH)) return
-      if (distCenter > arenaRadius * 0.60f) return
-      val distNorthRift = hypot(centerX - fractureNorthRiftX, centerY - fractureNorthRiftY)
-      val distSouthRift = hypot(centerX - fractureSouthRiftX, centerY - fractureSouthRiftY)
-      if (distNorthRift < fracturePhaseRiftRadius + 150f || distSouthRift < fracturePhaseRiftRadius + 150f) return
-      val distWestCap = hypot(centerX - fractureWestCapacitorX, centerY - fractureWestCapacitorY)
-      val distEastCap = hypot(centerX - fractureEastCapacitorX, centerY - fractureEastCapacitorY)
-      if (distWestCap < fractureCapacitorRadius * 1.85f || distEastCap < fractureCapacitorRadius * 1.85f) return
-      // Keep the Horizontal Middle Corridor (abs(dy) <= 175f) and N/S central breach channels 100% clear
-      if (kotlin.math.abs(centerY - cy) - halfH < 175f) return
-      if (kotlin.math.abs(centerX - cx) - halfW < 135f) return
-      val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
-      val distWestGate = hypot(centerX - (cx - gateOffset), centerY - cy)
-      val distEastGate = hypot(centerX - (cx + gateOffset), centerY - cy)
-      if (distWestGate < 340f || distEastGate < 340f) return
+    fun addSymmetricBulkhead(centerX: Float, centerY: Float, w: Float, h: Float) {
       val wall =
         WallRect(
-          x = left,
-          y = top,
+          x = centerX - w * 0.5f,
+          y = centerY - h * 0.5f,
           w = w,
           h = h,
           style = SpaceObstacleStyle.PERMANENT_BARRIER,
@@ -3921,30 +3896,23 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. Inner Ruined Bulkhead Ring (`fractureInnerBulkheadRadius()`) with wide N/S/E/W + diagonal breach openings
-    val rInnerBulkhead = fractureInnerBulkheadRadius()
-    for (i in 0 until fractureInnerBulkheadAnglesDeg.size) {
-      val rad = fractureInnerBulkheadAnglesDeg[i] * (PI.toFloat() / 180f)
-      val bx = cx + cos(rad) * rInnerBulkhead
-      val by = cy + sin(rad) * rInnerBulkhead
-      val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 154f else 60f
-      val bh = if (tangentialWide) 60f else 154f
-      addBulkhead(bx, by, bw, bh)
-    }
+    // 1. 4 Central Choke-Flank Bulkheads (2 West, 2 East) flanking the North/South approaches to the 310f Center Flux Ring
+    val chokeOffsetX = 290f
+    val chokeOffsetY = 475f
+    val chokeW = 240f
+    val chokeH = 64f
+    addSymmetricBulkhead(cx - chokeOffsetX, cy - chokeOffsetY, chokeW, chokeH) // West-North choke-flank
+    addSymmetricBulkhead(cx - chokeOffsetX, cy + chokeOffsetY, chokeW, chokeH) // West-South choke-flank
+    addSymmetricBulkhead(cx + chokeOffsetX, cy - chokeOffsetY, chokeW, chokeH) // East-North choke-flank
+    addSymmetricBulkhead(cx + chokeOffsetX, cy + chokeOffsetY, chokeW, chokeH) // East-South choke-flank
 
-    // 2. Interstitial Space Ruined Outer Bulkhead Ring (`fractureOuterBulkheadRadius()`)
-    // Bold Trench Wars bulkhead armor plates separated by wide cardinal & diagonal breach bays into interstitial space
-    val rOuterBulkhead = fractureOuterBulkheadRadius()
-    for (i in 0 until fractureOuterBulkheadAnglesDeg.size) {
-      val rad = fractureOuterBulkheadAnglesDeg[i] * (PI.toFloat() / 180f)
-      val bx = cx + cos(rad) * rOuterBulkhead
-      val by = cy + sin(rad) * rOuterBulkhead
-      val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 220f else 72f
-      val bh = if (tangentialWide) 72f else 220f
-      addBulkhead(bx, by, bw, bh)
-    }
+    // 2. 2 Forward Base-Shield Bulkheads (1 West, 1 East) in front of the West/East Capacitors (+/-0.68R = +/-1428f)
+    // Leaves wide top, center, and bottom attack lanes plus a generous Capacitor firing pocket
+    val baseShieldOffsetX = (arenaRadius * 0.514f).coerceIn(960f, 1140f) // 1079.4f at 2100f radius
+    val baseShieldW = 64f
+    val baseShieldH = 250f
+    addSymmetricBulkhead(cx - baseShieldOffsetX, cy, baseShieldW, baseShieldH) // West base-shield
+    addSymmetricBulkhead(cx + baseShieldOffsetX, cy, baseShieldW, baseShieldH) // East base-shield
   }
 
   fun bakeStaticRadarBitmap() {
@@ -4033,57 +4001,16 @@ class RiftGameEngine(
     return hypot(x - arenaCenterX, y - arenaCenterY) <= safeR + halfSafeZoneWidth
   }
 
-  /** Single-source inner bulkhead ring angles (degrees) flanking N/S/E/W and diagonal breaches. */
-  val fractureInnerBulkheadAnglesDeg: FloatArray = floatArrayOf(28f, 62f, 118f, 152f, 208f, 242f, 298f, 332f)
-
-  /** Single-source outer bulkhead ring angles (degrees) flanking interstitial space breach bays. */
-  val fractureOuterBulkheadAnglesDeg: FloatArray = floatArrayOf(20f, 68f, 112f, 160f, 200f, 248f, 292f, 340f)
-
-  /** Single-source diagonal interstitial space breach bay center angles (degrees). */
-  val fractureDiagonalBreachAnglesDeg: FloatArray = floatArrayOf(45f, 135f, 225f, 315f)
-
   /**
-   * Solid circular outer hull radius for the Fracture station (`arenaRadius - 64f`).
-   * Keeps ships and ordnance contained inside the circular station without any outer Rift storm wall.
+   * Solid circular outer hull radius for the Fracture playfield (`arenaRadius - 64f`).
+   * Keeps ships and ordnance contained inside the circular containment collar without any outer Rift storm wall.
    */
   fun fractureOuterHullRadius(): Float = (arenaRadius - 64f).coerceAtLeast(600f)
 
-  /** Single-source inner boundary of the Fracture Outer Armored Corridor (`arenaRadius * 0.62f`). */
-  fun fractureOuterCorridorInnerRadius(): Float = arenaRadius * 0.62f
-
-  /** Single-source radial centerline of the Fracture Ruined Outer Bulkhead Ring (`arenaRadius * 0.565f`). */
-  fun fractureOuterBulkheadRadius(): Float = (arenaRadius * 0.565f).coerceIn(1120f, 2140f)
-
-  /** Single-source outer boundary of the Fracture Inner Armored Corridor (`arenaRadius * 0.46f`). */
-  fun fractureInnerCorridorOuterRadius(): Float = arenaRadius * 0.46f
-
-  /** Single-source inner boundary of the Fracture Inner Armored Corridor (`arenaRadius * 0.30f`). */
-  fun fractureInnerCorridorInnerRadius(): Float = arenaRadius * 0.30f
-
-  /** Single-source radial centerline of the Fracture Inner Ruined Bulkhead Ring (`arenaRadius * 0.265f`). */
-  fun fractureInnerBulkheadRadius(): Float = (arenaRadius * 0.265f).coerceAtLeast(fractureCenterRadius + 160f)
-
-  /** Single-source half-width of the Horizontal Middle Corridor connecting West/East Capacitors. */
-  fun fractureMiddleCorridorHalfWidth(): Float = 166f
-
-  /** Single-source half-width of the North/South cardinal breach cross-lanes. */
-  fun fractureCardinalBreachHalfWidth(): Float = 126f
-
   /**
-   * Compatibility no-op hook retained for callers in `RiftArenaView`.
-   * Build #225 replaces opaque-deck alpha-mask blocking with the 3-lane circular corridor + bulkhead
-   * containment model (`isFractureCorridorBlocked`) so flyable station decks are never blocked.
-   */
-  @Suppress("UNUSED_PARAMETER")
-  fun loadFractureStationAlphaMask(bitmap: Bitmap?) {
-    // Intentional no-op: Fracture collision uses geometric 3-lane corridors, outer station hull, and solid bulkheads.
-  }
-
-  /**
-   * Returns `true` ONLY when `(wx, wy)` with radius `r` hits the solid outer circular Fracture station wall
-   * (`dist + r > fractureOuterHullRadius()`) or one of the solid `fractureStationWalls` bulkhead segments.
-   * Every corridor (Outer Corridor, Inner Corridor, Middle Corridor), breach opening, Control Center,
-   * and Interstitial Space bay remains 100% flyable.
+   * Returns `true` ONLY when `(wx, wy)` with radius `r` hits the solid circular outer containment collar
+   * (`dist + r > fractureOuterHullRadius()`) or one of the 6 solid `fractureStationWalls` bulkhead segments.
+   * Every open attack lane, flank route, Capacitor approach, and central Flux ring remains 100% flyable.
    */
   fun isFractureCorridorBlocked(wx: Float, wy: Float, r: Float = 0f): Boolean {
     if (!isFractureRulesActive()) return false
