@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 226
+const val CURRENT_RIFT_BUILD_VERSION = 227
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 227,
+      versionTag = "v1.0.227 // BUILD #227",
+      releaseDate = "Dec 4, 2026",
+      headline = "Explicit Rich 2.5D Procedural Fracture Station, Subtle Station Artwork Underlay & Hard-Lined Bulkheads",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Subtle High-Graphics Station Artwork Underlay & Rich 2.5D Concentric Decks: Layered a subtle semi-transparent Fracture station artwork underlay beneath resolution-independent 2.5D concentric outer and inner station armor decks, deep shadowed lips, brushed mid-ring bands, metallic titanium rims, and West cyan / East amber power conduits leading cleanly into the center ring.",
+          "Clean Center +35% Flux Control Ring: Replaced the heavy volumetric storm-coil overlay in the center lane with a crisp, unobstructed tactical control ring showing live West/East hold status, +35% Flux recharge aura, and pilot counts.",
+          "True Hard-Lined 2.5D Beveled Bulkheads: Fixed wall bevel paint stroking and upgraded every solid Fracture bulkhead with offset drop shadows, gunmetal armor plates, recessed inner decks, hard dark outer borders, crisp top-left titanium specular edges, bottom-right shadow bevels, pulsating cyan-teal containment borders, and gold corner brackets.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 226,
       versionTag = "v1.0.226 // BUILD #226",
       releaseDate = "Dec 4, 2026",
       headline = "Resolution-Independent 2.5D Procedural Fracture Station, Hard-Lined Bulkhead Borders & Minimap Chevron Clearance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2.5D STATION",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

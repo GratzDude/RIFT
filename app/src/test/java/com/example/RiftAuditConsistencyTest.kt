@@ -2946,6 +2946,59 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build227_fractureRich25dStation_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Verify Top, Middle, and Bottom lanes + center control ring remain open and passable
+    assertFalse("Center control ring must be open", testEngine.circleIntersectsWalls(cx, cy, 24f))
+    assertFalse("Middle lane West approach must be open", testEngine.circleIntersectsWalls(cx - r * 0.42f, cy, 24f))
+    assertFalse("Middle lane East approach must be open", testEngine.circleIntersectsWalls(cx + r * 0.42f, cy, 24f))
+    assertFalse("Top lane must be open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
+    assertFalse("Bottom lane must be open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
+
+    // 2. Verify solid outer circular station hull containment with zero outer Rift storm wall
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
+    assertTrue(
+      "Outer circular station hull must block points past fractureOuterHullRadius",
+      testEngine.circleIntersectsWalls(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+
+    // 3. Verify active hard-lined 2.5D fractureStationWalls bulkheads exist and collide
+    assertTrue(
+      "Fracture must populate >= 12 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 12,
+    )
+    val bulkhead = testEngine.fractureStationWalls.first()
+    assertTrue(
+      "Fracture bulkhead must collide cleanly in circleIntersectsWalls",
+      testEngine.circleIntersectsWalls(bulkhead.x + bulkhead.w * 0.5f, bulkhead.y + bulkhead.h * 0.5f, 24f),
+    )
+
+    // 4. Verify Build #227 version lockstep and full Build #1..#227 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 227", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 227)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #227", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 227 })
+    assertEquals(
+      "Build #226 badgeLabel must be updated to 2.5D STATION",
+      "2.5D STATION",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 226 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 
