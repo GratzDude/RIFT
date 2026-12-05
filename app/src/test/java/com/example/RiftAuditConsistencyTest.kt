@@ -3246,6 +3246,95 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build231_fractureCompact3v3SingleSourceTrenchWalls_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    // Even if a larger bracket is requested, Fracture clamps cleanly to the compact 3v3 footprint
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    // 1. Verify compact 3v3 roster (3 West vs 3 East = 6 total ships) and tight 2100f 3v3 arenaRadius
+    assertEquals("Fracture must clamp activeTeamSizeBracket to 3", 3, testEngine.activeTeamSizeBracket)
+    assertEquals("Fracture teamSize must be 3", 3, testEngine.teamSize)
+    assertEquals("Fracture must spawn 6 total ships (3v3)", 6, testEngine.ships.size)
+    assertEquals("Fracture West roster must have 3 ships", 3, testEngine.ships.count { it.freq == 0 })
+    assertEquals("Fracture East roster must have 3 ships", 3, testEngine.ships.count { it.freq == 1 })
+    assertEquals(
+      "Fracture arenaRadius must match tight 2100f 3v3 Trench Wars footprint",
+      2100f,
+      testEngine.arenaRadius,
+      0.5f,
+    )
+
+    // 2. Verify hard bulkhead & outer hull containment with 100% open corridors, breach gaps, and center Flux ring
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+    val diag = kotlin.math.sqrt(0.5f)
+
+    assertFalse("Control Center must be open", testEngine.circleIntersectsWalls(cx, cy, 24f))
+    assertFalse("Middle Corridor West must be open", testEngine.circleIntersectsWalls(cx - r * 0.42f, cy, 24f))
+    assertFalse("Middle Corridor East must be open", testEngine.circleIntersectsWalls(cx + r * 0.42f, cy, 24f))
+    assertFalse("Outer Corridor North must be open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
+    assertFalse("Outer Corridor South must be open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
+    assertFalse(
+      "Interstitial Space NE breach bay must be open",
+      testEngine.circleIntersectsWalls(cx + r * 0.54f * diag, cy - r * 0.54f * diag, 24f),
+    )
+    assertFalse(
+      "Interstitial Space SW breach bay must be open",
+      testEngine.circleIntersectsWalls(cx - r * 0.54f * diag, cy + r * 0.54f * diag, 24f),
+    )
+    assertTrue(
+      "Fracture must populate >= 12 hard-coded PERMANENT_BARRIER bulkheads (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 12,
+    )
+    for (w in testEngine.fractureStationWalls) {
+      assertTrue(
+        "Every Fracture bulkhead must block circleIntersectsWalls",
+        testEngine.circleIntersectsWalls(w.x + w.w * 0.5f, w.y + w.h * 0.5f, 24f),
+      )
+    }
+    assertFalse("Outer Rift storm wall must stay disabled in Fracture", testEngine.isOuterStormWallActive())
+    assertTrue(
+      "Outer circular station hull must block past fractureOuterHullRadius",
+      testEngine.circleIntersectsWalls(cx + testEngine.fractureOuterHullRadius() + 8f, cy, 24f),
+    )
+
+    // 3. Verify 3.5s Capacitor destruction victory hold before resetting
+    val attacker = testEngine.localPlayer
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    val timerBeforeDestroy = testEngine.fractureMatchTimerSec
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    assertEquals(3.5f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals(0f, testEngine.fractureEastCapacitorHp, 0.1f)
+    repeat(15) { testEngine.stepSimulation(0.10f) }
+    assertTrue("Hold timer must remain active mid-celebration", testEngine.fracturePostMatchHoldTimerSec > 1.5f)
+    assertEquals("Match timer must freeze during 3.5s celebration hold", timerBeforeDestroy, testEngine.fractureMatchTimerSec, 0.01f)
+    repeat(22) { testEngine.stepSimulation(0.10f) }
+    assertEquals("Hold timer must expire cleanly to 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
+    assertEquals("East Capacitor HP must reset to 25,000 after 3.5s hold", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
+    assertEquals("West Capacitor HP must reset to 25,000 after 3.5s hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
+
+    // 4. Verify Build #231 version lockstep and cumulative Build #1..#231 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 231", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 231)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #231", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 231 })
+    assertEquals(
+      "Build #230 badgeLabel must be updated to TRENCH WARS 2.5D",
+      "TRENCH WARS 2.5D",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 230 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

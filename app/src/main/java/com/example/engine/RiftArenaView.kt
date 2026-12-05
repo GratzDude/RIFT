@@ -3,6 +3,7 @@ package com.example.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -489,6 +490,33 @@ class RiftArenaView(
       textAlign = Paint.Align.CENTER
       color = Color.argb(185, 56, 189, 248)
     }
+
+  // Optional High-Graphics Fracture Wireframe Mask Overlay (Cached Once, Zero Per-Frame Allocations)
+  private var fractureWireframeMaskAttempted: Boolean = false
+  private var fractureWireframeMaskBitmap: Bitmap? = null
+  private val fractureWireframeDestRect = RectF()
+  private val fractureWireframePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      alpha = 235
+    }
+
+  private fun resolveFractureWireframeMaskBitmap(): Bitmap? {
+    val cached = fractureWireframeMaskBitmap
+    if (cached != null && !cached.isRecycled) return cached
+    if (fractureWireframeMaskAttempted) return null
+    fractureWireframeMaskAttempted = true
+    return runCatching {
+      val resId = resources.getIdentifier("bg_arena_fracture_wireframe_mask", "drawable", context.packageName)
+      if (resId == 0) {
+        null
+      } else {
+        val opts = BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.decodeResource(resources, resId, opts)?.also { bmp ->
+          fractureWireframeMaskBitmap = bmp
+        }
+      }
+    }.getOrNull()
+  }
 
   // High-Contrast Brushed Gunmetal & Neon Bulkhead Wall Paints (Pre-allocated, Zero GC)
   private val wallBodyPaint =
@@ -3651,6 +3679,15 @@ class RiftArenaView(
       anomalyRingPaint.strokeWidth = 2.6f
       anomalyRingPaint.color = Color.argb(230, 203, 213, 225)
       canvas.drawCircle(cx, cy, outerHullR + 3.4f, anomalyRingPaint)
+
+      // Optional layered Fracture wireframe mask asset (High Graphics only, cached once, zero per-frame allocations)
+      if (!RiftSpriteBaker.lowGraphicsMode) {
+        val wireframeMask = resolveFractureWireframeMaskBitmap()
+        if (wireframeMask != null && !wireframeMask.isRecycled) {
+          fractureWireframeDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
+          canvas.drawBitmap(wireframeMask, null, fractureWireframeDestRect, fractureWireframePaint)
+        }
+      }
     }
 
     // 1. Connecting Diagonal Energy Tether between Offset Phase A (NW) & Phase B (SE) Portals

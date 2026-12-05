@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 230
+const val CURRENT_RIFT_BUILD_VERSION = 231
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 231,
+      versionTag = "v1.0.231 // BUILD #231",
+      releaseDate = "Dec 5, 2026",
+      headline = "Compact 3v3 Fracture Footprint, Single-Source Trench Wars Bulkheads with Interstitial Breaches, Optional Wireframe/Bulkhead Asset Layering & 3.5s Capacitor Victory Hold",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Compact 3v3 Fracture Footprint & Roster Lock: Locked Fracture to 3v3 teams (3 West vs 3 East) on a tight 2100f base arena radius so Outer/Inner/Middle corridors, starry interstitial space breaches, offset North/South Phase Rifts, and West/East 25,000 HP Capacitors sit at crisp 3v3 combat spacing.",
+          "Single-Source Trench Wars Bulkheads & Zero-Allocation Asset Layering: Kept 1:1 physics-to-visual Trench Wars bulkheads with wide interstitial breach openings, added a cached zero-allocation High-Graphics overlay hook for bg_arena_fracture_wireframe_mask aligned 1:1 over the 2.5D station decks, and extended the CI asset auto-filer for bg_arena_fracture_wireframe_mask* and fracture_bulkhead_* assets.",
+          "3.5-Second Capacitor Victory Hold & Lockstep Verification: Preserved the 3.5-second Capacitor destruction celebration hold before resetting and verified all corridors, breach bays, outer hull containment, and Build #1..#231 changelog continuity.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 230,
       versionTag = "v1.0.230 // BUILD #230",
       releaseDate = "Dec 4, 2026",
       headline = "Pure 2.5D Procedural Trench Wars Fracture Arena, Hard-Lined Bulkheads with Interstitial Space Breaches & Decisive Capacitor Victory Hold",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TRENCH WARS 2.5D",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

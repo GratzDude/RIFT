@@ -1699,13 +1699,17 @@ class RiftGameEngine(
       activeRankedMode = rankedMode
       mode = rankedMode.id
       activeTeamSizeBracket =
-        customConfig?.teamSizeBracket
-          ?: when (rankedMode) {
-            RankedGameMode.RIFT_SKIRMISH -> 5
-            RankedGameMode.STASIS_BREACH -> 10
-            RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> 5
-            else -> 20
-          }
+        if (rankedMode == RankedGameMode.FRACTURE) {
+          3
+        } else {
+          customConfig?.teamSizeBracket
+            ?: when (rankedMode) {
+              RankedGameMode.RIFT_SKIRMISH -> 5
+              RankedGameMode.STASIS_BREACH -> 10
+              RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> 5
+              else -> 20
+            }
+        }
       publicMatchDurationSec = 0f
       publicMatchCycleLimitSec =
         if (customConfig != null) {
@@ -1938,7 +1942,12 @@ class RiftGameEngine(
     (1700f + totalShips.coerceIn(2, 24) * 105f).coerceIn(2100f, 3800f)
 
   fun updateDynamicArenaGeometryForShipCount(totalShips: Int, regenerateObstacles: Boolean = false) {
-    val targetR = computeTargetArenaRadius(totalShips)
+    val targetR =
+      if (isFractureRulesActive()) {
+        2100f
+      } else {
+        computeTargetArenaRadius(totalShips)
+      }
     val radiusChanged = kotlin.math.abs(targetR - arenaRadius) > 35f
     arenaRadius = targetR
 
@@ -3182,7 +3191,7 @@ class RiftGameEngine(
     activeSectorInstanceOverride = null
     activeRankedMode = cfg.baseMode
     mode = cfg.baseMode.id
-    activeTeamSizeBracket = cfg.teamSizeBracket
+    activeTeamSizeBracket = if (cfg.baseMode == RankedGameMode.FRACTURE) 3 else cfg.teamSizeBracket
     publicMatchDurationSec = 0f
     publicMatchCycleLimitSec =
       if (cfg.matchDurationMinutes <= 0) 3600f else (cfg.matchDurationMinutes.coerceIn(1, 120) * 60f)
@@ -3474,7 +3483,8 @@ class RiftGameEngine(
     val cap =
       when (activeRankedMode) {
         RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> (activeTeamSizeBracket.coerceIn(3, 10) * 2)
+        RankedGameMode.FRACTURE -> 6
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> (activeTeamSizeBracket.coerceIn(3, 10) * 2)
         else -> 20
       }
     if (ships.size >= cap) {
@@ -3541,7 +3551,8 @@ class RiftGameEngine(
       when (mode) {
         RankedGameMode.RIFT_SKIRMISH -> teamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE ->
+        RankedGameMode.FRACTURE -> 3
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
           when {
             teamSizeBracket >= 10 -> 10
             teamSizeBracket >= 5 -> 5
@@ -3910,16 +3921,16 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. Inner Ruined Bulkhead Ring (r around arenaRadius * 0.25f) with wide N/S/E/W + diagonal breach openings
-    val rInnerBulkhead = (arenaRadius * 0.25f).coerceAtLeast(fractureCenterRadius + 150f)
-    val innerAnglesDeg = floatArrayOf(26f, 64f, 116f, 154f, 206f, 244f, 296f, 334f)
+    // 1. Inner Ruined Bulkhead Ring (r around arenaRadius * 0.255f) with wide N/S/E/W + diagonal breach openings
+    val rInnerBulkhead = (arenaRadius * 0.255f).coerceAtLeast(fractureCenterRadius + 150f)
+    val innerAnglesDeg = floatArrayOf(30f, 62f, 118f, 150f, 210f, 242f, 298f, 330f)
     for (deg in innerAnglesDeg) {
       val rad = deg * (PI.toFloat() / 180f)
       val bx = cx + cos(rad) * rInnerBulkhead
       val by = cy + sin(rad) * rInnerBulkhead
       val tangentialWide = kotlin.math.abs(sin(rad)) >= kotlin.math.abs(cos(rad))
-      val bw = if (tangentialWide) 156f else 62f
-      val bh = if (tangentialWide) 62f else 156f
+      val bw = if (tangentialWide) 144f else 58f
+      val bh = if (tangentialWide) 58f else 144f
       addBulkhead(bx, by, bw, bh)
     }
 
@@ -4442,7 +4453,8 @@ class RiftGameEngine(
       when (resolvedMode) {
         RankedGameMode.RIFT_SKIRMISH -> activeTeamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE -> activeTeamSizeBracket.coerceIn(3, 10)
+        RankedGameMode.FRACTURE -> 3
+        RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS -> activeTeamSizeBracket.coerceIn(3, 10)
         else -> 20
       }
     teamSize = if (isTeamMode) perTeamTarget else 20
@@ -5193,7 +5205,8 @@ class RiftGameEngine(
       val cap =
         when (activeRankedMode) {
           RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-          RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS, RankedGameMode.FRACTURE ->
+          RankedGameMode.FRACTURE -> 6
+          RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
             (activeTeamSizeBracket.coerceIn(3, 10) * 2)
           else -> 20
         }

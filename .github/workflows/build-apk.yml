@@ -49,6 +49,7 @@ jobs:
               "ic_hub_",
               "bg_hub_",
               "bg_arena_",
+              "fracture_bulkhead_",
               "ship_",
               "obs_",
               "station_",
@@ -80,6 +81,8 @@ jobs:
           def target_edge_for_stem(stem: str) -> int:
               if stem.startswith("bg_arena_"):
                   return 2048
+              if stem.startswith("fracture_bulkhead_"):
+                  return 256
               if stem.startswith("ship_"):
                   return 256
               if stem.startswith("station_"):
@@ -186,17 +189,20 @@ jobs:
                   return out_path, False
 
               img = flood_fill_remove_dark_bg(img)
-              bbox = img.getbbox()
-              if bbox:
-                  img = img.crop(bbox)
-              cw, ch = img.size
-              pad_side = max(1, int(round(max(cw, ch) / 0.92)))
-              square = Image.new("RGBA", (pad_side, pad_side), (0, 0, 0, 0))
-              square.paste(img, ((pad_side - cw) // 2, (pad_side - ch) // 2), img)
-
               target_edge = target_edge_for_stem(stem)
               resample_lanczos = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
-              square = square.resize((target_edge, target_edge), resample_lanczos)
+              if stem.startswith("bg_arena_fracture_wireframe_mask"):
+                  # Preserve exact 1:1 circular arena framing without bounding-box re-centering
+                  square = img.resize((target_edge, target_edge), resample_lanczos)
+              else:
+                  bbox = img.getbbox()
+                  if bbox:
+                      img = img.crop(bbox)
+                  cw, ch = img.size
+                  pad_side = max(1, int(round(max(cw, ch) / 0.92)))
+                  square = Image.new("RGBA", (pad_side, pad_side), (0, 0, 0, 0))
+                  square.paste(img, ((pad_side - cw) // 2, (pad_side - ch) // 2), img)
+                  square = square.resize((target_edge, target_edge), resample_lanczos)
 
               if stem.startswith("ship_"):
                   rot_270 = getattr(getattr(Image, "Transpose", Image), "ROTATE_270")
