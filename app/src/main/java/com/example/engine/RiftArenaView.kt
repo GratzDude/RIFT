@@ -3914,15 +3914,6 @@ class RiftArenaView(
         worldScale = curWorldScale,
         sizeMultiplier = 1.18f,
       )
-      drawWorldOverheadBanner(
-        canvas = canvas,
-        text = "WEST: ${engine.fractureCenterWestCount}  |  EAST: ${engine.fractureCenterEastCount}",
-        worldX = cx,
-        worldY = cy + ringR * 0.24f,
-        fillColor = Color.parseColor("#E2E8F0"),
-        worldScale = curWorldScale,
-        sizeMultiplier = 1.02f,
-      )
     }
 
     // 3. Linked North & South Phase Rift Portals

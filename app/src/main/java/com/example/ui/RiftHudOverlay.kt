@@ -790,8 +790,15 @@ fun RiftHudOverlay(
     val enemyCoreHp = (if (localIsEast) engine.westBrigGeneratorHp else engine.eastBrigGeneratorHp).toInt()
     val yourCtrlScore = (if (localIsEast) engine.riftControlEastScore else engine.riftControlWestScore).toInt()
     val enemyCtrlScore = (if (localIsEast) engine.riftControlWestScore else engine.riftControlEastScore).toInt()
-    val yourFractureScore = (if (localIsEast) engine.fractureEastScore else engine.fractureWestScore).toInt()
-    val enemyFractureScore = (if (localIsEast) engine.fractureWestScore else engine.fractureEastScore).toInt()
+    val capMaxHp = engine.fractureCapacitorMaxHp.coerceAtLeast(1f)
+    val yourCapPct =
+     (((if (localIsEast) engine.fractureEastCapacitorHp else engine.fractureWestCapacitorHp) / capMaxHp) * 100f)
+      .roundToInt()
+      .coerceIn(0, 100)
+    val enemyCapPct =
+     (((if (localIsEast) engine.fractureWestCapacitorHp else engine.fractureEastCapacitorHp) / capMaxHp) * 100f)
+      .roundToInt()
+      .coerceIn(0, 100)
     val allyBlue = Color(0xFF38BDF8)
     val enemyRed = Color(0xFFFB7185)
     val customPrefix = if (engine.isCustomGameActive()) "CUSTOM: ${engine.currentCustomGame?.title ?: "Custom Match"} • " else ""
@@ -908,18 +915,18 @@ fun RiftHudOverlay(
        val holdLabel =
         when {
          engine.fractureIsContested -> "CONTESTED"
-         engine.fractureHolderFreq == player.freq -> "YOUR HOLD"
+         engine.fractureHolderFreq == player.freq -> "YOUR HOLD +35%"
          engine.fractureHolderFreq == (1 - player.freq) -> "ENEMY HOLD"
          else -> "CONTESTED"
         }
        withStyle(SpanStyle(color = allyBlue)) {
-        append("YOUR TEAM $yourFractureScore")
+        append("YOUR CAP $yourCapPct%")
        }
        withStyle(SpanStyle(color = modeAccent)) {
         append("  •  FRACTURE (${engine.activeTeamSizeBracket}v${engine.activeTeamSizeBracket}) $fTime • $holdLabel  •  ")
        }
        withStyle(SpanStyle(color = enemyRed)) {
-        append("$enemyFractureScore ENEMY TEAM")
+        append("$enemyCapPct% ENEMY CAP")
        }
       }
       RankedGameMode.SECTOR_CONVERGENCE -> {

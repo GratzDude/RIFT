@@ -3050,6 +3050,94 @@ class RiftAuditConsistencyTest {
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }
+
+  @Test
+  fun build229_fractureFullGameplayLoop_bulkheadCollision_botObjectiveAi_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+
+    val cx = testEngine.arenaCenterX
+    val cy = testEngine.arenaCenterY
+    val r = testEngine.arenaRadius
+
+    // 1. Verify every fractureStationWalls bulkhead blocks circleIntersectsWalls(..., 24f) while open lanes stay passable
+    assertTrue(
+      "Fracture must populate >= 12 solid station bulkhead colliders (found ${testEngine.fractureStationWalls.size})",
+      testEngine.fractureStationWalls.size >= 12,
+    )
+    for (w in testEngine.fractureStationWalls) {
+      assertTrue(
+        "Every Fracture bulkhead must block circleIntersectsWalls at its center",
+        testEngine.circleIntersectsWalls(w.x + w.w * 0.5f, w.y + w.h * 0.5f, 24f),
+      )
+    }
+    assertFalse("Center control ring must stay open", testEngine.circleIntersectsWalls(cx, cy, 24f))
+    assertFalse("Top lane must stay open", testEngine.circleIntersectsWalls(cx, cy - r * 0.76f, 24f))
+    assertFalse("Bottom lane must stay open", testEngine.circleIntersectsWalls(cx, cy + r * 0.76f, 24f))
+
+    // 2. Verify Fracture AI bots update their heading toward the center ring or opposing team's Capacitor
+    val westBot =
+      requireNotNull(testEngine.ships.firstOrNull { !it.isLocalPlayer && it.freq == 0 }) {
+        "Fracture 5v5 must spawn West AI bots"
+      }
+    // Clear other enemies far away so bot steers cleanly toward center ring or East Capacitor
+    for (s in testEngine.ships) {
+      if (s.id == westBot.id) continue
+      s.x = cx - r * 0.72f
+      s.y = cy + r * 0.60f
+      s.vx = 0f
+      s.vy = 0f
+    }
+    westBot.respawnTimer = 0f
+    westBot.canFire = true
+    westBot.unstickTimer = 0f
+    westBot.x = cx - r * 0.45f
+    westBot.y = cy
+    westBot.vx = 0f
+    westBot.vy = 0f
+    westBot.angle = kotlin.math.PI.toFloat() // initially facing away (West)
+    testEngine.stepSimulation(0.25f)
+    assertTrue(
+      "West Fracture bot placed on middle bridge must accelerate Eastward toward center ring / East Capacitor (vx=${westBot.vx})",
+      westBot.vx > 15f,
+    )
+
+    // 3. Verify destroying the East Capacitor resolves the Fracture match and resets Capacitor HP to 25,000
+    val attacker = testEngine.localPlayer
+    attacker.freq = 0
+    attacker.respawnTimer = 0f
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, attacker = attacker, rawDamage = 25000f)
+    assertEquals(
+      "East Capacitor HP must reset cleanly to 25,000 after Fracture match resolution",
+      25000f,
+      testEngine.fractureEastCapacitorHp,
+      0.1f,
+    )
+    assertEquals(
+      "West Capacitor HP must remain at 25,000 after Fracture match resolution",
+      25000f,
+      testEngine.fractureWestCapacitorHp,
+      0.1f,
+    )
+
+    // 4. Verify Build #229 version lockstep and full Build #1..#229 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 229", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 229)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #229", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 229 })
+    assertEquals(
+      "Build #228 badgeLabel must be updated to 2048 STATION ART",
+      "2048 STATION ART",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 228 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
 
 

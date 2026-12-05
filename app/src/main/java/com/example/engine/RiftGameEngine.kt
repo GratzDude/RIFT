@@ -4049,14 +4049,7 @@ class RiftGameEngine(
     val outerHullR = fractureOuterHullRadius()
     if (dist + r > outerHullR) return true
 
-    val innerCorridorLimit = (arenaRadius - 72f).coerceAtLeast(580f)
-    val inOpenLane =
-      dist <= fractureCenterRadius * 1.15f ||
-        (dist <= innerCorridorLimit && kotlin.math.abs(dy) <= 175f) ||
-        (dist <= innerCorridorLimit && (kotlin.math.abs(dx) <= 135f || kotlin.math.abs(dy) <= 135f)) ||
-        (dist >= arenaRadius * 0.58f && dist <= innerCorridorLimit)
-    if (inOpenLane) return false
-
+    // Always test solid station bulkheads first so inner/outer cover barriers block ships and ordnance cleanly
     for (i in 0 until fractureStationWalls.size) {
       val w = fractureStationWalls[i]
       val closestX = wx.coerceIn(w.x, w.x + w.w)
@@ -4069,6 +4062,14 @@ class RiftGameEngine(
         return true
       }
     }
+
+    val innerCorridorLimit = (arenaRadius - 72f).coerceAtLeast(580f)
+    val inOpenLane =
+      dist <= fractureCenterRadius * 1.15f ||
+        (dist <= innerCorridorLimit && kotlin.math.abs(dy) <= 175f) ||
+        (dist <= innerCorridorLimit && (kotlin.math.abs(dx) <= 135f || kotlin.math.abs(dy) <= 135f)) ||
+        (dist >= arenaRadius * 0.58f && dist <= innerCorridorLimit)
+    if (inOpenLane) return false
     return false
   }
 
@@ -10883,6 +10884,7 @@ class RiftGameEngine(
     val isStasisBreachMode = isStasisBreachRulesActive()
     val isRiftControlMode = isRiftControlRulesActive()
     val isSkirmishMode = isSkirmishRulesActive()
+    val isFractureMode = isFractureRulesActive()
     val isBotFluxCoreCarrier =
       isFluxCoreMode &&
         fluxCoreCarrierEntityId.isNotEmpty() &&
@@ -11510,6 +11512,92 @@ class RiftGameEngine(
           desiredAngle = atan2(gy - bot.y, gx - bot.x)
           bot.weaponAngle = desiredAngle
           bot.independentAimActive = false
+        }
+      }
+
+      // BRAIN 4B: FRACTURE MOBA OBJECTIVE AI (Secure center +35% Flux ring, push & destroy opposing Capacitor, duel defenders)
+      isFractureMode -> {
+        val enemyCapX = if (bot.freq == 0) fractureEastCapacitorX else fractureWestCapacitorX
+        val enemyCapY = if (bot.freq == 0) fractureEastCapacitorY else fractureWestCapacitorY
+        val distToEnemyCap = hypot(enemyCapX - bot.x, enemyCapY - bot.y)
+        val toEnemyCapAng = atan2(enemyCapY - bot.y, enemyCapX - bot.x)
+        val distToCenter = hypot(arenaCenterX - bot.x, arenaCenterY - bot.y)
+        val toCenterAng = atan2(arenaCenterY - bot.y, arenaCenterX - bot.x)
+        val strafeSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
+        val inEnemyTerritory = if (bot.freq == 0) bot.x > arenaCenterX + 180f else bot.x < arenaCenterX - 180f
+        val contestCenterFlux =
+          !inEnemyTerritory &&
+            (fractureHolderFreq != bot.freq || fractureIsContested) &&
+            ((bot.aiSeed.toInt() and 1) == 0 || distToCenter < distToEnemyCap * 0.72f)
+
+        if (incomingThreatAngle != null) {
+          desiredAngle = incomingThreatAngle
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.22f)
+          } else if (distToEnemyCap < RiftCalibrationState.botGunFireRange) {
+            bot.weaponAngle = toEnemyCapAng
+            bot.independentAimActive = true
+            if (bot.flux > bot.maxFlux * 0.22f) {
+              firePrimaryGun(bot)
+            }
+          }
+        } else if (distToEnemyCap < RiftCalibrationState.botGunFireRange * 0.92f) {
+          // Inside Capacitor assault range: burn down the opposing 25,000 HP Capacitor while fending off close defenders
+          if (primaryTarget != null && primaryTargetDist < 360f) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.22f)
+          } else {
+            bot.weaponAngle = toEnemyCapAng
+            bot.independentAimActive = true
+            if (bot.flux > bot.maxFlux * 0.20f) {
+              firePrimaryGun(bot)
+            }
+            if (
+              bot.spec.hasBomb &&
+                bot.spec.bombType !in setOf("PHASE_DASH", "CLOAK_EMP", "INTERDICTOR_DOME") &&
+                bot.flux > bot.maxFlux * 0.48f &&
+                bot.bombTimer <= 0f
+            ) {
+              fireSecondaryBomb(bot, toEnemyCapAng)
+            }
+          }
+          desiredAngle =
+            if (distToEnemyCap > fractureCapacitorRadius * 1.45f) {
+              toEnemyCapAng + 0.18f * strafeSign
+            } else {
+              toEnemyCapAng + PI.toFloat() * 0.48f * strafeSign
+            }
+        } else if (primaryTarget != null && primaryTargetDist < 540f) {
+          fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+          val objectiveAng = if (contestCenterFlux) toCenterAng else toEnemyCapAng
+          desiredAngle =
+            if (primaryTargetDist < 310f) {
+              atan2(bot.y - primaryTarget.y, bot.x - primaryTarget.x) + 0.62f * strafeSign
+            } else {
+              objectiveAng + 0.34f * strafeSign
+            }
+        } else if (contestCenterFlux) {
+          wantsAfterburner = fluxRatio > 0.46f && distToCenter > fractureCenterRadius + 220f
+          desiredAngle =
+            if (distToCenter > fractureCenterRadius * 0.68f) {
+              toCenterAng
+            } else {
+              toCenterAng + PI.toFloat() * 0.5f * strafeSign
+            }
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+          } else {
+            bot.weaponAngle = desiredAngle
+            bot.independentAimActive = false
+          }
+        } else {
+          wantsAfterburner = fluxRatio > 0.46f && distToEnemyCap > 680f
+          desiredAngle = toEnemyCapAng
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+          } else {
+            bot.weaponAngle = toEnemyCapAng
+            bot.independentAimActive = false
+          }
         }
       }
 
@@ -14937,7 +15025,7 @@ class RiftGameEngine(
         val dx = s.x - capX
         val dy = s.y - capY
         val dist = hypot(dx, dy)
-        val minDist = fractureCapacitorRadius + s.radius
+        val minDist = fractureCapacitorRadius * 0.72f + s.radius * 0.5f
         if (dist < minDist) {
           val inv = 1f / dist.coerceAtLeast(0.001f)
           val nx = if (dist > 0.001f) dx * inv else 1f

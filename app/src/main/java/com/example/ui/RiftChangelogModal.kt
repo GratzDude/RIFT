@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 228
+const val CURRENT_RIFT_BUILD_VERSION = 229
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 229,
+      versionTag = "v1.0.229 // BUILD #229",
+      releaseDate = "Dec 4, 2026",
+      headline = "Fracture MOBA Full Gameplay Loop: Bulkhead Collision, Capacitor Combat Reach, Fracture Bot AI & Live Capacitor HUD",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True Fracture Bulkhead Collision & Capacitor Combat Reach: Prioritized solid Fracture bulkhead collision checks ahead of open-corridor lane checks so every inner and outer bulkhead blocks ships and projectiles cleanly, and tightened ship-vs-Capacitor core push-out radius so pilots can fly inside the outer containment ring to fire, ram, and burn down the opposing 25,000 HP Capacitor.",
+          "Dedicated Fracture MOBA Bot Objective AI: Added a dedicated Fracture bot brain so AI squads actively contest the center +35% Flux control ring, push and fire ordnance onto the opposing team's Capacitor, and engage nearby enemy defenders across lanes.",
+          "Live Capacitor % Top Banner & Uncluttered Center Ring: Updated the Fracture top status banner to show live friendly vs enemy Capacitor health percentages alongside match time and +35% hold status, and removed the lower center ship-count sub-label that sat above the circular minimap.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 228,
       versionTag = "v1.0.228 // BUILD #228",
       releaseDate = "Dec 4, 2026",
       headline = "Master 2048x2048 Fracture Station Artwork, Exact 1:1 Landmark Alignment & Non-Obscuring Live Tactical Overlays",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2048 STATION ART",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
