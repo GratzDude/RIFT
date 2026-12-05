@@ -1099,18 +1099,18 @@ class RiftGameEngine(
   private var fractureMaskCachedCenterY: Float = 0f
   private val fractureMaskDirX = floatArrayOf(1f, 0.70710677f, 0f, -0.70710677f, -1f, -0.70710677f, 0f, 0.70710677f)
   private val fractureMaskDirY = floatArrayOf(0f, 0.70710677f, 1f, 0.70710677f, 0f, -0.70710677f, -1f, -0.70710677f)
-  var fractureNorthRiftX: Float = 4000f - 2100f * 0.398f
-  var fractureNorthRiftY: Float = 4000f - 2100f * 0.398f
-  var fractureSouthRiftX: Float = 4000f + 2100f * 0.398f
-  var fractureSouthRiftY: Float = 4000f + 2100f * 0.398f
-  val fracturePhaseRiftRadius: Float = 110f
-  val fractureCenterRadius: Float = 310f
+  var fractureNorthRiftX: Float = 4000f - 4200f * 0.398f
+  var fractureNorthRiftY: Float = 4000f - 4200f * 0.398f
+  var fractureSouthRiftX: Float = 4000f + 4200f * 0.398f
+  var fractureSouthRiftY: Float = 4000f + 4200f * 0.398f
+  val fracturePhaseRiftRadius: Float = 185f
+  val fractureCenterRadius: Float = 560f
   val fractureCapacitorMaxHp: Float = 25000f
-  var fractureWestCapacitorX: Float = 4000f - 2100f * 0.68f
+  var fractureWestCapacitorX: Float = 4000f - 4200f * 0.813f
   var fractureWestCapacitorY: Float = 4000f
-  var fractureEastCapacitorX: Float = 4000f + 2100f * 0.68f
+  var fractureEastCapacitorX: Float = 4000f + 4200f * 0.813f
   var fractureEastCapacitorY: Float = 4000f
-  val fractureCapacitorRadius: Float = 135f
+  val fractureCapacitorRadius: Float = 230f
   var fractureWestCapacitorHp: Float = fractureCapacitorMaxHp
   var fractureEastCapacitorHp: Float = fractureCapacitorMaxHp
   var fractureHolderFreq: Int = -1 // -1 = neutral/contested, 0 = West, 1 = East
@@ -1952,7 +1952,7 @@ class RiftGameEngine(
   fun updateDynamicArenaGeometryForShipCount(totalShips: Int, regenerateObstacles: Boolean = false) {
     val targetR =
       if (isFractureRulesActive()) {
-        2100f
+        4200f
       } else {
         computeTargetArenaRadius(totalShips)
       }
@@ -3273,9 +3273,9 @@ class RiftGameEngine(
     fractureNorthRiftY = arenaCenterY - arenaRadius * 0.398f
     fractureSouthRiftX = arenaCenterX + arenaRadius * 0.398f
     fractureSouthRiftY = arenaCenterY + arenaRadius * 0.398f
-    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.68f
+    fractureWestCapacitorX = arenaCenterX - arenaRadius * 0.813f
     fractureWestCapacitorY = arenaCenterY
-    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.68f
+    fractureEastCapacitorX = arenaCenterX + arenaRadius * 0.813f
     fractureEastCapacitorY = arenaCenterY
   }
 
@@ -3910,21 +3910,22 @@ class RiftGameEngine(
       walls.add(wall)
     }
 
-    // 1. 4 Central Choke-Flank Bulkheads (2 West, 2 East) flanking the North/South approaches to the 310f Center Flux Ring
-    val chokeOffsetX = 290f
-    val chokeOffsetY = 475f
-    val chokeW = 240f
-    val chokeH = 64f
-    addSymmetricBulkhead(cx - chokeOffsetX, cy - chokeOffsetY, chokeW, chokeH) // West-North choke-flank
-    addSymmetricBulkhead(cx - chokeOffsetX, cy + chokeOffsetY, chokeW, chokeH) // West-South choke-flank
-    addSymmetricBulkhead(cx + chokeOffsetX, cy - chokeOffsetY, chokeW, chokeH) // East-North choke-flank
-    addSymmetricBulkhead(cx + chokeOffsetX, cy + chokeOffsetY, chokeW, chokeH) // East-South choke-flank
+    // 1. 4 Outer Mid-Flank Cover Bulkheads (2 West, 2 East) positioned well outside the wide-open
+    //    `fractureCenterRadius * 1.48f` (828.8f) center ring so N, S, E, W, and all diagonals enter freely.
+    val flankOffsetX = arenaRadius * 0.29f // 1218f at 4200f radius
+    val flankOffsetY = arenaRadius * 0.44f // 1848f at 4200f radius
+    val flankW = 340f
+    val flankH = 96f
+    addSymmetricBulkhead(cx - flankOffsetX, cy - flankOffsetY, flankW, flankH) // West-North flank cover
+    addSymmetricBulkhead(cx - flankOffsetX, cy + flankOffsetY, flankW, flankH) // West-South flank cover
+    addSymmetricBulkhead(cx + flankOffsetX, cy - flankOffsetY, flankW, flankH) // East-North flank cover
+    addSymmetricBulkhead(cx + flankOffsetX, cy + flankOffsetY, flankW, flankH) // East-South flank cover
 
-    // 2. 2 Forward Base-Shield Bulkheads (1 West, 1 East) in front of the West/East Capacitors (+/-0.68R = +/-1428f)
-    // Leaves wide top, center, and bottom attack lanes plus a generous Capacitor firing pocket
-    val baseShieldOffsetX = (arenaRadius * 0.514f).coerceIn(960f, 1140f) // 1079.4f at 2100f radius
-    val baseShieldW = 64f
-    val baseShieldH = 250f
+    // 2. 2 Forward Base-Shield Bulkheads (1 West, 1 East) scaled for 2x arena, clear of +/-0.635R spawn mouths
+    //    and +/-0.813R Capacitor bays while preserving wide top, center, and bottom attack lanes.
+    val baseShieldOffsetX = (arenaRadius * 0.50f).coerceIn(1800f, 2250f) // 2100f at 4200f radius
+    val baseShieldW = 96f
+    val baseShieldH = 420f
     addSymmetricBulkhead(cx - baseShieldOffsetX, cy, baseShieldW, baseShieldH) // West base-shield
     addSymmetricBulkhead(cx + baseShieldOffsetX, cy, baseShieldW, baseShieldH) // East base-shield
   }
@@ -4037,10 +4038,10 @@ class RiftGameEngine(
   }
 
   /**
-   * Solid circular outer hull radius for the Fracture playfield (`arenaRadius - 64f`).
+   * Solid circular outer hull radius for the Fracture playfield (`arenaRadius - 128f` = `4072f` at 2x scale).
    * Keeps ships and ordnance contained inside the circular containment collar without any outer Rift storm wall.
    */
-  fun fractureOuterHullRadius(): Float = (arenaRadius - 64f).coerceAtLeast(600f)
+  fun fractureOuterHullRadius(): Float = (arenaRadius - 128f).coerceAtLeast(600f)
 
   /**
    * Populates (once per bitmap/arena geometry) a deterministic `256 x 256` alpha-mask occupancy grid
@@ -4085,17 +4086,17 @@ class RiftGameEngine(
     val minWorldY = cy - r
     val worldSpan = r * 2f
 
-    // Protected navigable objective pockets (never blocked even if artwork decor overlaps)
-    val centerClearR = fractureCenterRadius * 1.18f
+    // Protected navigable objective pockets (zero walls around the wide-open center ring; open Capacitor bays, Rifts & Gates)
+    val centerClearR = fractureCenterRadius * 1.48f
     val centerClearR2 = centerClearR * centerClearR
     val capClearR = fractureCapacitorRadius * 1.55f
     val capClearR2 = capClearR * capClearR
     val riftClearR = fracturePhaseRiftRadius * 1.45f
     val riftClearR2 = riftClearR * riftClearR
-    val gateClearR = 220f
+    val gateClearR = 320f
     val gateClearR2 = gateClearR * gateClearR
-    val westGateX = cx - r * 0.76f
-    val eastGateX = cx + r * 0.76f
+    val westGateX = cx - r * 0.635f
+    val eastGateX = cx + r * 0.635f
 
     for (gy in 0 until gridSize) {
       val py = (((gy + 0.5f) / gridSize) * bmpH).toInt().coerceIn(0, bmpH - 1)
@@ -4252,10 +4253,21 @@ class RiftGameEngine(
     wallMargin: Float = 52f,
     riftMargin: Float = 58f,
   ): Boolean {
-    if (hypot(cx - arenaCenterX, cy - arenaCenterY) + wallMargin > arenaRadius) return false
+    val effectiveWallMargin = wallMargin.coerceAtLeast(64f)
+    val maxBoundR = if (isFractureRulesActive()) fractureOuterHullRadius() else arenaRadius
+    if (hypot(cx - arenaCenterX, cy - arenaCenterY) + effectiveWallMargin > maxBoundR) return false
     if (isInsideSafeZone(cx, cy)) return false
-    if (circleIntersectsWalls(cx, cy, wallMargin)) return false
+    if (circleIntersectsWalls(cx, cy, effectiveWallMargin)) return false
     if (circleIntersectsActiveAnomalies(cx, cy, riftMargin)) return false
+    if (isFractureRulesActive()) {
+      val phaseRiftExclusion = fracturePhaseRiftRadius + riftMargin + 80f
+      if (hypot(cx - fractureNorthRiftX, cy - fractureNorthRiftY) < phaseRiftExclusion) return false
+      if (hypot(cx - fractureSouthRiftX, cy - fractureSouthRiftY) < phaseRiftExclusion) return false
+      val capExclusion = fractureCapacitorRadius + wallMargin + 120f
+      if (hypot(cx - fractureWestCapacitorX, cy - fractureWestCapacitorY) < capExclusion) return false
+      if (hypot(cx - fractureEastCapacitorX, cy - fractureEastCapacitorY) < capExclusion) return false
+      if (hypot(cx - arenaCenterX, cy - arenaCenterY) < fractureCenterRadius + 90f) return false
+    }
     return true
   }
 
@@ -4272,10 +4284,12 @@ class RiftGameEngine(
         }
       }
     }
-    val maxSpawnR = (arenaRadius - 180f).coerceAtLeast(680f)
+    val minDist = if (isFractureRulesActive()) fractureCenterRadius + 140f else 620f
+    val boundR = if (isFractureRulesActive()) fractureOuterHullRadius() else arenaRadius
+    val maxSpawnR = (boundR - 180f).coerceAtLeast(minDist + 200f)
     for (attempt in 0 until 48) {
       val ang = (attempt / 48f) * (PI.toFloat() * 2f)
-      val dist = 620f + (attempt % 6) * ((maxSpawnR - 620f) / 6f)
+      val dist = minDist + (attempt % 6) * ((maxSpawnR - minDist) / 6f)
       val candX = arenaCenterX + cos(ang) * dist
       val candY = arenaCenterY + sin(ang) * dist
       if (isClearCrateSpawnPosition(candX, candY)) {
@@ -4529,6 +4543,22 @@ class RiftGameEngine(
         }
       }
       return forwardBaseX to (baseY + (if (freq == 0) -140f else 140f))
+    }
+    if (isFractureRulesActive()) {
+      val gateOffset = arenaRadius * 0.635f
+      val baseX = if (freq == 0) arenaCenterX - gateOffset else arenaCenterX + gateOffset
+      val baseY = arenaCenterY
+      val minCapDist = fractureCapacitorRadius + 120f
+      for (attempt in 0 until 28) {
+        val x = baseX + (Random.nextFloat() - 0.5f) * 220f
+        val y = baseY + (Random.nextFloat() - 0.5f) * 420f
+        val clearWestCap = hypot(x - fractureWestCapacitorX, y - fractureWestCapacitorY) > minCapDist
+        val clearEastCap = hypot(x - fractureEastCapacitorX, y - fractureEastCapacitorY) > minCapDist
+        if (clearWestCap && clearEastCap && !circleIntersectsWalls(x, y, 46f)) {
+          return x to y
+        }
+      }
+      return baseX to baseY
     }
     val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
     val baseX = if (freq == 0) arenaCenterX - gateOffset else arenaCenterX + gateOffset
@@ -6669,6 +6699,18 @@ class RiftGameEngine(
           onPrizeToast("CANNOT ANCHOR STASIS OVER SAFE ZONE PERIMETER")
         }
         return
+      }
+      if (isFractureRulesActive()) {
+        val minCapClearance = bubbleR + fractureCapacitorRadius + 60f
+        val distWestCap = hypot(anchorX - fractureWestCapacitorX, anchorY - fractureWestCapacitorY)
+        val distEastCap = hypot(anchorX - fractureEastCapacitorX, anchorY - fractureEastCapacitorY)
+        if (distWestCap < minCapClearance || distEastCap < minCapClearance) {
+          if (ship.isLocalPlayer) {
+            sfx.playMutedClick()
+            onPrizeToast("CANNOT ANCHOR STASIS OVER CAPACITOR CORE")
+          }
+          return
+        }
       }
       if (cost > 0f) selfDrainFlux(ship, cost)
       ship.bombTimer = spec.bombCooldown
@@ -12224,6 +12266,25 @@ class RiftGameEngine(
         }
       }
 
+      // C2. Eclipse Stasis Dome Two-Way Boundary Stop (blocks beams crossing into OR out of any Stasis Dome)
+      for (ib in interdictorBubbles) {
+        val fx = startX - ib.x
+        val fy = startY - ib.y
+        val a = segDx * segDx + segDy * segDy
+        if (a <= 0.0001f) continue
+        val b = 2f * (fx * segDx + fy * segDy)
+        val c = fx * fx + fy * fy - ib.radius * ib.radius
+        val disc = b * b - 4f * a * c
+        if (disc >= 0f) {
+          val sqrtDisc = sqrt(disc)
+          val tHit = if (c <= 0f) (-b + sqrtDisc) / (2f * a) else (-b - sqrtDisc) / (2f * a)
+          if (tHit in 0f..bestT) {
+            bestT = tHit
+            hitKind = 5
+          }
+        }
+      }
+
       // D. Stasis Brig Reactor Core (when imprisoned in Stasis Breach)
       if (isStasisBreachRulesActive() && ship.isInStasisBrig) {
         val targetBrigFreq = if (ship.freq == 0) 1 else 0
@@ -12237,17 +12298,19 @@ class RiftGameEngine(
         }
       }
 
-      // D2. Fracture Enemy Team Capacitor Core
+      // D2. Fracture Enemy Team Capacitor Core (blocked by two-way Stasis Dome boundary)
       var hitCapacitorFreq = -1
       if (isFractureRulesActive() && (ship.freq == 0 || ship.freq == 1)) {
         val targetCapFreq = if (ship.freq == 0) 1 else 0
         val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
         val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
-        val capT = rayCircleFirstT(capX, capY, fractureCapacitorRadius + beamWidth * 0.45f)
-        if (capT != null && capT < bestT) {
-          bestT = capT
-          hitKind = 6
-          hitCapacitorFreq = targetCapFreq
+        if (!isBlockedByStasisBoundary(ship.x, ship.y, capX, capY)) {
+          val capT = rayCircleFirstT(capX, capY, fractureCapacitorRadius + beamWidth * 0.45f)
+          if (capT != null && capT < bestT) {
+            bestT = capT
+            hitKind = 6
+            hitCapacitorFreq = targetCapFreq
+          }
         }
       }
 
@@ -12264,14 +12327,15 @@ class RiftGameEngine(
         }
       }
 
-      // F. Hostile Ships (strictly stops on the VERY FIRST ship hit — zero penetration!)
+      // F. Hostile Ships (strictly stops on the VERY FIRST ship hit — zero penetration & blocked by Stasis boundary!)
       for (cand in ships) {
         if (
           cand.id != ship.id &&
             !(isInLobbyStaging && cand.isLocalPlayer) &&
             !areAllied(ship, cand) &&
             cand.respawnTimer <= 0f &&
-            !isInsideSafeZone(cand.x, cand.y)
+            !isInsideSafeZone(cand.x, cand.y) &&
+            !isBlockedByStasisBoundary(ship.x, ship.y, cand.x, cand.y)
         ) {
           val sT = rayCircleFirstT(cand.x, cand.y, cand.radius + beamWidth * 0.45f)
           if (sT != null && sT < bestT) {
@@ -12388,7 +12452,7 @@ class RiftGameEngine(
           }
           val dx = cand.x - ship.x
           val dy = cand.y - ship.y
-          if (hypot(dx, dy) <= auraR + cand.radius) {
+          if (hypot(dx, dy) <= auraR + cand.radius && !isBlockedByStasisBoundary(ship.x, ship.y, cand.x, cand.y)) {
             applyProjectileDamage(
               target = cand,
               attackerId = ship.id,
@@ -12797,7 +12861,11 @@ class RiftGameEngine(
             (isTeamBasedRankedMode() && s.freq == zone.ownerFreq)
         if (!isAlliedToZone) continue
         if (hypot(s.x - zone.x, s.y - zone.y) <= zone.radius) {
-          s.flux = min(s.maxFlux, s.flux + zone.regenPerSec * dt)
+          val inFractureCenterRing =
+            isFractureRulesActive() &&
+              hypot(s.x - arenaCenterX, s.y - arenaCenterY) <= fractureCenterRadius * 1.15f
+          val conduitScale = if (inFractureCenterRing) 0.40f else 1.0f
+          s.flux = min(s.maxFlux, s.flux + zone.regenPerSec * conduitScale * dt)
         }
       }
     }
@@ -14098,18 +14166,20 @@ class RiftGameEngine(
         if (jailHandled) continue
       }
 
-      // FRACTURE: Opposing team bullets damage enemy Capacitor
+      // FRACTURE: Opposing team bullets damage enemy Capacitor (strictly blocked by Stasis Dome boundary)
       if (isFractureRulesActive() && (b.freq == 0 || b.freq == 1)) {
         val targetCapFreq = if (b.freq == 0) 1 else 0
         val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
         val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
         if (hypot(b.x - capX, b.y - capY) <= fractureCapacitorRadius + 10f) {
           val shooter = ships.firstOrNull { it.id == b.ownerId }
-          damageFractureCapacitor(
-            targetTeamFreq = targetCapFreq,
-            attacker = shooter,
-            rawDamage = b.damage,
-          )
+          if (!isBlockedByStasisBoundary(b.x, b.y, capX, capY)) {
+            damageFractureCapacitor(
+              targetTeamFreq = targetCapFreq,
+              attacker = shooter,
+              rawDamage = b.damage,
+            )
+          }
           bullets.removeAt(i)
           continue
         }
@@ -14689,18 +14759,20 @@ class RiftGameEngine(
         if (bombJailHandled) continue
       }
 
-      // FRACTURE: Opposing team bombs/missiles/chakrams damage enemy Capacitor
+      // FRACTURE: Opposing team bombs/missiles/chakrams damage enemy Capacitor (strictly blocked by Stasis Dome boundary)
       if (isFractureRulesActive() && (b.freq == 0 || b.freq == 1)) {
         val targetCapFreq = if (b.freq == 0) 1 else 0
         val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
         val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
         if (hypot(b.x - capX, b.y - capY) <= fractureCapacitorRadius + b.radius) {
           val shooter = ships.firstOrNull { it.id == b.ownerId }
-          damageFractureCapacitor(
-            targetTeamFreq = targetCapFreq,
-            attacker = shooter,
-            rawDamage = b.damage,
-          )
+          if (!isBlockedByStasisBoundary(b.x, b.y, capX, capY)) {
+            damageFractureCapacitor(
+              targetTeamFreq = targetCapFreq,
+              attacker = shooter,
+              rawDamage = b.damage,
+            )
+          }
           spawnExplosion(b.x, b.y, if (targetCapFreq == 0) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B"))
           bombs.removeAt(i)
           continue
@@ -14774,7 +14846,7 @@ class RiftGameEngine(
             for (victim in ships) {
               if (!(isInLobbyStaging && victim.isLocalPlayer) && !isBombAlliedWithShip(b, victim) && victim.respawnTimer <= 0f && !isInsideSafeZone(victim.x, victim.y)) {
                 val d = hypot(victim.x - b.x, victim.y - b.y)
-                if (d <= blastRadius) {
+                if (d <= blastRadius && !isBlockedByStasisBoundary(b.x, b.y, victim.x, victim.y)) {
                   val incAngle = atan2(b.y - victim.y, b.x - victim.x)
                   val scale = if (victim.id == s.id || b.type == "EMP") 1.0f else 0.65f
                   applyProjectileDamage(
@@ -14802,7 +14874,9 @@ class RiftGameEngine(
               val targetCapFreq = if (b.freq == 0) 1 else 0
               val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
               val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
-              if (hypot(b.x - capX, b.y - capY) <= blastRadius + fractureCapacitorRadius) {
+              if (hypot(b.x - capX, b.y - capY) <= blastRadius + fractureCapacitorRadius &&
+                !isBlockedByStasisBoundary(b.x, b.y, capX, capY)
+              ) {
                 val shooter = ships.firstOrNull { it.id == b.ownerId }
                 damageFractureCapacitor(
                   targetTeamFreq = targetCapFreq,
@@ -14988,18 +15062,20 @@ class RiftGameEngine(
       }
       if (droneSoaked) continue
 
-      // FRACTURE: Opposing team swarm drones damage enemy Capacitor
+      // FRACTURE: Opposing team swarm drones damage enemy Capacitor (strictly blocked by Stasis Dome boundary)
       if (isFractureRulesActive() && (dr.freq == 0 || dr.freq == 1)) {
         val targetCapFreq = if (dr.freq == 0) 1 else 0
         val capX = if (targetCapFreq == 1) fractureEastCapacitorX else fractureWestCapacitorX
         val capY = if (targetCapFreq == 1) fractureEastCapacitorY else fractureWestCapacitorY
         if (hypot(dr.x - capX, dr.y - capY) <= fractureCapacitorRadius + 18f) {
           val shooter = ships.firstOrNull { it.id == dr.ownerId }
-          damageFractureCapacitor(
-            targetTeamFreq = targetCapFreq,
-            attacker = shooter,
-            rawDamage = dr.damage,
-          )
+          if (!isBlockedByStasisBoundary(dr.x, dr.y, capX, capY)) {
+            damageFractureCapacitor(
+              targetTeamFreq = targetCapFreq,
+              attacker = shooter,
+              rawDamage = dr.damage,
+            )
+          }
           shockwaves.add(ShockwaveEntity(dr.x, dr.y, 12f, 110f, Color.parseColor("#00F5D4")))
           spawnExplosion(dr.x, dr.y, Color.parseColor("#00F5D4"))
           swarmDrones.removeAt(drIdx)
@@ -15207,6 +15283,26 @@ class RiftGameEngine(
     stepFractureMode(rawDt)
   }
 
+  /**
+   * Strict two-way Stasis Dome containment boundary check: returns `true` whenever an active
+   * Eclipse `INTERDICTOR_DOME` contains either the source or the target while the other lies outside,
+   * preventing pilots inside Stasis safety from damaging outside ships or Fracture Capacitors.
+   */
+  fun isBlockedByStasisBoundary(
+    sourceX: Float,
+    sourceY: Float,
+    targetX: Float,
+    targetY: Float,
+  ): Boolean {
+    for (i in 0 until interdictorBubbles.size) {
+      val ib = interdictorBubbles[i]
+      val srcInside = hypot(sourceX - ib.x, sourceY - ib.y) <= ib.radius
+      val tgtInside = hypot(targetX - ib.x, targetY - ib.y) <= ib.radius
+      if (srcInside != tgtInside) return true
+    }
+    return false
+  }
+
   fun damageFractureCapacitor(
     targetTeamFreq: Int,
     attacker: ShipEntity?,
@@ -15218,6 +15314,7 @@ class RiftGameEngine(
 
     val capX = if (targetTeamFreq == 0) fractureWestCapacitorX else fractureEastCapacitorX
     val capY = if (targetTeamFreq == 0) fractureWestCapacitorY else fractureEastCapacitorY
+    if (attacker != null && isBlockedByStasisBoundary(attacker.x, attacker.y, capX, capY)) return
     val capCol = if (targetTeamFreq == 0) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B")
     if (targetTeamFreq == 0) {
       fractureWestCapacitorHp = max(0f, fractureWestCapacitorHp - rawDamage)

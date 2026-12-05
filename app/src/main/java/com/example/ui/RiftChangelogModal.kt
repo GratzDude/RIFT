@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 235
+const val CURRENT_RIFT_BUILD_VERSION = 236
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 236,
+      versionTag = "v1.0.236 // BUILD #236",
+      releaseDate = "Dec 5, 2026",
+      headline = "2x Fracture Scale (4200f), Wide-Open Center Ring with Blue Rift Core, Exact Capacitor Bay Alignment, Crate Clear-Zones & Stasis/Conduit Anti-Exploit Balance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "2x Fracture Arena Footprint & Exact Landmark Alignment: Doubled Fracture's playfield radius to 4200f (4072f outer hull containment, 560f Center Flux Ring, 230f West and East Capacitors seated at +/-0.813R, 185f offset NW/SE Phase Rifts, and +/-0.635R team gate spawns) to open up corridor skirmishes and stop cross-map sniping.",
+          "Wide-Open Center Ring with Blue Rift Centerpiece & Crate Clear-Zones: Cleared all perimeter walls around the 560f center ring (1.48x circular clearance in both High-Graphics alpha-mask and Low-Graphics fallback), rendered the swirling Blue Rift Core at true center, and barred supply crates from spawning on bulkheads, Phase Rifts, Capacitors, or inside the Center Ring.",
+          "Eclipse Stasis & Solaris Conduit Anti-Exploit Balance: Blocked Eclipse Stasis Dome placement over Fracture Capacitors, enforced strict two-way Stasis boundary blocking across beams, splash, Plasma Shield, and Capacitor damage so pilots cannot shoot out of Stasis safety, and scaled Solaris Flux Conduit healing to 40% inside the +35% Center Flux Ring while preserving 100% rate outside.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 235,
       versionTag = "v1.0.235 // BUILD #235",
       releaseDate = "Dec 5, 2026",
       headline = "Cutout Fracture Station Playfield Asset with SubSpace 1:1 Alpha-Mask Collision & Clean Low-Graphics Fallback",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STATION MASK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

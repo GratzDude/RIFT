@@ -3616,7 +3616,7 @@ class RiftArenaView(
 
       // Rotating inner containment brackets
       arcRect.set(capX - capR * 0.78f, capY - capR * 0.78f, capX + capR * 0.78f, capY + capR * 0.78f)
-      anomalyRingPaint.strokeWidth = 4.2f
+      anomalyRingPaint.strokeWidth = 5.0f
       anomalyRingPaint.color = secondaryCapCol
       val capSpin = (tSec * (if (capTeam == 0) 48f else -48f)) % 360f
       canvas.drawArc(arcRect, capSpin, 70f, false, anomalyRingPaint)
@@ -3625,8 +3625,8 @@ class RiftArenaView(
 
       // Outer 360-degree Health Ring
       arcRect.set(capX - capR, capY - capR, capX + capR, capY + capR)
-      anomalyRingPaint.strokeWidth = 9.0f
-      anomalyRingPaint.color = Color.argb(125, 10, 16, 30)
+      anomalyRingPaint.strokeWidth = 11.0f
+      anomalyRingPaint.color = Color.argb(135, 10, 16, 30)
       canvas.drawCircle(capX, capY, capR, anomalyRingPaint)
       anomalyRingPaint.color = primaryCapCol
       canvas.drawArc(arcRect, -90f, 360f * hpFrac, false, anomalyRingPaint)
@@ -3635,14 +3635,14 @@ class RiftArenaView(
         canvas = canvas,
         text = if (capTeam == 0) "WEST CORE • $hpPct%" else "EAST CORE • $hpPct%",
         worldX = capX,
-        worldY = capY - capR - 22f,
+        worldY = capY - capR - 28f,
         fillColor = primaryCapCol,
         worldScale = curWorldScale,
-        sizeMultiplier = 1.06f,
+        sizeMultiplier = 1.08f,
       )
     }
 
-    // 3. Clean Contested Center `+35%` Flux Control Ring (`fractureCenterRadius = 310f`, 0 point ticks)
+    // 3. Wide-Open Contested Center `+35%` Flux Control Ring (`fractureCenterRadius = 560f`) with Blue Rift Centerpiece
     val ringR = engine.fractureCenterRadius
     val boostR = ringR * 1.15f
     if (cx + boostR >= viewLeft - 90f && cx - boostR <= viewRight + 90f &&
@@ -3655,17 +3655,17 @@ class RiftArenaView(
           contested -> Color.rgb(250, 204, 21)
           holder == 0 -> Color.rgb(0, 245, 212)
           holder == 1 -> Color.rgb(245, 158, 11)
-          else -> Color.rgb(250, 204, 21)
+          else -> Color.rgb(56, 189, 248)
         }
       val secondaryCol =
         when {
           contested -> Color.rgb(245, 158, 11)
           holder == 0 -> Color.rgb(56, 189, 248)
           holder == 1 -> Color.rgb(251, 146, 60)
-          else -> Color.rgb(245, 158, 11)
+          else -> Color.rgb(0, 245, 212)
         }
 
-      // Soft translucent Flux field fill
+      // Soft translucent Flux field fill across the wide-open 560f control ring (zero walls around perimeter)
       anomalyFillPaint.color =
         Color.argb(
           if (holder != -1 || contested) (24 + (14 * pulse).toInt()).coerceIn(18, 42) else 16,
@@ -3675,18 +3675,56 @@ class RiftArenaView(
         )
       canvas.drawCircle(cx, cy, ringR, anomalyFillPaint)
 
+      // Blue Rift Centerpiece anchored at true center `(cx, cy)` (`fractureCenterRadius * 0.42f`)
+      val blueRiftR = ringR * 0.42f
+      RiftPlayfieldEntityRenderer.drawVolumetricContainmentField(
+        canvas = canvas,
+        cx = cx,
+        cy = cy,
+        radius = blueRiftR * 1.12f,
+        timeSec = tSec * 0.95f,
+        outerColor = Color.rgb(56, 189, 248),
+        midColor = Color.rgb(0, 245, 212),
+        coreColor = Color.WHITE,
+        opacity = 0.72f,
+        turbulence = 0.85f,
+        glowIntensity = 1.08f,
+        borderWeight = 1.05f,
+      )
+      RiftSpriteBaker.draw3dPlayfieldRift(
+        canvas = canvas,
+        type = AnomalyType.PHASE_RIFT_A,
+        cx = cx,
+        cy = cy,
+        radius = blueRiftR,
+        spinAngle = tSec * 1.65f,
+        fadeAlpha = 0.96f,
+        parallaxOffsetX = 0f,
+        parallaxOffsetY = 0f,
+      )
+      val coreRingR = blueRiftR * (1.04f + 0.04f * pulse)
+      anomalyRingPaint.strokeWidth = 3.4f
+      anomalyRingPaint.color = Color.argb(195, 56, 189, 248)
+      canvas.drawCircle(cx, cy, coreRingR, anomalyRingPaint)
+      arcRect.set(cx - blueRiftR * 0.82f, cy - blueRiftR * 0.82f, cx + blueRiftR * 0.82f, cy + blueRiftR * 0.82f)
+      anomalyRingPaint.strokeWidth = 2.8f
+      anomalyRingPaint.color = Color.argb(215, 125, 211, 252)
+      val blueCoreSpin = (-tSec * 64f) % 360f
+      canvas.drawArc(arcRect, blueCoreSpin, 88f, false, anomalyRingPaint)
+      canvas.drawArc(arcRect, blueCoreSpin + 180f, 88f, false, anomalyRingPaint)
+
       // Dark outer collar + crisp tactical ring boundary
-      anomalyRingPaint.strokeWidth = 9.5f
+      anomalyRingPaint.strokeWidth = 11.0f
       anomalyRingPaint.color = Color.argb(180, 5, 10, 20)
       canvas.drawCircle(cx, cy, ringR, anomalyRingPaint)
 
-      anomalyRingPaint.strokeWidth = 3.8f
+      anomalyRingPaint.strokeWidth = 4.4f
       anomalyRingPaint.color = primaryCol
       canvas.drawCircle(cx, cy, ringR, anomalyRingPaint)
 
       // Rotating capture/hold perimeter arcs
       arcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
-      anomalyRingPaint.strokeWidth = if (contested) 5.6f else 4.8f
+      anomalyRingPaint.strokeWidth = if (contested) 6.2f else 5.4f
       anomalyRingPaint.color = if (contested) Color.WHITE else secondaryCol
       val spinDeg = (tSec * (if (contested) 72f else 48f)) % 360f
       canvas.drawArc(arcRect, spinDeg, 64f, false, anomalyRingPaint)
@@ -3694,7 +3732,7 @@ class RiftArenaView(
 
       // Subtle outer `+35%` aura ring when held by either team
       if (holder == 0 || holder == 1) {
-        anomalyRingPaint.strokeWidth = 2.6f
+        anomalyRingPaint.strokeWidth = 3.0f
         anomalyRingPaint.color =
           Color.argb(
             (95 + (55 * pulse).toInt()).coerceIn(75, 175),
@@ -3710,14 +3748,14 @@ class RiftArenaView(
         canvas = canvas,
         text = statusLabel,
         worldX = cx,
-        worldY = cy - ringR - 24f,
+        worldY = cy - ringR - 30f,
         fillColor = primaryCol,
         worldScale = curWorldScale,
-        sizeMultiplier = 1.06f,
+        sizeMultiplier = 1.08f,
       )
     }
 
-    // 4. Linked Offset Phase A (NW) & Phase B (SE) Portals
+    // 4. Linked Offset Phase A (NW) & Phase B (SE) Portals (`fracturePhaseRiftRadius = 185f`)
     val portalR = engine.fracturePhaseRiftRadius
     for (portalIdx in 0..1) {
       val px = if (portalIdx == 0) nx else sx
@@ -3742,11 +3780,11 @@ class RiftArenaView(
       )
       // Animated dual portal stabilizer rings
       val outerAnimR = portalR * (0.94f + 0.06f * pulse)
-      anomalyRingPaint.strokeWidth = 3.0f
+      anomalyRingPaint.strokeWidth = 3.8f
       anomalyRingPaint.color = Color.argb(190, 45, 212, 191)
       canvas.drawCircle(px, py, outerAnimR, anomalyRingPaint)
       arcRect.set(px - portalR * 0.72f, py - portalR * 0.72f, px + portalR * 0.72f, py + portalR * 0.72f)
-      anomalyRingPaint.strokeWidth = 2.4f
+      anomalyRingPaint.strokeWidth = 3.0f
       anomalyRingPaint.color = Color.argb(215, 125, 211, 252)
       val arcBase = (tSec * 92f * spinDir) % 360f
       canvas.drawArc(arcRect, arcBase, 110f, false, anomalyRingPaint)
@@ -3756,10 +3794,10 @@ class RiftArenaView(
         canvas = canvas,
         text = if (portalIdx == 0) "PHASE A" else "PHASE B",
         worldX = px,
-        worldY = py - portalR - 18f,
+        worldY = py - portalR - 24f,
         fillColor = Color.rgb(45, 212, 191),
         worldScale = curWorldScale,
-        sizeMultiplier = 1.02f,
+        sizeMultiplier = 1.04f,
       )
     }
 
