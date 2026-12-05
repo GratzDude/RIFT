@@ -9167,6 +9167,7 @@ class RiftGameEngine(
     sourceIsHuman: Boolean = false,
   ) {
     if (target.respawnTimer > 0f || target.phaseShieldTimer > 0f || target.phaseDashTimer > 0f) return
+    if (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f) return
     if (isInsideSafeZone(target.x, target.y)) return
     target.naniteStacks = (target.naniteStacks + 1).coerceAtMost(6)
     target.naniteTimerSec = 3.5f
@@ -9192,6 +9193,7 @@ class RiftGameEngine(
     isBankShot: Boolean = false,
   ) {
     if (target.respawnTimer > 0f) return
+    if (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f) return
     if (isInLobbyStaging && target.isLocalPlayer) return
     if (isInsideSafeZone(target.x, target.y)) return
 
@@ -9878,6 +9880,18 @@ class RiftGameEngine(
 
     // 2. Mode 2: RIFT_SKIRMISH (or 3v3/5v5 SYNDICATE_WARS) — 3-Minute Rounds, No Respawn Until Round End, 1v1 Escalation
     if (isSkirmishRulesActive()) {
+      if (skirmishReadyCountdownSec > 0f) {
+        // Simultaneous-trade or late-tick elimination while already in between-round Ready-Up: never trap dead
+        spectatingTargetShipId = ""
+        victim.respawnTimer = 0f
+        victim.deathLingerTimer = 0f
+        victim.vx = 0f
+        victim.vy = 0f
+        victim.flux = victim.maxFlux
+        victim.deathX = victim.x
+        victim.deathY = victim.y
+        return
+      }
       victim.respawnTimer = 9999f
       if (victim.freq == 1) {
         skirmishWestKills++
@@ -9889,7 +9903,17 @@ class RiftGameEngine(
       val killTarget =
         currentCustomGame?.scoreCap?.coerceIn(3, 500)
           ?: RiftCalibrationState.skirmishKillTargetPerRound.coerceAtLeast(1)
-      if (eastAlive == 0 || skirmishWestKills >= killTarget) {
+      if (eastAlive == 0 && westAlive == 0) {
+        // Simultaneous trade eliminated both final ships: resolve round cleanly without leaving spectator/death camera stranded
+        val tradeWinnerFreq =
+          when {
+            skirmishWestKills > skirmishEastKills -> 0
+            skirmishEastKills > skirmishWestKills -> 1
+            attacker != null && attacker.freq != victim.freq -> attacker.freq
+            else -> if (victim.freq == 1) 0 else 1
+          }
+        resolveSkirmishRoundWon(winningFreq = tradeWinnerFreq)
+      } else if (eastAlive == 0 || skirmishWestKills >= killTarget) {
         resolveSkirmishRoundWon(winningFreq = 0)
       } else if (westAlive == 0 || skirmishEastKills >= killTarget) {
         resolveSkirmishRoundWon(winningFreq = 1)
@@ -9971,6 +9995,7 @@ class RiftGameEngine(
       } else {
         resetShipLifeTelemetryCounters(s)
       }
+      clearNaniteDebuff(s)
       clearShipToggleBuffs(s, clearSlotIfActive = true)
       s.respawnTimer = 0f
       s.deathLingerTimer = 0f
@@ -9979,9 +10004,41 @@ class RiftGameEngine(
       s.flux = s.maxFlux
       s.vx = 0f
       s.vy = 0f
-      val sp = getSkirmishGateSpawnPosition(s.freq)
-      s.x = sp.first
-      s.y = sp.second
+      s.afterburning = false
+      s.rocketBoostTimer = 0f
+      s.phaseDashTimer = 0f
+      s.empTimer = 0f
+      s.hitFlashTimer = 0f
+      s.hullImpactJoltTimer = 0f
+      s.visualBankRoll = 0f
+      s.barrelRollTimer = 0f
+      s.isInStasisBrig = false
+      s.inSafeZone = false
+      s.wasInSafeZone = false
+      s.isIdleDraining = false
+      s.playfieldIdleTimer = 0f
+      s.safeZoneStayTimer = 0f
+      s.safeZoneLockoutTimer = 0f
+      s.primaryAttackRegenTimer = 0f
+      s.damagedRegenTimer = 0f
+      val rawSpawn = getSkirmishGateSpawnPosition(s.freq)
+      val spawnValid =
+        rawSpawn.first.isFinite() &&
+          rawSpawn.second.isFinite() &&
+          hypot(rawSpawn.first - arenaCenterX, rawSpawn.second - arenaCenterY) < arenaRadius - 48f
+      if (spawnValid) {
+        s.x = rawSpawn.first
+        s.y = rawSpawn.second
+      } else {
+        val fallbackOffset = (arenaRadius * 0.72f).coerceIn(600f, arenaRadius - 96f)
+        s.x = if (s.freq == 0) arenaCenterX - fallbackOffset else arenaCenterX + fallbackOffset
+        s.y = arenaCenterY
+      }
+      s.deathX = s.x
+      s.deathY = s.y
+      s.angle = if (s.freq == 1) PI.toFloat() else 0f
+      s.weaponAngle = s.angle
+      s.prevHeadingForBank = s.angle
       if (s.isHuman && !s.isLocalPlayer) {
         s.netTargetX = s.x
         s.netTargetY = s.y
@@ -10014,10 +10071,14 @@ class RiftGameEngine(
     if (!hasJoinedMatch) {
       skirmishReadyCountdownSec = 0f
       skirmishAbyssalBlend = 0f
+      spectatingTargetShipId = ""
       sfx.setDynamicEscalationTargetBpm(null)
       localPlayer.respawnTimer = 999f
+      localPlayer.deathLingerTimer = 0f
       localPlayer.x = arenaCenterX
       localPlayer.y = arenaCenterY
+      localPlayer.deathX = arenaCenterX
+      localPlayer.deathY = arenaCenterY
       localPlayer.vx = 0f
       localPlayer.vy = 0f
       if (skirmishWestRoundWins >= 2 || skirmishEastRoundWins >= 2) {
@@ -10031,6 +10092,7 @@ class RiftGameEngine(
     }
 
     skirmishReadyCountdownSec = skirmishReadyDurationSec
+    spectatingTargetShipId = ""
     for (s in ships) {
       s.weaponsLocked = true
       s.canFire = false
@@ -10347,6 +10409,7 @@ class RiftGameEngine(
 
   private fun destroyShipFromIdleDrain(target: ShipEntity) {
     if (target.respawnTimer > 0f) return
+    if (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f) return
     val releasedBuffs = countHeldBuffs(target)
     val victimPreDeathBounty = target.bounty
     recordAndResetShipLife(target, endReason = "IDLE_OVERLOAD", minDurationSec = 0.5f)
@@ -10439,6 +10502,7 @@ class RiftGameEngine(
 
   private fun destroyShipFromPlasmaRift(target: ShipEntity) {
     if (target.respawnTimer > 0f) return
+    if (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f) return
     val victimPreDeathBounty = target.bounty
     val releasedBuffs = countHeldBuffs(target)
     recordAndResetShipLife(
@@ -12147,7 +12211,31 @@ class RiftGameEngine(
     // Smooth abyssal-garden visual blend & 10-second between-round Deathmatch Ready-Up countdown
     if (isSkirmishRulesActive()) {
       if (skirmishReadyCountdownSec > 0f) {
+        spectatingTargetShipId = ""
         skirmishReadyCountdownSec = max(0f, skirmishReadyCountdownSec - rawDt)
+        if (hasJoinedMatch && !isInLobbyStaging) {
+          for (s in ships) {
+            if (s.respawnTimer > 0f || s.deathLingerTimer > 0f) {
+              s.respawnTimer = 0f
+              s.deathLingerTimer = 0f
+            }
+            if (
+              !s.x.isFinite() ||
+                !s.y.isFinite() ||
+                hypot(s.x - arenaCenterX, s.y - arenaCenterY) > arenaRadius - 48f
+            ) {
+              val sp = getSkirmishGateSpawnPosition(s.freq)
+              s.x = sp.first
+              s.y = sp.second
+            }
+            s.deathX = s.x
+            s.deathY = s.y
+            s.vx = 0f
+            s.vy = 0f
+            s.afterburning = false
+            s.flux = s.maxFlux
+          }
+        }
         if (skirmishReadyCountdownSec <= 6.5f) {
           sfx.setDynamicEscalationTargetBpm(null)
           skirmishAbyssalBlend = max(0f, skirmishAbyssalBlend - rawDt * 0.28f)
@@ -12155,8 +12243,17 @@ class RiftGameEngine(
         if (skirmishReadyCountdownSec <= 0f) {
           skirmishReadyCountdownSec = 0f
           skirmishAbyssalBlend = 0f
+          spectatingTargetShipId = ""
           sfx.setDynamicEscalationTargetBpm(null)
           for (s in ships) {
+            if (!s.isLocalPlayer || hasJoinedMatch) {
+              s.respawnTimer = 0f
+            }
+            s.deathLingerTimer = 0f
+            s.vx = 0f
+            s.vy = 0f
+            s.deathX = s.x
+            s.deathY = s.y
             s.weaponsLocked = false
             s.canFire = true
             s.weaponState = "ARMED"

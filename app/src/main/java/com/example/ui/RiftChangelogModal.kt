@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 231
+const val CURRENT_RIFT_BUILD_VERSION = 232
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 232,
+      versionTag = "v1.0.232 // BUILD #232",
+      releaseDate = "Dec 5, 2026",
+      headline = "Skirmish Round-End Camera & Backdrop Continuity Fix: Simultaneous Trade & Ready-Up Void Guard",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Skirmish Simultaneous Trade & Ready-Up State Continuity: Guarded Rift Skirmish round-end and between-round Ready-Up transitions so simultaneous final eliminations resolve cleanly, stale spectator targets, death linger timers, nanite stacks, and lingering velocities clear immediately, and all ships stay staged alive at valid West/East gate positions with zero respawn trap.",
+          "Uninterrupted Starfield & Arena Backdrop Framing: Hardened arena camera targeting with zero-allocation ready-up locking and finite arena-envelope bounds checks so the deep-space starfield, nebula, and arena containment visuals never blank out or frame an empty void when switching out of a death or empty spectator state.",
+          "Deterministic Skirmish Transition & Lockstep Verification: Added automated unit coverage for simultaneous-trade round transitions, ready-up camera recovery, countdown arming, and Build #1..#232 version lockstep.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 231,
       versionTag = "v1.0.231 // BUILD #231",
       releaseDate = "Dec 5, 2026",
       headline = "Compact 3v3 Fracture Footprint, Single-Source Trench Wars Bulkheads with Interstitial Breaches, Optional Wireframe/Bulkhead Asset Layering & 3.5s Capacitor Victory Hold",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE 3V3",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

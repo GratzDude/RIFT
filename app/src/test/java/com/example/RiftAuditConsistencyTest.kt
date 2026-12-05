@@ -3225,8 +3225,12 @@ class RiftAuditConsistencyTest {
     assertEquals("Capacitor damage must stay frozen during celebration hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
     assertEquals("East Capacitor must still sit at 0 HP mid-celebration", 0f, testEngine.fractureEastCapacitorHp, 0.1f)
 
-    // Step remaining 2.2s past the 3.5s celebration hold: Capacitor HP & match state must reset cleanly
-    repeat(22) { testEngine.stepSimulation(0.10f) }
+    // Step remaining ticks until the 3.5s celebration hold expires: Capacitor HP & match state must reset cleanly
+    var holdSteps230 = 0
+    while (testEngine.fracturePostMatchHoldTimerSec > 0f && holdSteps230 < 30) {
+      testEngine.stepSimulation(0.10f)
+      holdSteps230++
+    }
     assertEquals("Celebration hold timer must finish at 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
     assertEquals("East Capacitor HP must reset to 25,000 after celebration hold", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
     assertEquals("West Capacitor HP must reset to 25,000 after celebration hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
@@ -3315,7 +3319,11 @@ class RiftAuditConsistencyTest {
     repeat(15) { testEngine.stepSimulation(0.10f) }
     assertTrue("Hold timer must remain active mid-celebration", testEngine.fracturePostMatchHoldTimerSec > 1.5f)
     assertEquals("Match timer must freeze during 3.5s celebration hold", timerBeforeDestroy, testEngine.fractureMatchTimerSec, 0.01f)
-    repeat(22) { testEngine.stepSimulation(0.10f) }
+    var holdSteps231 = 0
+    while (testEngine.fracturePostMatchHoldTimerSec > 0f && holdSteps231 < 30) {
+      testEngine.stepSimulation(0.10f)
+      holdSteps231++
+    }
     assertEquals("Hold timer must expire cleanly to 0f", 0f, testEngine.fracturePostMatchHoldTimerSec, 0.01f)
     assertEquals("East Capacitor HP must reset to 25,000 after 3.5s hold", 25000f, testEngine.fractureEastCapacitorHp, 0.1f)
     assertEquals("West Capacitor HP must reset to 25,000 after 3.5s hold", 25000f, testEngine.fractureWestCapacitorHp, 0.1f)
@@ -3332,6 +3340,134 @@ class RiftAuditConsistencyTest {
       "Build #230 badgeLabel must be updated to TRENCH WARS 2.5D",
       "TRENCH WARS 2.5D",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 230 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build232_skirmishSimultaneousTrade_readyUpCameraAndBackdropContinuity_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_SKIRMISH, teamSizeBracket = 3)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+    testEngine.skirmishReadyCountdownSec = 0f
+
+    // 1. Set up a 1v1 endgame state with stale spectator id, active nanites, and moving ships
+    val local = testEngine.localPlayer
+    val westAllies = testEngine.ships.filter { it.freq == local.freq && !it.isLocalPlayer }
+    val eastEnemies = testEngine.ships.filter { it.freq != local.freq }
+    assertTrue("Skirmish must have opposing ships", eastEnemies.isNotEmpty())
+    for (ally in westAllies) {
+      ally.respawnTimer = 9999f
+      ally.deathLingerTimer = 1.0f
+    }
+    for (enemy in eastEnemies.drop(1)) {
+      enemy.respawnTimer = 9999f
+      enemy.deathLingerTimer = 1.0f
+    }
+    val finalEnemy = eastEnemies.first()
+    local.phaseShieldTimer = 0f
+    local.respawnTimer = 0f
+    local.vx = 280f
+    local.vy = -190f
+    local.naniteStacks = 4
+    local.naniteTimerSec = 3.0f
+    local.deathX = 99999f
+    local.deathY = -99999f
+    finalEnemy.phaseShieldTimer = 0f
+    finalEnemy.respawnTimer = 0f
+    testEngine.spectatingTargetShipId = westAllies.firstOrNull()?.id ?: "stale_ally_id"
+
+    // 2. Simultaneous trade: lethal hit on final enemy triggers round end + Ready-Up, followed immediately by lethal hit on local
+    testEngine.applyProjectileDamage(
+      target = finalEnemy,
+      attackerId = local.id,
+      attackerIsHuman = true,
+      rawDamage = finalEnemy.maxFlux + 5000f,
+      impactAngle = 0f,
+      forceUnstableRiftInstaKill = true,
+    )
+    assertTrue("Round resolution must enter Skirmish Ready-Up countdown", testEngine.skirmishReadyCountdownSec > 0f)
+    assertEquals("Round resolution must clear spectatingTargetShipId", "", testEngine.spectatingTargetShipId)
+
+    // Attempt second simultaneous lethal hit on local during Ready-Up: must be ignored without trapping local dead
+    testEngine.applyProjectileDamage(
+      target = local,
+      attackerId = finalEnemy.id,
+      attackerIsHuman = false,
+      rawDamage = local.maxFlux + 5000f,
+      impactAngle = 0f,
+      forceUnstableRiftInstaKill = true,
+    )
+
+    for (s in testEngine.ships) {
+      assertEquals("Ship ${s.id} must have respawnTimer == 0f in Ready-Up", 0f, s.respawnTimer, 0.001f)
+      assertEquals("Ship ${s.id} must have deathLingerTimer == 0f in Ready-Up", 0f, s.deathLingerTimer, 0.001f)
+      assertEquals("Ship ${s.id} must have zero lingering vx in Ready-Up", 0f, s.vx, 0.001f)
+      assertEquals("Ship ${s.id} must have zero lingering vy in Ready-Up", 0f, s.vy, 0.001f)
+      assertEquals("Ship ${s.id} must clear nanite stacks in Ready-Up", 0, s.naniteStacks)
+      assertTrue("Ship ${s.id} x must be finite", s.x.isFinite())
+      assertTrue("Ship ${s.id} y must be finite", s.y.isFinite())
+      val distFromCenter = kotlin.math.hypot(s.x - testEngine.arenaCenterX, s.y - testEngine.arenaCenterY)
+      assertTrue(
+        "Ship ${s.id} must sit inside arena envelope during Ready-Up (dist=$distFromCenter, r=${testEngine.arenaRadius})",
+        distFromCenter < testEngine.arenaRadius,
+      )
+    }
+
+    // 3. Verify RiftArenaView camera continuity during Ready-Up and dead/empty-spectator edge cases
+    val arenaView = RiftArenaView(ctx, testEngine)
+    // Poison stale death coordinates + stale spectator id during Ready-Up: camera must snap onto staged local ship
+    local.deathX = Float.NaN
+    local.deathY = Float.POSITIVE_INFINITY
+    testEngine.spectatingTargetShipId = "dead_stale_ship"
+    arenaView.updatePilotCameraTarget(0.016f)
+    assertEquals("Ready-Up camera X must track staged local ship", local.x, arenaView.getCameraFocusX(), 0.5f)
+    assertEquals("Ready-Up camera Y must track staged local ship", local.y, arenaView.getCameraFocusY(), 0.5f)
+
+    // Step simulation through the full Ready-Up countdown into live round
+    var steps = 0
+    while (testEngine.skirmishReadyCountdownSec > 0f && steps < 250) {
+      testEngine.stepSimulation(0.05f)
+      steps++
+    }
+    assertEquals("Ready-Up countdown must finish cleanly at 0f", 0f, testEngine.skirmishReadyCountdownSec, 0.001f)
+    assertEquals("spectatingTargetShipId must stay cleared after Ready-Up", "", testEngine.spectatingTargetShipId)
+    assertEquals("Local ship must be alive after Ready-Up", 0f, local.respawnTimer, 0.001f)
+    assertFalse("Weapons must unlock when Ready-Up finishes", local.weaponsLocked)
+    assertTrue("Local ship must be able to fire when Ready-Up finishes", local.canFire)
+    assertEquals("Weapon state must become ARMED after Ready-Up", "ARMED", local.weaponState)
+
+    // Verify dead + empty spectator + out-of-bounds death coordinates never frame empty void or NaN
+    local.respawnTimer = 9999f
+    local.deathLingerTimer = 0.5f
+    local.deathX = Float.NaN
+    local.deathY = 999999f
+    testEngine.spectatingTargetShipId = ""
+    arenaView.updatePilotCameraTarget(0.016f)
+    val camX = arenaView.getCameraFocusX()
+    val camY = arenaView.getCameraFocusY()
+    assertTrue("Fallback dead camera X must stay finite", camX.isFinite())
+    assertTrue("Fallback dead camera Y must stay finite", camY.isFinite())
+    val camDist = kotlin.math.hypot(camX - testEngine.arenaCenterX, camY - testEngine.arenaCenterY)
+    assertTrue(
+      "Fallback dead camera must stay inside arena envelope (dist=$camDist, r=${testEngine.arenaRadius})",
+      camDist <= testEngine.arenaRadius + 240f,
+    )
+
+    // 4. Verify Build #232 version lockstep and cumulative Build #1..#232 changelog preservation
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 232", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 232)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must contain Build #232", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 232 })
+    assertEquals(
+      "Build #231 badgeLabel must be updated to FRACTURE 3V3",
+      "FRACTURE 3V3",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 231 }.badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
   }

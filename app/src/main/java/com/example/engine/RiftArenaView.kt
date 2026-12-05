@@ -1087,6 +1087,9 @@ class RiftArenaView(
 
     val vw = width.toFloat()
     val vh = height.toFloat()
+    if (vw <= 1f || vh <= 1f) {
+      return
+    }
 
     // Native Landscape Enforcement Guard
     if (vh > vw) {
@@ -1131,32 +1134,8 @@ class RiftArenaView(
     val p = engine.localPlayer
     rebuildActiveUtilitySlots(p)
 
-    // Stationary Death Camera or Interactive Living-Teammate Spectator Smooth Follow Camera
-    if (p.respawnTimer > 0f) {
-      val specTarget =
-        if (engine.isActivelySpectatingTeammates()) {
-          engine.getLivingSpectatableTeammates().firstOrNull { it.id == engine.spectatingTargetShipId }
-            ?: engine.getLivingSpectatableTeammates().firstOrNull()
-        } else {
-          null
-        }
-      if (specTarget != null) {
-        val followLerp = (dt * 12f).coerceIn(0.08f, 1f)
-        if (hypot(specTarget.x - camX, specTarget.y - camY) > 1800f) {
-          camX = specTarget.x
-          camY = specTarget.y
-        } else {
-          camX += (specTarget.x - camX) * followLerp
-          camY += (specTarget.y - camY) * followLerp
-        }
-      } else {
-        camX = p.deathX
-        camY = p.deathY
-      }
-    } else {
-      camX = p.x
-      camY = p.y
-    }
+    // Validated Pilot, Ready-Up, Stationary Death, or Teammate Spectator Camera (zero allocations, never empty void)
+    updatePilotCameraTarget(dt)
 
     val tSec = engine.traumaTimeSec
     val monoTimeSec = (android.os.SystemClock.elapsedRealtimeNanos() - arenaStartElapsedNanos) * 1e-9f
@@ -1173,13 +1152,14 @@ class RiftArenaView(
     val pivotScreenY = if (isHubOverwatchMode && overwatchCenterY > 1f) overwatchCenterY else vh * 0.5f
     val fogLockActive = isTeamMatchOverwatchFogLockActive()
     val activeOverwatchZoom = if (fogLockActive) 1.0f else overwatchZoom.coerceIn(1.0f, 6.0f)
-    val worldScale =
+    val rawWorldScale =
       if (isHubOverwatchMode && !fogLockActive) {
         val baseOverwatchScale = computeOverwatchBaseScale(effectiveOverwatchR, engine.arenaRadius)
         baseOverwatchScale * activeOverwatchZoom
       } else {
         engine.effectiveCameraScale()
       }
+    val worldScale = if (rawWorldScale.isFinite() && rawWorldScale > 0.05f) rawWorldScale else 1.0f
     currentRenderWorldScale = worldScale
     overwatchLabelAlphaFactor =
       if (!isHubOverwatchMode || fogLockActive) {
@@ -1188,7 +1168,7 @@ class RiftArenaView(
         ((activeOverwatchZoom - 1.55f) / 0.45f).coerceIn(0f, 1f)
       }
 
-    val effectiveCamX =
+    val rawEffectiveCamX =
       if (isHubOverwatchMode && !fogLockActive) {
         engine.arenaCenterX + overwatchPanWorldX
       } else if (fogLockActive) {
@@ -1196,7 +1176,7 @@ class RiftArenaView(
       } else {
         camX + shakeOffsetX
       }
-    val effectiveCamY =
+    val rawEffectiveCamY =
       if (isHubOverwatchMode && !fogLockActive) {
         engine.arenaCenterY + overwatchPanWorldY
       } else if (fogLockActive) {
@@ -1204,16 +1184,20 @@ class RiftArenaView(
       } else {
         camY + shakeOffsetY
       }
+    val effectiveCamX = if (rawEffectiveCamX.isFinite()) rawEffectiveCamX else engine.arenaCenterX
+    val effectiveCamY = if (rawEffectiveCamY.isFinite()) rawEffectiveCamY else engine.arenaCenterY
     currentRenderCamX = effectiveCamX
     currentRenderCamY = effectiveCamY
     currentRenderPivotX = pivotScreenX
     currentRenderPivotY = pivotScreenY
 
     val clippedToOverwatchCircle = isHubOverwatchMode
-    val bgCamX =
+    val rawBgCamX =
       if (isHubOverwatchMode && !fogLockActive) effectiveCamX + monoTimeSec * 24f else effectiveCamX
-    val bgCamY =
+    val rawBgCamY =
       if (isHubOverwatchMode && !fogLockActive) effectiveCamY + sin(monoTimeSec * 0.16f) * 34f else effectiveCamY
+    val bgCamX = if (rawBgCamX.isFinite()) rawBgCamX else engine.arenaCenterX
+    val bgCamY = if (rawBgCamY.isFinite()) rawBgCamY else engine.arenaCenterY
 
     // [Z-0] Deep Abyssal Space Gradient (#010308 -> #040917) — Zero background lines, grid ticks, or wireframe arcs
     val abyssalBlend = if (isHubOverwatchMode) 0f else engine.skirmishAbyssalBlend.coerceIn(0f, 1f)
@@ -6054,9 +6038,83 @@ class RiftArenaView(
     }
   }
 
+  internal fun getCameraFocusX(): Float = camX
+
+  internal fun getCameraFocusY(): Float = camY
+
+  /**
+   * Zero-allocation pilot/ready-up/spectator camera resolver.
+   * Ensures between-round Skirmish Ready-Up locks directly onto the staged local ship (never stale death coords),
+   * guards non-finite or out-of-bounds death/spectator targets back inside the arena envelope so the deep-space
+   * starfield, nebula, and arena containment/landmarks never frame an empty black void.
+   */
+  internal fun updatePilotCameraTarget(dt: Float) {
+    val p = engine.localPlayer
+    val centerX = engine.arenaCenterX
+    val centerY = engine.arenaCenterY
+    val maxFocusR = engine.arenaRadius + 160f
+
+    fun isInsideArenaEnvelope(x: Float, y: Float): Boolean =
+      x.isFinite() && y.isFinite() && hypot(x - centerX, y - centerY) <= maxFocusR
+
+    val inSkirmishReadyHold = engine.isSkirmishRulesActive() && engine.skirmishReadyCountdownSec > 0f
+    if (inSkirmishReadyHold || p.respawnTimer <= 0f) {
+      if (isInsideArenaEnvelope(p.x, p.y)) {
+        camX = p.x
+        camY = p.y
+      } else {
+        camX = centerX
+        camY = centerY
+      }
+    } else {
+      val specTarget =
+        if (engine.isActivelySpectatingTeammates()) {
+          engine.getLivingSpectatableTeammates().firstOrNull { it.id == engine.spectatingTargetShipId }
+            ?: engine.getLivingSpectatableTeammates().firstOrNull()
+        } else {
+          null
+        }
+      if (specTarget != null && isInsideArenaEnvelope(specTarget.x, specTarget.y)) {
+        val followLerp = (dt * 12f).coerceIn(0.08f, 1f)
+        if (!camX.isFinite() || !camY.isFinite() || hypot(specTarget.x - camX, specTarget.y - camY) > 1800f) {
+          camX = specTarget.x
+          camY = specTarget.y
+        } else {
+          camX += (specTarget.x - camX) * followLerp
+          camY += (specTarget.y - camY) * followLerp
+        }
+      } else if (isInsideArenaEnvelope(p.deathX, p.deathY)) {
+        camX = p.deathX
+        camY = p.deathY
+      } else if (isInsideArenaEnvelope(p.x, p.y)) {
+        camX = p.x
+        camY = p.y
+      } else {
+        camX = centerX
+        camY = centerY
+      }
+    }
+
+    // Final safety clamp: never let camera leave finite arena bounds into empty void
+    if (!camX.isFinite() || !camY.isFinite()) {
+      camX = centerX
+      camY = centerY
+    } else {
+      val dx = camX - centerX
+      val dy = camY - centerY
+      val dist = hypot(dx, dy)
+      val hardClampR = engine.arenaRadius + 240f
+      if (dist > hardClampR && dist > 0.001f) {
+        val inv = hardClampR / dist
+        camX = centerX + dx * inv
+        camY = centerY + dy * inv
+      }
+    }
+  }
+
   private fun drawStationaryRespawnBanner(canvas: Canvas, vw: Float, vh: Float, timer: Float) {
-    // When spectating living teammates, keep the center viewport completely unobstructed for RiftHudOverlay's interactive spectator switcher!
-    if (engine.isActivelySpectatingTeammates()) {
+    // When spectating living teammates or staged in between-round Ready-Up, keep the center viewport unobstructed
+    if (engine.isActivelySpectatingTeammates() || (engine.isSkirmishRulesActive() && engine.skirmishReadyCountdownSec > 0f)) {
       return
     }
 
