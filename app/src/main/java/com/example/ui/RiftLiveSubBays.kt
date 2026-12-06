@@ -3297,6 +3297,7 @@ val SYNDICATE_WAR_FORMAT_OPTIONS: List<RankedGameMode> =
   listOf(
     RankedGameMode.RIFT_SKIRMISH,
     RankedGameMode.FRACTURE,
+    RankedGameMode.RIFT_IGNITION,
     RankedGameMode.RIFT_CONTROL,
     RankedGameMode.FLUX_CORE,
     RankedGameMode.STASIS_BREACH,
@@ -3307,6 +3308,7 @@ fun syndicateWarFormatShortLabel(mode: RankedGameMode): String =
   when (mode) {
     RankedGameMode.RIFT_SKIRMISH -> "SKIRMISH"
     RankedGameMode.FRACTURE -> "FRACTURE"
+    RankedGameMode.RIFT_IGNITION -> "IGNITION"
     RankedGameMode.RIFT_CONTROL -> "CONTROL"
     RankedGameMode.FLUX_CORE -> "FLUX CORE"
     RankedGameMode.STASIS_BREACH -> "STASIS"
@@ -3431,6 +3433,7 @@ internal fun GameModesLeftRankedBay(
       RankedGameMode.STASIS_BREACH,
       RankedGameMode.SYNDICATE_WARS,
       RankedGameMode.FRACTURE,
+      RankedGameMode.RIFT_IGNITION,
     )
   }
   val modeAccentMap = remember {
@@ -3442,6 +3445,7 @@ internal fun GameModesLeftRankedBay(
       RankedGameMode.STASIS_BREACH to Color(0xFFC084FC),
       RankedGameMode.SYNDICATE_WARS to Color(0xFFFB7185),
       RankedGameMode.FRACTURE to Color(0xFF2DD4BF),
+      RankedGameMode.RIFT_IGNITION to Color(0xFFF59E0B),
     )
   }
   val effectiveSyndicateUnlocked = syndicateWarsGate?.isUnlocked ?: canQueueSyndicateWars.first
@@ -3535,7 +3539,8 @@ internal fun GameModesLeftRankedBay(
           when (mode) {
             RankedGameMode.RIFT_SKIRMISH -> skirmishBracket
             RankedGameMode.RIFT_CONTROL,
-            RankedGameMode.FRACTURE -> riftControlBracket
+            RankedGameMode.FRACTURE,
+            RankedGameMode.RIFT_IGNITION -> riftControlBracket
             RankedGameMode.SYNDICATE_WARS -> syndicateWarBracket
             else -> 0
           }
@@ -3682,7 +3687,8 @@ internal fun GameModesLeftRankedBay(
         if (isSelected && canDeploy && (mode == RankedGameMode.RIFT_SKIRMISH ||
           mode == RankedGameMode.RIFT_CONTROL ||
           mode == RankedGameMode.SYNDICATE_WARS ||
-          mode == RankedGameMode.FRACTURE)
+          mode == RankedGameMode.FRACTURE ||
+          mode == RankedGameMode.RIFT_IGNITION)
         ) {
           val options =
             if (mode == RankedGameMode.RIFT_SKIRMISH) listOf(2, 3, 4, 5)
@@ -3702,7 +3708,8 @@ internal fun GameModesLeftRankedBay(
                       when (mode) {
                         RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(size)
                         RankedGameMode.RIFT_CONTROL,
-                        RankedGameMode.FRACTURE -> onSelectRiftControlBracket(size)
+                        RankedGameMode.FRACTURE,
+                        RankedGameMode.RIFT_IGNITION -> onSelectRiftControlBracket(size)
                         RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(size)
                         else -> Unit
                       }
@@ -7123,6 +7130,15 @@ internal fun HelmRightCodexBay(
         tacticalNote = "Anchor heavy hulls inside the center Flux ring for +35% Flux recharge while flankers warp through the North and South Phase Rifts.",
         accentColor = Color(0xFF2DD4BF),
         accentHex = 0xFF2DD4BFL,
+      ),
+      CodexCardDescriptor(
+        heading = "RIFT IGNITION",
+        badge = "BO5 • 90S",
+        shortSubtitle = "Best-of-5 • 90s Alternating Attack/Defense • Counter-Rotating Rings",
+        fullSummary = "Fight a Best-of-5 station core assault in 90-second alternating Attack (Installers) and Defense (Interceptors) rounds. Two counter-rotating concentric ring barriers guard the northern 220px Installation Core Socket. Attackers must physically carry the Flux Core into the top socket to win the round, while carrier elimination resets the Core to the bottom start pad.",
+        tacticalNote = "Drag and release the dedicated CORE PASS HUD button to launch crisp directional hockey passes that bounce off rotating ring walls—uncarried shots deflect off the top socket rim without scoring.",
+        accentColor = Color(0xFFF59E0B),
+        accentHex = 0xFFF59E0BL,
       ),
       CodexCardDescriptor(
         heading = "CUSTOM RIFTS & TUTORIAL",

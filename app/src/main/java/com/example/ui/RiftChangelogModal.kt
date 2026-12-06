@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 240
+const val CURRENT_RIFT_BUILD_VERSION = 241
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 241,
+      versionTag = "v1.0.241 // BUILD #241",
+      releaseDate = "Dec 6, 2026",
+      headline = "Consciousness & Tactical Flow Bot AI Overhaul, Fracture Multi-Waypoint Navigation & Rift Ignition Active Rifts / Codex / Ring-Gap Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#F59E0B",
+      highlights =
+        listOf(
+          "Rift Ignition Ring-Gap 1:1 Alignment & Gap-Lead AI: Aligned Rift Ignition's physics ring gap centers (60, 180, and 300 degrees offset from each ring's rotation angle) 1:1 with the rotating station ring visuals, and upgraded Installer carrier bots with predictive Gap-Lead timing so ships glide smoothly through opening gaps instead of trailing behind rotating walls.",
+          "Consciousness & Tactical Flow Bot AI + Fracture Multi-Stage Waypoint Routing: Extended 5-ray whisker steering to 180px/360px/540px lookahead with strong center-block avoidance and tangential wall-sliding, replaced wall-clock patrol angles with monotonic simulation time, and overhauled Fracture bot AI with Home Capacitor peel defense and 3-stage corridor/Phase Rift routing into the enemy Capacitor breach.",
+          "Rift Ignition Across Active Rifts, Hub Overwatch, Syndicate Wars & Tactical Codex: Exposed Rift Ignition (3v3 / 5v5 / 10v10) inside Active Rifts, Hub Overwatch quick-zone lenses, Syndicate War format selection, and Tactical Codex with full Best-of-5 alternating Attack/Defense and CORE PASS guidance.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 240,
       versionTag = "v1.0.240 // BUILD #240",
       releaseDate = "Dec 5, 2026",
       headline = "Rift Ignition Mode: Best-of-5 Alternating Attack/Defense, Counter-Rotating Rings & Directional Hockey-Pass Core",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "RIFT IGNITION",
       accentColorHex = "#F59E0B",
       highlights =
         listOf(

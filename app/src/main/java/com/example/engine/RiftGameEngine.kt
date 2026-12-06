@@ -11680,13 +11680,13 @@ class RiftGameEngine(
       val ry = sin(rayAng)
       var clearance = 3f
       for (step in 1..3) {
-        val dist = step * 80f
+        val dist = step * 180f
         if (isBotFeelerPointBlocked(bot.x + rx * dist, bot.y + ry * dist, pad)) {
           clearance = (step - 1).toFloat()
           break
         }
       }
-      if (k == 2 && clearance < 2.5f) centerBlocked = true
+      if (k == 2 && clearance < 2.2f) centerBlocked = true
       if (k < 2) leftClearScore += clearance
       if (k > 2) rightClearScore += clearance
       val preference = clearance - kotlin.math.abs(off) * 0.35f
@@ -11698,8 +11698,10 @@ class RiftGameEngine(
     if (!centerBlocked && leftClearScore >= 4.5f && rightClearScore >= 4.5f) {
       return baseAngle
     }
-    val steerX = cos(baseAngle) * 0.45f + cos(bestAngle) * 0.85f
-    val steerY = sin(baseAngle) * 0.45f + sin(bestAngle) * 0.85f
+    val baseWeight = if (centerBlocked) 0.15f else 0.45f
+    val bestWeight = if (centerBlocked) 1.15f else 0.85f
+    val steerX = cos(baseAngle) * baseWeight + cos(bestAngle) * bestWeight
+    val steerY = sin(baseAngle) * baseWeight + sin(bestAngle) * bestWeight
     return atan2(steerY, steerX)
   }
 
@@ -11728,7 +11730,7 @@ class RiftGameEngine(
       val aimAng = atan2(coreY - bot.y, coreX - bot.x)
       bot.weaponAngle = aimAng
       bot.independentAimActive = true
-      val orbitAng = (System.currentTimeMillis() % 10000L) * 0.0020f + bot.aiSeed
+      val orbitAng = traumaTimeSec * 2.0f + bot.aiSeed
       val goalX = coreX + cos(orbitAng) * 160f
       val goalY = coreY + sin(orbitAng) * 160f
       val moveAng = atan2(goalY - bot.y, goalX - bot.x)
@@ -12194,7 +12196,7 @@ class RiftGameEngine(
                 atan2(carrierCrate.y - bot.y, carrierCrate.x - bot.x)
               }
               else -> {
-                val t = (System.currentTimeMillis() % 600000L) * 0.00042f
+                val t = traumaTimeSec * 0.42f
                 val orbitR = (arenaRadius * 0.66f).coerceIn(1250f, 2600f)
                 val gx = arenaCenterX + cos(t + bot.aiSeed) * orbitR
                 val gy = arenaCenterY + sin(t * 1.12f + bot.aiSeed) * orbitR
@@ -12377,7 +12379,7 @@ class RiftGameEngine(
             }
         } else {
           val guardR = stasisJailRadius + 180f
-          val orbitAng = (System.currentTimeMillis() % 600000L) * 0.0005f + bot.aiSeed
+          val orbitAng = traumaTimeSec * 0.50f + bot.aiSeed
           val gx = myTeamBrigX + cos(orbitAng) * guardR
           val gy = myTeamBrigY + sin(orbitAng) * guardR
           desiredAngle = atan2(gy - bot.y, gx - bot.x)
@@ -12434,7 +12436,7 @@ class RiftGameEngine(
           bot.weaponAngle = desiredAngle
           bot.independentAimActive = false
         } else {
-          val t = (System.currentTimeMillis() % 600000L) * 0.00038f
+          val t = traumaTimeSec * 0.38f
           val orbitRadius = (arenaRadius * 0.56f).coerceIn(980f, 2200f)
           val gx = arenaCenterX + cos(t + bot.aiSeed) * orbitRadius
           val gy = arenaCenterY + sin(t * 1.15f + bot.aiSeed) * orbitRadius
@@ -12444,41 +12446,106 @@ class RiftGameEngine(
         }
       }
 
-      // BRAIN 4B: FRACTURE MOBA OBJECTIVE AI (Lane-role routing via open breach corridors / Center Flux Ring / NW-SE Phase Rifts)
+      // BRAIN 4B: FRACTURE MOBA OBJECTIVE AI (Floodlight Capacitor Peel + 3-Stage Navigable Waypoints + Center Flux Ring)
       isFractureMode -> {
+        val myCapX = if (bot.freq == 0) fractureWestCapacitorX else fractureEastCapacitorX
+        val myCapY = if (bot.freq == 0) fractureWestCapacitorY else fractureEastCapacitorY
+        val myCapHp = if (bot.freq == 0) fractureWestCapacitorHp else fractureEastCapacitorHp
         val enemyCapX = if (bot.freq == 0) fractureEastCapacitorX else fractureWestCapacitorX
         val enemyCapY = if (bot.freq == 0) fractureEastCapacitorY else fractureWestCapacitorY
+        val enemySign = if (bot.freq == 0) 1f else -1f
+        val distToMyCap = hypot(myCapX - bot.x, myCapY - bot.y)
         val distToEnemyCap = hypot(enemyCapX - bot.x, enemyCapY - bot.y)
         val toEnemyCapAng = atan2(enemyCapY - bot.y, enemyCapX - bot.x)
         val distToCenter = hypot(arenaCenterX - bot.x, arenaCenterY - bot.y)
         val toCenterAng = atan2(arenaCenterY - bot.y, arenaCenterX - bot.x)
         val strafeSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
+        val onFriendlySide = if (bot.freq == 0) bot.x < arenaCenterX - 340f else bot.x > arenaCenterX + 340f
         val inEnemyTerritory = if (bot.freq == 0) bot.x > arenaCenterX + 340f else bot.x < arenaCenterX - 340f
+
+        // Floodlight Defense: Scan for hostile raiders within 1150f of our home Capacitor
+        var homeCapRaider: ShipEntity? = null
+        var homeCapRaiderDist = Float.MAX_VALUE
+        for (other in ships) {
+          if (
+            !(isInLobbyStaging && other.isLocalPlayer) &&
+              !areAllied(bot, other) &&
+              other.respawnTimer <= 0f &&
+              !other.isCloaked
+          ) {
+            val raiderToCap = hypot(other.x - myCapX, other.y - myCapY)
+            if (raiderToCap <= 1150f && raiderToCap < homeCapRaiderDist) {
+              homeCapRaiderDist = raiderToCap
+              homeCapRaider = other
+            }
+          }
+        }
+        val homeCapUnderThreat = homeCapRaider != null || myCapHp < fractureCapacitorMaxHp * 0.85f
+        val shouldPeelHomeCap =
+          homeCapUnderThreat && (bot.aiLaneRole == 0 || distToMyCap < 1650f)
+
         val contestCenterFlux =
           !inEnemyTerritory &&
-            (fractureHolderFreq != bot.freq || fractureIsContested) &&
-            (bot.aiLaneRole == 0 || distToCenter < distToEnemyCap * 0.65f)
+            !shouldPeelHomeCap &&
+            (bot.aiLaneRole == 0 || ((fractureHolderFreq != bot.freq || fractureIsContested) && distToCenter < distToEnemyCap * 0.65f))
 
-        // Compute lane-role waypoint so bots route cleanly through open breach corridors / NW-SE Phase Rifts instead of solid bulkheads
-        val flankX =
+        // Multi-Stage Navigable Waypoint Routing (Zero Straight-Line Wall Crashing)
+        val laneOffsetY =
           when (bot.aiLaneRole) {
-            1 -> fractureNorthRiftX
-            2 -> fractureSouthRiftX
-            else -> arenaCenterX
+            1 -> -980f
+            2 -> 980f
+            else -> 0f
           }
-        val flankY =
-          when (bot.aiLaneRole) {
-            1 -> fractureNorthRiftY
-            2 -> fractureSouthRiftY
-            else -> arenaCenterY
+        val stage1BreachX = arenaCenterX - enemySign * 950f
+        val stage1BreachY = arenaCenterY + laneOffsetY
+        val stage3BreachX = enemyCapX - enemySign * 760f
+        val stage3BreachY = arenaCenterY
+
+        val navTargetX: Float
+        val navTargetY: Float
+        when {
+          // Stage 1 (Home Half -> Mid Corridor): clear home bulkhead via open mid-corridor breach
+          onFriendlySide && kotlin.math.abs(bot.x - arenaCenterX) > 1350f -> {
+            navTargetX = stage1BreachX
+            navTargetY = stage1BreachY
           }
-        val distToFlank = hypot(flankX - bot.x, flankY - bot.y)
-        val routeAng =
-          if (!inEnemyTerritory && distToEnemyCap > 1400f && distToFlank > 260f) {
-            atan2(flankY - bot.y, flankX - bot.x)
-          } else {
-            toEnemyCapAng
+          // Stage 2 (Mid Sector Anchor / North & South Phase Rift Flankers)
+          !inEnemyTerritory -> {
+            when (bot.aiLaneRole) {
+              1 -> {
+                navTargetX = fractureNorthRiftX
+                navTargetY = fractureNorthRiftY
+              }
+              2 -> {
+                navTargetX = fractureSouthRiftX
+                navTargetY = fractureSouthRiftY
+              }
+              else -> {
+                navTargetX = arenaCenterX
+                navTargetY = arenaCenterY
+              }
+            }
           }
+          // Stage 3 (Enemy Half -> Enemy Breach Mouth -> Capacitor Assault Arc)
+          else -> {
+            val distToEnemyBreach = hypot(stage3BreachX - bot.x, stage3BreachY - bot.y)
+            if (fluxRatio < 0.30f) {
+              navTargetX = arenaCenterX
+              navTargetY = arenaCenterY
+            } else if (
+              distToEnemyCap >= RiftCalibrationState.botGunFireRange * 0.92f &&
+                distToEnemyBreach > 320f &&
+                kotlin.math.abs(bot.y - arenaCenterY) > 340f
+            ) {
+              navTargetX = stage3BreachX
+              navTargetY = stage3BreachY
+            } else {
+              navTargetX = enemyCapX
+              navTargetY = enemyCapY
+            }
+          }
+        }
+        val routeAng = atan2(navTargetY - bot.y, navTargetX - bot.x)
 
         if (incomingThreatAngle != null) {
           desiredAngle = incomingThreatAngle
@@ -12491,8 +12558,51 @@ class RiftGameEngine(
               firePrimaryGun(bot)
             }
           }
+        } else if (shouldPeelHomeCap) {
+          val peelTarget = homeCapRaider
+          if (peelTarget != null) {
+            val dRaider = hypot(peelTarget.x - bot.x, peelTarget.y - bot.y)
+            if (dRaider < RiftCalibrationState.botGunFireRange) {
+              fireBotCombatOrdnanceAt(bot, peelTarget, dRaider, minFluxRatio = 0.22f)
+            } else {
+              bot.weaponAngle = atan2(peelTarget.y - bot.y, peelTarget.x - bot.x)
+              bot.independentAimActive = false
+            }
+            wantsAfterburner = fluxRatio > 0.45f && dRaider > 540f
+            desiredAngle =
+              if (inEnemyTerritory && kotlin.math.abs(bot.y - arenaCenterY) > 360f) {
+                toCenterAng
+              } else {
+                atan2(peelTarget.y - bot.y, peelTarget.x - bot.x) + (if (dRaider < 340f) 0.42f * strafeSign else 0f)
+              }
+          } else {
+            // Home Capacitor below 85% HP without an active close raider: return via open corridor to guard home bay
+            val guardGoalX = if (inEnemyTerritory) arenaCenterX else myCapX
+            val guardGoalY = if (inEnemyTerritory) arenaCenterY else myCapY
+            val guardAng = atan2(guardGoalY - bot.y, guardGoalX - bot.x)
+            wantsAfterburner = fluxRatio > 0.48f && distToMyCap > 720f
+            desiredAngle =
+              if (distToMyCap > 420f) guardAng
+              else guardAng + PI.toFloat() * 0.46f * strafeSign
+            if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+              fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+            } else {
+              bot.weaponAngle = desiredAngle
+              bot.independentAimActive = false
+            }
+          }
+        } else if (inEnemyTerritory && fluxRatio < 0.30f) {
+          // Low-Flux Capacitor attacker kites back toward the Center +35% Flux Ring to recharge
+          wantsAfterburner = false
+          desiredAngle = toCenterAng + 0.18f * strafeSign
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.22f)
+          } else {
+            bot.weaponAngle = toCenterAng
+            bot.independentAimActive = false
+          }
         } else if (distToEnemyCap < RiftCalibrationState.botGunFireRange * 0.92f) {
-          // Inside Capacitor assault range: burn down the opposing 25,000 HP Capacitor while fending off close defenders
+          // Inside Capacitor assault range: circle outside 1.45x Capacitor radius and burn down the 25,000 HP core
           if (primaryTarget != null && primaryTargetDist < 360f) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.22f)
           } else {
@@ -12518,17 +12628,17 @@ class RiftGameEngine(
             }
         } else if (primaryTarget != null && primaryTargetDist < 540f) {
           fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
-          val objectiveAng = if (contestCenterFlux) toCenterAng else routeAng
+          val objectiveAng = if (contestCenterFlux && !onFriendlySide) toCenterAng else routeAng
           desiredAngle =
             if (primaryTargetDist < 310f) {
               atan2(bot.y - primaryTarget.y, bot.x - primaryTarget.x) + 0.62f * strafeSign
             } else {
               objectiveAng + 0.34f * strafeSign
             }
-        } else if (contestCenterFlux) {
+        } else if (contestCenterFlux && !(onFriendlySide && kotlin.math.abs(bot.x - arenaCenterX) > 1350f)) {
           wantsAfterburner = fluxRatio > 0.46f && distToCenter > fractureCenterRadius + 220f
           desiredAngle =
-            if (distToCenter > fractureCenterRadius * 0.68f) {
+            if (distToCenter > fractureCenterRadius * 0.78f) {
               toCenterAng
             } else {
               toCenterAng + PI.toFloat() * 0.5f * strafeSign
@@ -12540,7 +12650,7 @@ class RiftGameEngine(
             bot.independentAimActive = false
           }
         } else {
-          wantsAfterburner = fluxRatio > 0.46f && distToEnemyCap > 680f
+          wantsAfterburner = fluxRatio > 0.46f && hypot(navTargetX - bot.x, navTargetY - bot.y) > 580f
           desiredAngle = routeAng
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
@@ -12551,7 +12661,7 @@ class RiftGameEngine(
         }
       }
 
-      // BRAIN 4C: RIFT IGNITION AI (Installers carry/pass through rotating ring gaps to top socket; Interceptors defend chamber & hunt carrier)
+      // BRAIN 4C: RIFT IGNITION AI (Gap-Lead Timing through counter-rotating ring gaps to top socket; Interceptors defend chamber & hunt carrier)
       isRiftIgnitionMode -> {
         val botIsAttacker = bot.freq == ignitionAttackerFreq
         val botIsCarrier = ignitionCoreCarrierEntityId == bot.id
@@ -12559,13 +12669,14 @@ class RiftGameEngine(
         val coreTargetY = ignitionCoreY
         val distToPivot = hypot(bot.x - ignitionPivotX, bot.y - ignitionPivotY)
 
-        fun bestRingGapWaypoint(ringR: Float, ringAngRad: Float): Pair<Float, Float> {
+        fun bestRingGapWaypoint(ringR: Float, ringAngRad: Float, ringAngularVelRad: Float): Pair<Float, Float> {
           var bestX = ignitionPivotX
           var bestY = ignitionPivotY + ringR
           var bestScore = Float.MAX_VALUE
           val twoPiOver3 = (PI.toFloat() * 2f) / 3f
+          val leadSec = (hypot(ringR - distToPivot, 0f) / 480f).coerceIn(0.4f, 3.2f)
           for (k in 0 until 3) {
-            val gAng = ringAngRad + k * twoPiOver3
+            val gAng = ringAngRad + ringAngularVelRad * leadSec + (k + 0.5f) * twoPiOver3
             val gx = ignitionPivotX + cos(gAng) * ringR
             val gy = ignitionPivotY + sin(gAng) * ringR
             if (hypot(gx - arenaCenterX, gy - arenaCenterY) > arenaRadius - 140f) continue
@@ -12586,9 +12697,17 @@ class RiftGameEngine(
               botIsCarrier -> {
                 when {
                   distToPivot > ignitionOuterRingRadius + 140f ->
-                    bestRingGapWaypoint(ignitionOuterRingRadius, ignitionOuterRingAngleRad)
+                    bestRingGapWaypoint(
+                      ignitionOuterRingRadius,
+                      ignitionOuterRingAngleRad,
+                      ignitionOuterRingAngularVelRad,
+                    )
                   distToPivot > ignitionInnerRingRadius + 120f ->
-                    bestRingGapWaypoint(ignitionInnerRingRadius, ignitionInnerRingAngleRad)
+                    bestRingGapWaypoint(
+                      ignitionInnerRingRadius,
+                      ignitionInnerRingAngleRad,
+                      ignitionInnerRingAngularVelRad,
+                    )
                   else -> ignitionPivotX to ignitionPivotY
                 }
               }
@@ -12606,7 +12725,7 @@ class RiftGameEngine(
             if (carrierShip != null && (bot.aiLaneRole != 0 || hypot(carrierShip.x - ignitionPivotX, carrierShip.y - ignitionPivotY) < ignitionOuterRingRadius + 240f)) {
               carrierShip.x to carrierShip.y
             } else {
-              val guardAng = PI.toFloat() * 0.5f + sin((System.currentTimeMillis() % 16000L) * 0.0004f + bot.aiSeed) * 1.15f
+              val guardAng = PI.toFloat() * 0.5f + sin(traumaTimeSec * 0.40f + bot.aiSeed) * 1.15f
               val guardR = (ignitionSocketRadius + 280f + (bot.aiLaneRole * 140f)).coerceAtMost(ignitionInnerRingRadius - 160f)
               (ignitionPivotX + cos(guardAng) * guardR) to (ignitionPivotY + sin(guardAng) * guardR)
             }
@@ -12709,7 +12828,7 @@ class RiftGameEngine(
             }
         } else {
           bot.independentAimActive = false
-          val t = (System.currentTimeMillis() % 600000L) * 0.00035f
+          val t = traumaTimeSec * 0.35f
           val orbitRadius = (arenaRadius * 0.62f).coerceIn(1150f, 2400f)
           val gx = arenaCenterX + cos(t + bot.aiSeed) * orbitRadius
           val gy = arenaCenterY + sin(t * 1.15f + bot.aiSeed) * orbitRadius
@@ -12722,8 +12841,13 @@ class RiftGameEngine(
     desiredAngle = steerBotAwayFromVolatileRifts(bot, desiredAngle)
     desiredAngle = applyBotWhiskerSteering(bot, desiredAngle)
     if (wallHit != null) {
-      val steerX = cos(desiredAngle) + wallHit.normalX * 1.8f
-      val steerY = sin(desiredAngle) + wallHit.normalY * 1.8f
+      val desiredCos = cos(desiredAngle)
+      val desiredSin = sin(desiredAngle)
+      val tangX = -wallHit.normalY
+      val tangY = wallHit.normalX
+      val tangSign = if (desiredCos * tangX + desiredSin * tangY >= 0f) 1f else -1f
+      val steerX = desiredCos * 0.45f + wallHit.normalX * 1.45f + tangX * tangSign * 0.95f
+      val steerY = desiredSin * 0.45f + wallHit.normalY * 1.45f + tangY * tangSign * 0.95f
       desiredAngle = atan2(steerY, steerX)
     }
 
@@ -16332,7 +16456,7 @@ class RiftGameEngine(
     val halfGapRad = (gapDeg * 0.5f) * (PI.toFloat() / 180f)
     val stepRad = (PI.toFloat() * 2f) / ignitionRingGapCount.toFloat()
     for (k in 0 until ignitionRingGapCount) {
-      val gapCenter = ringAngleRad + k * stepRad
+      val gapCenter = ringAngleRad + (k + 0.5f) * stepRad
       if (kotlin.math.abs(normalizeAngleSignedRad(worldAngleRad - gapCenter)) < halfGapRad) {
         return true
       }

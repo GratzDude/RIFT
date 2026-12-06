@@ -4226,10 +4226,11 @@ class RiftAuditConsistencyTest {
     assertEquals("VGD", unlockedGate.syndicateTag)
 
     assertEquals(
-      "Syndicate Wars must expose all 6 War Format options",
+      "Syndicate Wars must expose all canonical War Format options including Rift Ignition",
       listOf(
         RankedGameMode.RIFT_SKIRMISH,
         RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION,
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.FLUX_CORE,
         RankedGameMode.STASIS_BREACH,
@@ -4696,8 +4697,8 @@ class RiftAuditConsistencyTest {
     assertTrue("Hockey pass must decelerate smoothly within <= 700px (actual=$passTravel)", passTravel in 200f..700f)
     assertTrue("Hockey pass must come to rest smoothly (endSpeed=$passEndSpeed)", passEndSpeed < 10f)
 
-    // Aim loose core straight into a solid outer ring arc segment and verify elastic radial bounce
-    val solidArcAngle = testEngine.ignitionOuterRingAngleRad + (Math.PI / 3.0).toFloat() // midway between 120° gaps
+    // Aim loose core straight into a solid outer ring arc segment (midway between 60°, 180°, 300° gaps) and verify elastic radial bounce
+    val solidArcAngle = testEngine.ignitionOuterRingAngleRad
     val cosSolid = kotlin.math.cos(solidArcAngle)
     val sinSolid = kotlin.math.sin(solidArcAngle)
     testEngine.ignitionCoreCarrierEntityId = ""
@@ -4762,6 +4763,100 @@ class RiftAuditConsistencyTest {
     assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
     assertEquals("Build #239 badgeLabel must be updated to FRACTURE OPEN", "FRACTURE OPEN", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 239 }.badgeLabel)
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
+
+  @Test
+  fun build241_consciousnessBotAi_fractureWaypointRouting_andRiftIgnitionUiSync() {
+    val testEngine = engine
+
+    // 1. Verify isAngleInIgnitionRingGap aligns 1:1 with ringAngleRad + (k + 0.5f) * (2*PI/3) gap centers
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    val twoPiOver3 = (Math.PI * 2.0 / 3.0).toFloat()
+    val sampleRingAngle = 0.37f
+    for (k in 0 until 3) {
+      val gapCenter = sampleRingAngle + (k + 0.5f) * twoPiOver3
+      val solidMidpoint = sampleRingAngle + k * twoPiOver3
+      assertTrue(
+        "Physics gap center k=$k (ringAngle + (k+0.5)*120°) must be open",
+        testEngine.isAngleInIgnitionRingGap(gapCenter, sampleRingAngle, testEngine.ignitionOuterRingGapDeg),
+      )
+      assertFalse(
+        "Solid arc midpoint k=$k (ringAngle + k*120°) must be blocked",
+        testEngine.isAngleInIgnitionRingGap(solidMidpoint, sampleRingAngle, testEngine.ignitionOuterRingGapDeg),
+      )
+    }
+
+    // 2. Fracture multi-stage waypoint routing (home spawn -> mid-corridor) & Floodlight Home Capacitor peel
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    val westBot = testEngine.ships.first { !it.isHuman && it.freq == 0 }
+    val eastRaider = testEngine.ships.first { !it.isHuman && it.freq == 1 }
+    testEngine.ships.retainAll { it === testEngine.localPlayer || it === westBot || it === eastRaider }
+    testEngine.localPlayer.respawnTimer = 10f
+    westBot.respawnTimer = 0f
+    westBot.canFire = true
+    westBot.inSafeZone = false
+    westBot.flux = westBot.maxFlux
+    westBot.aiLaneRole = 1 // North Phase Flanker -> Stage 1 routes to (cx - 950, cy - 980)
+    westBot.x = testEngine.arenaCenterX - 2400f
+    westBot.y = testEngine.arenaCenterY
+    westBot.vx = 0f
+    westBot.vy = 0f
+    westBot.unstickTimer = 0f
+    // Park East raider far away first so West bot executes Stage 1 corridor routing cleanly
+    eastRaider.respawnTimer = 0f
+    eastRaider.x = testEngine.fractureEastCapacitorX
+    eastRaider.y = testEngine.fractureEastCapacitorY
+    eastRaider.vx = 0f
+    eastRaider.vy = 0f
+    val startX = westBot.x
+    repeat(20) { testEngine.stepSimulation(0.05f) } // 1.0s
+    assertTrue(
+      "Fracture Stage 1 bot must advance cleanly eastward from home spawn toward mid-corridor breach without stalling (startX=$startX, nowX=${westBot.x})",
+      westBot.x > startX + 80f,
+    )
+
+    // Now move East raider within 1150f of West home Capacitor and verify Anchor bot (role 0) peels back to defend
+    westBot.aiLaneRole = 0
+    westBot.x = testEngine.arenaCenterX - 500f
+    westBot.y = testEngine.arenaCenterY
+    westBot.vx = 0f
+    westBot.vy = 0f
+    westBot.unstickTimer = 0f
+    westBot.flux = westBot.maxFlux
+    eastRaider.x = testEngine.fractureWestCapacitorX + 380f
+    eastRaider.y = testEngine.fractureWestCapacitorY
+    eastRaider.vx = 0f
+    eastRaider.vy = 0f
+    val distBeforePeel = hypot(westBot.x - eastRaider.x, westBot.y - eastRaider.y)
+    repeat(16) { testEngine.stepSimulation(0.05f) } // 0.8s
+    val distAfterPeel = hypot(westBot.x - eastRaider.x, westBot.y - eastRaider.y)
+    assertTrue(
+      "Fracture Anchor bot must peel back toward hostile raider threatening home Capacitor (before=$distBeforePeel, after=$distAfterPeel)",
+      distAfterPeel < distBeforePeel - 60f,
+    )
+
+    // 3. Syndicate Wars format list & short label include Rift Ignition
+    assertTrue(
+      "SYNDICATE_WAR_FORMAT_OPTIONS must expose RIFT_IGNITION",
+      com.example.ui.SYNDICATE_WAR_FORMAT_OPTIONS.contains(RankedGameMode.RIFT_IGNITION),
+    )
+    assertEquals(
+      "syndicateWarFormatShortLabel(RIFT_IGNITION) must be IGNITION",
+      "IGNITION",
+      com.example.ui.syndicateWarFormatShortLabel(RankedGameMode.RIFT_IGNITION),
+    )
+
+    // 4. Build #241 version lockstep & cumulative Build #1..#241 changelog preservation
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_CODE, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 241", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 241)
+    assertEquals("Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION", com.example.ui.CURRENT_RIFT_BUILD_VERSION, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
+    assertEquals("Build #240 badgeLabel must be updated to RIFT IGNITION", "RIFT IGNITION", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 240 }.badgeLabel)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
   }
 }
 

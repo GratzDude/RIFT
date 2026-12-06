@@ -2383,6 +2383,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
           RankedGameMode.SECTOR_CONVERGENCE,
           RankedGameMode.FLUX_CORE,
           RankedGameMode.FRACTURE,
+          RankedGameMode.RIFT_IGNITION,
         )
       val filtered =
         params.overwatchInstances.filter { inst ->
@@ -2414,6 +2415,21 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
           avgResonance = 164,
           remainingSeconds = publicHourResetSec,
         )
+      val ignitionPilotCount =
+        params.engine?.getHumanPilotCountForSectorKey("RIFT_IGNITION", RankedGameMode.RIFT_IGNITION) ?: 0
+      val defaultIgnitionInstance =
+        OverwatchRiftInstance(
+          key = "RIFT_IGNITION",
+          modeTitle = "RIFT IGNITION",
+          riftLabel = "",
+          rankedMode = RankedGameMode.RIFT_IGNITION,
+          customConfig = null,
+          pilotCount = ignitionPilotCount,
+          combinedResonance = 960,
+          seedSalt = 404,
+          avgResonance = 160,
+          remainingSeconds = publicHourResetSec,
+        )
       if (filtered.isEmpty()) {
         listOf(
           OverwatchRiftInstance(
@@ -2441,11 +2457,20 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             remainingSeconds = publicHourResetSec,
           ),
           defaultFractureInstance,
+          defaultIgnitionInstance,
         )
-      } else if (filtered.none { it.customConfig == null && it.rankedMode == RankedGameMode.FRACTURE }) {
-        filtered + defaultFractureInstance
       } else {
-        filtered
+        val withFracture =
+          if (filtered.none { it.customConfig == null && it.rankedMode == RankedGameMode.FRACTURE }) {
+            filtered + defaultFractureInstance
+          } else {
+            filtered
+          }
+        if (withFracture.none { it.customConfig == null && it.rankedMode == RankedGameMode.RIFT_IGNITION }) {
+          withFracture + defaultIgnitionInstance
+        } else {
+          withFracture
+        }
       }
     }
   var localOverwatchKeyOverride by remember { mutableStateOf<String?>(null) }
@@ -2460,6 +2485,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
   val handleSelectOverwatchKey: (String) -> Unit = { nextKey ->
     val normNext = nextKey.trim()
     if (normNext.equals("FRACTURE", ignoreCase = true) ||
+      normNext.equals("RIFT_IGNITION", ignoreCase = true) ||
       params.overwatchInstances.none { it.key.equals(normNext, ignoreCase = true) }
     ) {
       localOverwatchKeyOverride = normNext
@@ -2481,7 +2507,9 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     val eng = params.engine
     if (params.activeNode == NexusCoreNode.ORBITAL_HUB && eng != null && !eng.hasJoinedMatch) {
       if (activeOverwatchInstance.rankedMode == RankedGameMode.FRACTURE ||
-        eng.activeRankedMode == RankedGameMode.FRACTURE
+        eng.activeRankedMode == RankedGameMode.FRACTURE ||
+        activeOverwatchInstance.rankedMode == RankedGameMode.RIFT_IGNITION ||
+        eng.activeRankedMode == RankedGameMode.RIFT_IGNITION
       ) {
         eng.configureHubOverwatchInstance(
           instanceKey = activeOverwatchInstance.key,
@@ -5051,7 +5079,8 @@ private fun OrbitalHubSpatialStage(
                   when (mode) {
                     RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
                     RankedGameMode.RIFT_CONTROL,
-                    RankedGameMode.FRACTURE -> listOf(3, 5, 10)
+                    RankedGameMode.FRACTURE,
+                    RankedGameMode.RIFT_IGNITION -> listOf(3, 5, 10)
                     RankedGameMode.SYNDICATE_WARS ->
                       if (effectiveCanDeploy) listOf(3, 5, 10) else emptyList()
                     else -> emptyList()
@@ -5062,7 +5091,8 @@ private fun OrbitalHubSpatialStage(
                     mode == RankedGameMode.RIFT_SKIRMISH -> 3
                     mode == RankedGameMode.RIFT_CONTROL ||
                       mode == RankedGameMode.SYNDICATE_WARS ||
-                      mode == RankedGameMode.FRACTURE -> 5
+                      mode == RankedGameMode.FRACTURE ||
+                      mode == RankedGameMode.RIFT_IGNITION -> 5
                     else -> bracket
                   }
                 val modeSummary =
@@ -5127,7 +5157,8 @@ private fun OrbitalHubSpatialStage(
                         when (mode) {
                           RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(nextSize)
                           RankedGameMode.RIFT_CONTROL,
-                          RankedGameMode.FRACTURE -> onSelectRiftControlBracket(nextSize)
+                          RankedGameMode.FRACTURE,
+                          RankedGameMode.RIFT_IGNITION -> onSelectRiftControlBracket(nextSize)
                           RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(nextSize)
                           else -> Unit
                         }
@@ -5161,9 +5192,10 @@ private fun OrbitalHubSpatialStage(
                         val formatBracket =
                           when (warFormat) {
                             RankedGameMode.RIFT_SKIRMISH -> resolvedBracket.coerceIn(2, 5)
-                            RankedGameMode.FRACTURE -> 3
-                            RankedGameMode.STASIS_BREACH -> 10
+                            RankedGameMode.FRACTURE,
+                            RankedGameMode.RIFT_IGNITION,
                             RankedGameMode.RIFT_CONTROL -> resolvedBracket
+                            RankedGameMode.STASIS_BREACH -> 10
                             else -> 0
                           }
                         onStageRanked(warFormat, formatBracket)
