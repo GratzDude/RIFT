@@ -364,7 +364,7 @@ fun RiftHudOverlay(
 
   if (!engine.isEphemeralPracticeRift && !uiUnlocked) {
    Column(
-    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp).zIndex(18f),
+    modifier = Modifier.align(Alignment.TopStart).wrapContentSize().padding(start = 10.dp, top = 8.dp).zIndex(18f),
     verticalArrangement = Arrangement.spacedBy(6.dp),
     horizontalAlignment = Alignment.Start,
    ) {
@@ -372,7 +372,6 @@ fun RiftHudOverlay(
      engine = engine,
      player = player,
      textScale = textScale,
-     visualRev = visualRev,
      onOpenHangar = onOpenHangar,
      onOpenHub = onOpenNexus,
     )
@@ -2108,22 +2107,17 @@ private fun TopLeftHullAndRiftPill(
  engine: RiftGameEngine,
  player: ShipEntity,
  textScale: Float,
- visualRev: Int,
  onOpenHangar: () -> Unit,
  onOpenHub: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
- val resonanceIcon =
-  remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
-   RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
-  }
  val canQuickChangeShip =
   !engine.isShipLockedForMatch && (!engine.isTeamBasedRankedMode() || engine.hasActiveSafeZone())
 
  Column(
   modifier =
    modifier
-    .widthIn(min = 196.dp)
+    .wrapContentSize()
     .clip(RoundedCornerShape(16.dp))
     .background(Color(0xE806101F))
     .border(1.dp, Color(0x8838BDF8), RoundedCornerShape(16.dp))
@@ -2132,22 +2126,16 @@ private fun TopLeftHullAndRiftPill(
   verticalArrangement = Arrangement.spacedBy(2.dp),
   horizontalAlignment = Alignment.Start,
  ) {
-  // Row 1: Live Account Resonance (left) + healthy spacing + Rift Hub cyan/slate HUB button (right)
+  // Row 1: Live Account Resonance (left) + clean 20dp gap + compact Rift Hub cyan/slate HUB button (right)
   Row(
-   modifier = Modifier.fillMaxWidth(),
+   modifier = Modifier.wrapContentSize(),
    verticalAlignment = Alignment.CenterVertically,
-   horizontalArrangement = Arrangement.SpaceBetween,
   ) {
    Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
    ) {
-    Image(
-     bitmap = resonanceIcon,
-     contentDescription = "Account Resonance",
-     filterQuality = FilterQuality.High,
-     modifier = Modifier.size((12.5f * textScale).dp),
-    )
+    ResonanceCrestIcon(sizeDp = (12.5f * textScale).dp)
     Text(
      text = "${engine.liveResonance}",
      color = Color(0xFFFFD700),
@@ -2167,7 +2155,7 @@ private fun TopLeftHullAndRiftPill(
       .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
       .clickable { onOpenHub() }
       .testTag("hud_top_hub_btn"),
-    contentAlignment = Alignment.CenterEnd,
+    contentAlignment = Alignment.Center,
    ) {
     Row(
      modifier =
@@ -2198,8 +2186,9 @@ private fun TopLeftHullAndRiftPill(
    }
   }
 
-  // Row 2: Change Ship button (when unlocked) + Ship Resonance + Gold K/D
+  // Row 2: Compact Change Ship button (when unlocked) + Ship Resonance + Gold K/D
   Row(
+   modifier = Modifier.wrapContentSize(),
    verticalAlignment = Alignment.CenterVertically,
    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -2247,12 +2236,7 @@ private fun TopLeftHullAndRiftPill(
     horizontalArrangement = Arrangement.spacedBy(3.dp),
     modifier = Modifier.testTag("hud_top_left_ship_resonance"),
    ) {
-    Image(
-     bitmap = resonanceIcon,
-     contentDescription = "Ship Resonance",
-     filterQuality = FilterQuality.High,
-     modifier = Modifier.size((10.5f * textScale).dp),
-    )
+    ResonanceCrestIcon(sizeDp = (10.5f * textScale).dp)
     Text(
      text = "${engine.getShipResonance(player.shipId)}",
      color = Color(0xFF00F5D4),

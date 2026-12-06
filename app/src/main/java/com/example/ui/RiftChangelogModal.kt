@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 250
+const val CURRENT_RIFT_BUILD_VERSION = 251
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 251,
+      versionTag = "v1.0.251 // BUILD #251",
+      releaseDate = "Dec 6, 2026",
+      headline = "Compact Top-Left HUD Pill Fix with Two-Row Live Resonance, Hub, Change Ship, Ship Resonance & Gold K/D",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Compact Top-Left HUD Anchoring: Fixed the top-left combat HUD pill so it wraps tightly to its content in the top-left corner instead of stretching across the full width of the screen.",
+          "Clean Row 1 Layout: Paired Live Account Resonance with its Resonance crest icon on the left, a crisp 20dp gap in the middle, and the compact cyan-and-slate HUB button on the right with full touch sizing.",
+          "Clean Row 2 Telemetry: Placed the quick Change Ship button (whenever ship switching is unlocked), Ship Resonance with crest icon, and gold Kills/Deaths counter directly beneath Row 1 inside the compact top-left pill.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 250,
       versionTag = "v1.0.250 // BUILD #250",
       releaseDate = "Dec 6, 2026",
       headline = "Ship Graphic Remap, Bigger Hangar Ship Sprites, 2x Compare Button & Cleaner Overwatch Selection",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HANGAR & SLUGS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Remapped Cosmic Hull Artwork: Updated canonical ship graphic assignments across the 8-hull roster (Pulsar -> pulsar, Quasar -> rift_frame, Orion -> eclipse, Umbra -> orion, Solaris -> umbra, Manta -> solaris, Eclipse -> quasar, Rift Frame -> manta) with full sprite cache invalidation.",

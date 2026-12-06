@@ -5515,6 +5515,39 @@ class RiftAuditConsistencyTest {
       )
     }
   }
+
+  @Test
+  fun build251_versionLockstep_andCompactTopHud() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 251", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 251)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #250 badgeLabel must be updated to HANGAR & SLUGS",
+      "HANGAR & SLUGS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 250 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #251 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 251 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+  }
 }
 
 
