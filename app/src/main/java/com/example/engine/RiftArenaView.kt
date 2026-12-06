@@ -518,10 +518,6 @@ class RiftArenaView(
   // Cached High-Graphics Rift Ignition Base & Counter-Rotating Ring Bitmaps (Zero Per-Frame GC)
   private var ignitionBaseBitmapAttempted: Boolean = false
   private var ignitionBaseBitmap: Bitmap? = null
-  private var ignitionOuterRingBitmapAttempted: Boolean = false
-  private var ignitionOuterRingBitmap: Bitmap? = null
-  private var ignitionInnerRingBitmapAttempted: Boolean = false
-  private var ignitionInnerRingBitmap: Bitmap? = null
   private val ignitionDestRect = RectF()
 
   private fun decodeOptionalArenaDrawable(resName: String): Bitmap? {
@@ -539,28 +535,6 @@ class RiftArenaView(
     ignitionBaseBitmapAttempted = true
     val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_3d") ?: return null
     ignitionBaseBitmap = decoded
-    return decoded
-  }
-
-  private fun resolveRiftIgnitionOuterRingBitmap(): Bitmap? {
-    if (RiftSpriteBaker.lowGraphicsMode) return null
-    val existing = ignitionOuterRingBitmap
-    if (existing != null && !existing.isRecycled) return existing
-    if (ignitionOuterRingBitmapAttempted) return null
-    ignitionOuterRingBitmapAttempted = true
-    val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_outer_ring_3d") ?: return null
-    ignitionOuterRingBitmap = decoded
-    return decoded
-  }
-
-  private fun resolveRiftIgnitionInnerRingBitmap(): Bitmap? {
-    if (RiftSpriteBaker.lowGraphicsMode) return null
-    val existing = ignitionInnerRingBitmap
-    if (existing != null && !existing.isRecycled) return existing
-    if (ignitionInnerRingBitmapAttempted) return null
-    ignitionInnerRingBitmapAttempted = true
-    val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_inner_ring_3d") ?: return null
-    ignitionInnerRingBitmap = decoded
     return decoded
   }
 
@@ -4057,8 +4031,6 @@ class RiftArenaView(
     val innerAngleDeg = engine.ignitionInnerRingAngleDeg
 
     val baseBmp = resolveRiftIgnitionBaseBitmap()
-    val outerRingBmp = resolveRiftIgnitionOuterRingBitmap()
-    val innerRingBmp = resolveRiftIgnitionInnerRingBitmap()
 
     // 1. Base Station Layer or Clean Outer Containment Collar
     if (baseBmp != null) {
@@ -4093,7 +4065,7 @@ class RiftArenaView(
       }
     }
 
-    // 2. Counter-Rotating Outer & Inner Ring Assemblies
+    // 2. Seamless Procedural 2.5D Beveled Counter-Rotating Ring Assemblies (Zero Rotating Bitmap Seams / Baked Arrows)
     fun drawProceduralRingArcs(
       ringR: Float,
       ringAngleDeg: Float,
@@ -4114,12 +4086,16 @@ class RiftArenaView(
       val solidSweep = (stepDeg - gapDeg).coerceAtLeast(10f)
       val halfGap = gapDeg * 0.5f
       val thick = halfThick * 2f
+      val edgeAlpha = (152 + (64 * pulse).toInt()).coerceIn(124, 232)
+      val capSweep = 1.4f.coerceAtMost(solidSweep * 0.15f)
       arcRect.set(pivotX - ringR, pivotY - ringR, pivotX + ringR, pivotY + ringR)
 
       for (k in 0 until gapCount) {
-        val startDeg = ringAngleDeg + k * stepDeg + halfGap
+        // Open gaps sit at ringAngleDeg + (k + 0.5f) * stepDeg (60°, 180°, 300° offset), matching RiftGameEngine.isAngleInIgnitionRingGap 1:1
+        val startDeg = ringAngleDeg + (k + 0.5f) * stepDeg + halfGap
+
         // Deep shadow backing
-        anomalyRingPaint.strokeWidth = thick + 12f
+        anomalyRingPaint.strokeWidth = thick + 14f
         anomalyRingPaint.color = Color.rgb(2, 6, 18)
         canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
 
@@ -4128,13 +4104,21 @@ class RiftArenaView(
         anomalyRingPaint.color = Color.rgb(24, 38, 62)
         canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
 
-        // Recessed titanium spine
-        anomalyRingPaint.strokeWidth = thick * 0.44f
-        anomalyRingPaint.color = Color.rgb(39, 60, 94)
+        // 2.5D beveled titanium spine + specular ridge
+        anomalyRingPaint.strokeWidth = thick * 0.48f
+        anomalyRingPaint.color = Color.rgb(42, 66, 102)
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = thick * 0.16f
+        anomalyRingPaint.color = Color.argb(120, 148, 197, 255)
         canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
 
+        // Crisp neon bulkhead end-caps framing each open choke gap
+        anomalyRingPaint.strokeWidth = thick + 2f
+        anomalyRingPaint.color = Color.argb(edgeAlpha, trimR, trimG, trimB)
+        canvas.drawArc(arcRect, startDeg, capSweep, false, anomalyRingPaint)
+        canvas.drawArc(arcRect, startDeg + solidSweep - capSweep, capSweep, false, anomalyRingPaint)
+
         // Crisp neon energy edge highlights along inner & outer ring faces
-        val edgeAlpha = (148 + (62 * pulse).toInt()).coerceIn(120, 225)
         anomalyRingPaint.strokeWidth = 3.2f
         anomalyRingPaint.color = Color.argb(edgeAlpha, trimR, trimG, trimB)
         arcRect.set(
@@ -4155,51 +4139,25 @@ class RiftArenaView(
       }
     }
 
-    if (outerRingBmp != null) {
-      val outerHalf = outerR + engine.ignitionOuterRingHalfThickness * 2.4f
-      if (pivotX + outerHalf >= viewLeft && pivotX - outerHalf <= viewRight &&
-        pivotY + outerHalf >= viewTop && pivotY - outerHalf <= viewBottom
-      ) {
-        canvas.save()
-        canvas.rotate(outerAngleDeg, pivotX, pivotY)
-        ignitionDestRect.set(pivotX - outerHalf, pivotY - outerHalf, pivotX + outerHalf, pivotY + outerHalf)
-        canvas.drawBitmap(outerRingBmp, null, ignitionDestRect, fractureStationPaint)
-        canvas.restore()
-      }
-    } else {
-      drawProceduralRingArcs(
-        ringR = outerR,
-        ringAngleDeg = outerAngleDeg,
-        halfThick = engine.ignitionOuterRingHalfThickness,
-        gapDeg = engine.ignitionOuterRingGapDeg,
-        trimR = 56,
-        trimG = 189,
-        trimB = 248,
-      )
-    }
+    drawProceduralRingArcs(
+      ringR = outerR,
+      ringAngleDeg = outerAngleDeg,
+      halfThick = engine.ignitionOuterRingHalfThickness,
+      gapDeg = engine.ignitionOuterRingGapDeg,
+      trimR = 56,
+      trimG = 189,
+      trimB = 248,
+    )
 
-    if (innerRingBmp != null) {
-      val innerHalf = innerR + engine.ignitionInnerRingHalfThickness * 2.4f
-      if (pivotX + innerHalf >= viewLeft && pivotX - innerHalf <= viewRight &&
-        pivotY + innerHalf >= viewTop && pivotY - innerHalf <= viewBottom
-      ) {
-        canvas.save()
-        canvas.rotate(innerAngleDeg, pivotX, pivotY)
-        ignitionDestRect.set(pivotX - innerHalf, pivotY - innerHalf, pivotX + innerHalf, pivotY + innerHalf)
-        canvas.drawBitmap(innerRingBmp, null, ignitionDestRect, fractureStationPaint)
-        canvas.restore()
-      }
-    } else {
-      drawProceduralRingArcs(
-        ringR = innerR,
-        ringAngleDeg = innerAngleDeg,
-        halfThick = engine.ignitionInnerRingHalfThickness,
-        gapDeg = engine.ignitionInnerRingGapDeg,
-        trimR = 0,
-        trimG = 245,
-        trimB = 212,
-      )
-    }
+    drawProceduralRingArcs(
+      ringR = innerR,
+      ringAngleDeg = innerAngleDeg,
+      halfThick = engine.ignitionInnerRingHalfThickness,
+      gapDeg = engine.ignitionInnerRingGapDeg,
+      trimR = 0,
+      trimG = 245,
+      trimB = 212,
+    )
 
     // 3. Top Station Installation Core Socket (220f radius)
     val sockR = engine.ignitionSocketRadius

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 241
+const val CURRENT_RIFT_BUILD_VERSION = 242
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 242,
+      versionTag = "v1.0.242 // BUILD #242",
+      releaseDate = "Dec 6, 2026",
+      headline = "Seamless Procedural Counter-Rotating Rings in Rift Ignition (Zero Rotating Bitmap Seams or Baked Arrows)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Seamless 2.5D Procedural Counter-Rotating Rings: Replaced rotating outer and inner ring bitmap overlays in Rift Ignition with clean, zero-allocation procedural 2.5D beveled gunmetal-and-neon ring arcs (cyan-blue outer ring and teal-cyan inner ring), completely eliminating rotating cutout seam lines and baked-in concept arrows across the playfield.",
+          "1:1 Visual-to-Physics Ring Gap Parity: Locked the procedural outer and inner ring arc openings directly to the engine's half-step gap centers (60, 180, and 300 degrees offset from each ring's rotation angle) with bright bulkhead end-caps so every ship flight line, projectile bank shot, and directional Flux Core hockey pass matches the drawn barriers 1:1.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 241,
       versionTag = "v1.0.241 // BUILD #241",
       releaseDate = "Dec 6, 2026",
       headline = "Consciousness & Tactical Flow Bot AI Overhaul, Fracture Multi-Waypoint Navigation & Rift Ignition Active Rifts / Codex / Ring-Gap Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CONSCIOUSNESS AI",
       accentColorHex = "#F59E0B",
       highlights =
         listOf(

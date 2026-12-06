@@ -4858,6 +4858,54 @@ class RiftAuditConsistencyTest {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
   }
+
+  @Test
+  fun build242_riftIgnitionSeamlessProceduralRings_andVersionLockstep() {
+    val testEngine = engine
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+
+    // 1. Outer & Inner counter-rotating ring radii, angular velocities & exact half-step gap centers
+    assertEquals("Outer ring radius must be 0.64R (2688f)", 4200f * 0.64f, testEngine.ignitionOuterRingRadius, 0.5f)
+    assertEquals("Inner ring radius must be 0.34R (1428f)", 4200f * 0.34f, testEngine.ignitionInnerRingRadius, 0.5f)
+    assertEquals("Outer ring angular velocity must remain +0.055 rad/s", 0.055f, testEngine.ignitionOuterRingAngularVelRad, 0.0001f)
+    assertEquals("Inner ring angular velocity must remain -0.075 rad/s", -0.075f, testEngine.ignitionInnerRingAngularVelRad, 0.0001f)
+    assertEquals("Ignition ring gap count must remain 3", 3, testEngine.ignitionRingGapCount)
+
+    val stepRad = (Math.PI * 2.0 / testEngine.ignitionRingGapCount.toDouble()).toFloat()
+    val testRingAng = 0.82f
+    for (k in 0 until testEngine.ignitionRingGapCount) {
+      val gapCenter = testRingAng + (k + 0.5f) * stepRad
+      val solidCenter = testRingAng + k * stepRad
+      assertTrue(
+        "Outer ring gap k=$k at (k+0.5)*stepRad must be open",
+        testEngine.isAngleInIgnitionRingGap(gapCenter, testRingAng, testEngine.ignitionOuterRingGapDeg),
+      )
+      assertTrue(
+        "Inner ring gap k=$k at (k+0.5)*stepRad must be open",
+        testEngine.isAngleInIgnitionRingGap(gapCenter, testRingAng, testEngine.ignitionInnerRingGapDeg),
+      )
+      assertFalse(
+        "Outer ring solid arc midpoint k=$k at k*stepRad must be blocked",
+        testEngine.isAngleInIgnitionRingGap(solidCenter, testRingAng, testEngine.ignitionOuterRingGapDeg),
+      )
+      assertFalse(
+        "Inner ring solid arc midpoint k=$k at k*stepRad must be blocked",
+        testEngine.isAngleInIgnitionRingGap(solidCenter, testRingAng, testEngine.ignitionInnerRingGapDeg),
+      )
+    }
+
+    // 2. Build #242 version lockstep & cumulative Build #1..#242 changelog preservation
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_CODE, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 242", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 242)
+    assertEquals("Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION", com.example.ui.CURRENT_RIFT_BUILD_VERSION, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
+    assertEquals("Build #241 badgeLabel must be updated to CONSCIOUSNESS AI", "CONSCIOUSNESS AI", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 241 }.badgeLabel)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
+  }
 }
 
 
