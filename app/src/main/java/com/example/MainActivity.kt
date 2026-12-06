@@ -2428,6 +2428,11 @@ fun RiftArenaScreen(
   }
 
   val latestRemoteOnlyLivePilots by androidx.compose.runtime.rememberUpdatedState(remoteOnlyLivePilots)
+  val hasRemotePilotInCurrentSector =
+    remember(remoteOnlyLivePilots, engine.hasJoinedMatch, engine.activeMatchSectorTag(), frameTick) {
+      remoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
+        engine.hasOtherRealPilotInActiveSector
+    }
 
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
@@ -2439,7 +2444,7 @@ fun RiftArenaScreen(
           (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift)
       val hasRemoteHumansInMatch =
         latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
-          engine.hasRemotePilotsInActiveSector()
+          engine.hasOtherRealPilotInActiveSector
       val intervalMs =
         when {
           !inActiveCombatOrQueue -> 2500L
@@ -2451,30 +2456,58 @@ fun RiftArenaScreen(
     }
   }
 
+  LaunchedEffect(
+    hasRemotePilotInCurrentSector,
+    currentUserId,
+    isGoogleAuthenticated,
+    isDeviceOnline,
+    engine.hasJoinedMatch,
+    engine.activeMatchSectorTag(),
+  ) {
+    if (
+      !isGoogleAuthenticated ||
+        !isDeviceOnline ||
+        !hasRemotePilotInCurrentSector ||
+        !engine.hasJoinedMatch ||
+        engine.isEphemeralPracticeRift ||
+        suspendedActiveMatch != null
+    ) {
+      return@LaunchedEffect
+    }
+    val sectorTag = engine.activeMatchSectorTag()
+    if (engine.canPublishSectorWorldState(currentUserId)) {
+      viewModel.publishSectorWorldState(
+        sectorId = sectorTag,
+        payloadJson = engine.exportSectorWorldStateJson(currentUserId),
+      )
+    }
+    if (
+      engine.effectiveModeRules() != RankedGameMode.SECTOR_CONVERGENCE &&
+        engine.isLocalObjectiveHost(currentUserId)
+    ) {
+      viewModel.publishSectorInstanceState(engine.exportSectorInstanceState(currentUserId))
+    }
+  }
+
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
-    var lastSeededInstanceSectorTag = ""
     while (true) {
       delay(350L)
       if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift) {
-        lastSeededInstanceSectorTag = ""
         continue
       }
       val sectorTag = engine.activeMatchSectorTag()
-      val hasRemoteHumansInMatch =
+      val hasRemotePilotInSector =
         latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
-          engine.hasRemotePilotsInActiveSector()
-      val shouldPublishInstance =
-        hasRemoteHumansInMatch ||
-          sectorTag.startsWith("CUSTOM_", ignoreCase = true) ||
-          lastSeededInstanceSectorTag != sectorTag
+          engine.hasOtherRealPilotInActiveSector
+      if (!hasRemotePilotInSector && !sectorTag.startsWith("CUSTOM_", ignoreCase = true)) {
+        continue
+      }
       if (
         suspendedActiveMatch == null &&
           engine.effectiveModeRules() != RankedGameMode.SECTOR_CONVERGENCE &&
-          engine.isLocalObjectiveHost(currentUserId) &&
-          shouldPublishInstance
+          engine.isLocalObjectiveHost(currentUserId)
       ) {
-        lastSeededInstanceSectorTag = sectorTag
         viewModel.publishSectorInstanceState(engine.exportSectorInstanceState(currentUserId))
       }
     }
@@ -2482,27 +2515,22 @@ fun RiftArenaScreen(
 
   LaunchedEffect(currentUserId, isGoogleAuthenticated, isDeviceOnline) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return@LaunchedEffect
-    var lastSeededWorldSectorTag = ""
     while (true) {
       delay(380L)
       if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift) {
-        lastSeededWorldSectorTag = ""
         continue
       }
       val sectorTag = engine.activeMatchSectorTag()
-      val hasRemoteHumansInMatch =
+      val hasRemotePilotInSector =
         latestRemoteOnlyLivePilots.any { engine.matchesCurrentInstanceSector(it.sectorId) } ||
-          engine.hasRemotePilotsInActiveSector()
-      val shouldPublishWorld =
-        hasRemoteHumansInMatch ||
-          sectorTag.startsWith("CUSTOM_", ignoreCase = true) ||
-          lastSeededWorldSectorTag != sectorTag
+          engine.hasOtherRealPilotInActiveSector
+      if (!hasRemotePilotInSector && !sectorTag.startsWith("CUSTOM_", ignoreCase = true)) {
+        continue
+      }
       if (
         suspendedActiveMatch == null &&
-          engine.canPublishSectorWorldState(currentUserId) &&
-          shouldPublishWorld
+          engine.canPublishSectorWorldState(currentUserId)
       ) {
-        lastSeededWorldSectorTag = sectorTag
         viewModel.publishSectorWorldState(
           sectorId = sectorTag,
           payloadJson = engine.exportSectorWorldStateJson(currentUserId),

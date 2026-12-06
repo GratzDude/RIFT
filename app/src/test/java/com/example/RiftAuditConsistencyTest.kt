@@ -5040,6 +5040,116 @@ class RiftAuditConsistencyTest {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
   }
+
+  @Test
+  fun build244_soloBotSyncPause_andConvergenceSharedPilotSync_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+
+    // 1. hasOtherRealPilotInActiveSector is false while solo, flips true when another real pilot joins,
+    // and flips back to false once that remote pilot leaves the sector.
+    testEngine.currentAuthenticatedUid = "pilot_solo_1"
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    assertFalse(
+      "hasOtherRealPilotInActiveSector must be false when playing solo with only bots",
+      testEngine.hasOtherRealPilotInActiveSector,
+    )
+
+    val incomingHuman =
+      com.example.data.LivePilotState(
+        id = "doc_pilot_2",
+        userId = "pilot_2",
+        callsign = "AURORA",
+        syndicateTag = "VEX",
+        shipId = 5L,
+        sectorId = "SECTOR_CONVERGENCE",
+        x = 4800.0,
+        y = 4150.0,
+        energy = 1150L,
+        maxEnergy = 1200L,
+      )
+    testEngine.updateRemotePilots(listOf(incomingHuman), currentUid = "pilot_solo_1")
+    assertTrue(
+      "hasOtherRealPilotInActiveSector must be true once another real pilot joins the active sector",
+      testEngine.hasOtherRealPilotInActiveSector,
+    )
+    val syncedRemote = requireNotNull(testEngine.ships.firstOrNull { it.id == "remote_pilot_2" })
+    assertEquals("AURORA", syncedRemote.callsign)
+    assertEquals("VEX", syncedRemote.syndicateTag)
+
+    // Remote pilot moves back to NEXUS_LOBBY -> solo pause resumes
+    testEngine.updateRemotePilots(
+      listOf(incomingHuman.copy(sectorId = "NEXUS_LOBBY")),
+      currentUid = "pilot_solo_1",
+    )
+    assertFalse(
+      "hasOtherRealPilotInActiveSector must return to false once remote pilot leaves the sector",
+      testEngine.hasOtherRealPilotInActiveSector,
+    )
+
+    // 2. Rejoining an ongoing Convergence match with a cached ongoing world snapshot preserves arenaSeed & clock
+    val rejoinSeed = 54321987
+    val cachedOngoingJson =
+      org.json.JSONObject()
+        .apply {
+          put("sectorId", "SECTOR_CONVERGENCE")
+          put("hostUid", "pilot_solo_1")
+          put("arenaSeed", rejoinSeed)
+          put("matchElapsedSec", 240.0)
+          put(
+            "bots",
+            org.json.JSONArray().apply {
+              put("bot_rejoin_1|ORION|2|14|5600|3900|80|25|15|1050|180|0|0|0")
+            },
+          )
+        }
+        .toString()
+    testEngine.cachedSectorWorldJsonBySector["SECTOR_CONVERGENCE"] = cachedOngoingJson
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    assertEquals(
+      "Rejoining Convergence with cached ongoing snapshot must preserve arenaSeed",
+      rejoinSeed,
+      testEngine.currentArenaSeed,
+    )
+    assertEquals(
+      "Rejoining Convergence with cached ongoing snapshot must preserve publicMatchDurationSec (~240s)",
+      240f,
+      testEngine.publicMatchDurationSec,
+      1.0f,
+    )
+    assertTrue(
+      "Rejoining Convergence with cached ongoing snapshot must preserve active bots",
+      testEngine.ships.any { it.id == "bot_rejoin_1" && hypot(it.x - 5600f, it.y - 3900f) < 5f },
+    )
+
+    // 3. Build #244 version lockstep & cumulative Build #1..#244 changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 244", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 244)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #243 badgeLabel must be updated to CONVERGENCE SYNC",
+      "CONVERGENCE SYNC",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 243 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
+  }
 }
 
 

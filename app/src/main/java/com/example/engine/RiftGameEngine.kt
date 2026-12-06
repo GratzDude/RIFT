@@ -3441,13 +3441,23 @@ class RiftGameEngine(
 
   private fun lookupCachedOngoingSectorWorldJson(rawSectorTag: String): String? {
     val canonicalTag = canonicalSectorWorldCacheKey(rawSectorTag)
-    return cachedSectorWorldJsonBySector[canonicalTag]
-      ?: cachedSectorWorldJsonBySector[rawSectorTag]
-      ?: if (canonicalTag == RankedGameMode.SECTOR_CONVERGENCE.id) {
-        cachedSectorWorldJsonBySector["FFA"] ?: cachedSectorWorldJsonBySector["CONVERGENCE"]
+    val candidates =
+      if (canonicalTag == RankedGameMode.SECTOR_CONVERGENCE.id) {
+        listOf(
+          rawSectorTag,
+          canonicalTag,
+          RankedGameMode.SECTOR_CONVERGENCE.id,
+          "FFA",
+          "CONVERGENCE",
+        )
       } else {
-        null
+        listOf(rawSectorTag, canonicalTag)
       }
+    for (key in candidates) {
+      val cached = cachedSectorWorldJsonBySector[key]
+      if (!cached.isNullOrBlank()) return cached
+    }
+    return null
   }
 
   fun matchesCurrentInstanceSector(rawSectorId: String): Boolean {
@@ -5372,6 +5382,19 @@ class RiftGameEngine(
     if (cleanCurrentUid.isNotBlank()) {
       currentAuthenticatedUid = cleanCurrentUid
     }
+    // If local pilot has been playing solo past the join grace window, lock local sticky host
+    // before attaching newly arrived remote pilots so an incoming lower-UID joiner inherits
+    // the ongoing world instead of resetting it.
+    if (
+      hasJoinedMatch &&
+        !isEphemeralPracticeRift &&
+        cleanCurrentUid.isNotBlank() &&
+        remotePilots.isEmpty() &&
+        activeWorldHostUid.isBlank() &&
+        (android.os.SystemClock.elapsedRealtime() - sectorJoinedElapsedMs) >= 3_200L
+    ) {
+      activeWorldHostUid = cleanCurrentUid
+    }
     val activeMatchRemoteUids = mutableSetOf<String>()
     var needsInitialRosterBuild = ships.isEmpty()
 
@@ -5808,14 +5831,19 @@ class RiftGameEngine(
     val ongoingJson = lookupCachedOngoingSectorWorldJson(rawTag) ?: return false
     val snapshotHostUid =
       runCatching { org.json.JSONObject(ongoingJson).optString("hostUid", "").trim() }.getOrDefault("")
+    val isConvergenceRejoin = activeRankedMode == RankedGameMode.SECTOR_CONVERGENCE
     val hasOtherHumanInSector =
-      remotePilots.isNotEmpty() ||
+      hasOtherRealPilotInActiveSector ||
         onlineRemoteSectorByUid.any { (uid, sec) ->
           uid != effectiveUid && matchesCurrentInstanceSector(sec)
         } ||
         (snapshotHostUid.isNotBlank() && snapshotHostUid != effectiveUid)
-    if (hasOtherHumanInSector) {
-      applyRemoteSectorWorldStateJson(ongoingJson, effectiveUid)
+    if (hasOtherHumanInSector || isConvergenceRejoin) {
+      applyRemoteSectorWorldStateJson(
+        rawJson = ongoingJson,
+        currentUid = effectiveUid,
+        allowSelfRejoinRestore = isConvergenceRejoin,
+      )
       return true
     }
     return false
@@ -5832,6 +5860,13 @@ class RiftGameEngine(
         (nowElapsed - lastWorldSnapshotReceivedElapsedMs) <= 8_000L
     ) {
       return false
+    }
+    if (
+      activeWorldHostUid.isNotBlank() &&
+        activeWorldHostUid == currentUid &&
+        !inJoinGraceWindow
+    ) {
+      return true
     }
     if (activeWorldHostUid.isBlank() && inJoinGraceWindow) {
       return false
@@ -5852,7 +5887,13 @@ class RiftGameEngine(
     return true
   }
 
-  fun hasRemotePilotsInActiveSector(): Boolean = remotePilots.isNotEmpty()
+  val hasOtherRealPilotInActiveSector: Boolean
+    get() =
+      hasJoinedMatch &&
+        !isEphemeralPracticeRift &&
+        (remotePilots.isNotEmpty() || ships.any { !it.isLocalPlayer && it.isHuman })
+
+  fun hasRemotePilotsInActiveSector(): Boolean = hasOtherRealPilotInActiveSector
 
   fun isFollowingRemoteWorldHost(currentUid: String): Boolean {
     if (!hasJoinedMatch || isEphemeralPracticeRift) return false
@@ -5909,7 +5950,11 @@ class RiftGameEngine(
     return root.toString()
   }
 
-  fun applyRemoteSectorWorldStateJson(rawJson: String?, currentUid: String) {
+  fun applyRemoteSectorWorldStateJson(
+    rawJson: String?,
+    currentUid: String,
+    allowSelfRejoinRestore: Boolean = false,
+  ) {
     if (rawJson.isNullOrBlank()) return
     val root = runCatching { org.json.JSONObject(rawJson) }.getOrNull() ?: return
     val sectorId = root.optString("sectorId", "").trim()
@@ -5919,27 +5964,38 @@ class RiftGameEngine(
     }
     if (!hasJoinedMatch || isEphemeralPracticeRift) return
     if (!matchesCurrentInstanceSector(sectorId)) return
-    if (hostUid.isBlank()) return
+    val isSelfRejoinSnapshot = allowSelfRejoinRestore && (hostUid.isBlank() || hostUid == currentUid)
+    if (hostUid.isBlank() && !isSelfRejoinSnapshot) return
     hasReceivedInitialWorldSnapshotForSector = true
-    if (hostUid == currentUid) return
+    if (hostUid == currentUid && !isSelfRejoinSnapshot) return
 
-    val nowWorldElapsedMs = android.os.SystemClock.elapsedRealtime()
-    if (activeWorldHostUid.isNotBlank() && activeWorldHostUid != hostUid) {
-      netHostMigrationCount++
+    val hostElapsed = root.optDouble("matchElapsedSec", -1.0).toFloat()
+    if (!isSelfRejoinSnapshot) {
+      val nowWorldElapsedMs = android.os.SystemClock.elapsedRealtime()
+      if (activeWorldHostUid == currentUid && hostUid != currentUid) {
+        // Resolve rare dual-solo split-brain deterministically: yield to the older ongoing world
+        // or the lexicographically lower UID when match ages are close.
+        val remoteShouldWin =
+          hostElapsed > publicMatchDurationSec + 4.0f ||
+            (kotlin.math.abs(hostElapsed - publicMatchDurationSec) <= 4.0f && hostUid < currentUid)
+        if (!remoteShouldWin) return
+      }
+      if (activeWorldHostUid.isNotBlank() && activeWorldHostUid != hostUid) {
+        netHostMigrationCount++
+      }
+      if (lastWorldSnapshotReceivedElapsedMs > 0L && (nowWorldElapsedMs - lastWorldSnapshotReceivedElapsedMs) > 2_000L) {
+        netSnapshotStallCount++
+      }
+      activeWorldHostUid = hostUid
+      lastWorldSnapshotReceivedElapsedMs = nowWorldElapsedMs
+      if (isLocalObjectiveHost(currentUid)) return
     }
-    if (lastWorldSnapshotReceivedElapsedMs > 0L && (nowWorldElapsedMs - lastWorldSnapshotReceivedElapsedMs) > 2_000L) {
-      netSnapshotStallCount++
-    }
-    activeWorldHostUid = hostUid
-    lastWorldSnapshotReceivedElapsedMs = nowWorldElapsedMs
-    if (isLocalObjectiveHost(currentUid)) return
     pendingBuffSpawns.clear()
 
     val arenaSeed = root.optInt("arenaSeed", 0)
     if (arenaSeed != 0 && arenaSeed != currentArenaSeed) {
       generateSectorArena(arenaSeed)
     }
-    val hostElapsed = root.optDouble("matchElapsedSec", -1.0).toFloat()
     if (hostElapsed >= 0f && kotlin.math.abs(publicMatchDurationSec - hostElapsed) > 2.0f) {
       publicMatchDurationSec = hostElapsed
     }

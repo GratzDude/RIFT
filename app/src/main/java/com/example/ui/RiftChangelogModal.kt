@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 243
+const val CURRENT_RIFT_BUILD_VERSION = 244
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 244,
+      versionTag = "v1.0.244 // BUILD #244",
+      releaseDate = "Dec 6, 2026",
+      headline = "Solo Rift Bot/World Cloud Sync Pause & Convergence Multi-Pilot World / Identity Continuity",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Solo Bot & World Cloud Sync Pause: Added real-pilot sector detection so periodic bot, arena, and match-instance cloud writes pause automatically whenever a pilot is flying solo with no other real pilots in the Rift (excluding custom lobbies), then resume instantaneously the moment another human pilot joins the sector.",
+          "Convergence Multi-Pilot World & Identity Continuity: Hardened solo-to-multi-pilot host handoff and cached ongoing Convergence restoration (including rejoin) across canonical sector keys so incoming pilots inherit the live host arena seed, clock, and bots while preserving real authenticated callsigns and Syndicate tags without guest fallbacks.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 243,
       versionTag = "v1.0.243 // BUILD #243",
       releaseDate = "Dec 6, 2026",
       headline = "Convergence Ongoing World Join Sync & Authenticated Remote Pilot Identity / Presence",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CONVERGENCE SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
