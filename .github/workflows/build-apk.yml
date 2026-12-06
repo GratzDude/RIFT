@@ -330,6 +330,24 @@ jobs:
                               pass
                           print(f"Removed stale density-bucket ship sprite: {stale_ship}")
 
+              nodpi_dir = res_root / "drawable-nodpi"
+              if nodpi_dir.is_dir():
+                  for candidate in sorted(nodpi_dir.glob("ship_*")):
+                      if not candidate.is_file():
+                          continue
+                      is_legacy_skin1 = re.fullmatch(r"ship_.+_skin1_3d\..+", candidate.name) is not None
+                      is_duplicate_numbered = (
+                          re.fullmatch(r"ship_[0-9]+_3d\..+", candidate.name) is not None
+                          and candidate.name != "ship_10_3d.webp"
+                      )
+                      if is_legacy_skin1 or is_duplicate_numbered:
+                          stale_dpi_ships.append(str(candidate))
+                          try:
+                              candidate.unlink()
+                          except OSError:
+                              pass
+                          print(f"Purged legacy/duplicate nodpi ship sprite: {candidate}")
+
           pathlib.Path("/tmp/rift_asset_zips_to_remove.txt").write_text(
               "\n".join(zips_to_remove), encoding="utf-8"
           )
@@ -342,7 +360,7 @@ jobs:
           print(
               f"3D & normal-map asset auto-filer complete: extracted={extracted_count}, "
               f"auto_cutout={auto_cutout_count}, cleanup_zips={len(zips_to_remove)}, "
-              f"loose_moved={len(loose_moved)}, stale_dpi_ships_removed={len(stale_dpi_ships)}, pillow={HAS_PIL}"
+              f"loose_moved={len(loose_moved)}, stale_ships_removed={len(stale_dpi_ships)}, pillow={HAS_PIL}"
           )
           PY
 

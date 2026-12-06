@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 248
+const val CURRENT_RIFT_BUILD_VERSION = 249
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 249,
+      versionTag = "v1.0.249 // BUILD #249",
+      releaseDate = "Dec 6, 2026",
+      headline = "Purge Legacy Skin1 & Duplicate Numbered Ship Drawables, Unify Canonical Ship Slug Resolution & Flush Ship Caches",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Canonical Ship Slug Lookup: Simplified authored ship sprite resolution strictly to ship_<slug>_3d (plus ship_10_3d fallback for Rift Frame) so legacy cyan skin1 drawables can never override the 8 cosmic hulls.",
+          "Automated Legacy Ship Drawable Purge: Expanded the build workflow asset filer to remove legacy drawable-nodpi skin1 files and duplicate numbered ship drawables (retaining ship_10_3d.webp fallback) alongside any stale density-bucket duplicates outside drawable-nodpi.",
+          "Complete Ship & Resource Cache Flush: Confirmed ship sprite, relight bundle, 3D hub asset, authored presence, and resource ID caches flush cleanly on initialization and visual invalidation.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 248,
       versionTag = "v1.0.248 // BUILD #248",
       releaseDate = "Dec 6, 2026",
       headline = "Authored Ship Sprite Color & Outline Preservation, Cache Invalidation & Hangar/Overwatch Reactivity",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "SPRITE CLARITY",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "True Authored Ship Palettes & Neon Outlines: Removed the SRC_ATOP color-wash overlay previously smeared onto decoded authored ship hulls so every ship keeps its authored colors, central Rift Core, and signature outer outline crisp and intact.",

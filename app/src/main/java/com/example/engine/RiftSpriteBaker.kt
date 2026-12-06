@@ -3789,43 +3789,18 @@ object RiftSpriteBaker {
   private fun tryDecodeAuthoredShipBitmap(
     normalizedShip: Int,
     isAllied: Boolean,
-    effectiveTrim: Int,
+    @Suppress("UNUSED_PARAMETER") effectiveTrim: Int,
   ): Bitmap? {
     if (lowGraphicsMode || hubAssetContext == null) return null
     val slug = shipSlugForId(normalizedShip)
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
-    val rawBitmap: Bitmap =
-      if (!isAllied) {
-        tryDecodeAuthoredDrawable(
-          listOfNotNull(
-            if (effectiveTrim > 0) "ship_${slug}_skin${effectiveTrim}_hostile_3d" else null,
-            "ship_${slug}_hostile_3d",
-            if (effectiveTrim > 0) "ship_${slug}_skin${effectiveTrim}_3d" else null,
-            if (effectiveTrim > 0) "ship_${slug}_skin${effectiveTrim}" else null,
-            "ship_${slug}_3d",
-            "ship_${normalizedShip}_3d",
-          ),
-          256,
-        ) ?: return null
-      } else if (effectiveTrim > 0) {
-        tryDecodeAuthoredDrawable(
-          listOf(
-            "ship_${slug}_skin${effectiveTrim}_3d",
-            "ship_${slug}_skin${effectiveTrim}",
-            "ship_${slug}_3d",
-            "ship_${normalizedShip}_3d",
-          ),
-          256,
-        ) ?: return null
+    val candidateNames =
+      if (normalizedShip == 10) {
+        listOf("ship_${slug}_3d", "ship_10_3d")
       } else {
-        tryDecodeAuthoredDrawable(
-          listOf(
-            "ship_${slug}_3d",
-            "ship_${normalizedShip}_3d",
-          ),
-          256,
-        ) ?: return null
+        listOf("ship_${slug}_3d")
       }
+    val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(candidateNames, 256) ?: return null
     val enhanced = enhancePlayfieldShipContrast(rawBitmap, isAllied, shipAccentColor)
     if (enhanced !== rawBitmap) rawBitmap.recycle()
     return enhanced

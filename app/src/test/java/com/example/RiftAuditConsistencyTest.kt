@@ -5409,6 +5409,54 @@ class RiftAuditConsistencyTest {
       )
     }
   }
+
+  @Test
+  fun build249_versionLockstep_andCanonicalShipSlugs() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 249", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 249)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #248 badgeLabel must be updated to SPRITE CLARITY",
+      "SPRITE CLARITY",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 248 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #249 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 249 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    RiftSpriteBaker.invalidateAllVisualTargets()
+    val cosmicHullIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    for (hullId in cosmicHullIds) {
+      val alliedBmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 0)
+      val skin1Bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 1)
+      assertTrue(
+        "RiftSpriteBaker.getShipSprite($hullId, isAllied = true) must return a valid non-empty bitmap",
+        alliedBmp.width > 0 && alliedBmp.height > 0,
+      )
+      assertTrue(
+        "RiftSpriteBaker.getShipSprite($hullId, trimStyleOverride = 1) must return a valid non-empty bitmap",
+        skin1Bmp.width > 0 && skin1Bmp.height > 0,
+      )
+    }
+  }
 }
 
 
