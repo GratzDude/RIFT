@@ -118,6 +118,44 @@ object RiftCalibrationState {
   var squadronVoiceEnabled by mutableStateOf(true)
   var teamVoiceMuted by mutableStateOf(false)
   var teamVoicePushToTalk by mutableStateOf(false)
+  var showShipFluxRing by mutableStateOf(false)
+  var showScreenEdgeFluxGlow by mutableStateOf(false)
+  var aliveTeamSpectateDurationSec by mutableFloatStateOf(5.0f)
+
+  // Transient live teammate spectate camera state (supports spectating allies while alive or dead)
+  var activeLiveSpectateShipId by mutableStateOf("")
+  var aliveSpectateRemainingSec by mutableFloatStateOf(0f)
+
+  fun clearLiveSpectate() {
+    activeLiveSpectateShipId = ""
+    aliveSpectateRemainingSec = 0f
+  }
+
+  fun startTeammateSpectate(engine: RiftGameEngine, allyShipId: String): Boolean {
+    if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift || engine.isInLobbyStaging) {
+      clearLiveSpectate()
+      return false
+    }
+    val local = engine.localPlayer
+    val match =
+      engine.ships.firstOrNull {
+        it.id == allyShipId &&
+          !it.isLocalPlayer &&
+          engine.areAllied(local, it) &&
+          it.respawnTimer <= 0f &&
+          !it.isInStasisBrig
+      }
+    if (match == null) {
+      clearLiveSpectate()
+      return false
+    }
+    engine.spectatingTargetShipId = match.id
+    activeLiveSpectateShipId = match.id
+    val localIsAlive = local.respawnTimer <= 0f && !local.isInStasisBrig
+    aliveSpectateRemainingSec =
+      if (localIsAlive) aliveTeamSpectateDurationSec.coerceIn(1.0f, 15.0f) else 0f
+    return true
+  }
 
   // Virtual Keycodes & Ergonomic Default Controller Bindings (Live Hardware Remapper)
   const val BIND_LT = 1001 // Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE / KEYCODE_BUTTON_L2)
@@ -1772,6 +1810,9 @@ object RiftCalibrationState {
     squadronVoiceEnabled = prefs.getBoolean("squadronVoiceEnabled", true)
     teamVoiceMuted = prefs.getBoolean("teamVoiceMuted", false)
     teamVoicePushToTalk = prefs.getBoolean("teamVoicePushToTalk", false)
+    showShipFluxRing = prefs.getBoolean("showShipFluxRing", false)
+    showScreenEdgeFluxGlow = prefs.getBoolean("showScreenEdgeFluxGlow", false)
+    aliveTeamSpectateDurationSec = prefs.getFloat("aliveTeamSpectateDurationSec", 5.0f).coerceIn(1.0f, 15.0f)
 
     val hiddenCsv = prefs.getString(KEY_HIDDEN_SET, "") ?: ""
     hiddenCalibrationKeys =
@@ -1925,6 +1966,9 @@ object RiftCalibrationState {
     editor.putBoolean("squadronVoiceEnabled", squadronVoiceEnabled)
     editor.putBoolean("teamVoiceMuted", teamVoiceMuted)
     editor.putBoolean("teamVoicePushToTalk", teamVoicePushToTalk)
+    editor.putBoolean("showShipFluxRing", showShipFluxRing)
+    editor.putBoolean("showScreenEdgeFluxGlow", showScreenEdgeFluxGlow)
+    editor.putFloat("aliveTeamSpectateDurationSec", aliveTeamSpectateDurationSec.coerceIn(1.0f, 15.0f))
     editor.putString(KEY_HIDDEN_SET, hiddenCalibrationKeys.joinToString(","))
 
     val forgedArr = JSONArray()
@@ -2038,6 +2082,10 @@ object RiftCalibrationState {
     bottomConsoleScale = 1.0f
     leftStickScale = 1.0f
     combatArcScale = 1.0f
+    showShipFluxRing = false
+    showScreenEdgeFluxGlow = false
+    aliveTeamSpectateDurationSec = 5.0f
+    clearLiveSpectate()
 
     buffModeOverride = "FFA"
     buffTargetCountOverride = null
@@ -2071,6 +2119,10 @@ object RiftCalibrationState {
     combatArcScale = 1.0f
     gamepadStickSensitivity = 1.0f
     minimapHidden = false
+    showShipFluxRing = false
+    showScreenEdgeFluxGlow = false
+    aliveTeamSpectateDurationSec = 5.0f
+    clearLiveSpectate()
     calibrationRevision++
     if (context != null) {
       savePersistedLayout(context)

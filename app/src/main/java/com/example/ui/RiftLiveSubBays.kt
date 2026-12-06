@@ -5047,6 +5047,9 @@ internal fun HelmLeftSystemsBay(
   var gpSens by remember { mutableStateOf(RiftCalibrationState.gamepadStickSensitivity) }
   var minimapScale by remember { mutableStateOf(RiftCalibrationState.bottomConsoleScale) }
   var minimapHidden by remember { mutableStateOf(RiftCalibrationState.minimapHidden) }
+  var showShipFluxRing by remember { mutableStateOf(RiftCalibrationState.showShipFluxRing) }
+  var showScreenEdgeFluxGlow by remember { mutableStateOf(RiftCalibrationState.showScreenEdgeFluxGlow) }
+  var aliveSpectateSec by remember { mutableStateOf(RiftCalibrationState.aliveTeamSpectateDurationSec) }
   var leftStickScale by remember { mutableStateOf(RiftCalibrationState.leftStickScale) }
   var hudBtnScale by remember { mutableStateOf(RiftCalibrationState.combatArcScale) }
   var hudIdleOpacity by remember { mutableStateOf(RiftCalibrationState.gamepadIdleTouchOpacity) }
@@ -5361,6 +5364,115 @@ internal fun HelmLeftSystemsBay(
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.weight(1f)
+                  .minimumInteractiveComponentSize()
+                  .height(48.dp)
+                  .chamferedSciFiPodSurface(
+                    isRightSide = false,
+                    primaryBorder = if (showShipFluxRing) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .clickable {
+                    val next = !showShipFluxRing
+                    showShipFluxRing = next
+                    RiftCalibrationState.showShipFluxRing = next
+                    RiftCalibrationState.savePersistedLayout(context)
+                  }
+                  .padding(horizontal = 4.dp)
+                  .testTag("helm_toggle_ship_flux_ring"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = if (showShipFluxRing) "SHIP FLUX RING: ON" else "SHIP FLUX RING: OFF",
+                color = if (showShipFluxRing) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Box(
+              modifier =
+                Modifier.weight(1f)
+                  .minimumInteractiveComponentSize()
+                  .height(48.dp)
+                  .chamferedSciFiPodSurface(
+                    isRightSide = false,
+                    primaryBorder = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF38BDF8),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .clickable {
+                    val next = !showScreenEdgeFluxGlow
+                    showScreenEdgeFluxGlow = next
+                    RiftCalibrationState.showScreenEdgeFluxGlow = next
+                    RiftCalibrationState.savePersistedLayout(context)
+                  }
+                  .padding(horizontal = 4.dp)
+                  .testTag("helm_toggle_screen_edge_flux_glow"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = if (showScreenEdgeFluxGlow) "EDGE FLUX GLOW: ON" else "EDGE FLUX GLOW: OFF",
+                color = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF94A3B8),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+
+          Box(modifier = Modifier.fillMaxWidth().testTag("helm_alive_spectate_duration")) {
+            HelmStepperControlRow(
+              label = "TEAM SPECTATE (ALIVE)",
+              valueText = "${aliveSpectateSec.roundToInt()}s",
+              onMinus = {
+                val v = (aliveSpectateSec.roundToInt() - 1).coerceIn(1, 15).toFloat()
+                aliveSpectateSec = v
+                RiftCalibrationState.aliveTeamSpectateDurationSec = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onPlus = {
+                val v = (aliveSpectateSec.roundToInt() + 1).coerceIn(1, 15).toFloat()
+                aliveSpectateSec = v
+                RiftCalibrationState.aliveTeamSpectateDurationSec = v
+                RiftCalibrationState.savePersistedLayout(context)
+              },
+              onTapRow = {
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_alive_spectate_duration",
+                    title = "TEAM SPECTATE (ALIVE)",
+                    subtitle = "How long clicking a Squadron Flux pill spectates a teammate while your ship is alive.",
+                    currentValue = aliveSpectateSec,
+                    minValue = 1.0f,
+                    maxValue = 15.0f,
+                    stepSize = 1.0f,
+                    defaultValue = 5.0f,
+                    unitSuffix = "s",
+                    accentHex = 0xFF00F5D4L,
+                    presets = listOf("3s" to 3.0f, "5s" to 5.0f, "10s" to 10.0f, "15s" to 15.0f),
+                    valueFormatter = { "${it.roundToInt()}s" },
+                    onValueChange = {
+                      val v = it.roundToInt().coerceIn(1, 15).toFloat()
+                      aliveSpectateSec = v
+                      RiftCalibrationState.aliveTeamSpectateDurationSec = v
+                      RiftCalibrationState.savePersistedLayout(context)
+                    },
+                  )
+                )
+              },
             )
           }
 

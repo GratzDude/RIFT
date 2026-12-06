@@ -873,6 +873,27 @@ class RiftArenaView(
   private val shipMatrix = Matrix()
   private val shadowMatrix = Matrix()
   private val arcRect = RectF()
+  private val shipFluxRingRect = RectF()
+  private val shipFluxRingTrackPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+      color = Color.argb(145, 7, 17, 32)
+    }
+  private val shipFluxRingGlowPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val shipFluxRingArcPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val shipFluxRingTipPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
   private val trajPath = Path()
   private val plumePath = Path()
   private val obstaclePath = Path()
@@ -2259,7 +2280,8 @@ class RiftArenaView(
           isHitFlashing = false,
         )
       val halfBmp = bmp.width * 0.5f
-      val drawScale = (88f / bmp.width.toFloat()) * RiftCalibrationState.shipScale
+      val decoyVisualScale = 1.25f * RiftCalibrationState.shipScale
+      val drawScale = (88f / bmp.width.toFloat()) * decoyVisualScale
       val renderHeadingRad = if (hypot(dc.vx, dc.vy) > 2f) atan2(dc.vy, dc.vx) else dc.angle
       shipMatrix.reset()
       shipMatrix.postTranslate(-halfBmp, -halfBmp)
@@ -2270,7 +2292,7 @@ class RiftArenaView(
         buffGlowPaint.alpha = 185
         canvas.drawBitmap(bmp, shipMatrix, buffGlowPaint)
         bombRingPaint.color = Color.argb(175, 56, 189, 248)
-        canvas.drawCircle(dc.x, dc.y, 44f * RiftCalibrationState.shipScale, bombRingPaint)
+        canvas.drawCircle(dc.x, dc.y, 44f * decoyVisualScale, bombRingPaint)
       } else {
         canvas.drawBitmap(bmp, shipMatrix, null)
       }
@@ -2279,7 +2301,7 @@ class RiftArenaView(
         val safeWorldScale = worldScale.coerceAtLeast(0.15f)
         val baseTextScale = engine.playfieldTextScale * RiftCalibrationState.labelTextScale
         val callsignTextSize = (RiftCalibrationState.nametagFontSizePx * 0.5f * dpDensity * baseTextScale) / safeWorldScale
-        val radialDist = (44f * RiftCalibrationState.shipScale + 10f) * RiftCalibrationState.labelDistanceOffset
+        val radialDist = (44f * decoyVisualScale + 10f) * RiftCalibrationState.labelDistanceOffset
         val tagStr = if (dc.armadaName.isNotEmpty()) "[${dc.armadaName}]" else "[${dc.syndicateTag.ifEmpty { "GUEST" }}]"
         val labelText = if (isFriendlyDecoy) "[PHANTOM] ${dc.callsign}" else "$tagStr ${dc.callsign} • ${dc.bounty}"
         val decoyAlpha = (240f * overwatchLabelAlphaFactor).roundToInt().coerceIn(0, 255)
@@ -2308,7 +2330,7 @@ class RiftArenaView(
           isHitFlashing = false,
         )
       val halfEcho = echoBmp.width * 0.5f
-      val echoScale = (88f / echoBmp.width.toFloat()) * RiftCalibrationState.shipScale
+      val echoScale = (88f / echoBmp.width.toFloat()) * (1.25f * RiftCalibrationState.shipScale)
       val normLife = (pa.life / pa.maxLife).coerceIn(0f, 1f)
       shipMatrix.reset()
       shipMatrix.postTranslate(-halfEcho, -halfEcho)
@@ -2458,7 +2480,8 @@ class RiftArenaView(
           trimStyleOverride = resolvedSkin,
         )
       val halfBmp = bmp.width * 0.5f
-      val drawScale = (88f / bmp.width.toFloat()) * RiftCalibrationState.shipScale
+      val shipVisualScale = 1.25f * RiftCalibrationState.shipScale
+      val drawScale = (88f / bmp.width.toFloat()) * shipVisualScale
       val renderHeadingRad = if (hypot(s.vx, s.vy) > 2f) atan2(s.vy, s.vx) else s.angle
       val renderHeadingDeg = renderHeadingRad * 180f / PI.toFloat()
 
@@ -2473,16 +2496,80 @@ class RiftArenaView(
       val lateralScaleY = kotlin.math.abs(cosRoll).coerceAtLeast(0.28f) * drawScale
       val rollSkewY = sinRoll * 0.14f
 
-      // 10a-0. Crisp Local-Ship Forward Heading Chevron only (stripped heavy concentric round rings for clean fighter silhouettes)
+      // 10a-0. Optional Local-Ship Circular Plasma Flux Ring (Helm Systems toggle) + Crisp Forward Heading Chevron
       if (s.isLocalPlayer && (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f)) {
         val ringAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor else 1.0f
+        if (RiftCalibrationState.showShipFluxRing) {
+          val fluxPct = (s.flux / s.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
+          val critPulse =
+            if (fluxPct < 0.20f || s.isIdleDraining) {
+              0.42f + 0.58f * (0.5f + 0.5f * sin(tSec * 19.6f))
+            } else {
+              1.0f
+            }
+          val ringR = 54f * shipVisualScale
+          val arcW = (4.6f * shipVisualScale).coerceIn(3.2f, 8.5f)
+          shipFluxRingRect.set(s.x - ringR, s.y - ringR, s.x + ringR, s.y + ringR)
+          shipFluxRingTrackPaint.strokeWidth = arcW * 1.1f
+          shipFluxRingTrackPaint.color = Color.argb((148 * ringAlphaScale).roundToInt().coerceIn(0, 255), 7, 17, 32)
+          canvas.drawCircle(s.x, s.y, ringR, shipFluxRingTrackPaint)
+
+          if (fluxPct > 0.005f) {
+            val sweepDeg = 360f * fluxPct
+            val pR: Int
+            val pG: Int
+            val pB: Int
+            val sR: Int
+            val sG: Int
+            val sB: Int
+            when {
+              s.isIdleDraining || fluxPct < 0.20f -> {
+                pR = 239; pG = 68; pB = 68
+                sR = 249; sG = 115; sB = 22
+              }
+              fluxPct >= 0.70f -> {
+                pR = 0; pG = 245; pB = 212
+                sR = 56; sG = 189; sB = 248
+              }
+              fluxPct >= 0.35f -> {
+                pR = 56; pG = 189; pB = 248
+                sR = 16; sG = 185; sB = 129
+              }
+              else -> {
+                pR = 245; pG = 158; pB = 11
+                sR = 239; sG = 68; sB = 68
+              }
+            }
+            val effAlpha = ringAlphaScale * critPulse
+            shipFluxRingGlowPaint.strokeWidth = arcW * 1.85f
+            shipFluxRingGlowPaint.color = Color.argb((70 * effAlpha).roundToInt().coerceIn(0, 255), pR, pG, pB)
+            canvas.drawArc(shipFluxRingRect, -90f, sweepDeg, false, shipFluxRingGlowPaint)
+
+            shipFluxRingArcPaint.strokeWidth = arcW
+            shipFluxRingArcPaint.color = Color.argb((225 * effAlpha).roundToInt().coerceIn(0, 255), sR, sG, sB)
+            canvas.drawArc(shipFluxRingRect, -90f, sweepDeg, false, shipFluxRingArcPaint)
+
+            shipFluxRingArcPaint.strokeWidth = arcW * 0.56f
+            shipFluxRingArcPaint.color = Color.argb((248 * effAlpha).roundToInt().coerceIn(0, 255), pR, pG, pB)
+            canvas.drawArc(shipFluxRingRect, -90f, sweepDeg, false, shipFluxRingArcPaint)
+
+            val tipRad = (-90f + sweepDeg) * PI.toFloat() / 180f
+            val tipCx = s.x + cos(tipRad) * ringR
+            val tipCy = s.y + sin(tipRad) * ringR
+            shipFluxRingTipPaint.color = Color.argb((110 * effAlpha).roundToInt().coerceIn(0, 255), pR, pG, pB)
+            canvas.drawCircle(tipCx, tipCy, arcW * 1.15f, shipFluxRingTipPaint)
+            shipFluxRingTipPaint.color = Color.argb((250 * effAlpha).roundToInt().coerceIn(0, 255), 255, 255, 255)
+            canvas.drawCircle(tipCx, tipCy, arcW * 0.52f, shipFluxRingTipPaint)
+          }
+        }
+
         val noseX = cos(renderHeadingRad)
         val noseY = sin(renderHeadingRad)
         val perpX = -noseY
         val perpY = noseX
-        val tipDist = 52f * RiftCalibrationState.shipScale
-        val baseDist = 44f * RiftCalibrationState.shipScale
-        val wingHalf = 6.5f * RiftCalibrationState.shipScale
+        val tipDist = 52f * shipVisualScale
+        val baseDist = 44f * shipVisualScale
+        val wingHalf = 6.5f * shipVisualScale
         val tipX = s.x + noseX * tipDist
         val tipY = s.y + noseY * tipDist
         val leftX = s.x + noseX * baseDist + perpX * wingHalf
@@ -2531,7 +2618,7 @@ class RiftArenaView(
         buffGlowPaint.alpha = 78
         canvas.drawBitmap(bmp, shipMatrix, buffGlowPaint)
         bombRingPaint.color = Color.argb(165, 179, 136, 255)
-        canvas.drawCircle(s.x, s.y, 44f * RiftCalibrationState.shipScale, bombRingPaint)
+        canvas.drawCircle(s.x, s.y, 44f * shipVisualScale, bombRingPaint)
         if (s.isLocalPlayer && (s.shipId == 6 || s.spec.bombType == "CLOAK_EMP")) {
           val prevStroke = bombRingPaint.strokeWidth
           bombRingPaint.strokeWidth = 2.4f
@@ -2555,7 +2642,7 @@ class RiftArenaView(
           bundle = shipBundle,
           cx = s.x,
           cy = s.y,
-          drawSize = 88f * RiftCalibrationState.shipScale,
+          drawSize = 88f * shipVisualScale,
           rotationRad = renderHeadingRad,
           paintAlpha = 255,
           rimDepth = shipAuraRec.rimLightDepth,
@@ -2578,10 +2665,10 @@ class RiftArenaView(
         val bankIntensity = kotlin.math.abs(sinRoll)
         if (bankIntensity > 0.22f) {
           val perpAng = renderHeadingRad + (if (sinRoll >= 0f) -PI.toFloat() * 0.5f else PI.toFloat() * 0.5f)
-          val ridgeDist = 16f * RiftCalibrationState.shipScale * kotlin.math.abs(cosRoll).coerceAtLeast(0.32f)
+          val ridgeDist = 16f * shipVisualScale * kotlin.math.abs(cosRoll).coerceAtLeast(0.32f)
           val gx = s.x + cos(perpAng) * ridgeDist
           val gy = s.y + sin(perpAng) * ridgeDist
-          val halfSpan = 20f * RiftCalibrationState.shipScale
+          val halfSpan = 20f * shipVisualScale
           shipGlintPaint.alpha = ((bankIntensity - 0.20f) * 230f).toInt().coerceIn(30, 195)
           canvas.drawLine(
             gx - cos(renderHeadingRad) * halfSpan,
@@ -2593,7 +2680,7 @@ class RiftArenaView(
         }
         if (s.barrelRollTimer > 0f) {
           val fade = sin(barrelProgress * PI.toFloat()).coerceIn(0f, 1f)
-          val vortexR = 38f * RiftCalibrationState.shipScale
+          val vortexR = 38f * shipVisualScale
           arcRect.set(s.x - vortexR, s.y - vortexR, s.x + vortexR, s.y + vortexR)
           val spinDeg = (barrelRad * 180f / PI.toFloat()) + renderHeadingDeg
           vortexRibbonPaint.strokeWidth = 3.2f
@@ -2610,7 +2697,7 @@ class RiftArenaView(
           canvas = canvas,
           cx = s.x,
           cy = s.y,
-          baseRadius = 50f * RiftCalibrationState.shipScale,
+          baseRadius = 50f * shipVisualScale,
           style = s.equippedHvtHaloStyle.coerceIn(0, 3),
           tSec = tSec,
           alphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceAtLeast(0.45f) else 1f,
@@ -2624,7 +2711,7 @@ class RiftArenaView(
           canvas = canvas,
           cx = s.x,
           cy = s.y,
-          baseRadius = 46f * RiftCalibrationState.shipScale,
+          baseRadius = 46f * shipVisualScale,
           style = s.equippedWarpStyle.coerceIn(0, 3),
           progress = warpProg,
         )
@@ -2637,7 +2724,7 @@ class RiftArenaView(
           canvas = canvas,
           cx = s.x,
           cy = s.y,
-          domeR = (49f * RiftCalibrationState.shipScale).coerceAtLeast(32f),
+          domeR = (49f * shipVisualScale).coerceAtLeast(32f),
           frac = (s.phaseShieldTimer / maxSec).coerceIn(0f, 1f),
           phaseShieldTimer = s.phaseShieldTimer,
           tSec = tSec,
@@ -2647,13 +2734,13 @@ class RiftArenaView(
       if (s.phaseDashTimer > 0f) {
         bombRingPaint.strokeWidth = 3.2f
         bombRingPaint.color = Color.argb(235, 0, 245, 212)
-        canvas.drawCircle(s.x, s.y, 50f * RiftCalibrationState.shipScale, bombRingPaint)
+        canvas.drawCircle(s.x, s.y, 50f * shipVisualScale, bombRingPaint)
         bombRingPaint.strokeWidth = 2.2f
       }
       if (engine.isFluxCoreRulesActive() && engine.fluxCoreCarrierEntityId == s.id) {
         val pulse = 0.5f + 0.5f * sin(engine.fluxCoreOrb.pulsePhase * 1.6f)
         val tier = engine.fluxCoreOrb.overchargeTier.coerceIn(1, 10)
-        val ringR = (54f + 8f * pulse) * RiftCalibrationState.shipScale
+        val ringR = (54f + 8f * pulse) * shipVisualScale
         anomalyFillPaint.color = Color.argb((42 + (34 * pulse).toInt()).coerceIn(0, 140), 250, 204, 21)
         canvas.drawCircle(s.x, s.y, ringR + 12f, anomalyFillPaint)
         bombRingPaint.strokeWidth = 3.8f
@@ -2666,7 +2753,7 @@ class RiftArenaView(
         val orbitAngle = engine.fluxCoreOrb.pulsePhase * 0.92f - PI.toFloat() * 0.5f
         val carriedOrbX = s.x + cos(orbitAngle) * ringR
         val carriedOrbY = s.y + sin(orbitAngle) * ringR
-        val carriedOrbR = (16f + 2.2f * pulse) * RiftCalibrationState.shipScale.coerceIn(0.75f, 1.35f)
+        val carriedOrbR = (16f + 2.2f * pulse) * shipVisualScale.coerceIn(0.75f, 1.55f)
         drawFluxCoreOrbCoreAndHalo(
           canvas = canvas,
           cx = carriedOrbX,
@@ -2688,12 +2775,12 @@ class RiftArenaView(
       if (engine.isStasisBreachRulesActive() && s.isInStasisBrig) {
         bombRingPaint.strokeWidth = 2.6f
         bombRingPaint.color = Color.argb(210, 244, 63, 94)
-        canvas.drawCircle(s.x, s.y, 46f * RiftCalibrationState.shipScale, bombRingPaint)
+        canvas.drawCircle(s.x, s.y, 46f * shipVisualScale, bombRingPaint)
       }
 
       // Independent 360-degree turret/rail directional indicator on 2x hull
       if (s.independentAimActive) {
-        val reticleScale = RiftCalibrationState.shipScale
+        val reticleScale = shipVisualScale
         val tx1 = s.x + cos(s.weaponAngle) * (34f * reticleScale)
         val ty1 = s.y + sin(s.weaponAngle) * (34f * reticleScale)
         val tx2 = s.x + cos(s.weaponAngle) * (52f * reticleScale)
@@ -2704,11 +2791,11 @@ class RiftArenaView(
       // Pulsing Red MISSILE LOCK Reticle & Warning Tag on targeted ship
       if (s.missileLockWarningTimer > 0f) {
         val pulse = 0.5f + 0.5f * sin(engine.traumaTimeSec * 19.6f)
-        val lockR = (54f + 8f * pulse) * RiftCalibrationState.shipScale
+        val lockR = (54f + 8f * pulse) * shipVisualScale
         bombRingPaint.strokeWidth = 3.2f
         bombRingPaint.color = Color.argb((180 + (75 * pulse).toInt()).coerceIn(0, 255), 239, 68, 68)
         canvas.drawCircle(s.x, s.y, lockR, bombRingPaint)
-        val bLen = 14f * RiftCalibrationState.shipScale
+        val bLen = 14f * shipVisualScale
         val bx0 = s.x - lockR
         val by0 = s.y - lockR
         val bx1 = s.x + lockR
@@ -2726,7 +2813,7 @@ class RiftArenaView(
         if (overwatchLabelAlphaFactor > 0.02f) {
           popupPaint.color = Color.parseColor("#EF4444")
           popupPaint.alpha = ((195 + (60 * pulse).toInt()) * overwatchLabelAlphaFactor).roundToInt().coerceIn(0, 255)
-          popupPaint.textSize = 14f * RiftCalibrationState.shipScale
+          popupPaint.textSize = 14f * shipVisualScale
           canvas.drawText("SEEKER LOCK", s.x, s.y - lockR - 8f, popupPaint)
           popupPaint.alpha = 255
         }
@@ -2779,7 +2866,7 @@ class RiftArenaView(
         val fluxFrac = (s.flux / s.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
         val barWidthW = (44f * dpDensity * baseTextScale) / safeWorldScale
         val barHeightW = (4.8f * dpDensity * baseTextScale) / safeWorldScale
-        val barCenterY = s.y - (44f * RiftCalibrationState.shipScale + 5.5f)
+        val barCenterY = s.y - (44f * shipVisualScale + 5.5f)
         val barLeft = s.x - barWidthW * 0.5f
         val barTop = barCenterY - barHeightW * 0.5f
         val barCorner = (2.2f * dpDensity) / safeWorldScale
@@ -2833,7 +2920,7 @@ class RiftArenaView(
         }
       val resonanceColor = if (isHvt) Color.parseColor("#FFD700") else Color.parseColor("#FACC15")
 
-      val radialDist = (44f * RiftCalibrationState.shipScale + 12f) * RiftCalibrationState.labelDistanceOffset
+      val radialDist = (44f * shipVisualScale + 12f) * RiftCalibrationState.labelDistanceOffset
       val topRadialDist = radialDist + alliedFluxBarTopShift
 
       val isConsolidated = (RiftCalibrationState.bountyPlacement == LabelPlacement.CONSOLIDATED_TOP ||
@@ -6148,7 +6235,51 @@ class RiftArenaView(
       engine.isStasisBreachRulesActive() &&
         p.isInStasisBrig &&
         engine.isActivelySpectatingTeammates()
-    if (inSkirmishReadyHold || (p.respawnTimer <= 0f && !detainedSpectating)) {
+
+    if (!engine.hasJoinedMatch || engine.isEphemeralPracticeRift || engine.isInLobbyStaging || inSkirmishReadyHold) {
+      if (RiftCalibrationState.activeLiveSpectateShipId.isNotEmpty()) {
+        RiftCalibrationState.clearLiveSpectate()
+      }
+    }
+
+    // Resolve click-to-spectate target (works while alive with 1s..15s countdown OR while dead/detained)
+    var manualSpectateTarget: ShipEntity? = null
+    val liveSpecId = RiftCalibrationState.activeLiveSpectateShipId
+    if (liveSpecId.isNotEmpty()) {
+      val candidate =
+        engine.ships.firstOrNull {
+          it.id == liveSpecId &&
+            !it.isLocalPlayer &&
+            engine.areAllied(p, it) &&
+            it.respawnTimer <= 0f &&
+            !it.isInStasisBrig
+        }
+      if (candidate == null) {
+        // Spectated teammate died, entered Stasis, or left roster -> break immediately
+        RiftCalibrationState.clearLiveSpectate()
+      } else if (p.respawnTimer <= 0f && !detainedSpectating) {
+        val nextRem = (RiftCalibrationState.aliveSpectateRemainingSec - dt.coerceAtLeast(0f)).coerceAtLeast(0f)
+        RiftCalibrationState.aliveSpectateRemainingSec = nextRem
+        if (nextRem <= 0f) {
+          RiftCalibrationState.clearLiveSpectate()
+        } else {
+          manualSpectateTarget = candidate
+        }
+      } else {
+        manualSpectateTarget = candidate
+      }
+    }
+
+    if (manualSpectateTarget != null && isInsideArenaEnvelope(manualSpectateTarget.x, manualSpectateTarget.y)) {
+      val followLerp = (dt * 12f).coerceIn(0.08f, 1f)
+      if (!camX.isFinite() || !camY.isFinite() || hypot(manualSpectateTarget.x - camX, manualSpectateTarget.y - camY) > 1800f) {
+        camX = manualSpectateTarget.x
+        camY = manualSpectateTarget.y
+      } else {
+        camX += (manualSpectateTarget.x - camX) * followLerp
+        camY += (manualSpectateTarget.y - camY) * followLerp
+      }
+    } else if (inSkirmishReadyHold || (p.respawnTimer <= 0f && !detainedSpectating)) {
       if (isInsideArenaEnvelope(p.x, p.y)) {
         camX = p.x
         camY = p.y
@@ -6204,7 +6335,11 @@ class RiftArenaView(
 
   private fun drawStationaryRespawnBanner(canvas: Canvas, vw: Float, vh: Float, timer: Float) {
     // When spectating living teammates or staged in between-round Ready-Up, keep the center viewport unobstructed
-    if (engine.isActivelySpectatingTeammates() || (engine.isSkirmishRulesActive() && engine.skirmishReadyCountdownSec > 0f)) {
+    if (
+      engine.isActivelySpectatingTeammates() ||
+        RiftCalibrationState.activeLiveSpectateShipId.isNotEmpty() ||
+        (engine.isSkirmishRulesActive() && engine.skirmishReadyCountdownSec > 0f)
+    ) {
       return
     }
 

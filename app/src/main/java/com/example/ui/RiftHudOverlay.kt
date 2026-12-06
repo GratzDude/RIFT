@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
-import com.example.data.RiftBillingManager
 import com.example.engine.*
 import java.util.Locale
 import kotlin.math.*
@@ -312,16 +311,6 @@ fun RiftHudOverlay(
  val visualRev = RiftVisualForgeState.visualRevision
  val textScale = engine.playfieldTextScale.coerceIn(0.65f, 1.45f)
 
- val speed = hypot(player.vx, player.vy).toInt()
- val sectorX = ((player.x / 1000f).toInt()).coerceIn(0, 7)
- val sectorY = ((player.y / 1000f).toInt()).coerceIn(0, 7)
- val sectorCode = "${('A' + sectorX)}${sectorY + 1}"
- val cleanTagCore = player.syndicateTag.trim().uppercase(Locale.US).takeIf {
-  it.isNotEmpty() && it !in RiftGameEngine.LEGACY_FOUNDRY_TAGS && it !in setOf("GUEST", "FREE", "UNAFFILIATED", "NONE", "SOLO")
- } ?: ""
- val armadaSuffix = if (engine.activeArmadaName.isNotEmpty()) "${engine.activeArmadaName} ${engine.getCurrentArmadaSize()}/5" else "SOLO"
- val armadaBadge = if (cleanTagCore.isNotEmpty()) "[$cleanTagCore] • $armadaSuffix" else armadaSuffix
-
  val conduitProgressFraction = RiftProgressionCatalog.getConduitProgressFraction(engine.liveResonance)
  val activeConduitTierIndex =
   RiftProgressionCatalog.CONDUIT_RANK_TIERS.indexOfFirst {
@@ -343,8 +332,7 @@ fun RiftHudOverlay(
   }
  }
 
- var isSpectatorCardCollapsed by remember { mutableStateOf(false) }
- LaunchedEffect(player.deaths) { isSpectatorCardCollapsed = false }
+ var showLeaveRiftConfirmDialog by remember { mutableStateOf(false) }
 
  var rootScreenSize by remember { mutableStateOf(IntSize(1920, 1080)) }
  var bottomConsoleWidthPx by remember { mutableIntStateOf(0) }
@@ -369,6 +357,35 @@ fun RiftHudOverlay(
    engine.isEphemeralPracticeRift && !uiUnlocked && activeTutorialStep != null
   val tutorialPhaseRad =
    ((System.currentTimeMillis() % 6283L) / 1000f) + (tickRead * 0.0001f)
+
+  if (RiftCalibrationState.showScreenEdgeFluxGlow && !uiUnlocked) {
+   ScreenEdgeFluxGlowOverlay(
+    player = player,
+    rootScreenSize = rootScreenSize,
+    frameTick = tickRead,
+   )
+  }
+
+  if (!engine.isEphemeralPracticeRift && !uiUnlocked) {
+   TopLeftHullAndRiftPill(
+    engine = engine,
+    player = player,
+    textScale = textScale,
+    visualRev = visualRev,
+    onOpenHangar = onOpenHangar,
+    onRequestLeaveRift = { showLeaveRiftConfirmDialog = true },
+    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp).zIndex(18f),
+   )
+
+   SquadronVerticalFluxStack(
+    engine = engine,
+    player = player,
+    textScale = textScale,
+    visualRev = visualRev,
+    frameTick = tickRead,
+    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 66.dp).zIndex(16f),
+   )
+  }
 
   // Stationary, non-jumping Top-Left [+ ADD BOT], [PAUSE BOTS] & [CLEAR BOTS] buttons in Practice Rift
   if (engine.isEphemeralPracticeRift && !uiUnlocked) {
@@ -1421,10 +1438,9 @@ fun RiftHudOverlay(
    }
 
    SymmetricBottomConsoleLayout(
-    engine = engine, player = player, speed = speed, sectorCode = sectorCode,
-    armadaBadge = armadaBadge, conduitProgressFraction = conduitProgressFraction,
+    engine = engine, conduitProgressFraction = conduitProgressFraction,
     textScale = textScale, uiUnlocked = uiUnlocked, isNexusStreaming = isNexusStreaming,
-    onOpenHangar = onOpenHangar, onOpenNexus = onOpenNexus, onOpenModes = onOpenModes,
+    onOpenNexus = onOpenNexus, onOpenModes = onOpenModes,
     onOpenProgression = onOpenProgression, frameTick = tickRead, rootScreenSize = rootScreenSize,
     isRadarExpanded = isRadarExpanded, radarExpandScale = radarExpandScale,
     onToggleRadarExpand = {
@@ -1447,7 +1463,7 @@ fun RiftHudOverlay(
 
   val brakeRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_BRAKE_BTN) }
   val brakeEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * brakeRec.pixelScale).coerceIn(0.55f, 2.0f)
-  val brakingActive = engine.autoBraking && speed > 0
+  val brakingActive = engine.autoBraking && hypot(player.vx, player.vy) > 1f
   UnifiedThreeRingCockpitButton(
    title = "BRAKE",
    sub = if (brakingActive) "ACTIVE" else "STOP",
@@ -1619,67 +1635,6 @@ fun RiftHudOverlay(
    }
   }
 
-  if (engine.isActivelySpectatingTeammates() || uiUnlocked) {
-   val specRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_SPECTATOR_BOX) }
-   val specScale = specRec.pixelScale.coerceIn(0.6f, 1.8f)
-   val specBg = if (specRec.isFactoryDefault) Color(0xEE06101F) else Color(specRec.primaryColorInt).copy(alpha = specRec.surfaceOpacity.coerceIn(0.25f, 0.98f))
-   val specBorder = if (specRec.isFactoryDefault) Color(0xAA38BDF8) else Color(specRec.trimColorInt)
-   val specGlow = if (specRec.isFactoryDefault) Color(0xFF00F5D4) else Color(specRec.glowColorInt)
-   val livingAllies = engine.getLivingSpectatableTeammates()
-   val activeTarget = livingAllies.firstOrNull { it.id == engine.spectatingTargetShipId } ?: livingAllies.firstOrNull()
-   Box(
-    modifier = Modifier.align(Alignment.BottomEnd)
-     .padding(end = 12.dp, bottom = 104.dp)
-     .offset { IntOffset(RiftCalibrationState.spectatorBoxOffset.x.roundToInt(), RiftCalibrationState.spectatorBoxOffset.y.roundToInt()) }
-     .graphicsLayer { scaleX = specScale; scaleY = specScale; transformOrigin = TransformOrigin(1f, 1f) }
-     .then(
-      if (uiUnlocked) {
-       Modifier.pointerInput(Unit) {
-        detectDragGestures(
-         onDragEnd = { RiftCalibrationState.savePersistedLayout(context) },
-         onDragCancel = { RiftCalibrationState.savePersistedLayout(context) },
-        ) { change, dragAmount -> change.consume(); RiftCalibrationState.spectatorBoxOffset += dragAmount }
-       }.wysiwygUnlockOutline(enabled = true, cornerRadius = 12.dp)
-      } else Modifier
-     )
-     .zIndex(35f),
-   ) {
-    if (uiUnlocked && !engine.isActivelySpectatingTeammates()) {
-     Column(
-      modifier = Modifier.widthIn(min = 216.dp, max = 310.dp).clip(RoundedCornerShape(12.dp)).background(specBg)
-       .border((1.2f * specRec.borderWeight).dp, specBorder, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp)
-       .testTag("hud_ally_spectator_box"),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
-     ) {
-      Text("TEAMMATE SPECTATOR SWITCHER", color = specGlow, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle)
-      Text("DRAG TO POSITION INDEPENDENT SPECTATOR PANEL", color = Color(0xFFBAE6FD), fontSize = (7.0f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle)
-     }
-    } else if (isSpectatorCardCollapsed) {
-     Row(
-      modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(specBg)
-       .border((1.2f * specRec.borderWeight).dp, specGlow, RoundedCornerShape(10.dp))
-       .clickable(enabled = !uiUnlocked) { isSpectatorCardCollapsed = false }.padding(horizontal = 10.dp, vertical = 7.dp)
-       .testTag("pill_expand_spectator_box"),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-     ) {
-      Text("SPECTATING: ${activeTarget?.callsign ?: "ALLY"}", color = specGlow, fontSize = (8.4f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-      Text("[^]", color = Color(0xFFE0F2FE), fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle)
-     }
-    } else {
-     AllySpectatorSelectorCard(
-      livingAllies = livingAllies, activeTarget = activeTarget, respawnTimerSec = player.respawnTimer,
-      isRoundEliminated = engine.isSkirmishRulesActive() && player.respawnTimer > 0f,
-      isStasisCaptured = player.isInStasisBrig, textScale = textScale,
-      bgColor = specBg, borderColor = specBorder, accentColor = specGlow, borderWeight = specRec.borderWeight,
-      onSelectAlly = { allyId -> engine.selectSpectatorTarget(allyId) },
-      onCyclePrev = { engine.cycleSpectatorTarget(-1) },
-      onCycleNext = { engine.cycleSpectatorTarget(1) },
-      onCollapse = { isSpectatorCardCollapsed = true },
-     )
-    }
-   }
-  }
-
   // Off-Screen Edge Directional Chevrons + Distance Readouts for Allies & Active Mode Objectives
   if (
    engine.hasJoinedMatch &&
@@ -1694,6 +1649,19 @@ fun RiftHudOverlay(
     screenHeightPx = rootScreenSize.height.toFloat(),
     textScale = textScale,
     frameTick = tickRead,
+   )
+  }
+
+  if (showLeaveRiftConfirmDialog) {
+   LeaveRiftConfirmDialog(
+    textScale = textScale,
+    onStay = { showLeaveRiftConfirmDialog = false },
+    onConfirmLeave = {
+     showLeaveRiftConfirmDialog = false
+     RiftCalibrationState.clearLiveSpectate()
+     engine.leaveActiveMatchToNexusOrbit()
+     onOpenNexus()
+    },
    )
   }
  }
@@ -1966,114 +1934,579 @@ private fun RiftTugGaugeWing(
  }
 }
 
+private class ScreenEdgeGlowBrushSet(
+ val top: Brush,
+ val bottom: Brush,
+ val left: Brush,
+ val right: Brush,
+)
+
 @Composable
-private fun AllySpectatorSelectorCard(
- livingAllies: List<ShipEntity>,
- activeTarget: ShipEntity?,
- respawnTimerSec: Float,
- isRoundEliminated: Boolean,
- @Suppress("UNUSED_PARAMETER") isStasisCaptured: Boolean,
- textScale: Float,
- bgColor: Color = Color(0xEE06101F),
- borderColor: Color = Color(0xAA38BDF8),
- accentColor: Color = Color(0xFF00F5D4),
- borderWeight: Float = 1.0f,
- onSelectAlly: (String) -> Unit,
- onCyclePrev: () -> Unit,
- onCycleNext: () -> Unit,
- onCollapse: () -> Unit,
+private fun ScreenEdgeFluxGlowOverlay(
+ player: ShipEntity,
+ rootScreenSize: IntSize,
+ frameTick: Int,
 ) {
- val statusLabel = when {
-  isRoundEliminated -> "SKIRMISH ROUND SIDELINED • WAITING FOR ROUND END"
-  else -> String.format(Locale.US, "RESPAWN %.1fs", respawnTimerSec.coerceAtLeast(0f))
+ val screenW = rootScreenSize.width.coerceAtLeast(1).toFloat()
+ val screenH = rootScreenSize.height.coerceAtLeast(1).toFloat()
+ val edgeDepthPx = remember(screenW, screenH) {
+  (min(screenW, screenH) * 0.085f).coerceIn(28f, 92f)
+ }
+ val greenBrushes = remember(screenW, screenH, edgeDepthPx) {
+  val col = Color(0xFF10B981)
+  ScreenEdgeGlowBrushSet(
+   top = Brush.verticalGradient(listOf(col.copy(alpha = 0.42f), Color.Transparent), startY = 0f, endY = edgeDepthPx),
+   bottom = Brush.verticalGradient(listOf(Color.Transparent, col.copy(alpha = 0.42f)), startY = screenH - edgeDepthPx, endY = screenH),
+   left = Brush.horizontalGradient(listOf(col.copy(alpha = 0.36f), Color.Transparent), startX = 0f, endX = edgeDepthPx),
+   right = Brush.horizontalGradient(listOf(Color.Transparent, col.copy(alpha = 0.36f)), startX = screenW - edgeDepthPx, endX = screenW),
+  )
+ }
+ val amberBrushes = remember(screenW, screenH, edgeDepthPx) {
+  val col = Color(0xFFF59E0B)
+  ScreenEdgeGlowBrushSet(
+   top = Brush.verticalGradient(listOf(col.copy(alpha = 0.48f), Color.Transparent), startY = 0f, endY = edgeDepthPx),
+   bottom = Brush.verticalGradient(listOf(Color.Transparent, col.copy(alpha = 0.48f)), startY = screenH - edgeDepthPx, endY = screenH),
+   left = Brush.horizontalGradient(listOf(col.copy(alpha = 0.42f), Color.Transparent), startX = 0f, endX = edgeDepthPx),
+   right = Brush.horizontalGradient(listOf(Color.Transparent, col.copy(alpha = 0.42f)), startX = screenW - edgeDepthPx, endX = screenW),
+  )
+ }
+ val redBrushes = remember(screenW, screenH, edgeDepthPx) {
+  val col = Color(0xFFEF4444)
+  ScreenEdgeGlowBrushSet(
+   top = Brush.verticalGradient(listOf(col.copy(alpha = 0.62f), Color.Transparent), startY = 0f, endY = edgeDepthPx),
+   bottom = Brush.verticalGradient(listOf(Color.Transparent, col.copy(alpha = 0.62f)), startY = screenH - edgeDepthPx, endY = screenH),
+   left = Brush.horizontalGradient(listOf(col.copy(alpha = 0.56f), Color.Transparent), startX = 0f, endX = edgeDepthPx),
+   right = Brush.horizontalGradient(listOf(Color.Transparent, col.copy(alpha = 0.56f)), startX = screenW - edgeDepthPx, endX = screenW),
+  )
  }
 
+ Canvas(
+  modifier = Modifier.fillMaxSize().zIndex(1f).testTag("hud_screen_edge_flux_glow")
+ ) {
+  if (frameTick == Int.MIN_VALUE || player.respawnTimer > 0f) return@Canvas
+  val w = size.width
+  val h = size.height
+  val d = edgeDepthPx.coerceAtMost(min(w, h) * 0.25f)
+  val fluxPct = (player.flux / player.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
+  val critPulse =
+   if (player.isIdleDraining || fluxPct < 0.22f) {
+    0.58f + 0.42f * (0.5f + 0.5f * sin(((System.currentTimeMillis() % 480L) / 480f) * 6.283185f))
+   } else 1.0f
+  val baseIntensity = (0.55f + (1f - fluxPct) * 0.45f) * critPulse
+
+  val greenWeight: Float
+  val amberWeight: Float
+  val redWeight: Float
+  if (player.isIdleDraining) {
+   greenWeight = 0f; amberWeight = 0f; redWeight = 1f
+  } else if (fluxPct >= 0.50f) {
+   val t = ((fluxPct - 0.50f) / 0.50f).coerceIn(0f, 1f)
+   greenWeight = t; amberWeight = 1f - t; redWeight = 0f
+  } else {
+   val t = (fluxPct / 0.50f).coerceIn(0f, 1f)
+   greenWeight = 0f; amberWeight = t; redWeight = 1f - t
+  }
+
+  fun drawEdges(set: ScreenEdgeGlowBrushSet, alpha: Float) {
+   if (alpha <= 0.01f) return
+   val clamped = alpha.coerceIn(0f, 1f)
+   drawRect(brush = set.top, topLeft = Offset.Zero, size = Size(w, d), alpha = clamped)
+   drawRect(brush = set.bottom, topLeft = Offset(0f, h - d), size = Size(w, d), alpha = clamped)
+   drawRect(brush = set.left, topLeft = Offset.Zero, size = Size(d, h), alpha = clamped)
+   drawRect(brush = set.right, topLeft = Offset(w - d, 0f), size = Size(d, h), alpha = clamped)
+  }
+
+  drawEdges(greenBrushes, greenWeight * baseIntensity)
+  drawEdges(amberBrushes, amberWeight * baseIntensity)
+  drawEdges(redBrushes, redWeight * baseIntensity)
+ }
+}
+
+@Composable
+private fun TopLeftHullAndRiftPill(
+ engine: RiftGameEngine,
+ player: ShipEntity,
+ textScale: Float,
+ visualRev: Int,
+ onOpenHangar: () -> Unit,
+ onRequestLeaveRift: () -> Unit,
+ modifier: Modifier = Modifier,
+) {
+ val resonanceIcon =
+  remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
+   RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+  }
+ val canQuickChangeShip =
+  !engine.isShipLockedForMatch && (!engine.isTeamBasedRankedMode() || engine.hasActiveSafeZone())
+
+ Row(
+  modifier =
+   modifier
+    .clip(RoundedCornerShape(24.dp))
+    .background(Color(0xE806101F))
+    .border(1.dp, Color(0x8838BDF8), RoundedCornerShape(24.dp))
+    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+    .testTag("hud_top_left_hull_pill"),
+  verticalAlignment = Alignment.CenterVertically,
+  horizontalArrangement = Arrangement.spacedBy(6.dp),
+ ) {
+  // Live Account Resonance
+  Row(
+   verticalAlignment = Alignment.CenterVertically,
+   horizontalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+   Image(
+    bitmap = resonanceIcon,
+    contentDescription = "Account Resonance",
+    filterQuality = FilterQuality.High,
+    modifier = Modifier.size((11.5f * textScale).dp),
+   )
+   Text(
+    text = "${engine.liveResonance}",
+    color = Color(0xFFFFD700),
+    fontSize = (9.4f * textScale).sp,
+    fontWeight = FontWeight.Black,
+    fontFamily = FontFamily.Monospace,
+    style = WingTelemetryTextStyle,
+    maxLines = 1,
+   )
+  }
+
+  Text(
+   text = "|",
+   color = Color(0x6638BDF8),
+   fontSize = (9.0f * textScale).sp,
+   fontWeight = FontWeight.Bold,
+   fontFamily = FontFamily.Monospace,
+   style = WingTelemetryTextStyle,
+  )
+
+  // Charged Ship Name (no ship sprite, no local callsign) + Ship Resonance beside it
+  Row(
+   verticalAlignment = Alignment.CenterVertically,
+   horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+   Text(
+    text = player.spec.name.uppercase(Locale.US),
+    color = Color(0xFFE0F2FE),
+    fontSize = (9.2f * textScale).sp,
+    fontWeight = FontWeight.Black,
+    fontFamily = FontFamily.Monospace,
+    style = WingTelemetryTextStyle,
+    maxLines = 1,
+   )
+   Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+   ) {
+    Image(
+     bitmap = resonanceIcon,
+     contentDescription = "Ship Resonance",
+     filterQuality = FilterQuality.High,
+     modifier = Modifier.size((10.0f * textScale).dp),
+    )
+    Text(
+     text = "${engine.getShipResonance(player.shipId)}",
+     color = Color(0xFF00F5D4),
+     fontSize = (8.8f * textScale).sp,
+     fontWeight = FontWeight.ExtraBold,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+   }
+  }
+
+  // Quick Ship Change button (ONLY when unlocked & eligible)
+  if (canQuickChangeShip) {
+   Box(
+    modifier =
+     Modifier.minimumInteractiveComponentSize()
+      .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+      .clickable { onOpenHangar() }
+      .testTag("hud_quick_ship_change_btn"),
+    contentAlignment = Alignment.Center,
+   ) {
+    Row(
+     modifier =
+      Modifier.clip(RoundedCornerShape(14.dp))
+       .background(Color(0xDD0B243B))
+       .border(1.dp, Color(0xFF00F5D4), RoundedCornerShape(14.dp))
+       .padding(horizontal = 8.dp, vertical = 5.dp),
+     verticalAlignment = Alignment.CenterVertically,
+     horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+     Canvas(modifier = Modifier.size(11.dp)) {
+      val w = size.width
+      val h = size.height
+      drawLine(Color(0xFF00F5D4), Offset(w * 0.14f, h * 0.34f), Offset(w * 0.86f, h * 0.34f), 1.5.dp.toPx(), StrokeCap.Round)
+      drawLine(Color(0xFF00F5D4), Offset(w * 0.64f, h * 0.14f), Offset(w * 0.86f, h * 0.34f), 1.5.dp.toPx(), StrokeCap.Round)
+      drawLine(Color(0xFF38BDF8), Offset(w * 0.86f, h * 0.68f), Offset(w * 0.14f, h * 0.68f), 1.5.dp.toPx(), StrokeCap.Round)
+      drawLine(Color(0xFF38BDF8), Offset(w * 0.36f, h * 0.88f), Offset(w * 0.14f, h * 0.68f), 1.5.dp.toPx(), StrokeCap.Round)
+     }
+     Text(
+      text = "SHIP",
+      color = Color(0xFF00F5D4),
+      fontSize = (8.0f * textScale).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+      maxLines = 1,
+     )
+    }
+   }
+  }
+
+  // Main Menu / Exit Rift button
+  Box(
+   modifier =
+    Modifier.minimumInteractiveComponentSize()
+     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+     .clickable { onRequestLeaveRift() }
+     .testTag("hud_leave_rift_btn"),
+   contentAlignment = Alignment.Center,
+  ) {
+   Row(
+    modifier =
+     Modifier.clip(RoundedCornerShape(14.dp))
+      .background(Color(0xDD220B17))
+      .border(1.dp, Color(0xCCFB7185), RoundedCornerShape(14.dp))
+      .padding(horizontal = 8.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+   ) {
+    Canvas(modifier = Modifier.size(11.dp)) {
+     val w = size.width
+     val h = size.height
+     drawLine(Color(0xFFFB7185), Offset(w * 0.16f, h * 0.22f), Offset(w * 0.84f, h * 0.22f), 1.5.dp.toPx(), StrokeCap.Round)
+     drawLine(Color(0xFFFB7185), Offset(w * 0.16f, h * 0.50f), Offset(w * 0.84f, h * 0.50f), 1.5.dp.toPx(), StrokeCap.Round)
+     drawLine(Color(0xFFFB7185), Offset(w * 0.16f, h * 0.78f), Offset(w * 0.84f, h * 0.78f), 1.5.dp.toPx(), StrokeCap.Round)
+    }
+    Text(
+     text = "HUB",
+     color = Color(0xFFFDA4AF),
+     fontSize = (8.0f * textScale).sp,
+     fontWeight = FontWeight.Black,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+   }
+  }
+ }
+}
+
+@Composable
+private fun SquadronVerticalFluxStack(
+ engine: RiftGameEngine,
+ player: ShipEntity,
+ textScale: Float,
+ visualRev: Int,
+ frameTick: Int,
+ modifier: Modifier = Modifier,
+) {
+ if (frameTick == Int.MIN_VALUE) return
+ val alliedTeammates =
+  engine.ships
+   .filter { !it.isLocalPlayer && engine.areAllied(player, it) }
+   .sortedWith(
+    compareByDescending<ShipEntity> { it.isHuman }
+     .thenByDescending { it.liveResonanceRating.coerceAtLeast(it.bounty) }
+   )
+ if (alliedTeammates.isEmpty()) return
+
+ val resonanceIcon =
+  remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
+   RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
+  }
+ val activeSpectateId =
+  RiftCalibrationState.activeLiveSpectateShipId
+   ?: if (engine.isActivelySpectatingTeammates()) engine.spectatingTargetShipId else null
+ val localIsAlive = player.respawnTimer <= 0f && !player.isInStasisBrig
+ val aliveSpectateTimer = RiftCalibrationState.aliveSpectateRemainingSec
+
  Column(
-  modifier = Modifier.widthIn(min = 240.dp, max = 336.dp).clip(RoundedCornerShape(12.dp)).background(bgColor)
-   .border((1.2f * borderWeight).dp, borderColor, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 5.dp)
-   .testTag("hud_ally_spectator_box"),
+  modifier =
+   modifier
+    .width(176.dp)
+    .heightIn(max = 224.dp)
+    .verticalScroll(rememberScrollState())
+    .testTag("hud_squadron_flux_stack"),
   verticalArrangement = Arrangement.spacedBy(4.dp),
  ) {
-  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-   Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
-    Text("TEAMMATE SPECTATOR (${livingAllies.size})", color = accentColor, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(statusLabel, color = Color(0xFFFACC15), fontSize = (7.2f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-   }
-   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-    if (livingAllies.size > 1) {
-     Box(
-      modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCyclePrev() }.testTag("btn_spectate_prev"),
-      contentAlignment = Alignment.Center,
+  alliedTeammates.forEach { ally ->
+   val isSpectated = activeSpectateId == ally.id
+   val isDown = ally.respawnTimer > 0f || ally.isInStasisBrig
+   val allyFluxPct =
+    if (isDown) 0f else (ally.flux / ally.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
+   val fluxBarColor =
+    when {
+     isDown -> Color(0xFFEF4444)
+     allyFluxPct >= 0.60f -> Color(0xFF10B981)
+     allyFluxPct >= 0.28f -> Color(0xFFF59E0B)
+     else -> Color(0xFFEF4444)
+    }
+   val borderColor =
+    when {
+     isSpectated -> Color(0xFF00F5D4)
+     isDown -> Color(0x88FB7185)
+     else -> Color(0x6638BDF8)
+    }
+   val bgColor =
+    when {
+     isSpectated -> Color(0xEC0A2338)
+     isDown -> Color(0xCC160A14)
+     else -> Color(0xDD06101F)
+    }
+   val liveRes = ally.liveResonanceRating.coerceAtLeast(ally.bounty).coerceAtLeast(0)
+   val shipRes = ally.bounty.takeIf { it > 0 } ?: liveRes
+
+   Column(
+    modifier =
+     Modifier.fillMaxWidth()
+      .minimumInteractiveComponentSize()
+      .heightIn(min = 48.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .background(bgColor)
+      .border(if (isSpectated) 1.3.dp else 0.9.dp, borderColor, RoundedCornerShape(10.dp))
+      .clickable {
+       if (isSpectated && localIsAlive) {
+        RiftCalibrationState.clearLiveSpectate()
+       } else {
+        RiftCalibrationState.startTeammateSpectate(engine, ally.id)
+       }
+      }
+      .padding(horizontal = 8.dp, vertical = 5.dp)
+      .testTag("hud_squadron_flux_pill_${ally.id}"),
+    verticalArrangement = Arrangement.spacedBy(2.5.dp),
+   ) {
+    // Row 1: Player Name + Live Resonance (+ active alive spectate countdown if targeted)
+    Row(
+     modifier = Modifier.fillMaxWidth(),
+     verticalAlignment = Alignment.CenterVertically,
+     horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+     Text(
+      text = ally.callsign,
+      color = if (isSpectated) Color(0xFF00F5D4) else if (isDown) Color(0xFFFDA4AF) else Color(0xFFF8FAFC),
+      fontSize = (8.2f * textScale).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f).padding(end = 4.dp),
+     )
+     Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
      ) {
-      Box(
-       modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)),
-       contentAlignment = Alignment.Center,
-      ) { Text("<", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
-     }
-     Box(
-      modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCycleNext() }.testTag("btn_spectate_next"),
-      contentAlignment = Alignment.Center,
-     ) {
-      Box(
-       modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0D213B)).border(0.9.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp)),
-       contentAlignment = Alignment.Center,
-      ) { Text(">", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+      if (isSpectated && localIsAlive && aliveSpectateTimer > 0f) {
+       Text(
+        text = String.format(Locale.US, "%.1fs", aliveSpectateTimer),
+        color = Color(0xFF00F5D4),
+        fontSize = (7.4f * textScale).sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        style = WingTelemetryTextStyle,
+        maxLines = 1,
+        modifier = Modifier.padding(end = 3.dp),
+       )
+      }
+      Image(
+       bitmap = resonanceIcon,
+       contentDescription = "Teammate Resonance",
+       filterQuality = FilterQuality.High,
+       modifier = Modifier.size((9.0f * textScale).dp),
+      )
+      Text(
+       text = "$liveRes",
+       color = Color(0xFFFFD700),
+       fontSize = (7.8f * textScale).sp,
+       fontWeight = FontWeight.ExtraBold,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+       maxLines = 1,
+      )
      }
     }
+
+    // Row 2: Ship Name + Ship Resonance (or down status)
+    Row(
+     modifier = Modifier.fillMaxWidth(),
+     verticalAlignment = Alignment.CenterVertically,
+     horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+     Text(
+      text = ally.spec.name.uppercase(Locale.US),
+      color = Color(0xFF94A3B8),
+      fontSize = (7.3f * textScale).sp,
+      fontWeight = FontWeight.Bold,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f).padding(end = 4.dp),
+     )
+     if (isDown) {
+      Text(
+       text = if (ally.isInStasisBrig) "STASIS" else String.format(Locale.US, "RESPAWN %.0fs", ally.respawnTimer.coerceAtLeast(0f)),
+       color = Color(0xFFFB7185),
+       fontSize = (7.1f * textScale).sp,
+       fontWeight = FontWeight.Black,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+       maxLines = 1,
+      )
+     } else {
+      Row(
+       verticalAlignment = Alignment.CenterVertically,
+       horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+       Image(
+        bitmap = resonanceIcon,
+        contentDescription = "Teammate Ship Resonance",
+        filterQuality = FilterQuality.High,
+        modifier = Modifier.size((8.2f * textScale).dp),
+       )
+       Text(
+        text = "$shipRes",
+        color = Color(0xFF7DD3FC),
+        fontSize = (7.3f * textScale).sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        style = WingTelemetryTextStyle,
+        maxLines = 1,
+       )
+      }
+     }
+    }
+
+    // Row 3: Horizontal Flux Bar
     Box(
-     modifier = Modifier.minimumInteractiveComponentSize().sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable { onCollapse() }.testTag("btn_collapse_spectator_box"),
+     modifier =
+      Modifier.fillMaxWidth()
+       .height(4.dp)
+       .clip(RoundedCornerShape(2.dp))
+       .background(Color(0xFF152236)),
+    ) {
+     Box(
+      modifier =
+       Modifier.fillMaxWidth(allyFluxPct)
+        .height(4.dp)
+        .background(fluxBarColor, RoundedCornerShape(2.dp)),
+     )
+    }
+   }
+  }
+ }
+}
+
+@Composable
+private fun LeaveRiftConfirmDialog(
+ textScale: Float,
+ onStay: () -> Unit,
+ onConfirmLeave: () -> Unit,
+) {
+ Box(
+  modifier =
+   Modifier.fillMaxSize()
+    .zIndex(60f)
+    .background(Color(0xAA020612))
+    .clickable(
+     interactionSource = remember { MutableInteractionSource() },
+     indication = null,
+    ) { onStay() }
+    .testTag("hud_leave_rift_confirm_dialog"),
+  contentAlignment = Alignment.Center,
+ ) {
+  Column(
+   modifier =
+    Modifier.widthIn(min = 270.dp, max = 360.dp)
+     .clip(RoundedCornerShape(16.dp))
+     .background(Color(0xF5071122))
+     .border(1.4.dp, Color(0xCC38BDF8), RoundedCornerShape(16.dp))
+     .clickable(
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+     ) {}
+     .padding(horizontal = 18.dp, vertical = 16.dp),
+   horizontalAlignment = Alignment.CenterHorizontally,
+   verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+   Text(
+    text = "LEAVE RIFT?",
+    color = Color(0xFF00F5D4),
+    fontSize = (13.0f * textScale).sp,
+    fontWeight = FontWeight.Black,
+    fontFamily = FontFamily.Monospace,
+    style = WingTelemetryTextStyle,
+   )
+   Text(
+    text = "Return to Rift Hub orbit? You can rejoin or switch Rifts at any time.",
+    color = Color(0xFFCBD5E1),
+    fontSize = (9.6f * textScale).sp,
+    fontWeight = FontWeight.Medium,
+    textAlign = TextAlign.Center,
+   )
+   Row(
+    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+   ) {
+    Box(
+     modifier =
+      Modifier.weight(1f)
+       .minimumInteractiveComponentSize()
+       .heightIn(min = 48.dp)
+       .clip(RoundedCornerShape(12.dp))
+       .background(Color(0xEE0C1F38))
+       .border(1.2.dp, Color(0xFF38BDF8), RoundedCornerShape(12.dp))
+       .clickable { onStay() }
+       .testTag("hud_leave_rift_stay_btn"),
      contentAlignment = Alignment.Center,
     ) {
-     Box(
-      modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1026)).border(0.9.dp, Color(0xFF94A3B8), RoundedCornerShape(6.dp)),
-      contentAlignment = Alignment.Center,
-     ) { Text("X", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = CompactCircleTextStyle) }
+     Text(
+      text = "STAY",
+      color = Color(0xFFE0F2FE),
+      fontSize = (10.2f * textScale).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+     )
     }
-   }
-  }
-
-  Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-   livingAllies.forEach { ally ->
-    val isSelected = ally.id == activeTarget?.id
-    val allyBmp = remember(ally.shipId, RiftSpriteBaker.customShip9Version) { RiftSpriteBaker.getShipSprite(ally.shipId, isAllied = true).asImageBitmap() }
-    val allyFluxPct = (ally.flux / ally.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
-    val allyFluxCol = when { allyFluxPct >= 0.65f -> Color(0xFF10B981); allyFluxPct >= 0.30f -> Color(0xFFF59E0B); else -> Color(0xFFEF4444) }
-
-    Column(
-     modifier = Modifier.width(74.dp).clip(RoundedCornerShape(8.dp))
-      .background(if (isSelected) Color(0xFF0D2847) else Color(0xFF081526))
-      .border(if (isSelected) 1.4.dp else 0.8.dp, if (isSelected) Color(0xFF00F5D4) else Color(0x5538BDF8), RoundedCornerShape(8.dp))
-      .clickable { onSelectAlly(ally.id) }.padding(horizontal = 5.dp, vertical = 4.dp)
-      .testTag("spectator_ally_card_${ally.id}"),
-     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.5.dp),
+    Box(
+     modifier =
+      Modifier.weight(1f)
+       .minimumInteractiveComponentSize()
+       .heightIn(min = 48.dp)
+       .clip(RoundedCornerShape(12.dp))
+       .background(Color(0xEE2B0B19))
+       .border(1.2.dp, Color(0xFFFB7185), RoundedCornerShape(12.dp))
+       .clickable { onConfirmLeave() }
+       .testTag("hud_leave_rift_confirm_btn"),
+     contentAlignment = Alignment.Center,
     ) {
-     Canvas(modifier = Modifier.size(30.dp)) {
-      drawImage(allyBmp, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)))
-     }
-     Text(ally.callsign, color = if (isSelected) Color(0xFF00F5D4) else Color(0xFFE2E8F0), fontSize = 7.2.sp, fontWeight = FontWeight.ExtraBold, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-     Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(1.5.dp)).background(Color(0xFF1E293B))) {
-      Box(modifier = Modifier.fillMaxWidth(allyFluxPct).height(3.dp).background(allyFluxCol, RoundedCornerShape(1.5.dp)))
-     }
+     Text(
+      text = "LEAVE RIFT",
+      color = Color(0xFFFDA4AF),
+      fontSize = (10.2f * textScale).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+     )
     }
    }
   }
-
-  Text("CURRENTLY SPECTATING: [${activeTarget?.callsign ?: "---"}]", color = Color(0xFFBAE6FD), fontSize = (7.3f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
  }
 }
 
 @Composable
 private fun SymmetricBottomConsoleLayout(
  engine: RiftGameEngine,
- player: ShipEntity,
- speed: Int,
- sectorCode: String,
- armadaBadge: String,
  conduitProgressFraction: Float,
  textScale: Float,
  uiUnlocked: Boolean,
  isNexusStreaming: Boolean,
- onOpenHangar: () -> Unit,
  onOpenNexus: () -> Unit,
  onOpenModes: () -> Unit,
  onOpenProgression: () -> Unit,
@@ -2084,9 +2517,9 @@ private fun SymmetricBottomConsoleLayout(
  onToggleRadarExpand: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
- val padStart = (8f * textScale).dp
- val padVert = (5.5f * textScale).dp
- val lineGap = (1.6f * textScale).dp
+ val padStart = (10f * textScale).dp
+ val padVert = (4.5f * textScale).dp
+ val lineGap = (2.0f * textScale).dp
  val consoleGap = 8.dp
  val visualRev = RiftVisualForgeState.visualRevision
  val consoleRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_MINIMAP_CONSOLE) }
@@ -2097,7 +2530,6 @@ private fun SymmetricBottomConsoleLayout(
  val consoleBorderColor = remember(consoleRec) {
   if (consoleRec.isFactoryDefault) Color(0x5938BDF8) else Color(consoleRec.trimColorInt).copy(alpha = 0.65f)
  }
- val shipBmp = remember(player.shipId, RiftSpriteBaker.customShip9Version) { RiftSpriteBaker.getShipSprite(player.shipId, isAllied = true).asImageBitmap() }
 
  @Composable
  fun LeftWingInner(fillEqualSpace: Boolean) {
@@ -2106,63 +2538,62 @@ private fun SymmetricBottomConsoleLayout(
     .background(consoleBgColor, RoundedCornerShape(50))
     .border(1.dp, consoleBorderColor, RoundedCornerShape(50))
     .wysiwygUnlockOutline(enabled = uiUnlocked && fillEqualSpace, cornerRadius = 28.dp)
-    .padding(start = (5f * textScale).dp, end = (6.5f * textScale).dp, top = padVert, bottom = padVert),
+    .padding(start = padStart, end = (5.5f * textScale).dp, top = padVert, bottom = padVert),
    verticalAlignment = Alignment.CenterVertically,
-   horizontalArrangement = if (fillEqualSpace) Arrangement.SpaceBetween else Arrangement.spacedBy((5.5f * textScale).dp),
+   horizontalArrangement = if (fillEqualSpace) Arrangement.SpaceBetween else Arrangement.spacedBy((8f * textScale).dp),
   ) {
+   Column(
+    verticalArrangement = Arrangement.spacedBy(1.dp),
+    modifier = Modifier.clickable(enabled = !uiUnlocked) { onOpenProgression() }.testTag("hud_bounty_kd_readout"),
+   ) {
+    Text(
+     text = "K / D",
+     color = Color(0xFF7DD3FC),
+     fontSize = (7.2f * textScale).sp,
+     fontWeight = FontWeight.ExtraBold,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+    Text(
+     text = "${engine.allTimeKills}/${engine.allTimeDeaths}",
+     color = Color(0xFFF8FAFC),
+     fontSize = (9.6f * textScale).sp,
+     fontWeight = FontWeight.Black,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+   }
+
    Box(
-    modifier = Modifier.size(36.dp).clickable(enabled = !uiUnlocked) { onOpenHangar() }.testTag("hud_btn_hangar_ship"),
+    modifier =
+     Modifier.minimumInteractiveComponentSize()
+      .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+      .clickable(enabled = !uiUnlocked) { onOpenModes() }
+      .testTag("hud_btn_modes"),
     contentAlignment = Alignment.Center,
    ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-     val cx = size.width * 0.5f; val cy = size.height * 0.5f
-     val ringCol = if (engine.isShipLockedForMatch) Color(0xFFF59E0B) else Color(0xFF00F5D4)
-     drawOval(ringCol.copy(alpha = 0.24f), Offset(cx - size.width * 0.44f, cy + size.height * 0.16f), Size(size.width * 0.88f, size.height * 0.28f))
-     drawOval(ringCol.copy(alpha = 0.85f), Offset(cx - size.width * 0.44f, cy + size.height * 0.16f), Size(size.width * 0.88f, size.height * 0.28f), style = Stroke(width = 1.1.dp.toPx()))
-     val pad = 1.dp.toPx()
-     val dstSize = (size.minDimension - pad * 2f).toInt().coerceAtLeast(1)
-     drawImage(shipBmp, dstOffset = IntOffset(pad.toInt(), (pad * 0.4f).toInt()), dstSize = IntSize(dstSize, dstSize))
-    }
-    if (engine.isShipLockedForMatch) {
-     Box(
-      modifier = Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Color(0xEE1E1604)).border(0.8.dp, Color(0xFFF59E0B), CircleShape),
-      contentAlignment = Alignment.Center,
-     ) {
-      Canvas(modifier = Modifier.size(6.5.dp)) {
-       val w = size.width; val h = size.height
-       drawArc(Color(0xFFFBBF24), 180f, 180f, false, Offset(w * 0.22f, h * 0.10f), Size(w * 0.56f, h * 0.50f), style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round))
-       drawRoundRect(Color(0xFFF59E0B), Offset(w * 0.16f, h * 0.42f), Size(w * 0.68f, h * 0.48f), CornerRadius(1.dp.toPx(), 1.dp.toPx()))
+    Box(
+     modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
+      .background(Brush.verticalGradient(listOf(Color(0xFF142842), Color(0xFF071222))))
+      .border(1.2.dp, Color(0xFF38BDF8), RoundedCornerShape(9.dp)),
+     contentAlignment = Alignment.Center,
+    ) {
+     Canvas(modifier = Modifier.size(20.dp)) {
+      val w = size.width; val h = size.height; val cx = w * 0.5f; val cy = h * 0.5f
+      val diamond = Path().apply {
+       moveTo(cx, h * 0.06f); lineTo(w * 0.94f, cy); lineTo(cx, h * 0.94f); lineTo(w * 0.06f, cy); close()
       }
+      drawPath(diamond, Color(0x2800F5D4))
+      drawPath(diamond, Color(0x8838BDF8), style = Stroke(width = 1.dp.toPx()))
+      val bladeStroke = 2.2.dp.toPx()
+      drawLine(Color(0xFF00F5D4), Offset(w * 0.22f, h * 0.78f), Offset(w * 0.82f, h * 0.18f), bladeStroke, StrokeCap.Round)
+      drawLine(Color(0xFFFACC15), Offset(w * 0.20f, h * 0.58f), Offset(w * 0.42f, h * 0.80f), 1.8.dp.toPx(), StrokeCap.Round)
+      drawLine(Color(0xFF38BDF8), Offset(w * 0.78f, h * 0.78f), Offset(w * 0.18f, h * 0.18f), bladeStroke, StrokeCap.Round)
+      drawLine(Color(0xFFFACC15), Offset(w * 0.58f, h * 0.80f), Offset(w * 0.80f, h * 0.58f), 1.8.dp.toPx(), StrokeCap.Round)
+      drawCircle(Color.White, 2.0.dp.toPx(), Offset(cx, cy))
      }
-    }
-   }
-
-   Column(verticalArrangement = Arrangement.spacedBy(0.5.dp)) {
-    Text("SPEED $speed", color = Color(0xFF00F5D4), fontSize = (8.4f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-    Text("SECTOR $sectorCode", color = Color(0xFFE2E8F0), fontSize = (7.6f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-    Text(armadaBadge.uppercase(Locale.US), color = Color(0xFFFACC15), fontSize = (7.2f * textScale).sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-   }
-
-   Box(
-    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
-     .background(Brush.verticalGradient(listOf(Color(0xFF142842), Color(0xFF071222))))
-     .border(1.2.dp, Color(0xFF38BDF8), RoundedCornerShape(9.dp))
-     .clickable(enabled = !uiUnlocked) { onOpenModes() }.testTag("hud_btn_modes"),
-    contentAlignment = Alignment.Center,
-   ) {
-    Canvas(modifier = Modifier.size(20.dp)) {
-     val w = size.width; val h = size.height; val cx = w * 0.5f; val cy = h * 0.5f
-     val diamond = Path().apply {
-      moveTo(cx, h * 0.06f); lineTo(w * 0.94f, cy); lineTo(cx, h * 0.94f); lineTo(w * 0.06f, cy); close()
-     }
-     drawPath(diamond, Color(0x2800F5D4))
-     drawPath(diamond, Color(0x8838BDF8), style = Stroke(width = 1.dp.toPx()))
-     val bladeStroke = 2.2.dp.toPx()
-     drawLine(Color(0xFF00F5D4), Offset(w * 0.22f, h * 0.78f), Offset(w * 0.82f, h * 0.18f), bladeStroke, StrokeCap.Round)
-     drawLine(Color(0xFFFACC15), Offset(w * 0.20f, h * 0.58f), Offset(w * 0.42f, h * 0.80f), 1.8.dp.toPx(), StrokeCap.Round)
-     drawLine(Color(0xFF38BDF8), Offset(w * 0.78f, h * 0.78f), Offset(w * 0.18f, h * 0.18f), bladeStroke, StrokeCap.Round)
-     drawLine(Color(0xFFFACC15), Offset(w * 0.58f, h * 0.80f), Offset(w * 0.80f, h * 0.58f), 1.8.dp.toPx(), StrokeCap.Round)
-     drawCircle(Color.White, 2.0.dp.toPx(), Offset(cx, cy))
     }
    }
   }
@@ -2170,12 +2601,10 @@ private fun SymmetricBottomConsoleLayout(
 
  @Composable
  fun RightWingInner(fillEqualSpace: Boolean) {
-  val shardDisplay = if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE.toString() else engine.riftShards.toString()
   val resonanceIcon =
    remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
     RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
    }
-  val riftShardIcon = remember(visualRev) { RiftSpriteBaker.riftShardIconBitmap.asImageBitmap() }
   Row(
    modifier = (if (fillEqualSpace) Modifier.fillMaxSize() else Modifier.wrapContentSize())
     .background(consoleBgColor, RoundedCornerShape(50))
@@ -2183,51 +2612,45 @@ private fun SymmetricBottomConsoleLayout(
     .wysiwygUnlockOutline(enabled = uiUnlocked && fillEqualSpace, cornerRadius = 28.dp)
     .padding(start = padStart, end = (5.5f * textScale).dp, top = padVert, bottom = padVert),
    verticalAlignment = Alignment.CenterVertically,
-   horizontalArrangement = if (fillEqualSpace) Arrangement.SpaceBetween else Arrangement.spacedBy((5.5f * textScale).dp),
+   horizontalArrangement = if (fillEqualSpace) Arrangement.SpaceBetween else Arrangement.spacedBy((8f * textScale).dp),
   ) {
-   Column(verticalArrangement = Arrangement.spacedBy(lineGap)) {
+   Column(
+    verticalArrangement = Arrangement.spacedBy(lineGap),
+    modifier = Modifier.clickable(enabled = !uiUnlocked) { onOpenProgression() }.testTag("hud_console_progression_link"),
+   ) {
     Row(
      verticalAlignment = Alignment.CenterVertically,
-     horizontalArrangement = Arrangement.spacedBy((2.5f * textScale).dp),
-     modifier = Modifier.clickable(enabled = !uiUnlocked) { onOpenNexus() }.testTag("hud_bounty_kd_readout"),
-    ) {
-     Text(
-      "SHIP",
-      color = Color(0xFFFFD700), fontSize = (8.0f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1,
-     )
-     Image(
-      bitmap = resonanceIcon,
-      contentDescription = "Ship Resonance",
-      filterQuality = FilterQuality.High,
-      modifier = Modifier.size((10.0f * textScale).dp),
-     )
-     Text(
-      "${engine.getShipResonance(player.shipId)} • K/D ${engine.allTimeKills}/${engine.allTimeDeaths}",
-      color = Color(0xFFFFD700), fontSize = (8.0f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1,
-     )
-    }
-    Row(
-     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((3.0f * textScale).dp),
-     modifier = Modifier.clickable(enabled = !uiUnlocked) { onOpenProgression() }.testTag("hud_console_progression_link"),
+     horizontalArrangement = Arrangement.spacedBy((3.5f * textScale).dp),
     ) {
      Image(
       bitmap = resonanceIcon,
       contentDescription = "Resonance",
       filterQuality = FilterQuality.High,
-      modifier = Modifier.size((10.5f * textScale).dp),
+      modifier = Modifier.size((11.5f * textScale).dp),
      )
-     Text("${engine.liveResonance}", color = Color(0xFFFFD700), fontSize = (7.6f * textScale).sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-     Text("•", color = Color(0xFF64748B), fontSize = (7.0f * textScale).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-     Image(
-      bitmap = riftShardIcon,
-      contentDescription = "Rift Shards",
-      filterQuality = FilterQuality.High,
-      modifier = Modifier.size((10.5f * textScale).dp),
+     Text(
+      text = "${engine.liveResonance}",
+      color = Color(0xFFFFD700),
+      fontSize = (9.6f * textScale).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+      maxLines = 1,
      )
-     Text(shardDisplay, color = Color(0xFFF0ABFC), fontSize = (7.4f * textScale).sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1)
-     Box(modifier = Modifier.width((24f * textScale).dp).height((2.6f * textScale).dp).clip(RoundedCornerShape(1.3.dp)).background(Color(0xFF142844))) {
-      Box(modifier = Modifier.fillMaxWidth(conduitProgressFraction.coerceIn(0.08f, 1f)).height((2.6f * textScale).dp).background(Color(0xFF00F5D4), RoundedCornerShape(1.3.dp)))
-     }
+    }
+    Box(
+     modifier =
+      Modifier.width((54f * textScale).dp)
+       .height((3.0f * textScale).dp)
+       .clip(RoundedCornerShape(1.5.dp))
+       .background(Color(0xFF142844)),
+    ) {
+     Box(
+      modifier =
+       Modifier.fillMaxWidth(conduitProgressFraction.coerceIn(0.08f, 1f))
+        .height((3.0f * textScale).dp)
+        .background(Color(0xFF00F5D4), RoundedCornerShape(1.5.dp)),
+     )
     }
    }
    val nexusBtnRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_NEXUS_BUTTON) }
@@ -2409,27 +2832,24 @@ private fun CircularRadarMinimap(
      drawCircle(Color(0xAA00F5D4), szRadius, szCenter, style = Stroke(width = 1.2f))
     }
 
-    for (wall in engine.walls) {
-     val wx = wall.x + wall.w * 0.5f
-     val wy = wall.y + wall.h * 0.5f
-     val wPt = Offset(
-      center.x + panOffsetX + (wx - engine.arenaCenterX) * radarScale,
-      center.y + panOffsetY + (wy - engine.arenaCenterY) * radarScale,
-     )
-     val halfSpan = max(wall.w, wall.h) * 0.5f * radarScale
-     drawCircle(Color(0x66475569), halfSpan.coerceIn(1.2f, 4.5f), wPt)
-    }
-
-    for (g in engine.greens) drawCircle(Color(0xFF10B981).copy(alpha = 0.55f), 1.1f, worldToRadar(g.x, g.y))
-
+    // High-signal mode objectives only (walls, supply pods, anomalies, bricks, Flux zones, decoys omitted for radar clarity)
     if (engine.isStasisBreachRulesActive()) {
      drawCircle(Color(0xFF38BDF8), 4.2f, worldToRadar(engine.westBrigReactorX, engine.westBrigReactorY), style = Stroke(1.3f))
      drawCircle(Color(0xFFF43F5E), 4.2f, worldToRadar(engine.eastBrigReactorX, engine.eastBrigReactorY), style = Stroke(1.3f))
     } else if (engine.isRiftControlRulesActive()) {
      val aCol = when (engine.riftAlphaLockedBy) { 0 -> Color(0xFF00F5D4); 1 -> Color(0xFFF43F5E); else -> Color(0xFF38BDF8) }
+     val cCol = when (engine.riftCenterLockedBy) { 0 -> Color(0xFF00F5D4); 1 -> Color(0xFFF43F5E); else -> Color(0xFFFACC15) }
      val oCol = when (engine.riftOmegaLockedBy) { 0 -> Color(0xFF00F5D4); 1 -> Color(0xFFF43F5E); else -> Color(0xFF38BDF8) }
      drawCircle(aCol, 4.6f, worldToRadar(engine.riftAlphaX, engine.riftAlphaY), style = Stroke(1.5f))
+     drawCircle(cCol, 5.0f, worldToRadar(engine.riftCenterX, engine.riftCenterY), style = Stroke(1.5f))
      drawCircle(oCol, 4.6f, worldToRadar(engine.riftOmegaX, engine.riftOmegaY), style = Stroke(1.5f))
+    } else if (engine.isFractureRulesActive()) {
+     val centerCol = when (engine.fractureHolderFreq) { 0 -> Color(0xFF00F5D4); 1 -> Color(0xFFF43F5E); else -> Color(0xFF38BDF8) }
+     val centerR = (engine.fractureCenterRadius * radarScale).coerceAtLeast(4.5f)
+     drawCircle(centerCol.copy(alpha = 0.22f), centerR, worldToRadar(engine.arenaCenterX, engine.arenaCenterY))
+     drawCircle(centerCol, centerR, worldToRadar(engine.arenaCenterX, engine.arenaCenterY), style = Stroke(1.4f))
+     drawCircle(Color(0xFF00F5D4), 4.4f, worldToRadar(engine.fractureWestCapacitorX, engine.fractureWestCapacitorY), style = Stroke(1.5f))
+     drawCircle(Color(0xFFF43F5E), 4.4f, worldToRadar(engine.fractureEastCapacitorX, engine.fractureEastCapacitorY), style = Stroke(1.5f))
     } else if (engine.isRiftIgnitionRulesActive()) {
      val pivPt = worldToRadar(engine.ignitionPivotX, engine.ignitionPivotY)
      val outerRadPx = (engine.ignitionOuterRingRadius * radarScale).coerceAtLeast(6f)
@@ -2465,41 +2885,6 @@ private fun CircularRadarMinimap(
      drawCircle(Color.White, 3.8f, corePt, style = Stroke(1.0f))
     }
 
-    for (anom in engine.anomalies) {
-     val aColor = when (anom.type) {
-      AnomalyType.PLASMA_RIFT -> Color(0xFFEF4444)
-      AnomalyType.REPULSOR_RIFT -> Color(0xFF7DD3FC)
-      AnomalyType.GRAVITY_RIFT -> Color(0xFFA855F7)
-      AnomalyType.PHASE_RIFT_A -> Color(0xFF2DD4BF)
-      AnomalyType.PHASE_RIFT_B -> Color(0xFF38BDF8)
-      AnomalyType.CHRONO_RIFT -> Color(0xFFFACC15)
-     }
-     drawCircle(aColor.copy(alpha = 0.82f), 2.6f, worldToRadar(anom.x, anom.y))
-    }
-
-    for (bw in engine.brickWalls) {
-     val aPt = worldToRadar(if (bw.w >= bw.h) bw.x else bw.x + bw.w * 0.5f, if (bw.w >= bw.h) bw.y + bw.h * 0.5f else bw.y)
-     val bPt = worldToRadar(if (bw.w >= bw.h) bw.x + bw.w else bw.x + bw.w * 0.5f, if (bw.w >= bw.h) bw.y + bw.h * 0.5f else bw.y + bw.h)
-     drawLine(Color(0xFF00F5D4), aPt, bPt, strokeWidth = 2.2f)
-    }
-
-    for (zone in engine.fluxRegenZones) {
-     val isAlliedZone =
-      zone.ownerId == p.id ||
-       (engine.isTeamBasedRankedMode() && zone.ownerFreq == p.freq) ||
-       (engine.ships.firstOrNull { it.id == zone.ownerId }?.let { engine.areAllied(p, it) } == true)
-     val zPt = worldToRadar(zone.x, zone.y)
-     val zRad = (zone.radius * radarScale).coerceIn(3.2f, 14f)
-     val zColor = if (isAlliedZone) Color(0xFF34D399) else Color(0xFFFB7185)
-     drawCircle(zColor.copy(alpha = if (isAlliedZone) 0.24f else 0.20f), zRad, zPt)
-     drawCircle(zColor.copy(alpha = 0.88f), zRad, zPt, style = Stroke(width = 1.2f))
-    }
-
-    for (dc in engine.decoys) {
-     val isFriendlyDecoy = dc.ownerId == p.id || (p.armadaName.isNotEmpty() && dc.armadaName == p.armadaName) || (p.syndicateTag != "GUEST" && dc.syndicateTag == p.syndicateTag)
-     drawCircle(if (isFriendlyDecoy) Color(0xFF38BDF8) else Color(0xFFEF4444), 2.2f, worldToRadar(dc.x, dc.y))
-    }
-
     if (engine.isFluxCoreRulesActive() && engine.fluxCoreCarrierEntityId.isEmpty()) {
      val orbPt = worldToRadar(engine.fluxCoreOrb.x, engine.fluxCoreOrb.y)
      val orbHaloR = 4.4f + 4.8f * goldPulse
@@ -2509,6 +2894,7 @@ private fun CircularRadarMinimap(
     }
 
     val radarShips = if (engine.hasJoinedMatch) engine.ships else listOf(p)
+    val liveSpectateId = RiftCalibrationState.activeLiveSpectateShipId
     for (s in radarShips) {
      if (s.respawnTimer > 0f) continue
      val isFriendly = engine.areAllied(p, s)
@@ -2541,7 +2927,9 @@ private fun CircularRadarMinimap(
       trianglePath.close()
       drawPath(trianglePath, if (s.isCloaked) Color(0xFFD8B4FE) else Color.White)
      } else {
-      val isSpectatedTarget = engine.isActivelySpectatingTeammates() && s.id == engine.spectatingTargetShipId
+      val isSpectatedTarget =
+       (liveSpectateId != null && s.id == liveSpectateId) ||
+        (engine.isActivelySpectatingTeammates() && s.id == engine.spectatingTargetShipId)
       val dotFill = when { isSpectatedTarget -> Color(0xFF00F5D4); isFriendly -> Color(0xFF3B82F6); else -> Color(0xFFEF4444) }
       val dotRadius = when { isSpectatedTarget -> 4.0f; s.isHuman -> 3.0f; else -> 2.2f }
       drawCircle(dotFill, dotRadius, pt)

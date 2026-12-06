@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 244
+const val CURRENT_RIFT_BUILD_VERSION = 245
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 245,
+      versionTag = "v1.0.245 // BUILD #245",
+      releaseDate = "Dec 6, 2026",
+      headline = "HUD Declutter, Top-Left Hull & Rift Control Pill, Vertical Squadron Flux Stack, Alive Spectate Timer, 1.25x Ship Scale & Flux Ring / Edge Glow Toggles",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top-Left Hull & Rift Control Pill + Leave Rift Confirmation: Added a crisp top-left cockpit pill showing Live Account Resonance, Charged Ship Name, Ship Resonance, a context-aware Quick Ship Change button (visible only when ship switching is unlocked), and a Main Menu button that opens a Leave Rift confirmation dialog before returning to Rift Hub orbit.",
+          "Vertical Squadron / Team Flux Pills & Alive/Dead Spectating: Replaced the old bottom-right spectator card with a compact vertical stack of allied Squadron Flux pills displaying pilot callsign, live Resonance, ship name, ship Resonance, and a live Flux bar. Tapping any teammate pill spectates that ally while dead or while alive (using a configurable 1s to 15s countdown that snaps back cleanly on expiry or teammate loss).",
+          "Decluttered Bottom Console & High-Signal Minimap: Stripped Speed, Sector, Syndicate tag, and Solo clutter from the bottom minimap wings so K/D and Resonance stay crisp, and filtered the circular radar minimap to focus strictly on ships, allies, carriers, Safe Zone, and active mode objectives.",
+          "1.25x Ship Visual Scale & Optional Flux Indicators: Enlarged rendered ship visuals by 1.25x without altering flight or weapon hitboxes, and added Helm Systems Controls settings for an optional circular Ship Flux Ring, a smooth Green-to-Amber-to-Red Screen-Edge Flux Glow, and the Team Spectate (Alive) timer.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 244,
       versionTag = "v1.0.244 // BUILD #244",
       releaseDate = "Dec 6, 2026",
       headline = "Solo Rift Bot/World Cloud Sync Pause & Convergence Multi-Pilot World / Identity Continuity",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SOLO & CONVERGENCE SYNC",
       accentColorHex = "#38BDF8",
       highlights =
         listOf(
