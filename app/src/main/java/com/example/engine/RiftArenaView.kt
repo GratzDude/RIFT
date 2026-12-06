@@ -2504,6 +2504,16 @@ class RiftArenaView(
         canvas.drawBitmap(bmp, shipMatrix, buffGlowPaint)
         bombRingPaint.color = Color.argb(165, 179, 136, 255)
         canvas.drawCircle(s.x, s.y, 44f * RiftCalibrationState.shipScale, bombRingPaint)
+        if (s.isLocalPlayer && (s.shipId == 6 || s.spec.bombType == "CLOAK_EMP")) {
+          val prevStroke = bombRingPaint.strokeWidth
+          bombRingPaint.strokeWidth = 2.4f
+          bombRingPaint.color = Color.argb(112, 179, 136, 255)
+          canvas.drawCircle(s.x, s.y, 220f, bombRingPaint)
+          bombRingPaint.strokeWidth = 1.1f
+          bombRingPaint.color = Color.argb(72, 0, 245, 212)
+          canvas.drawCircle(s.x, s.y, 214f, bombRingPaint)
+          bombRingPaint.strokeWidth = prevStroke
+        }
       } else {
         val shipBundle =
           RiftSpriteBaker.getShipRelightBundle(
@@ -3145,7 +3155,6 @@ class RiftArenaView(
     viewTop: Float,
     viewBottom: Float,
   ) {
-    val maxReactorHp = RiftCalibrationState.stasisBrigReactorMaxHp.coerceAtLeast(1000f)
     val eastPrisonersInWestBrig = engine.ships.count { it.freq == 1 && it.isInStasisBrig }
     val westPrisonersInEastBrig = engine.ships.count { it.freq == 0 && it.isInStasisBrig }
     val brigRec = RiftVisualForgeState.getRecipe(ForgeElementTarget.STASIS_BRIG_JAIL)
@@ -3161,6 +3170,7 @@ class RiftArenaView(
       capturedCount: Int,
       labelPrefix: String,
     ) {
+      val maxReactorHp = engine.getEffectiveBrigReactorMaxHp(brigOwnerFreq)
       if (reactorX + jailR < viewLeft - 90f || reactorX - jailR > viewRight + 90f ||
         reactorY + jailR < viewTop - 90f || reactorY - jailR > viewBottom + 90f
       ) {
@@ -3366,8 +3376,8 @@ class RiftArenaView(
         swirlBias = 0.20f,
       )
 
-      // 3. 360-Degree Tug-of-War Progress Arc (sweepAngle = (abs(controlSec) / 30f) * 360f)
-      val progressFrac = if (lockedBy != -1) 1f else (abs(controlSec) / 30f).coerceIn(0f, 1f)
+      // 3. 360-Degree Tug-of-War Progress Arc (sweepAngle = (abs(controlSec) / 15f) * 360f)
+      val progressFrac = if (lockedBy != -1) 1f else (abs(controlSec) / 15f).coerceIn(0f, 1f)
       if (progressFrac > 0.01f) {
         arcRect.set(cx - zoneR, cy - zoneR, cx + zoneR, cy + zoneR)
         anomalyRingPaint.strokeWidth = 7.5f
@@ -3392,14 +3402,14 @@ class RiftArenaView(
       )
 
       // 6. Status Text above Rift Zone
-      val pct = ((abs(controlSec) / 30f) * 100f).toInt().coerceIn(0, 100)
+      val pct = ((abs(controlSec) / 15f) * 100f).toInt().coerceIn(0, 100)
       val statusText =
         when {
           lockedBy == 0 -> "$zoneTitle • CAPTURED BY WEST ($pct%)"
           lockedBy == 1 -> "$zoneTitle • CAPTURED BY EAST ($pct%)"
           isContested -> "$zoneTitle • CONTESTED (WEST $westCount vs EAST $eastCount)"
-          controlSec < -0.2f -> "$zoneTitle • WEST CAPTURING $pct% (${abs(controlSec).toInt()}s / 30s)"
-          controlSec > 0.2f -> "$zoneTitle • EAST CAPTURING $pct% (${abs(controlSec).toInt()}s / 30s)"
+          controlSec < -0.2f -> "$zoneTitle • WEST CAPTURING $pct% (${abs(controlSec).toInt()}s / 15s)"
+          controlSec > 0.2f -> "$zoneTitle • EAST CAPTURING $pct% (${abs(controlSec).toInt()}s / 15s)"
           else -> "$zoneTitle • OPEN OBJECTIVE (FLY INSIDE RING TO CAPTURE)"
         }
       val statusCol =
@@ -3439,6 +3449,15 @@ class RiftArenaView(
       westCount = engine.riftAlphaWestCount,
       eastCount = engine.riftAlphaEastCount,
       zoneTitle = "RIFT ALPHA",
+    )
+    drawSingleControlZone(
+      cx = engine.riftCenterX,
+      cy = engine.riftCenterY,
+      controlSec = engine.riftCenterControlSec,
+      lockedBy = engine.riftCenterLockedBy,
+      westCount = engine.riftCenterWestCount,
+      eastCount = engine.riftCenterEastCount,
+      zoneTitle = "RIFT CENTER",
     )
     drawSingleControlZone(
       cx = engine.riftOmegaX,
@@ -5597,14 +5616,15 @@ class RiftArenaView(
         } else {
           0
         }
+      val isUmbraCloakEmp = p.shipId == 6 || p.spec.bombType == "CLOAK_EMP"
       val bSub =
         when {
           engine.isBombCancelActive -> "CANCEL"
           isNativeMultiPassive -> if (p.multiShotCharges > 0) "5X FAN" else "FAN"
           hasAirborneSiege -> "DET"
           p.bombTimer > 0.1f -> String.format(java.util.Locale.US, "%.1fs", p.bombTimer)
-          isCloakToggleReady -> "${RiftCalibrationState.cloakDrainPerSec.toInt()}/S"
-          isCloakEmpPulseReady -> "EMP"
+          isCloakToggleReady -> "CLOAK / EMP"
+          isCloakEmpPulseReady -> "EMP • 0F/2s"
           isTractorSecActive || isLanceSecActive || isPlasmaSecActive -> "ON"
           isTractorSecReady -> "112/S"
           isLanceSecReady -> "145/S"
@@ -5635,7 +5655,7 @@ class RiftArenaView(
       }
 
       // Docked Bottom Pill Badge with Vector Flux Prism Icon inline next to bSub
-      val pillW = bR * 1.72f
+      val pillW = if (isUmbraCloakEmp) bR * 2.12f else bR * 1.72f
       val pillH = 14.0f * dpDensity * arcScale
       val pillTop = bY + bR * 0.36f
       arcRect.set(bX - pillW * 0.5f, pillTop, bX + pillW * 0.5f, pillTop + pillH)
@@ -5646,7 +5666,7 @@ class RiftArenaView(
       canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleStrokePaint)
       hudCircleStrokePaint.strokeWidth = 2.6f
 
-      hudLabelPaint.textSize = 7.4f * dpDensity * arcScale
+      hudLabelPaint.textSize = (if (isUmbraCloakEmp) 6.6f else 7.4f) * dpDensity * arcScale
       hudLabelPaint.color =
         when {
           isNativeMultiPassive -> Color.argb(255, 254, 240, 138)
@@ -5657,6 +5677,7 @@ class RiftArenaView(
         !engine.isBombCancelActive &&
           !isToggleSecActive &&
           !isNativeMultiPassive &&
+          !isUmbraCloakEmp &&
           p.bombTimer <= 0.1f
       val textW = hudLabelPaint.measureText(bSub)
       if (showPrism) {
@@ -5673,6 +5694,11 @@ class RiftArenaView(
         )
       } else {
         canvas.drawText(bSub, bX, pillTop + pillH * 0.74f, hudLabelPaint)
+      }
+      if (isUmbraCloakEmp && !engine.isBombCancelActive) {
+        hudLabelPaint.textSize = 5.8f * dpDensity * arcScale
+        hudLabelPaint.color = Color.argb(if (p.isCloaked) 235 else 175, 216, 180, 254)
+        canvas.drawText("0F DRAIN + 2.0s REGEN LOCK", bX, bY - bR * 1.16f, hudLabelPaint)
       }
 
       if (unlocked) {
@@ -5825,7 +5851,11 @@ class RiftArenaView(
       x.isFinite() && y.isFinite() && hypot(x - centerX, y - centerY) <= maxFocusR
 
     val inSkirmishReadyHold = engine.isSkirmishRulesActive() && engine.skirmishReadyCountdownSec > 0f
-    if (inSkirmishReadyHold || p.respawnTimer <= 0f) {
+    val detainedSpectating =
+      engine.isStasisBreachRulesActive() &&
+        p.isInStasisBrig &&
+        engine.isActivelySpectatingTeammates()
+    if (inSkirmishReadyHold || (p.respawnTimer <= 0f && !detainedSpectating)) {
       if (isInsideArenaEnvelope(p.x, p.y)) {
         camX = p.x
         camY = p.y
@@ -6788,7 +6818,7 @@ class RiftArenaView(
       p.weaponAngle = p.angle
     }
 
-    // 3. Right Trigger (AXIS_RTRIGGER / AXIS_GAS / AXIS_THROTTLE) -> BIND_RT
+    // 3. Right Trigger (AXIS_RTRIGGER / AXIS_GAS / AXIS_THROTTLE) -> BIND_RT (hysteresis: press > 0.55f, release < 0.25f)
     val rt =
       max(
         event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
@@ -6797,7 +6827,7 @@ class RiftArenaView(
           event.getAxisValue(MotionEvent.AXIS_THROTTLE),
         ),
       )
-    if (rt > 0.30f) {
+    if (rt > 0.55f) {
       if (!gamepadRightTriggerHeld) {
         gamepadRightTriggerHeld = true
         handleBoundControllerInput(RiftCalibrationState.BIND_RT, isPressed = true)
@@ -6805,14 +6835,14 @@ class RiftArenaView(
         p.weaponAngle = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
         engine.firePrimaryGun(p)
       }
-    } else if (gamepadRightTriggerHeld) {
+    } else if (rt < 0.25f && gamepadRightTriggerHeld) {
       gamepadRightTriggerHeld = false
       handleBoundControllerInput(RiftCalibrationState.BIND_RT, isPressed = false)
     }
 
-    // 4. Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE) -> BIND_LT
+    // 4. Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE) -> BIND_LT (hysteresis: press > 0.55f, release < 0.25f)
     val lt = max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
-    if (lt > 0.35f) {
+    if (lt > 0.55f) {
       if (!gamepadLeftTriggerHeld) {
         gamepadLeftTriggerHeld = true
         handleBoundControllerInput(RiftCalibrationState.BIND_LT, isPressed = true)
@@ -6820,7 +6850,7 @@ class RiftArenaView(
         p.weaponAngle = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
         engine.firePrimaryGun(p)
       }
-    } else if (gamepadLeftTriggerHeld) {
+    } else if (lt < 0.25f && gamepadLeftTriggerHeld) {
       gamepadLeftTriggerHeld = false
       handleBoundControllerInput(RiftCalibrationState.BIND_LT, isPressed = false)
     }

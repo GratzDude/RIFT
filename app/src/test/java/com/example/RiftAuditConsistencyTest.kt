@@ -74,11 +74,10 @@ class RiftAuditConsistencyTest {
     assertEquals(420f, player.vx, 1.0f)
     assertEquals(-160f, player.vy, 1.0f)
 
-    // Engaging manual [BRAKE] slows velocity down cleanly
+    // Engaging manual [BRAKE] brings a drifting ship to an immediate crisp full stop
     engine.engageManualBrake()
-    assertTrue(engine.autoBraking)
-    repeat(15) { engine.stepSimulation(0.016f) }
-    assertTrue(hypot(player.vx, player.vy) < hypot(420f, -160f) * 0.7f)
+    assertFalse(engine.autoBraking)
+    assertEquals(0f, hypot(player.vx, player.vy), 0.01f)
   }
 
   @Test
@@ -93,7 +92,8 @@ class RiftAuditConsistencyTest {
     player.bombTimer = 0f
     player.flux = player.maxFlux
     engine.engageManualBrake()
-    assertTrue(engine.autoBraking)
+    assertEquals(0f, hypot(player.vx, player.vy), 0.01f)
+    engine.autoBraking = true
 
     engine.fireSecondaryBomb(player, 0f)
 
@@ -361,8 +361,8 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stasis breach captures eliminated ships and prisoner core breakout releases all prisoners`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.STASIS_BREACH, teamSizeBracket = 10)
-    assertEquals(6000f, engine.westBrigGeneratorHp, 0.1f)
-    assertEquals(6000f, engine.eastBrigGeneratorHp, 0.1f)
+    assertEquals(14000f, engine.westBrigGeneratorHp, 0.1f)
+    assertEquals(14000f, engine.eastBrigGeneratorHp, 0.1f)
 
     val player = engine.localPlayer // freq = 0 (West Horizon)
     val eastVictim = engine.ships.first { it.freq == 1 }
@@ -399,12 +399,13 @@ class RiftAuditConsistencyTest {
     engine.stepSimulation(0.02f)
 
     assertTrue("Eliminated ship in Stasis Breach must be captured in Stasis Vault", eastVictim.isInStasisBrig)
+    assertEquals("Capturing 1 pilot must scale Vault HP to 16,500", 16500f, engine.getEffectiveBrigReactorMaxHp(0), 0.1f)
 
-    // Detained pilot inside the West Stasis Vault destroys the 6,000f reactor core at 100% weapon damage
-    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = 6000f)
+    // Detained pilot inside the West Stasis Vault destroys the scaled reactor core at 100% weapon damage
+    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = engine.westBrigGeneratorHp)
 
     assertFalse("Destroyed Stasis Vault Reactor Core must release detained pilot", eastVictim.isInStasisBrig)
-    assertEquals("Stasis Vault Reactor Core HP must reset to 6000f after breach", 6000f, engine.westBrigGeneratorHp, 0.1f)
+    assertEquals("Stasis Vault Reactor Core HP must reset to base 14,000f after breach", 14000f, engine.westBrigGeneratorHp, 0.1f)
   }
 
   @Test
@@ -4377,6 +4378,217 @@ class RiftAuditConsistencyTest {
     for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
+  }
+
+  @Test
+  fun build239_passA_andPassB_verification() {
+    val testEngine = engine
+
+    // 1. Mobile Solaris Flux Conduit follows owning ship while alive outside Safe Zone
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.switchLocalPlayerShip(7, forceFromHangar = true) // Solaris
+    val solaris = testEngine.localPlayer
+    solaris.respawnTimer = 0f
+    solaris.x = testEngine.arenaCenterX + 950f
+    solaris.y = testEngine.arenaCenterY
+    solaris.vx = 0f
+    solaris.vy = 0f
+    solaris.flux = solaris.maxFlux
+    solaris.bombTimer = 0f
+    testEngine.fireSecondaryBomb(solaris, 0f)
+    assertEquals("Solaris must deploy active Flux Conduit", 1, testEngine.fluxRegenZones.size)
+    solaris.x += 260f
+    solaris.y -= 140f
+    testEngine.stepSimulation(0.02f)
+    val conduit = testEngine.fluxRegenZones.first()
+    assertEquals("Mobile Flux Conduit X must follow alive owner", solaris.x, conduit.x, 1.5f)
+    assertEquals("Mobile Flux Conduit Y must follow alive owner", solaris.y, conduit.y, 1.5f)
+
+    // 2. Instant Retro-Brake & 0.22s Siege Bomb minimum flight guard
+    testEngine.switchLocalPlayerShip(4, forceFromHangar = true) // Quasar (SIEGE)
+    val quasar = testEngine.localPlayer
+    quasar.respawnTimer = 0f
+    quasar.x = testEngine.arenaCenterX + 1000f
+    quasar.y = testEngine.arenaCenterY
+    quasar.vx = 380f
+    quasar.vy = -210f
+    testEngine.engageManualBrake()
+    assertEquals("Instant Retro-Brake must zero vx immediately", 0f, quasar.vx, 0.01f)
+    assertEquals("Instant Retro-Brake must zero vy immediately", 0f, quasar.vy, 0.01f)
+    assertFalse("Instant Retro-Brake must leave autoBraking false", testEngine.autoBraking)
+
+    testEngine.bombs.clear()
+    quasar.flux = quasar.maxFlux
+    quasar.bombTimer = 0f
+    testEngine.fireSecondaryBomb(quasar, 0f)
+    assertEquals("Siege Warhead must launch", 1, testEngine.bombs.count { it.type == "SIEGE" })
+    // Immediate re-tap (< 0.22s flightAgeSec) must NOT detonate airborne Siege bomb
+    testEngine.fireSecondaryBomb(quasar, 0f)
+    assertEquals("0.22s guard must block immediate Siege air-burst", 1, testEngine.bombs.count { it.type == "SIEGE" })
+    // After advancing >= 0.25s, re-tap detonates cleanly
+    repeat(15) { testEngine.stepSimulation(0.02f) }
+    testEngine.fireSecondaryBomb(quasar, 0f)
+    assertEquals("Siege Warhead must detonate after >= 0.22s flight time", 0, testEngine.bombs.count { it.type == "SIEGE" })
+
+    // 3. Consciousness & Tactical Flow Bot AI: lane roles, spotlight focus lock & 0.45s stall unstick
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    val bots = testEngine.ships.filter { !it.isHuman }
+    assertTrue("Fracture 5v5 bots must cover multiple deterministic lane roles", bots.map { it.aiLaneRole }.toSet().size >= 3)
+    val sampleBot = bots.first()
+    sampleBot.respawnTimer = 0f
+    sampleBot.canFire = true
+    sampleBot.inSafeZone = false
+    sampleBot.x = testEngine.arenaCenterX + 320f
+    sampleBot.y = testEngine.arenaCenterY
+    sampleBot.vx = 0f
+    sampleBot.vy = 0f
+    sampleBot.aiLastSampleX = sampleBot.x
+    sampleBot.aiLastSampleY = sampleBot.y
+    sampleBot.aiStallTimerSec = 0.44f
+    sampleBot.aiFocusTargetId = "stale_target"
+    sampleBot.aiFocusTimerSec = 1.0f
+    testEngine.stepSimulation(0.02f)
+    assertTrue("Stalled bot after 0.45s (<16px) must receive unstick impulse", hypot(sampleBot.vx, sampleBot.vy) > 50f)
+
+    // 4. Stasis Breach: detained teammate spectating, scaled Vault HP, outside-attacker breakout & Vault placement guard
+    testEngine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 5)
+    val localSb = testEngine.localPlayer // freq = 0
+    val eastAttacker = testEngine.ships.first { it.freq == 1 }
+    val eastDetained = testEngine.ships.last { it.freq == 1 && it.id != eastAttacker.id }
+    eastDetained.isInStasisBrig = true
+    assertEquals("1 detained pilot must scale West Vault max HP to 16,500", 16500f, testEngine.getEffectiveBrigReactorMaxHp(0), 0.1f)
+    testEngine.westBrigGeneratorHp = 16500f
+    // Outside enemy attacker damages West Stasis Vault directly to trigger breakout
+    eastAttacker.isInStasisBrig = false
+    testEngine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastAttacker, rawDamage = 16500f)
+    assertFalse("Outside attacker cracking Vault must release detained allies", eastDetained.isInStasisBrig)
+
+    // Detained local player must default to spectating living teammates
+    localSb.isInStasisBrig = true
+    localSb.respawnTimer = 0f
+    assertTrue("Detained local player must actively spectate living teammates", testEngine.isActivelySpectatingTeammates())
+    assertTrue("Living spectatable teammates must be non-empty", testEngine.getLivingSpectatableTeammates().isNotEmpty())
+    localSb.isInStasisBrig = false
+
+    // Vault Dome & Conduit placement guard blocks deploying over Stasis Vault perimeter
+    testEngine.switchLocalPlayerShip(9, forceFromHangar = true) // Eclipse (INTERDICTOR_DOME)
+    val eclipse = testEngine.localPlayer
+    eclipse.x = testEngine.westBrigReactorX + testEngine.stasisJailRadius + 40f
+    eclipse.y = testEngine.westBrigReactorY
+    eclipse.flux = eclipse.maxFlux
+    eclipse.bombTimer = 0f
+    testEngine.interdictorBubbles.clear()
+    testEngine.fireSecondaryBomb(eclipse, 0f)
+    assertEquals("Eclipse Stasis Dome must be blocked over Stasis Vault perimeter", 0, testEngine.interdictorBubbles.size)
+
+    testEngine.switchLocalPlayerShip(7, forceFromHangar = true) // Solaris (FLUX_REGEN_AOE)
+    val solVault = testEngine.localPlayer
+    solVault.x = testEngine.westBrigReactorX + testEngine.stasisJailRadius + 40f
+    solVault.y = testEngine.westBrigReactorY
+    solVault.flux = solVault.maxFlux
+    solVault.bombTimer = 0f
+    testEngine.fluxRegenZones.clear()
+    testEngine.fireSecondaryBomb(solVault, 0f)
+    assertEquals("Solaris Flux Conduit must be blocked over Stasis Vault perimeter", 0, testEngine.fluxRegenZones.size)
+
+    // 5. Flux Core: direct killer transfer within 280px outside Safe Zone vs stationary drop beyond 280px
+    testEngine.deployToRankedMode(RankedGameMode.FLUX_CORE)
+    val fcLocal = testEngine.localPlayer
+    val fcRival = testEngine.ships.first { it.id != fcLocal.id }
+    testEngine.ships.retainAll { it === fcLocal || it === fcRival }
+    fcLocal.respawnTimer = 0f
+    fcRival.respawnTimer = 0f
+    fcLocal.wasInSafeZone = false
+    fcLocal.inSafeZone = false
+    fcRival.wasInSafeZone = false
+    fcRival.inSafeZone = false
+    fcLocal.phaseShieldTimer = 0f
+    fcRival.phaseShieldTimer = 0f
+    fcLocal.x = testEngine.arenaCenterX + 1100f
+    fcLocal.y = testEngine.arenaCenterY
+    fcRival.x = fcLocal.x + 140f // within 280px
+    fcRival.y = fcLocal.y
+    fcRival.flux = 10f
+    testEngine.fluxCoreCarrierEntityId = fcRival.id
+    testEngine.fluxCoreOrb.carrierShipId = fcRival.shipId
+    testEngine.bullets.clear()
+    testEngine.bullets.add(
+      com.example.engine.BulletEntity(
+        ownerId = fcLocal.id,
+        ownerCallsign = fcLocal.callsign,
+        ownerSyndicateTag = fcLocal.syndicateTag,
+        ownerArmadaName = fcLocal.armadaName,
+        ownerIsHuman = true,
+        freq = fcLocal.freq,
+        x = fcRival.x,
+        y = fcRival.y,
+        vx = 0f,
+        vy = 0f,
+        damage = 400f,
+        bouncesLeft = 0,
+        life = 1.0f,
+        color = 0xFF00F5D4.toInt(),
+      )
+    )
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Hostile kill within 280px must transfer Flux Core directly to killer", fcLocal.id, testEngine.fluxCoreCarrierEntityId)
+    assertEquals("Transferred Flux Core must reset to Overcharge Tier 1", 1, testEngine.fluxCoreOrb.overchargeTier)
+
+    // Kill from > 280px drops Flux Core stationary at death coordinates with 0.5s immunity
+    fcRival.respawnTimer = 0f
+    fcRival.phaseShieldTimer = 0f
+    fcRival.x = fcLocal.x + 620f
+    fcRival.y = fcLocal.y
+    fcLocal.flux = 10f
+    testEngine.bullets.clear()
+    testEngine.bullets.add(
+      com.example.engine.BulletEntity(
+        ownerId = fcRival.id,
+        ownerCallsign = fcRival.callsign,
+        ownerSyndicateTag = fcRival.syndicateTag,
+        ownerArmadaName = fcRival.armadaName,
+        ownerIsHuman = false,
+        freq = fcRival.freq,
+        x = fcLocal.x,
+        y = fcLocal.y,
+        vx = 0f,
+        vy = 0f,
+        damage = 400f,
+        bouncesLeft = 0,
+        life = 1.0f,
+        color = 0xFFFB7185.toInt(),
+      )
+    )
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Ranged kill (>280px) must drop Flux Core unowned", "", testEngine.fluxCoreCarrierEntityId)
+    assertEquals("Dropped Flux Core must be stationary vx=0", 0f, testEngine.fluxCoreOrb.vx, 0.01f)
+    assertEquals("Dropped Flux Core must be stationary vy=0", 0f, testEngine.fluxCoreOrb.vy, 0.01f)
+    assertTrue("Dropped Flux Core must have brief pickup immunity", testEngine.fluxCoreOrb.pickupImmunitySec > 0.3f)
+
+    // 6. Rift Control 3-Point Tug-of-War (ALPHA / CENTER / OMEGA) & Dual Anchor Victory
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_CONTROL, teamSizeBracket = 5)
+    assertEquals("Rift Control CENTER beacon X must sit at arena center", testEngine.arenaCenterX, testEngine.riftCenterX, 1.0f)
+    assertEquals("Rift Control CENTER beacon Y must sit at arena center", testEngine.arenaCenterY, testEngine.riftCenterY, 1.0f)
+    testEngine.riftAlphaLockedBy = 0
+    testEngine.riftCenterLockedBy = 0
+    testEngine.riftOmegaLockedBy = -1
+    testEngine.riftControlWestScore = 0f
+    val prevWins = testEngine.convergencesWon
+    testEngine.stepSimulation(0.50f)
+    assertTrue("Controlling 2 Rift Control points must tick West score cleanly", testEngine.riftControlWestScore >= 4.5f)
+    // Locking both ALPHA and OMEGA simultaneously triggers immediate victory & resets match
+    testEngine.riftAlphaLockedBy = 0
+    testEngine.riftOmegaLockedBy = 0
+    testEngine.stepSimulation(0.05f)
+    assertEquals("Locking both Alpha and Omega simultaneously must win Rift Control immediately", prevWins + 1, testEngine.convergencesWon)
+
+    // 7. Build #239 version lockstep & cumulative Build #1..#239 changelog preservation
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_CODE, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 239", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 239)
+    assertEquals("Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION", com.example.ui.CURRENT_RIFT_BUILD_VERSION, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("Build #238 badgeLabel must be updated to UNIVERSAL FRACTURE", "UNIVERSAL FRACTURE", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 238 }.badgeLabel)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("RIFT AI knowledge must document Build #239 3-point Rift Control", com.example.engine.RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION.contains("3-point Alpha / Center / Omega"))
   }
 }
 

@@ -383,6 +383,12 @@ data class ShipEntity(
   var naniteSourceCallsign: String = "",
   var naniteSourceShipLabel: String = "Umbra",
   var naniteSourceIsHuman: Boolean = false,
+  var aiFocusTargetId: String = "",
+  var aiFocusTimerSec: Float = 0f,
+  var aiStallTimerSec: Float = 0f,
+  var aiLastSampleX: Float = x,
+  var aiLastSampleY: Float = y,
+  var aiLaneRole: Int = 0, // 0 = center/core, 1 = north/flank, 2 = south/escort
 ) {
   var empDisableTimer: Float
     get() = empTimer
@@ -464,6 +470,7 @@ data class BombEntity(
   val proxLockRadius: Float = 0f,
   val shipsInsideRadiusPrevStep: MutableSet<String> = mutableSetOf(),
   val recentHitShipTimers: MutableMap<String, Float> = mutableMapOf(),
+  var flightAgeSec: Float = 0f,
 )
 
 enum class AnomalyType {
@@ -685,8 +692,8 @@ data class FluxRegenZoneEntity(
   val id: String,
   val ownerId: String,
   val ownerFreq: Int,
-  val x: Float,
-  val y: Float,
+  var x: Float,
+  var y: Float,
   val radius: Float = 240f,
   var life: Float = 8.0f,
   val maxLife: Float = 8.0f,
@@ -1061,28 +1068,41 @@ class RiftGameEngine(
   val westBrigRect = RectF(westBrigReactorX - stasisJailRadius, westBrigReactorY - stasisJailRadius, westBrigReactorX + stasisJailRadius, westBrigReactorY + stasisJailRadius)
   val eastBrigRect = RectF(eastBrigReactorX - stasisJailRadius, eastBrigReactorY - stasisJailRadius, eastBrigReactorX + stasisJailRadius, eastBrigReactorY + stasisJailRadius)
   val brigReactorRadius: Float = 54f
-  var westBrigGeneratorHp: Float = 6000f
-  var eastBrigGeneratorHp: Float = 6000f
+  var westBrigGeneratorHp: Float = 14000f
+  var eastBrigGeneratorHp: Float = 14000f
   var stasisBreachMatchTimerSec: Float = 180f
   var stasisWestCaptures: Int = 0
   var stasisEastCaptures: Int = 0
   var localStasisCaptures: Int = 0
 
-  fun getEffectiveBrigReactorMaxHp(): Float =
-    RiftCalibrationState.stasisBrigReactorMaxHp.coerceAtLeast(1000f)
+  fun getEffectiveBrigReactorMaxHp(brigTeamFreq: Int = -1): Float {
+    val detainedCount =
+      when (brigTeamFreq) {
+        0 -> ships.count { it.freq == 1 && it.isInStasisBrig }
+        1 -> ships.count { it.freq == 0 && it.isInStasisBrig }
+        else -> 0
+      }
+    return 14000f + 2500f * detainedCount
+  }
 
-  // Mode 5 (RIFT_CONTROL) 2-Rift Tug-of-War (15s Capture Lock) & 1,000-Pt Score Race State
+  // Mode 5 (RIFT_CONTROL) 3-Point Tug-of-War (Alpha / Center / Omega, 15s Capture Lock) & 1,000-Pt Score Race State
   var riftAlphaX: Float = 2600f
   val riftAlphaY: Float = 4000f
+  var riftCenterX: Float = 4000f
+  var riftCenterY: Float = 4000f
   var riftOmegaX: Float = 5400f
   val riftOmegaY: Float = 4000f
   val riftCaptureRadius: Float = 340f
   var riftAlphaControlSec: Float = 0f // -15f (West Lock) .. +15f (East Lock)
+  var riftCenterControlSec: Float = 0f // -15f (West Lock) .. +15f (East Lock)
   var riftOmegaControlSec: Float = 0f // -15f (West Lock) .. +15f (East Lock)
   var riftAlphaLockedBy: Int = -1 // -1 = unlocked, 0 = West, 1 = East
+  var riftCenterLockedBy: Int = -1 // -1 = unlocked, 0 = West, 1 = East
   var riftOmegaLockedBy: Int = -1 // -1 = unlocked, 0 = West, 1 = East
   var riftAlphaWestCount: Int = 0
   var riftAlphaEastCount: Int = 0
+  var riftCenterWestCount: Int = 0
+  var riftCenterEastCount: Int = 0
   var riftOmegaWestCount: Int = 0
   var riftOmegaEastCount: Int = 0
   var riftControlWestScore: Float = 0f
@@ -1983,6 +2003,8 @@ class RiftGameEngine(
 
     val riftOffset = (arenaRadius * 0.40f).coerceIn(820f, 1450f)
     riftAlphaX = arenaCenterX - riftOffset
+    riftCenterX = arenaCenterX
+    riftCenterY = arenaCenterY
     riftOmegaX = arenaCenterX + riftOffset
 
     syncFractureLandmarkCoordinates()
@@ -2993,26 +3015,33 @@ class RiftGameEngine(
   fun doesModeLockShipSelection(targetMode: RankedGameMode = effectiveModeRules()): Boolean =
     targetMode == RankedGameMode.RIFT_SKIRMISH || targetMode == RankedGameMode.SYNDICATE_WARS
 
-  fun getLivingSpectatableTeammates(): List<ShipEntity> =
-    if (!isSkirmishRulesActive() || skirmishReadyCountdownSec > 0f) {
-      emptyList()
-    } else {
-      ships.filter {
-        !it.isLocalPlayer &&
-          it.respawnTimer <= 0f &&
-          !it.isInStasisBrig &&
-          areAllied(localPlayer, it)
-      }
+  fun getLivingSpectatableTeammates(): List<ShipEntity> {
+    val skirmishEligible = isSkirmishRulesActive() && skirmishReadyCountdownSec <= 0f
+    val stasisDetainedEligible = isStasisBreachRulesActive() && localPlayer.isInStasisBrig
+    if (!skirmishEligible && !stasisDetainedEligible) {
+      return emptyList()
     }
+    return ships.filter {
+      !it.isLocalPlayer &&
+        it.respawnTimer <= 0f &&
+        !it.isInStasisBrig &&
+        areAllied(localPlayer, it)
+    }
+  }
 
-  fun isActivelySpectatingTeammates(): Boolean =
-    hasJoinedMatch &&
-      !isInLobbyStaging &&
+  fun isActivelySpectatingTeammates(): Boolean {
+    if (!hasJoinedMatch || isInLobbyStaging) return false
+    val skirmishSpectating =
       isSkirmishRulesActive() &&
-      skirmishReadyCountdownSec <= 0f &&
-      localPlayer.respawnTimer > 0f &&
-      localPlayer.deathLingerTimer <= 0f &&
+        skirmishReadyCountdownSec <= 0f &&
+        localPlayer.respawnTimer > 0f &&
+        localPlayer.deathLingerTimer <= 0f
+    val stasisDetainedSpectating =
+      isStasisBreachRulesActive() &&
+        localPlayer.isInStasisBrig
+    return (skirmishSpectating || stasisDetainedSpectating) &&
       getLivingSpectatableTeammates().isNotEmpty()
+  }
 
   fun selectSpectatorTarget(shipId: String): Boolean {
     val living = getLivingSpectatableTeammates()
@@ -3271,11 +3300,15 @@ class RiftGameEngine(
 
   private fun resetRiftControlZones() {
     riftAlphaControlSec = 0f
+    riftCenterControlSec = 0f
     riftOmegaControlSec = 0f
     riftAlphaLockedBy = -1
+    riftCenterLockedBy = -1
     riftOmegaLockedBy = -1
     riftAlphaWestCount = 0
     riftAlphaEastCount = 0
+    riftCenterWestCount = 0
+    riftCenterEastCount = 0
     riftOmegaWestCount = 0
     riftOmegaEastCount = 0
     riftControlWestScore = 0f
@@ -3699,6 +3732,95 @@ class RiftGameEngine(
     if (ship.isLocalPlayer) {
       sfx.playWarp()
       onPrizeToast("VOLATILE FLUX CORE EJECTED ($reason) — RICOCHETING AT ${ejectSp.toInt()} PX/S!")
+    }
+  }
+
+  /**
+   * Flux Core "Kill the Man with the Ball" transfer / stationary drop on carrier elimination.
+   * Transfers possession directly to a hostile killer within 280px outside Safe Zone; otherwise drops
+   * the Flux Core stationary (0 velocity, 0.5s pickup immunity) at the carrier's death coordinates.
+   */
+  private fun handleFluxCoreCarrierEliminated(victim: ShipEntity, attacker: ShipEntity?) {
+    if (activeRankedMode != RankedGameMode.FLUX_CORE) return
+    val isCarrier = fluxCoreCarrierEntityId.isNotEmpty() && fluxCoreCarrierEntityId == victim.id
+    if (!isCarrier) return
+
+    fluxCoreBountyTickAccum = 0f
+    val killerEligible =
+      attacker != null &&
+        attacker.id != victim.id &&
+        !areAllied(attacker, victim) &&
+        attacker.respawnTimer <= 0f &&
+        !isInsideSafeZone(attacker.x, attacker.y) &&
+        hypot(attacker.x - victim.x, attacker.y - victim.y) <= 280f
+
+    if (killerEligible) {
+      fluxCoreCarrierEntityId = attacker.id
+      fluxCoreOrb.carrierShipId = attacker.shipId
+      fluxCoreOrb.x = attacker.x
+      fluxCoreOrb.y = attacker.y
+      fluxCoreOrb.vx = 0f
+      fluxCoreOrb.vy = 0f
+      fluxCoreOrb.holdDurationSec = 0f
+      fluxCoreOrb.overchargeTier = 1
+      fluxCoreOrb.ejectDecelTimerSec = 0f
+      fluxCoreOrb.pickupImmunitySec = 0f
+      shockwaves.add(ShockwaveEntity(attacker.x, attacker.y, 18f, 260f, Color.parseColor("#FACC15")))
+      spawnPooledFct(
+        text = "FLUX CORE SEIZED BY ${attacker.callsign.uppercase()}!",
+        x = attacker.x,
+        y = attacker.y - 34f,
+        color = Color.parseColor("#FACC15"),
+        maxLife = 1.4f,
+      )
+      if (attacker.isLocalPlayer) {
+        sfx.playPrize()
+        onPrizeToast("FLUX CORE TRANSFERRED ON ELIMINATION — OVERCHARGE TIER 1 ACTIVE!")
+      } else if (victim.isLocalPlayer) {
+        sfx.playWarp()
+        onPrizeToast("FLUX CORE SEIZED BY ${attacker.callsign.uppercase()}!")
+      }
+      return
+    }
+
+    // Drop stationary at carrier death coordinates with brief pickup immunity
+    fluxCoreCarrierEntityId = ""
+    fluxCoreOrb.carrierShipId = -1
+    fluxCoreOrb.holdDurationSec = 0f
+    fluxCoreOrb.overchargeTier = 0
+    fluxCoreOrb.ejectDecelTimerSec = 0f
+    fluxCoreOrb.pickupImmunitySec = 0.5f
+    var dropX = victim.x
+    var dropY = victim.y
+    val cx = arenaCenterX
+    val cy = arenaCenterY
+    val distFromCenter = hypot(dropX - cx, dropY - cy)
+    val maxOrbDist = (arenaRadius - 150f).coerceAtLeast(600f)
+    if (distFromCenter > maxOrbDist && distFromCenter > 0.001f) {
+      dropX = cx + ((dropX - cx) / distFromCenter) * maxOrbDist
+      dropY = cy + ((dropY - cy) / distFromCenter) * maxOrbDist
+    }
+    if (isInsideSafeZone(dropX, dropY)) {
+      val pushAng = if (distFromCenter > 10f) atan2(dropY - cy, dropX - cx) else 0f
+      val pushR = getSafeZoneRadius() + 90f
+      dropX = cx + cos(pushAng) * pushR
+      dropY = cy + sin(pushAng) * pushR
+    }
+    fluxCoreOrb.x = dropX
+    fluxCoreOrb.y = dropY
+    fluxCoreOrb.vx = 0f
+    fluxCoreOrb.vy = 0f
+    shockwaves.add(ShockwaveEntity(dropX, dropY, 16f, 240f, Color.parseColor("#FACC15")))
+    spawnPooledFct(
+      text = "FLUX CORE DROPPED!",
+      x = dropX,
+      y = dropY - 32f,
+      color = Color.parseColor("#FACC15"),
+      maxLife = 1.3f,
+    )
+    if (victim.isLocalPlayer) {
+      sfx.playWarp()
+      onPrizeToast("FLUX CORE DROPPED AT IMPACT SITE!")
     }
   }
 
@@ -4817,6 +4939,7 @@ class RiftGameEngine(
               weaponsLocked = inSafe,
               canFire = !inSafe,
               weaponState = if (inSafe) "DISARMED" else "ARMED",
+              aiLaneRole = friendlyCount % 3,
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -4853,6 +4976,7 @@ class RiftGameEngine(
               weaponsLocked = inSafe,
               canFire = !inSafe,
               weaponState = if (inSafe) "DISARMED" else "ARMED",
+              aiLaneRole = rivalCount % 3,
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -4894,6 +5018,7 @@ class RiftGameEngine(
               weaponsLocked = inSafe,
               canFire = !inSafe,
               weaponState = if (inSafe) "DISARMED" else "ARMED",
+              aiLaneRole = botIdx % 3,
             )
           syncBotArenaCosmetics(bot)
           updated.add(bot)
@@ -6112,17 +6237,13 @@ class RiftGameEngine(
   fun engageManualBrake() {
     if (localPlayer.respawnTimer > 0f) return
     val speed = hypot(localPlayer.vx, localPlayer.vy)
-    if (speed < 4f) {
-      localPlayer.vx = 0f
-      localPlayer.vy = 0f
-      autoBraking = false
-      sfx.playMutedClick()
-      return
-    }
-    autoBraking = !autoBraking
+    localPlayer.vx = 0f
+    localPlayer.vy = 0f
+    autoBraking = false
     sfx.playMutedClick()
-    if (autoBraking) {
-      onPrizeToast("RETRO-BRAKES ENGAGED")
+    if (speed >= 4f) {
+      shockwaves.add(ShockwaveEntity(localPlayer.x, localPlayer.y, 12f, 88f, Color.parseColor("#38BDF8")))
+      onPrizeToast("RETRO-BRAKE: FULL STOP")
       notifyLocalLifecycleSync()
     }
   }
@@ -6577,10 +6698,13 @@ class RiftGameEngine(
     if (ship.respawnTimer > 0f) return
     if (ship.isLocalPlayer && isBombCancelActive) return
 
-    // Goliath (#4) Manual Mid-Air Siege Bomb Detonation at 0 extra Flux
+    // Titan (#4) Manual Mid-Air Siege Bomb Detonation at 0 extra Flux (0.22s minimum flight guard)
     if (ship.spec.id == 4 || ship.spec.bombType == "SIEGE") {
       val activeSiegeIdx = bombs.indexOfFirst { it.ownerId == ship.id && it.type == "SIEGE" }
       if (activeSiegeIdx >= 0) {
+        if (bombs[activeSiegeIdx].flightAgeSec < 0.22f) {
+          return
+        }
         detonateActiveBombAtIndex(activeSiegeIdx)
         if (ship.isLocalPlayer) {
           buffVersion++
@@ -6731,6 +6855,18 @@ class RiftGameEngine(
           return
         }
       }
+      if (isStasisBreachRulesActive()) {
+        val minVaultClearance = stasisJailRadius + bubbleR + 30f
+        val distWestVault = hypot(anchorX - westBrigReactorX, anchorY - westBrigReactorY)
+        val distEastVault = hypot(anchorX - eastBrigReactorX, anchorY - eastBrigReactorY)
+        if (distWestVault < minVaultClearance || distEastVault < minVaultClearance) {
+          if (ship.isLocalPlayer) {
+            sfx.playMutedClick()
+            onPrizeToast("CANNOT ANCHOR STASIS DOME OVER STASIS VAULT")
+          }
+          return
+        }
+      }
       if (cost > 0f) selfDrainFlux(ship, cost)
       ship.bombTimer = spec.bombCooldown
       interdictorBubbles.removeAll { it.ownerId == ship.id }
@@ -6856,6 +6992,18 @@ class RiftGameEngine(
           onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER SAFE ZONE PERIMETER")
         }
         return
+      }
+      if (isStasisBreachRulesActive()) {
+        val minVaultClearance = stasisJailRadius + conduitR + 30f
+        val distWestVault = hypot(zx - westBrigReactorX, zy - westBrigReactorY)
+        val distEastVault = hypot(zx - eastBrigReactorX, zy - eastBrigReactorY)
+        if (distWestVault < minVaultClearance || distEastVault < minVaultClearance) {
+          if (ship.isLocalPlayer) {
+            sfx.playMutedClick()
+            onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER STASIS VAULT")
+          }
+          return
+        }
       }
       if (cost > 0f) selfDrainFlux(ship, cost)
       ship.bombTimer = spec.bombCooldown
@@ -7974,6 +8122,18 @@ class RiftGameEngine(
           onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER SAFE ZONE PERIMETER")
         }
         return
+      }
+      if (isStasisBreachRulesActive()) {
+        val minVaultClearance = stasisJailRadius + conduitR + 30f
+        val distWestVault = hypot(zx - westBrigReactorX, zy - westBrigReactorY)
+        val distEastVault = hypot(zx - eastBrigReactorX, zy - eastBrigReactorY)
+        if (distWestVault < minVaultClearance || distEastVault < minVaultClearance) {
+          if (ship.isLocalPlayer) {
+            sfx.playMutedClick()
+            onPrizeToast("CANNOT DEPLOY FLUX CONDUIT OVER STASIS VAULT")
+          }
+          return
+        }
       }
       val stacks = max(1, max(ship.specialWeaponStacks, ship.specialWeaponCharges)).coerceIn(1, 3)
       val dur = 8.0f + 2.0f * (stacks - 1)
@@ -10211,9 +10371,9 @@ class RiftGameEngine(
     clearNaniteDebuff(victim)
     clearShipToggleBuffs(victim, clearSlotIfActive = true)
 
-    // 1. Mode 3: FLUX_CORE — Eject Flux Core at 1,650 px/s upon carrier elimination
+    // 1. Mode 3: FLUX_CORE — Killer transfer within 280px outside Safe Zone, else stationary drop
     if (activeRankedMode == RankedGameMode.FLUX_CORE) {
-      ejectFluxCoreFromShip(victim, reason = "CARRIER TERMINATED")
+      handleFluxCoreCarrierEliminated(victim, attacker)
     }
 
     // 2. Mode 2: RIFT_SKIRMISH (or 3v3/5v5 SYNDICATE_WARS) — 3-Minute Rounds, No Respawn Until Round End, 1v1 Escalation
@@ -10272,15 +10432,19 @@ class RiftGameEngine(
       spectatingTargetShipId = bestAlly?.id ?: ""
     }
 
-    // 3. Mode 4: STASIS_BREACH (or 10v10 SYNDICATE_WARS) — Send eliminated pilot into enemy Circular Stasis Jail & record team capture
+    // 3. Mode 4: STASIS_BREACH (or 10v10 SYNDICATE_WARS) — Send eliminated pilot into enemy Circular Stasis Vault & record team capture
     if (isStasisBreachRulesActive()) {
       val wasAlreadyJailed = victim.isInStasisBrig
       victim.isInStasisBrig = true
       if (!wasAlreadyJailed) {
         if (victim.freq == 1) {
           stasisWestCaptures++
+          val scaledMax = getEffectiveBrigReactorMaxHp(0)
+          westBrigGeneratorHp = min(scaledMax, westBrigGeneratorHp + 2500f)
         } else if (victim.freq == 0) {
           stasisEastCaptures++
+          val scaledMax = getEffectiveBrigReactorMaxHp(1)
+          eastBrigGeneratorHp = min(scaledMax, eastBrigGeneratorHp + 2500f)
         }
         if (attacker?.isLocalPlayer == true && victim.freq != localPlayer.freq) {
           localStasisCaptures++
@@ -10298,7 +10462,9 @@ class RiftGameEngine(
         }
       }
       if (victim.isLocalPlayer) {
-        onPrizeToast("Captured in Enemy Stasis Jail! Shoot the center Core to break out!")
+        val bestAlly = getLivingSpectatableTeammates().maxByOrNull { it.bounty }
+        spectatingTargetShipId = bestAlly?.id ?: ""
+        onPrizeToast("DETAINED IN STASIS VAULT — SPECTATING ACTIVE TEAMMATES UNTIL BREAKOUT!")
       }
       val customBreachCap = currentCustomGame?.scoreCap?.takeIf { it in 5..200 }
       if (customBreachCap != null && (stasisWestCaptures >= customBreachCap || stasisEastCaptures >= customBreachCap)) {
@@ -10620,13 +10786,13 @@ class RiftGameEngine(
   }
 
   fun damageBrigReactorCore(
-    targetBrigFreq: Int, // 0 = West Brig Core (holds East freq=1 prisoners), 1 = East Brig Core (holds West freq=0 prisoners)
+    targetBrigFreq: Int, // 0 = West Stasis Vault (holds East freq=1), 1 = East Stasis Vault (holds West freq=0)
     attacker: ShipEntity?,
     rawDamage: Float,
   ) {
     if (!isStasisBreachRulesActive()) return
-    // Prisoners inside that jail deal 100% weapon damage against the 40,000 HP center Core
-    if (attacker == null || !attacker.isInStasisBrig || attacker.freq == targetBrigFreq) return
+    // Both surviving attackers outside the Vault and detained pilots inside can damage and crack the opposing Vault
+    if (attacker == null || attacker.freq == targetBrigFreq) return
     val effectiveDmg = rawDamage
     if (effectiveDmg <= 0f) return
 
@@ -10643,7 +10809,7 @@ class RiftGameEngine(
       currentLifeStats.shotsHit++
       currentLifeStats.damageDealt += effectiveDmg
       spawnPooledFct(
-        text = "JAIL CORE -${effectiveDmg.toInt()}",
+        text = "VAULT CORE -${effectiveDmg.toInt()}",
         x = rx,
         y = ry - 36f,
         color = Color.parseColor("#FACC15"),
@@ -10658,16 +10824,9 @@ class RiftGameEngine(
   }
 
   private fun breachStasisBrig(brigTeamFreq: Int) {
-    val maxHp = getEffectiveBrigReactorMaxHp()
     val rx = if (brigTeamFreq == 0) westBrigReactorX else eastBrigReactorX
     val ry = if (brigTeamFreq == 0) westBrigReactorY else eastBrigReactorY
     val releasedPrisonerFreq = if (brigTeamFreq == 0) 1 else 0
-
-    if (brigTeamFreq == 0) {
-      westBrigGeneratorHp = maxHp
-    } else {
-      eastBrigGeneratorHp = maxHp
-    }
 
     var releasedCount = 0
     for (s in ships) {
@@ -10675,8 +10834,18 @@ class RiftGameEngine(
         s.isInStasisBrig = false
         s.flux = s.maxFlux
         s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
+        if (s.isLocalPlayer) {
+          spectatingTargetShipId = ""
+        }
         releasedCount++
       }
+    }
+
+    val resetMaxHp = getEffectiveBrigReactorMaxHp(brigTeamFreq)
+    if (brigTeamFreq == 0) {
+      westBrigGeneratorHp = resetMaxHp
+    } else {
+      eastBrigGeneratorHp = resetMaxHp
     }
 
     // Outward Core Explosion: damages and blasts away nearby outside enemy ships (s.freq == brigTeamFreq)
@@ -11287,9 +11456,60 @@ class RiftGameEngine(
     }
   }
 
+  // Zero-GC 5-ray whisker feeler offsets (-55°, -25°, 0°, +25°, +55°) for Consciousness & Tactical Flow Bot AI
+  private val aiWhiskerAnglesRad =
+    floatArrayOf(-0.9599311f, -0.43633232f, 0f, 0.43633232f, 0.9599311f)
+
+  private fun isBotFeelerPointBlocked(px: Float, py: Float, pad: Float): Boolean {
+    if (hypot(px - arenaCenterX, py - arenaCenterY) > arenaRadius - 68f) return true
+    if (isFractureRulesActive() && isFractureCorridorBlocked(px, py, pad)) return true
+    if (circleIntersectsWalls(px, py, pad)) return true
+    return false
+  }
+
+  private fun applyBotWhiskerSteering(bot: ShipEntity, baseAngle: Float): Float {
+    val pad = bot.radius + 10f
+    var centerBlocked = false
+    var leftClearScore = 0f
+    var rightClearScore = 0f
+    var bestAngle = baseAngle
+    var bestClearance = -1f
+    for (k in 0 until 5) {
+      val off = aiWhiskerAnglesRad[k]
+      val rayAng = baseAngle + off
+      val rx = cos(rayAng)
+      val ry = sin(rayAng)
+      var clearance = 3f
+      for (step in 1..3) {
+        val dist = step * 80f
+        if (isBotFeelerPointBlocked(bot.x + rx * dist, bot.y + ry * dist, pad)) {
+          clearance = (step - 1).toFloat()
+          break
+        }
+      }
+      if (k == 2 && clearance < 2.5f) centerBlocked = true
+      if (k < 2) leftClearScore += clearance
+      if (k > 2) rightClearScore += clearance
+      val preference = clearance - kotlin.math.abs(off) * 0.35f
+      if (preference > bestClearance) {
+        bestClearance = preference
+        bestAngle = rayAng
+      }
+    }
+    if (!centerBlocked && leftClearScore >= 4.5f && rightClearScore >= 4.5f) {
+      return baseAngle
+    }
+    val steerX = cos(baseAngle) * 0.45f + cos(bestAngle) * 0.85f
+    val steerY = sin(baseAngle) * 0.45f + sin(bestAngle) * 0.85f
+    return atan2(steerY, steerX)
+  }
+
   private fun updateAiBot(bot: ShipEntity, dt: Float) {
     if (bot.respawnTimer > 0f) return
     bot.afterburning = false
+    if (bot.aiFocusTimerSec > 0f) {
+      bot.aiFocusTimerSec = max(0f, bot.aiFocusTimerSec - dt)
+    }
 
     val isFluxCoreMode = isFluxCoreRulesActive()
     val isStasisBreachMode = isStasisBreachRulesActive()
@@ -11301,7 +11521,7 @@ class RiftGameEngine(
         fluxCoreCarrierEntityId.isNotEmpty() &&
         bot.id == fluxCoreCarrierEntityId
 
-    // Mode 4A (STASIS_BREACH): Imprisoned bots orbit the Stasis Brig Core and focus all fire on breaking out!
+    // Mode 4A (STASIS_BREACH): Imprisoned bots orbit the Stasis Vault Core and focus all fire on breaking out!
     if (isStasisBreachMode && bot.isInStasisBrig) {
       val coreX = if (bot.freq == 0) eastBrigReactorX else westBrigReactorX
       val coreY = if (bot.freq == 0) eastBrigReactorY else westBrigReactorY
@@ -11360,8 +11580,11 @@ class RiftGameEngine(
       bot.weaponAngle = outAng
       bot.independentAimActive = false
       bot.aiStuckCheckTimer = 0f
+      bot.aiStallTimerSec = 0f
       bot.aiLastAnchorX = bot.x
       bot.aiLastAnchorY = bot.y
+      bot.aiLastSampleX = bot.x
+      bot.aiLastSampleY = bot.y
       return
     }
 
@@ -11376,7 +11599,34 @@ class RiftGameEngine(
     val moveDirY = if (speed > 8f) bot.vy / speed else sin(bot.angle)
     val wallHit = raycastBotLookAhead(bot.x, bot.y, moveDirX, moveDirY, lookAheadDist = RiftCalibrationState.botLookAheadDist)
 
-    // Active Stall Detector & Corner Escape: detect bots pinned near walls/corners/perimeters and push cleanly into open space
+    // Fast 0.45s Stall Unstick Detector (< 16px displacement): apply tangential unstick impulse & clear stale focus
+    if (!bot.inSafeZone && !bot.isInStasisBrig && bot.unstickTimer <= 0f) {
+      bot.aiStallTimerSec += dt
+      if (bot.aiStallTimerSec >= 0.45f) {
+        val sampleMoved = hypot(bot.x - bot.aiLastSampleX, bot.y - bot.aiLastSampleY)
+        bot.aiLastSampleX = bot.x
+        bot.aiLastSampleY = bot.y
+        bot.aiStallTimerSec = 0f
+        if (sampleMoved < 16f) {
+          val sideSign = if (((bot.aiLaneRole + bot.aiSeed.toInt()) and 1) == 0) 1f else -1f
+          val wallNormX = wallHit?.normalX ?: 0f
+          val wallNormY = wallHit?.normalY ?: 0f
+          val tangX = -sin(bot.angle) * sideSign + wallNormX * 1.45f
+          val tangY = cos(bot.angle) * sideSign + wallNormY * 1.45f
+          val unstickAng =
+            if (hypot(tangX, tangY) > 0.05f) atan2(tangY, tangX)
+            else bot.angle + (PI.toFloat() * 0.5f * sideSign)
+          bot.unstickAngle = applyBotWhiskerSteering(bot, unstickAng)
+          bot.unstickTimer = 0.55f
+          bot.vx = bot.vx * 0.25f + cos(bot.unstickAngle) * 260f
+          bot.vy = bot.vy * 0.25f + sin(bot.unstickAngle) * 260f
+          bot.aiFocusTargetId = ""
+          bot.aiFocusTimerSec = 0f
+        }
+      }
+    }
+
+    // Legacy 1.0s Corner Escape backup for deep perimeter traps
     if (!bot.inSafeZone && !bot.isInStasisBrig && bot.unstickTimer <= 0f) {
       bot.aiStuckCheckTimer += dt
       if (bot.aiStuckCheckTimer >= 1.0f) {
@@ -11399,10 +11649,12 @@ class RiftGameEngine(
           val wallNormX = wallHit?.normalX ?: 0f
           val wallNormY = wallHit?.normalY ?: 0f
           val clearAng = atan2(radY * 0.75f + tanY * 0.85f + wallNormY * 1.4f, radX * 0.75f + tanX * 0.85f + wallNormX * 1.4f)
-          bot.unstickAngle = clearAng
-          bot.unstickTimer = 0.95f
-          bot.vx = bot.vx * 0.25f + cos(clearAng) * 240f
-          bot.vy = bot.vy * 0.25f + sin(clearAng) * 240f
+          bot.unstickAngle = applyBotWhiskerSteering(bot, clearAng)
+          bot.unstickTimer = 0.75f
+          bot.vx = bot.vx * 0.25f + cos(bot.unstickAngle) * 240f
+          bot.vy = bot.vy * 0.25f + sin(bot.unstickAngle) * 240f
+          bot.aiFocusTargetId = ""
+          bot.aiFocusTimerSec = 0f
         }
       }
     }
@@ -11630,28 +11882,72 @@ class RiftGameEngine(
       }
     }
 
-    val primaryTarget: ShipEntity?
-    val primaryTargetDist: Float
+    val candidateTarget: ShipEntity?
+    val candidateTargetDist: Float
     when {
       isFluxCoreMode && !isBotFluxCoreCarrier && fluxCoreCarrierEnemy != null && nearestDist >= 220f -> {
-        primaryTarget = fluxCoreCarrierEnemy
-        primaryTargetDist = fluxCoreCarrierDist
+        candidateTarget = fluxCoreCarrierEnemy
+        candidateTargetDist = fluxCoreCarrierDist
       }
       isSkirmishMode && lowestFluxSkirmishEnemy != null -> {
-        primaryTarget = lowestFluxSkirmishEnemy
-        primaryTargetDist = lowestFluxDist
+        candidateTarget = lowestFluxSkirmishEnemy
+        candidateTargetDist = lowestFluxDist
       }
       isStasisBreachMode && enemyAttackingOurBrig != null && nearestDist >= 280f -> {
-        primaryTarget = enemyAttackingOurBrig
-        primaryTargetDist = enemyAttackingOurBrigDist
+        candidateTarget = enemyAttackingOurBrig
+        candidateTargetDist = enemyAttackingOurBrigDist
       }
       !isTeamBasedRankedMode() && !isFluxCoreMode && nearestHvtEnemy != null && fluxRatio >= 0.48f && nearestDist >= 290f -> {
-        primaryTarget = nearestHvtEnemy
-        primaryTargetDist = nearestHvtDist
+        candidateTarget = nearestHvtEnemy
+        candidateTargetDist = nearestHvtDist
       }
       else -> {
-        primaryTarget = nearestEnemy
-        primaryTargetDist = nearestDist
+        candidateTarget = nearestEnemy
+        candidateTargetDist = nearestDist
+      }
+    }
+
+    // Spotlight vs. Floodlight anti-wobble focus lock (0.65s..1.35s) unless urgent close threat (< 260px) or Flux Core carrier breaks focus
+    var lockedFocusShip: ShipEntity? = null
+    var lockedFocusDist = Float.MAX_VALUE
+    if (bot.aiFocusTargetId.isNotEmpty() && bot.aiFocusTimerSec > 0f) {
+      for (other in ships) {
+        if (
+          other.id == bot.aiFocusTargetId &&
+            !(isInLobbyStaging && other.isLocalPlayer) &&
+            !areAllied(bot, other) &&
+            other.respawnTimer <= 0f &&
+            !other.isCloaked &&
+            !other.isInStasisBrig &&
+            !isInsideSafeZone(other.x, other.y)
+        ) {
+          val d = hypot(other.x - bot.x, other.y - bot.y)
+          if (d <= 1450f) {
+            lockedFocusShip = other
+            lockedFocusDist = d
+          }
+          break
+        }
+      }
+    }
+    val urgentFocusBreak =
+      (nearestEnemy != null && nearestDist < 260f && nearestEnemy.id != bot.aiFocusTargetId) ||
+        (isFluxCoreMode && !isBotFluxCoreCarrier && fluxCoreCarrierEnemy != null && fluxCoreCarrierEnemy.id != bot.aiFocusTargetId)
+
+    val primaryTarget: ShipEntity?
+    val primaryTargetDist: Float
+    if (lockedFocusShip != null && !urgentFocusBreak) {
+      primaryTarget = lockedFocusShip
+      primaryTargetDist = lockedFocusDist
+    } else {
+      primaryTarget = candidateTarget
+      primaryTargetDist = candidateTargetDist
+      if (primaryTarget != null) {
+        bot.aiFocusTargetId = primaryTarget.id
+        bot.aiFocusTimerSec = 0.65f + ((bot.aiSeed * 0.17f) % 0.70f)
+      } else {
+        bot.aiFocusTargetId = ""
+        bot.aiFocusTimerSec = 0f
       }
     }
 
@@ -11760,27 +12056,49 @@ class RiftGameEngine(
         }
       }
 
-      // BRAIN 2: RIFT CONTROL MODE (Push Alpha/Omega capture rings & dogfight contesting enemies inside the ring)
+      // BRAIN 2: RIFT CONTROL MODE (3-Point Alpha/Center/Omega split defense & flank routing)
       isRiftControlMode -> {
         val myTeam = bot.freq
-        val alphaLockedMine = riftAlphaLockedBy == myTeam
-        val omegaLockedMine = riftOmegaLockedBy == myTeam
-        val alphaContested = (myTeam == 0 && riftAlphaEastCount > 0) || (myTeam == 1 && riftAlphaWestCount > 0)
-        val omegaContested = (myTeam == 0 && riftOmegaEastCount > 0) || (myTeam == 1 && riftOmegaWestCount > 0)
-        val distAlpha = hypot(bot.x - riftAlphaX, bot.y - riftAlphaY)
-        val distOmega = hypot(bot.x - riftOmegaX, bot.y - riftOmegaY)
-        val preferAlphaBySeed = (bot.aiSeed.toInt() and 1) == 0
-        val targetAlpha =
-          when {
-            alphaContested && !omegaContested -> true
-            omegaContested && !alphaContested -> false
-            !alphaLockedMine && omegaLockedMine -> true
-            alphaLockedMine && !omegaLockedMine -> false
-            !alphaLockedMine && !omegaLockedMine -> if (kotlin.math.abs(distAlpha - distOmega) < 520f) preferAlphaBySeed else distAlpha <= distOmega
-            else -> preferAlphaBySeed
+        val homeIsAlpha = myTeam == 0
+        val homeLockedMine = if (homeIsAlpha) riftAlphaLockedBy == myTeam else riftOmegaLockedBy == myTeam
+        val centerLockedMine = riftCenterLockedBy == myTeam
+        val rivalLockedMine = if (homeIsAlpha) riftOmegaLockedBy == myTeam else riftAlphaLockedBy == myTeam
+        val homeContested =
+          if (homeIsAlpha) (myTeam == 0 && riftAlphaEastCount > 0) || (myTeam == 1 && riftAlphaWestCount > 0)
+          else (myTeam == 0 && riftOmegaEastCount > 0) || (myTeam == 1 && riftOmegaWestCount > 0)
+        val centerContested = (myTeam == 0 && riftCenterEastCount > 0) || (myTeam == 1 && riftCenterWestCount > 0)
+
+        // Role split: role 1 defends/holds home beacon, role 0 contests Center, role 2 flanks rival beacon
+        val targetZone =
+          when (bot.aiLaneRole) {
+            1 -> when {
+              !homeLockedMine || homeContested -> 0 // Home
+              !centerLockedMine || centerContested -> 1 // Center
+              else -> 2 // Rival
+            }
+            2 -> when {
+              !rivalLockedMine -> 2 // Rival flank push
+              !centerLockedMine || centerContested -> 1
+              else -> 0
+            }
+            else -> when {
+              !centerLockedMine || centerContested -> 1 // Center anchor
+              homeContested || !homeLockedMine -> 0
+              else -> 2
+            }
           }
-        val rx = if (targetAlpha) riftAlphaX else riftOmegaX
-        val ry = if (targetAlpha) riftAlphaY else riftOmegaY
+        val rx =
+          when (targetZone) {
+            0 -> if (homeIsAlpha) riftAlphaX else riftOmegaX
+            1 -> riftCenterX
+            else -> if (homeIsAlpha) riftOmegaX else riftAlphaX
+          }
+        val ry =
+          when (targetZone) {
+            0 -> if (homeIsAlpha) riftAlphaY else riftOmegaY
+            1 -> riftCenterY
+            else -> if (homeIsAlpha) riftOmegaY else riftAlphaY
+          }
         val distToRift = hypot(rx - bot.x, ry - bot.y)
         val toRiftAng = atan2(ry - bot.y, rx - bot.x)
 
@@ -11926,7 +12244,7 @@ class RiftGameEngine(
         }
       }
 
-      // BRAIN 4B: FRACTURE MOBA OBJECTIVE AI (Secure center +35% Flux ring, push & destroy opposing Capacitor, duel defenders)
+      // BRAIN 4B: FRACTURE MOBA OBJECTIVE AI (Lane-role routing via open breach corridors / Center Flux Ring / NW-SE Phase Rifts)
       isFractureMode -> {
         val enemyCapX = if (bot.freq == 0) fractureEastCapacitorX else fractureWestCapacitorX
         val enemyCapY = if (bot.freq == 0) fractureEastCapacitorY else fractureWestCapacitorY
@@ -11935,11 +12253,32 @@ class RiftGameEngine(
         val distToCenter = hypot(arenaCenterX - bot.x, arenaCenterY - bot.y)
         val toCenterAng = atan2(arenaCenterY - bot.y, arenaCenterX - bot.x)
         val strafeSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
-        val inEnemyTerritory = if (bot.freq == 0) bot.x > arenaCenterX + 180f else bot.x < arenaCenterX - 180f
+        val inEnemyTerritory = if (bot.freq == 0) bot.x > arenaCenterX + 340f else bot.x < arenaCenterX - 340f
         val contestCenterFlux =
           !inEnemyTerritory &&
             (fractureHolderFreq != bot.freq || fractureIsContested) &&
-            ((bot.aiSeed.toInt() and 1) == 0 || distToCenter < distToEnemyCap * 0.72f)
+            (bot.aiLaneRole == 0 || distToCenter < distToEnemyCap * 0.65f)
+
+        // Compute lane-role waypoint so bots route cleanly through open breach corridors / NW-SE Phase Rifts instead of solid bulkheads
+        val flankX =
+          when (bot.aiLaneRole) {
+            1 -> fractureNorthRiftX
+            2 -> fractureSouthRiftX
+            else -> arenaCenterX
+          }
+        val flankY =
+          when (bot.aiLaneRole) {
+            1 -> fractureNorthRiftY
+            2 -> fractureSouthRiftY
+            else -> arenaCenterY
+          }
+        val distToFlank = hypot(flankX - bot.x, flankY - bot.y)
+        val routeAng =
+          if (!inEnemyTerritory && distToEnemyCap > 1400f && distToFlank > 260f) {
+            atan2(flankY - bot.y, flankX - bot.x)
+          } else {
+            toEnemyCapAng
+          }
 
         if (incomingThreatAngle != null) {
           desiredAngle = incomingThreatAngle
@@ -11979,7 +12318,7 @@ class RiftGameEngine(
             }
         } else if (primaryTarget != null && primaryTargetDist < 540f) {
           fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
-          val objectiveAng = if (contestCenterFlux) toCenterAng else toEnemyCapAng
+          val objectiveAng = if (contestCenterFlux) toCenterAng else routeAng
           desiredAngle =
             if (primaryTargetDist < 310f) {
               atan2(bot.y - primaryTarget.y, bot.x - primaryTarget.x) + 0.62f * strafeSign
@@ -12002,11 +12341,11 @@ class RiftGameEngine(
           }
         } else {
           wantsAfterburner = fluxRatio > 0.46f && distToEnemyCap > 680f
-          desiredAngle = toEnemyCapAng
+          desiredAngle = routeAng
           if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
           } else {
-            bot.weaponAngle = toEnemyCapAng
+            bot.weaponAngle = routeAng
             bot.independentAimActive = false
           }
         }
@@ -12085,6 +12424,7 @@ class RiftGameEngine(
     }
 
     desiredAngle = steerBotAwayFromVolatileRifts(bot, desiredAngle)
+    desiredAngle = applyBotWhiskerSteering(bot, desiredAngle)
     if (wallHit != null) {
       val steerX = cos(desiredAngle) + wallHit.normalX * 1.8f
       val steerY = sin(desiredAngle) + wallHit.normalY * 1.8f
@@ -12862,7 +13202,7 @@ class RiftGameEngine(
       }
     }
 
-    // Step Flux Conduit Zones (240px allied Flux recharge fields; +160 Flux/s to caster & allies, 0 to enemies)
+    // Step Flux Conduit Zones (240px mobile allied Flux recharge fields anchored to owning ship; +110 Flux/s, 0.40x inside Fracture Center Ring)
     for (fzIdx in fluxRegenZones.indices.reversed()) {
       val zone = fluxRegenZones[fzIdx]
       zone.life -= rawDt
@@ -12872,6 +13212,10 @@ class RiftGameEngine(
         continue
       }
       val ownerShip = ships.firstOrNull { it.id == zone.ownerId }
+      if (ownerShip != null && ownerShip.respawnTimer <= 0f && !isInsideSafeZone(ownerShip.x, ownerShip.y)) {
+        zone.x = ownerShip.x
+        zone.y = ownerShip.y
+      }
       for (s in ships) {
         if (s.respawnTimer > 0f || (isInLobbyStaging && s.isLocalPlayer) || s.empTimer > 0f) continue
         val isAlliedToZone =
@@ -13139,7 +13483,15 @@ class RiftGameEngine(
           s.isIdleDraining = false
           resetShipLifeTelemetryCounters(s)
           if (s.isLocalPlayer) {
-            spectatingTargetShipId = ""
+            if (isStasisBreachRulesActive() && s.isInStasisBrig) {
+              val livingAllies = getLivingSpectatableTeammates()
+              val curTarget = livingAllies.firstOrNull { it.id == spectatingTargetShipId }
+              if (curTarget == null) {
+                spectatingTargetShipId = livingAllies.maxByOrNull { it.bounty }?.id ?: ""
+              }
+            } else {
+              spectatingTargetShipId = ""
+            }
             buffVersion++
             resetCurrentLifeStats()
             if (!isEphemeralPracticeRift) {
@@ -13149,6 +13501,14 @@ class RiftGameEngine(
           }
         }
         continue
+      }
+
+      if (s.isLocalPlayer && isStasisBreachRulesActive() && s.isInStasisBrig) {
+        val livingAllies = getLivingSpectatableTeammates()
+        val curTarget = livingAllies.firstOrNull { it.id == spectatingTargetShipId }
+        if (curTarget == null) {
+          spectatingTargetShipId = livingAllies.maxByOrNull { it.bounty }?.id ?: ""
+        }
       }
 
       if (inDeathmatchReadyHold) {
@@ -14137,7 +14497,7 @@ class RiftGameEngine(
         b.y = ny
       }
 
-      // STASIS_BREACH: Two-Way Circular Stasis Bubble Jail reflection & Center Core damage by prisoners only
+      // STASIS_BREACH: Two-Way Circular Stasis Vault reflection, center Core damage (prisoners) & perimeter bubble-breakout damage (outside attackers)
       if (isStasisBreachRulesActive()) {
         val shooter = ships.firstOrNull { it.id == b.ownerId }
         val shooterInBrig = shooter?.isInStasisBrig == true
@@ -14146,7 +14506,7 @@ class RiftGameEngine(
         for ((brigFreq, jx, jy) in jails) {
           val prevDist = hypot(b.x - b.vx * dt - jx, b.y - b.vy * dt - jy)
           val curDist = hypot(b.x - jx, b.y - jy)
-          // Check center Core hit by prisoner inside this jail
+          // Check center Core hit by prisoner inside this Vault
           if (shooterInBrig && b.freq != brigFreq && curDist <= 54f) {
             damageBrigReactorCore(
               targetBrigFreq = brigFreq,
@@ -14157,7 +14517,7 @@ class RiftGameEngine(
             jailHandled = true
             break
           }
-          // Two-way circular boundary reflection
+          // Two-way circular boundary reflection; outside enemy hits crack opposing Stasis Vault!
           if (prevDist <= stasisJailRadius && curDist >= stasisJailRadius) {
             val dSafe = curDist.coerceAtLeast(0.001f)
             val rnx = (b.x - jx) / dSafe
@@ -14170,6 +14530,16 @@ class RiftGameEngine(
               b.vy -= 2f * dot * rny
             }
           } else if (prevDist > stasisJailRadius && curDist <= stasisJailRadius) {
+            if (!shooterInBrig && b.freq != brigFreq && shooter != null) {
+              damageBrigReactorCore(
+                targetBrigFreq = brigFreq,
+                attacker = shooter,
+                rawDamage = b.damage,
+              )
+              bullets.removeAt(i)
+              jailHandled = true
+              break
+            }
             val dSafe = curDist.coerceAtLeast(0.001f)
             val rnx = if (curDist > 0.001f) (b.x - jx) / dSafe else 1f
             val rny = if (curDist > 0.001f) (b.y - jy) / dSafe else 0f
@@ -14274,6 +14644,7 @@ class RiftGameEngine(
       val bInChrono = b.type != "MINE" && isPointInsideChronoRift(b.x, b.y)
       val bombMoveDt = if (bInChrono) dt * 0.45f else dt
       val bombLifeDt = if (bInChrono) dt * 0.55f else dt
+      b.flightAgeSec += rawDt
       if (!b.isInfiniteProxMissile) {
         b.life -= bombLifeDt
       }
@@ -14731,7 +15102,7 @@ class RiftGameEngine(
         b.y = ny
       }
 
-      // STASIS_BREACH: Two-Way Circular Stasis Bubble Jail reflection & Center Core bomb damage by prisoners only
+      // STASIS_BREACH: Two-Way Circular Stasis Vault reflection, center Core damage (prisoners) & perimeter bubble-breakout damage (outside attackers)
       if (isStasisBreachRulesActive()) {
         val shooter = ships.firstOrNull { it.id == b.ownerId }
         val shooterInBrig = shooter?.isInStasisBrig == true
@@ -14763,6 +15134,17 @@ class RiftGameEngine(
               b.vy -= 2f * dot * rny
             }
           } else if (prevDist > stasisJailRadius && curDist <= stasisJailRadius) {
+            if (!shooterInBrig && b.freq != brigFreq && shooter != null) {
+              damageBrigReactorCore(
+                targetBrigFreq = brigFreq,
+                attacker = shooter,
+                rawDamage = b.damage,
+              )
+              spawnExplosion(b.x, b.y, Color.parseColor("#F59E0B"))
+              bombs.removeAt(i)
+              bombJailHandled = true
+              break
+            }
             val dSafe = curDist.coerceAtLeast(0.001f)
             val rnx = if (curDist > 0.001f) (b.x - jx) / dSafe else 1f
             val rny = if (curDist > 0.001f) (b.y - jy) / dSafe else 0f
@@ -15655,7 +16037,7 @@ class RiftGameEngine(
       curControl: Float,
       curLockedBy: Int,
       zoneLabel: String,
-      isAlpha: Boolean,
+      zoneIndex: Int, // 0 = Alpha, 1 = Center, 2 = Omega
     ): Pair<Float, Int> {
       var westInside = 0
       var eastInside = 0
@@ -15669,12 +16051,19 @@ class RiftGameEngine(
           if (s.freq == 0) westInside++ else if (s.freq == 1) eastInside++
         }
       }
-      if (isAlpha) {
-        riftAlphaWestCount = westInside
-        riftAlphaEastCount = eastInside
-      } else {
-        riftOmegaWestCount = westInside
-        riftOmegaEastCount = eastInside
+      when (zoneIndex) {
+        0 -> {
+          riftAlphaWestCount = westInside
+          riftAlphaEastCount = eastInside
+        }
+        1 -> {
+          riftCenterWestCount = westInside
+          riftCenterEastCount = eastInside
+        }
+        else -> {
+          riftOmegaWestCount = westInside
+          riftOmegaEastCount = eastInside
+        }
       }
 
       var nextControl = curControl
@@ -15735,27 +16124,40 @@ class RiftGameEngine(
     }
 
     val (alphaCtrl, alphaLock) =
-      updateZone(riftAlphaX, riftAlphaY, riftAlphaControlSec, riftAlphaLockedBy, "RIFT ALPHA", isAlpha = true)
+      updateZone(riftAlphaX, riftAlphaY, riftAlphaControlSec, riftAlphaLockedBy, "RIFT ALPHA", zoneIndex = 0)
     riftAlphaControlSec = alphaCtrl
     riftAlphaLockedBy = alphaLock
 
+    val (centerCtrl, centerLock) =
+      updateZone(riftCenterX, riftCenterY, riftCenterControlSec, riftCenterLockedBy, "RIFT CENTER", zoneIndex = 1)
+    riftCenterControlSec = centerCtrl
+    riftCenterLockedBy = centerLock
+
     val (omegaCtrl, omegaLock) =
-      updateZone(riftOmegaX, riftOmegaY, riftOmegaControlSec, riftOmegaLockedBy, "RIFT OMEGA", isAlpha = false)
+      updateZone(riftOmegaX, riftOmegaY, riftOmegaControlSec, riftOmegaLockedBy, "RIFT OMEGA", zoneIndex = 2)
     riftOmegaControlSec = omegaCtrl
     riftOmegaLockedBy = omegaLock
 
     riftControlMatchTimerSec = max(0f, riftControlMatchTimerSec - rawDt)
 
-    val westLocks = (if (riftAlphaLockedBy == 0) 1 else 0) + (if (riftOmegaLockedBy == 0) 1 else 0)
-    val eastLocks = (if (riftAlphaLockedBy == 1) 1 else 0) + (if (riftOmegaLockedBy == 1) 1 else 0)
+    val westLocks =
+      (if (riftAlphaLockedBy == 0) 1 else 0) +
+        (if (riftCenterLockedBy == 0) 1 else 0) +
+        (if (riftOmegaLockedBy == 0) 1 else 0)
+    val eastLocks =
+      (if (riftAlphaLockedBy == 1) 1 else 0) +
+        (if (riftCenterLockedBy == 1) 1 else 0) +
+        (if (riftOmegaLockedBy == 1) 1 else 0)
     val westRate =
       when (westLocks) {
+        3 -> 16.0f
         2 -> 10.0f
         1 -> 4.0f
         else -> 0f
       }
     val eastRate =
       when (eastLocks) {
+        3 -> 16.0f
         2 -> 10.0f
         1 -> 4.0f
         else -> 0f
@@ -15765,17 +16167,27 @@ class RiftGameEngine(
     riftControlWestScore = (riftControlWestScore + westRate * rawDt).coerceAtMost(controlTargetScore)
     riftControlEastScore = (riftControlEastScore + eastRate * rawDt).coerceAtMost(controlTargetScore)
 
-    if (riftControlWestScore >= controlTargetScore || riftControlEastScore >= controlTargetScore || riftControlMatchTimerSec <= 0f) {
+    val westDualAnchorWin = riftAlphaLockedBy == 0 && riftOmegaLockedBy == 0
+    val eastDualAnchorWin = riftAlphaLockedBy == 1 && riftOmegaLockedBy == 1
+    if (
+      westDualAnchorWin ||
+        eastDualAnchorWin ||
+        riftControlWestScore >= controlTargetScore ||
+        riftControlEastScore >= controlTargetScore ||
+        riftControlMatchTimerSec <= 0f
+    ) {
       if (hasJoinedMatch) {
         val westWon =
           when {
+            westDualAnchorWin -> true
+            eastDualAnchorWin -> false
             riftControlWestScore >= controlTargetScore && riftControlWestScore >= riftControlEastScore -> true
             riftControlEastScore >= controlTargetScore -> false
             riftControlWestScore > riftControlEastScore + 0.5f -> true
             riftControlEastScore > riftControlWestScore + 0.5f -> false
             westLocks > eastLocks -> true
             eastLocks > westLocks -> false
-            else -> (-riftAlphaControlSec - riftOmegaControlSec) >= 0f
+            else -> (-riftAlphaControlSec - riftCenterControlSec - riftOmegaControlSec) >= 0f
           }
         val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
         val winTeamLabel = if (westWon) "WEST HORIZON" else "EAST HORIZON"
@@ -17487,6 +17899,16 @@ class RiftGameEngine(
         lockedBy = riftAlphaLockedBy,
         westCnt = riftAlphaWestCount,
         eastCnt = riftAlphaEastCount,
+      )
+      addControlPoint(
+        pointId = "obj_rift_center",
+        shortName = "CENTER",
+        tx = riftCenterX,
+        ty = riftCenterY,
+        controlSec = riftCenterControlSec,
+        lockedBy = riftCenterLockedBy,
+        westCnt = riftCenterWestCount,
+        eastCnt = riftCenterEastCount,
       )
       addControlPoint(
         pointId = "obj_rift_omega",

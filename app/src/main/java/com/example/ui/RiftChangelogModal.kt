@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 238
+const val CURRENT_RIFT_BUILD_VERSION = 239
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,28 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 239,
+      versionTag = "v1.0.239 // BUILD #239",
+      releaseDate = "Dec 5, 2026",
+      headline = "Mobile Flux Conduit, Instant Retro-Brake, Tactical Flow Bot AI, Stasis Vault Breakout, Flux Core Transfer & 3-Point Rift Control",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Mobile Solaris Flux Conduit & Umbra EMP Clarity: Solaris's active Flux Conduit now follows its owning ship while alive outside Rift Station Sanctuary (keeping 240px radius, +110 Flux/s for 8.0s, and 0.40x scaling inside Fracture's +35% Center Flux Ring). Umbra displays a subtle 220px EMP pulse radius ring while cloaked alongside clear CLOAK / EMP (0F DRAIN + 2.0s REGEN LOCK) HUD readouts.",
+          "Instant Retro-Brake & Gamepad Siege Trigger Guard: Tapping Retro-Brake now brings a drifting ship to an immediate crisp full stop with shockwave feedback. Quasar's Siege Warhead enforces a 0.22s minimum flight guard paired with gamepad analog trigger hysteresis (> 0.55 press / < 0.25 release) so a single trigger pull never double-fires launch and immediate air-burst.",
+          "Consciousness & Tactical Flow Bot AI: Upgraded AI pilots with Spotlight vs. Floodlight target locks (0.65s-1.35s focus hold to eliminate aim wobble), 5-ray whisker feelers (-55 to +55 deg) against walls and Fracture's 384x384 alpha mask, 0.45s stall unstick impulses, Fracture lane-role routing through open breach corridors and NW/SE Phase Rifts, and split beacon defense/flanking in Rift Control.",
+          "Stasis Breach Vault Breakout, Detained Spectating & Placement Guard: Stasis Vault Core HP now scales dynamically with Detained count (14,000 + 2,500 per Detained pilot), both Detained pilots inside and surviving teammates outside can fire on the opposing Vault to trigger a full-team breakout, Detained pilots automatically spectate living teammates until breakout, and Eclipse Stasis Domes and Solaris Flux Conduits cannot anchor over a Stasis Vault perimeter.",
+          "Flux Core Direct Transfer & 3-Point Rift Control Tug-of-War: Eliminating the Flux Core carrier within 280px outside Rift Station Sanctuary transfers possession directly to the killer at Overcharge Tier 1 (otherwise dropping the Core stationary with 0.5s pickup immunity, while Sanctuary entry still ejects at 1,650 px/s). Rift Control now features a central RIFT CENTER beacon between Alpha and Omega where holding 2 points breaks stalemates cleanly and locking both Alpha and Omega triggers immediate victory.",
+          "The Conduit Overwatch Lens Fit & RIFT AI Sync: Tightened The Conduit mission brief padding, preview height, and scroll bounds so every mission fits cleanly inside the circular Overwatch lens on phones without clipping, and synchronized RIFT AI's tactical ruleset with all Build #239 mechanics.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 238,
       versionTag = "v1.0.238 // BUILD #238",
       releaseDate = "Dec 5, 2026",
       headline = "Universal 4200f Fracture (3v3/5v5/10v10), 384x384 High-Res Alpha-Mask Grid, Ringless Phase Rifts & Clean Blue Rift Centerpiece",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "UNIVERSAL FRACTURE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

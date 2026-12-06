@@ -10284,26 +10284,26 @@ private fun OverwatchCircularGlassPromptOverlay(
 
         Column(
           modifier =
-            Modifier.fillMaxWidth(0.88f)
-              .padding(top = 6.dp, bottom = 10.dp)
+            Modifier.fillMaxWidth(0.84f)
+              .padding(top = 2.dp, bottom = 4.dp)
               .testTag("overwatch_conduit_mission_brief"),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 5.dp else 3.dp),
+          verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 4.dp else 2.dp),
         ) {
           Text(
             text = "CONDUIT M${String.format(Locale.US, "%02d", mission.missionNumber)}/10 • ${mission.requiredShipName}",
             color = accentCol,
-            fontSize = if (isTabletDeck) 10.0.sp else 9.0.sp,
+            fontSize = if (isTabletDeck) 9.8.sp else 8.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.7.sp,
+            letterSpacing = 0.6.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           Text(
             text = mission.title,
             color = Color.White,
-            fontSize = if (isTabletDeck) 13.0.sp else 11.8.sp,
+            fontSize = if (isTabletDeck) 12.6.sp else 11.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -10318,13 +10318,13 @@ private fun OverwatchCircularGlassPromptOverlay(
                 drawCornerTicks = false,
                 featherAlpha = 0.34f,
               )
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .padding(horizontal = 7.dp, vertical = 1.5.dp)
                 .testTag("overwatch_conduit_status_badge"),
           ) {
             Text(
               text = statusBadgeText,
               color = statusBadgeCol,
-              fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+              fontSize = if (isTabletDeck) 8.4.sp else 7.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -10335,10 +10335,10 @@ private fun OverwatchCircularGlassPromptOverlay(
           // Live 1:1 Weapon & Required Ship Preview inside the Overwatch aperture
           Box(
             modifier =
-              Modifier.fillMaxWidth(0.92f)
-                .height(if (isTabletDeck) 96.dp else 72.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .border(1.dp, accentCol.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+              Modifier.fillMaxWidth(0.88f)
+                .height(if (isTabletDeck) 84.dp else 56.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, accentCol.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                 .testTag("overwatch_conduit_live_weapon_preview"),
           ) {
             HangarOverwatchLiveMiniRift(
@@ -10354,7 +10354,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             Text(
               text = "LOCKED HULL: ${mission.requiredShipName} • ${requiredSpec.primaryShortLabel} + ${requiredSpec.secondaryShortLabel}",
               color = Color.White,
-              fontSize = if (isTabletDeck) 8.4.sp else 7.6.sp,
+              fontSize = if (isTabletDeck) 8.0.sp else 7.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -10362,18 +10362,18 @@ private fun OverwatchCircularGlassPromptOverlay(
               modifier =
                 Modifier.align(Alignment.BottomCenter)
                   .background(Color(0xA6020816), RoundedCornerShape(8.dp))
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
+                  .padding(horizontal = 5.dp, vertical = 1.5.dp),
             )
           }
 
           // Scrollable Plain-English Mission Briefing & Ship Guide (zero clipping on phones/tablets)
           Column(
             modifier =
-              Modifier.fillMaxWidth(0.94f)
-                .heightIn(max = if (isTabletDeck) 128.dp else 94.dp)
+              Modifier.fillMaxWidth(0.90f)
+                .heightIn(max = if (isTabletDeck) 118.dp else 76.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             Text(
               text = "MISSION BRIEFING",
