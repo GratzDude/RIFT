@@ -515,6 +515,55 @@ class RiftArenaView(
     return decoded
   }
 
+  // Cached High-Graphics Rift Ignition Base & Counter-Rotating Ring Bitmaps (Zero Per-Frame GC)
+  private var ignitionBaseBitmapAttempted: Boolean = false
+  private var ignitionBaseBitmap: Bitmap? = null
+  private var ignitionOuterRingBitmapAttempted: Boolean = false
+  private var ignitionOuterRingBitmap: Bitmap? = null
+  private var ignitionInnerRingBitmapAttempted: Boolean = false
+  private var ignitionInnerRingBitmap: Bitmap? = null
+  private val ignitionDestRect = RectF()
+
+  private fun decodeOptionalArenaDrawable(resName: String): Bitmap? {
+    val resId = resources.getIdentifier(resName, "drawable", context.packageName)
+    if (resId == 0) return null
+    val opts = BitmapFactory.Options().apply { inScaled = false }
+    return BitmapFactory.decodeResource(resources, resId, opts)
+  }
+
+  private fun resolveRiftIgnitionBaseBitmap(): Bitmap? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val existing = ignitionBaseBitmap
+    if (existing != null && !existing.isRecycled) return existing
+    if (ignitionBaseBitmapAttempted) return null
+    ignitionBaseBitmapAttempted = true
+    val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_3d") ?: return null
+    ignitionBaseBitmap = decoded
+    return decoded
+  }
+
+  private fun resolveRiftIgnitionOuterRingBitmap(): Bitmap? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val existing = ignitionOuterRingBitmap
+    if (existing != null && !existing.isRecycled) return existing
+    if (ignitionOuterRingBitmapAttempted) return null
+    ignitionOuterRingBitmapAttempted = true
+    val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_outer_ring_3d") ?: return null
+    ignitionOuterRingBitmap = decoded
+    return decoded
+  }
+
+  private fun resolveRiftIgnitionInnerRingBitmap(): Bitmap? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val existing = ignitionInnerRingBitmap
+    if (existing != null && !existing.isRecycled) return existing
+    if (ignitionInnerRingBitmapAttempted) return null
+    ignitionInnerRingBitmapAttempted = true
+    val decoded = decodeOptionalArenaDrawable("bg_arena_rift_ignition_inner_ring_3d") ?: return null
+    ignitionInnerRingBitmap = decoded
+    return decoded
+  }
+
   // High-Contrast Brushed Gunmetal & Neon Bulkhead Wall Paints (Pre-allocated, Zero GC)
   private val wallBodyPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1402,6 +1451,11 @@ class RiftArenaView(
     val fractureModeActive = engine.isFractureRulesActive()
     if (fractureModeActive) {
       drawFractureArenaStructures(canvas, viewLeft, viewRight, viewTop, viewBottom)
+    }
+
+    // 4b-4. RIFT IGNITION: Layered Counter-Rotating Station Rings, Top Core Socket, Bottom Start Pad & Hockey-Pass Core
+    if (engine.isRiftIgnitionRulesActive()) {
+      drawRiftIgnitionArenaStructures(canvas, p, viewLeft, viewRight, viewTop, viewBottom)
     }
 
     // 4c. FLUX_CORE: Free/Ejected Singularity Orb & Supersonic Velocity Trail
@@ -3970,6 +4024,287 @@ class RiftArenaView(
       fadeAlpha = 0.88f,
       strokeScale = borderMult,
     )
+  }
+
+  /**
+   * Renders the RIFT IGNITION counter-rotating station playfield (Zero Per-Frame GC):
+   * - High Graphics: draws `bg_arena_rift_ignition_3d` base plus counter-rotated outer & inner
+   *   ring bitmaps around `(ignitionPivotX, ignitionPivotY)`.
+   * - Low Graphics (or missing bitmap fallback): draws metallic/cyan counter-rotating arc walls
+   *   and outer station collar matching the exact engine ring geometry.
+   * - Always draws the top 220f Station Installation Core Socket, bottom Start/Recovery Pad,
+   *   and live carried/loose Ignition Flux Core orb.
+   */
+  private fun drawRiftIgnitionArenaStructures(
+    canvas: Canvas,
+    localShip: ShipEntity,
+    viewLeft: Float,
+    viewRight: Float,
+    viewTop: Float,
+    viewBottom: Float,
+  ) {
+    val tSec = currentMonoTimeSec
+    val pulse = 0.5f + 0.5f * sin(tSec * 3.4f)
+    val curWorldScale = if (isHubOverwatchMode) currentRenderWorldScale else engine.effectiveCameraScale()
+    val cx = engine.arenaCenterX
+    val cy = engine.arenaCenterY
+    val arenaR = engine.arenaRadius
+    val pivotX = engine.ignitionPivotX
+    val pivotY = engine.ignitionPivotY
+    val outerR = engine.ignitionOuterRingRadius
+    val innerR = engine.ignitionInnerRingRadius
+    val outerAngleDeg = engine.ignitionOuterRingAngleDeg
+    val innerAngleDeg = engine.ignitionInnerRingAngleDeg
+
+    val baseBmp = resolveRiftIgnitionBaseBitmap()
+    val outerRingBmp = resolveRiftIgnitionOuterRingBitmap()
+    val innerRingBmp = resolveRiftIgnitionInnerRingBitmap()
+
+    // 1. Base Station Layer or Clean Outer Containment Collar
+    if (baseBmp != null) {
+      if (cx + arenaR >= viewLeft && cx - arenaR <= viewRight &&
+        cy + arenaR >= viewTop && cy - arenaR <= viewBottom
+      ) {
+        ignitionDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
+        canvas.drawBitmap(baseBmp, null, ignitionDestRect, fractureStationPaint)
+      }
+    } else {
+      val boundR = arenaR - 24f
+      val collarVisR = boundR + 80f
+      if (cx + collarVisR >= viewLeft && cx - collarVisR <= viewRight &&
+        cy + collarVisR >= viewTop && cy - collarVisR <= viewBottom
+      ) {
+        val hullMidR = boundR + 26f
+        anomalyRingPaint.strokeWidth = 60f
+        anomalyRingPaint.color = Color.rgb(2, 6, 18)
+        canvas.drawCircle(cx, cy, hullMidR + 3f, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 48f
+        anomalyRingPaint.color = Color.rgb(22, 34, 56)
+        canvas.drawCircle(cx, cy, hullMidR, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 20f
+        anomalyRingPaint.color = Color.rgb(34, 52, 82)
+        canvas.drawCircle(cx, cy, hullMidR, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 2.6f
+        anomalyRingPaint.color = Color.argb(225, 203, 213, 225)
+        canvas.drawCircle(cx, cy, boundR + 2.5f, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 2.4f
+        anomalyRingPaint.color = Color.argb((115 + (55 * pulse).toInt()).coerceIn(90, 185), 245, 158, 11)
+        canvas.drawCircle(cx, cy, boundR - 1f, anomalyRingPaint)
+      }
+    }
+
+    // 2. Counter-Rotating Outer & Inner Ring Assemblies
+    fun drawProceduralRingArcs(
+      ringR: Float,
+      ringAngleDeg: Float,
+      halfThick: Float,
+      gapDeg: Float,
+      trimR: Int,
+      trimG: Int,
+      trimB: Int,
+    ) {
+      val visR = ringR + halfThick + 40f
+      if (pivotX + visR < viewLeft || pivotX - visR > viewRight ||
+        pivotY + visR < viewTop || pivotY - visR > viewBottom
+      ) {
+        return
+      }
+      val gapCount = engine.ignitionRingGapCount
+      val stepDeg = 360f / gapCount.toFloat()
+      val solidSweep = (stepDeg - gapDeg).coerceAtLeast(10f)
+      val halfGap = gapDeg * 0.5f
+      val thick = halfThick * 2f
+      arcRect.set(pivotX - ringR, pivotY - ringR, pivotX + ringR, pivotY + ringR)
+
+      for (k in 0 until gapCount) {
+        val startDeg = ringAngleDeg + k * stepDeg + halfGap
+        // Deep shadow backing
+        anomalyRingPaint.strokeWidth = thick + 12f
+        anomalyRingPaint.color = Color.rgb(2, 6, 18)
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+
+        // Brushed gunmetal hull
+        anomalyRingPaint.strokeWidth = thick
+        anomalyRingPaint.color = Color.rgb(24, 38, 62)
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+
+        // Recessed titanium spine
+        anomalyRingPaint.strokeWidth = thick * 0.44f
+        anomalyRingPaint.color = Color.rgb(39, 60, 94)
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+
+        // Crisp neon energy edge highlights along inner & outer ring faces
+        val edgeAlpha = (148 + (62 * pulse).toInt()).coerceIn(120, 225)
+        anomalyRingPaint.strokeWidth = 3.2f
+        anomalyRingPaint.color = Color.argb(edgeAlpha, trimR, trimG, trimB)
+        arcRect.set(
+          pivotX - (ringR + halfThick),
+          pivotY - (ringR + halfThick),
+          pivotX + (ringR + halfThick),
+          pivotY + (ringR + halfThick),
+        )
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+        arcRect.set(
+          pivotX - (ringR - halfThick),
+          pivotY - (ringR - halfThick),
+          pivotX + (ringR - halfThick),
+          pivotY + (ringR - halfThick),
+        )
+        canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
+        arcRect.set(pivotX - ringR, pivotY - ringR, pivotX + ringR, pivotY + ringR)
+      }
+    }
+
+    if (outerRingBmp != null) {
+      val outerHalf = outerR + engine.ignitionOuterRingHalfThickness * 2.4f
+      if (pivotX + outerHalf >= viewLeft && pivotX - outerHalf <= viewRight &&
+        pivotY + outerHalf >= viewTop && pivotY - outerHalf <= viewBottom
+      ) {
+        canvas.save()
+        canvas.rotate(outerAngleDeg, pivotX, pivotY)
+        ignitionDestRect.set(pivotX - outerHalf, pivotY - outerHalf, pivotX + outerHalf, pivotY + outerHalf)
+        canvas.drawBitmap(outerRingBmp, null, ignitionDestRect, fractureStationPaint)
+        canvas.restore()
+      }
+    } else {
+      drawProceduralRingArcs(
+        ringR = outerR,
+        ringAngleDeg = outerAngleDeg,
+        halfThick = engine.ignitionOuterRingHalfThickness,
+        gapDeg = engine.ignitionOuterRingGapDeg,
+        trimR = 56,
+        trimG = 189,
+        trimB = 248,
+      )
+    }
+
+    if (innerRingBmp != null) {
+      val innerHalf = innerR + engine.ignitionInnerRingHalfThickness * 2.4f
+      if (pivotX + innerHalf >= viewLeft && pivotX - innerHalf <= viewRight &&
+        pivotY + innerHalf >= viewTop && pivotY - innerHalf <= viewBottom
+      ) {
+        canvas.save()
+        canvas.rotate(innerAngleDeg, pivotX, pivotY)
+        ignitionDestRect.set(pivotX - innerHalf, pivotY - innerHalf, pivotX + innerHalf, pivotY + innerHalf)
+        canvas.drawBitmap(innerRingBmp, null, ignitionDestRect, fractureStationPaint)
+        canvas.restore()
+      }
+    } else {
+      drawProceduralRingArcs(
+        ringR = innerR,
+        ringAngleDeg = innerAngleDeg,
+        halfThick = engine.ignitionInnerRingHalfThickness,
+        gapDeg = engine.ignitionInnerRingGapDeg,
+        trimR = 0,
+        trimG = 245,
+        trimB = 212,
+      )
+    }
+
+    // 3. Top Station Installation Core Socket (220f radius)
+    val sockR = engine.ignitionSocketRadius
+    if (pivotX + sockR + 80f >= viewLeft && pivotX - sockR - 80f <= viewRight &&
+      pivotY + sockR + 80f >= viewTop && pivotY - sockR - 80f <= viewBottom
+    ) {
+      val localAttacking = localShip.freq == engine.ignitionAttackerFreq
+      val sR = if (localAttacking) 0 else 245
+      val sG = if (localAttacking) 245 else 158
+      val sB = if (localAttacking) 212 else 11
+      anomalyFillPaint.color = Color.argb((30 + (22 * pulse).toInt()).coerceIn(22, 65), sR, sG, sB)
+      canvas.drawCircle(pivotX, pivotY, sockR, anomalyFillPaint)
+      anomalyRingPaint.strokeWidth = 6.5f
+      anomalyRingPaint.color = Color.argb((175 + (60 * pulse).toInt()).coerceIn(150, 245), sR, sG, sB)
+      canvas.drawCircle(pivotX, pivotY, sockR, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.4f
+      anomalyRingPaint.color = Color.argb(180, 255, 255, 255)
+      arcRect.set(pivotX - sockR * 0.72f, pivotY - sockR * 0.72f, pivotX + sockR * 0.72f, pivotY + sockR * 0.72f)
+      val retSpin = (tSec * 32f) % 360f
+      for (seg in 0 until 4) {
+        canvas.drawArc(arcRect, retSpin + seg * 90f, 44f, false, anomalyRingPaint)
+      }
+      anomalyFillPaint.color = Color.argb(145, sR, sG, sB)
+      canvas.drawCircle(pivotX, pivotY, 26f + 6f * pulse, anomalyFillPaint)
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = if (localAttacking) "INSTALL CORE SOCKET" else "DEFEND CORE SOCKET",
+        worldX = pivotX,
+        worldY = pivotY - sockR - 22f,
+        fillColor = if (localAttacking) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B"),
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.22f,
+      )
+    }
+
+    // 4. Bottom Flux Core Start / Recovery Pad
+    val padX = engine.ignitionStartPadX
+    val padY = engine.ignitionStartPadY
+    if (padX + 180f >= viewLeft && padX - 180f <= viewRight &&
+      padY + 180f >= viewTop && padY - 180f <= viewBottom
+    ) {
+      anomalyFillPaint.color = Color.argb(38, 250, 204, 21)
+      canvas.drawCircle(padX, padY, 96f, anomalyFillPaint)
+      anomalyRingPaint.strokeWidth = 3.5f
+      anomalyRingPaint.color = Color.argb((145 + (55 * pulse).toInt()).coerceIn(120, 220), 250, 204, 21)
+      canvas.drawCircle(padX, padY, 96f, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.0f
+      anomalyRingPaint.color = Color.argb(165, 56, 189, 248)
+      canvas.drawCircle(padX, padY, 58f, anomalyRingPaint)
+      drawWorldOverheadBanner(
+        canvas = canvas,
+        text = "CORE START PAD",
+        worldX = padX,
+        worldY = padY + 122f,
+        fillColor = Color.parseColor("#FACC15"),
+        worldScale = curWorldScale,
+        sizeMultiplier = 1.05f,
+      )
+    }
+
+    // 5. Live Rift Ignition Flux Core Orb (Loose/Passed OR Carrier Halo)
+    val coreX = engine.ignitionCoreX
+    val coreY = engine.ignitionCoreY
+    if (coreX + 140f >= viewLeft && coreX - 140f <= viewRight &&
+      coreY + 140f >= viewTop && coreY - 140f <= viewBottom
+    ) {
+      if (engine.ignitionCoreCarrierEntityId.isEmpty()) {
+        val coreSpeed = hypot(engine.ignitionCoreVx, engine.ignitionCoreVy)
+        if (coreSpeed > 40f) {
+          val tailX = coreX - engine.ignitionCoreVx * 0.085f
+          val tailY = coreY - engine.ignitionCoreVy * 0.085f
+          bulletPaint.color = Color.argb(195, 0, 245, 212)
+          bulletPaint.strokeWidth = 14f
+          canvas.drawLine(coreX, coreY, tailX, tailY, bulletPaint)
+          bulletCorePaint.strokeWidth = 6f
+          canvas.drawLine(coreX, coreY, tailX, tailY, bulletCorePaint)
+        }
+        val r = 34f + 5f * pulse
+        drawFluxCoreOrbCoreAndHalo(
+          canvas = canvas,
+          cx = coreX,
+          cy = coreY,
+          r = r,
+          pulsePhase = tSec * 4.2f,
+        )
+        drawWorldOverheadBanner(
+          canvas = canvas,
+          text = "IGNITION FLUX CORE",
+          worldX = coreX,
+          worldY = coreY - r - 18f,
+          fillColor = Color.parseColor("#FACC15"),
+          worldScale = curWorldScale,
+          sizeMultiplier = 1.15f,
+        )
+      } else {
+        // Carrier Beacon Halo around the ship carrying the Ignition Flux Core
+        val haloR = 56f + 8f * pulse
+        anomalyRingPaint.strokeWidth = 4.2f
+        anomalyRingPaint.color = Color.argb(220, 250, 204, 21)
+        canvas.drawCircle(coreX, coreY, haloR, anomalyRingPaint)
+        anomalyRingPaint.strokeWidth = 2.2f
+        anomalyRingPaint.color = Color.argb(195, 0, 245, 212)
+        canvas.drawCircle(coreX, coreY, haloR + 10f, anomalyRingPaint)
+      }
+    }
   }
 
   private fun drawFreeFluxCoreOrb(

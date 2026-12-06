@@ -3555,6 +3555,7 @@ internal fun GameModesLeftRankedBay(
                 "Locked • 2+ Same-Syndicate Squadron"
               }
             RankedGameMode.FRACTURE -> "Ruined ring station • Linked Phase Rifts"
+            RankedGameMode.RIFT_IGNITION -> "Best-of-5 • 90s Counter-Rotating Core Assault"
           }
         val badgeLabel =
           when {
@@ -6792,6 +6793,7 @@ internal fun rankedModeEmblemIndex(mode: RankedGameMode): Int =
     RankedGameMode.STASIS_BREACH -> 4
     RankedGameMode.SYNDICATE_WARS -> 5
     RankedGameMode.FRACTURE -> 3
+    RankedGameMode.RIFT_IGNITION -> 1
   }
 
 @Composable

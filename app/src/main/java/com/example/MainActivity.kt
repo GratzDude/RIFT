@@ -4322,7 +4322,8 @@ fun RiftArenaScreen(
                       RankedGameMode.RIFT_SKIRMISH,
                       RankedGameMode.RIFT_CONTROL,
                       RankedGameMode.SYNDICATE_WARS,
-                      RankedGameMode.FRACTURE -> 3
+                      RankedGameMode.FRACTURE,
+                      RankedGameMode.RIFT_IGNITION -> 3
                       RankedGameMode.FLUX_CORE,
                       RankedGameMode.STASIS_BREACH -> 5
                       RankedGameMode.SECTOR_CONVERGENCE -> 20

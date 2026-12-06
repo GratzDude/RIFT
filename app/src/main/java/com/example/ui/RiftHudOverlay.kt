@@ -772,6 +772,7 @@ fun RiftHudOverlay(
      RankedGameMode.RIFT_CONTROL -> Color(0xFF38BDF8)
      RankedGameMode.SYNDICATE_WARS -> Color(0xFFEF4444)
      RankedGameMode.FRACTURE -> Color(0xFF2DD4BF)
+     RankedGameMode.RIFT_IGNITION -> Color(0xFFF59E0B)
      RankedGameMode.SECTOR_CONVERGENCE -> Color(0xFF38BDF8)
     }
     val modeAccent = if (topBarRec.isFactoryDefault) defaultAccent else Color(topBarRec.trimColorInt)
@@ -929,6 +930,30 @@ fun RiftHudOverlay(
         append("$enemyCapPct% ENEMY CAP")
        }
       }
+      RankedGameMode.RIFT_IGNITION -> {
+       val igSec = engine.ignitionRoundTimerSec.toInt().coerceAtLeast(0)
+       val igTime = String.format(Locale.US, "%d:%02d", igSec / 60, igSec % 60)
+       val localAttacking = player.freq == engine.ignitionAttackerFreq
+       val roleBadge = if (localAttacking) "ATTACK: INSTALL CORE" else "DEFEND: BLOCK CORE"
+       val roleCol = if (localAttacking) Color(0xFF00F5D4) else Color(0xFFF59E0B)
+       val yourIgWins = if (localIsEast) engine.ignitionEastRoundWins else engine.ignitionWestRoundWins
+       val enemyIgWins = if (localIsEast) engine.ignitionWestRoundWins else engine.ignitionEastRoundWins
+       withStyle(SpanStyle(color = allyBlue)) {
+        append("YOUR TEAM [$yourIgWins/3]")
+       }
+       withStyle(SpanStyle(color = modeAccent)) {
+        append("  •  RIFT IGNITION R${engine.ignitionRoundNumber} ($igTime) • ")
+       }
+       withStyle(SpanStyle(color = roleCol)) {
+        append(roleBadge)
+       }
+       withStyle(SpanStyle(color = modeAccent)) {
+        append("  •  ")
+       }
+       withStyle(SpanStyle(color = enemyRed)) {
+        append("[$enemyIgWins/3] ENEMY")
+       }
+      }
       RankedGameMode.SECTOR_CONVERGENCE -> {
        withStyle(SpanStyle(color = modeAccent)) {
         append("SECTOR CONVERGENCE • TOP STATUS BAR")
@@ -944,9 +969,35 @@ fun RiftHudOverlay(
       .testTag("hud_ranked_mode_banner"),
      contentAlignment = Alignment.Center,
     ) {
-     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
       if (mode == RankedGameMode.FLUX_CORE) FluxEmblem(sizeDp = (10f * textScale).dp)
+      if (mode == RankedGameMode.RIFT_IGNITION) {
+       val yourIgWins = if (localIsEast) engine.ignitionEastRoundWins else engine.ignitionWestRoundWins
+       Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (pip in 1..3) {
+         Box(
+          modifier = Modifier.size((5.5f * textScale).dp)
+           .clip(CircleShape)
+           .background(if (pip <= yourIgWins) allyBlue else Color(0xFF1E293B))
+           .border(0.8.dp, allyBlue.copy(alpha = 0.8f), CircleShape),
+         )
+        }
+       }
+      }
       Text(modeAnnotatedText, fontSize = (8.2f * textScale).sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = WingTelemetryTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (mode == RankedGameMode.RIFT_IGNITION) {
+       val enemyIgWins = if (localIsEast) engine.ignitionWestRoundWins else engine.ignitionEastRoundWins
+       Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (pip in 1..3) {
+         Box(
+          modifier = Modifier.size((5.5f * textScale).dp)
+           .clip(CircleShape)
+           .background(if (pip <= enemyIgWins) enemyRed else Color(0xFF1E293B))
+           .border(0.8.dp, enemyRed.copy(alpha = 0.8f), CircleShape),
+         )
+        }
+       }
+      }
      }
     }
    }
@@ -1438,6 +1489,135 @@ fun RiftHudOverlay(
     .clickable(enabled = !uiUnlocked) { onEngageBrake() }
     .testTag("hud_brake_button"),
   )
+
+  // Dedicated RIFT IGNITION "CORE PASS" directional drag-to-aim-and-release action button in the former multi-shot HUD slot
+  val showIgnitionCorePassBtn =
+   (engine.isRiftIgnitionRulesActive() &&
+    engine.ignitionCoreCarrierEntityId == player.id &&
+    player.respawnTimer <= 0f) || uiUnlocked
+  if (showIgnitionCorePassBtn) {
+   val multiRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_MULTI_BTN) }
+   val passEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * multiRec.pixelScale).coerceIn(0.55f, 2.0f)
+   var isAimingCorePass by remember { mutableStateOf(false) }
+   var corePassAimDrag by remember { mutableStateOf(Offset.Zero) }
+   val corePassPulse = 0.5f + 0.5f * sin(((System.currentTimeMillis() % 900L) / 900f) * 6.28318f)
+
+   Box(
+    modifier = Modifier.align(Alignment.BottomCenter)
+     .padding(bottom = 14.dp, start = bottomConsoleSpreadDp)
+     .offset { IntOffset(RiftCalibrationState.multiBtnOffset.x.roundToInt(), RiftCalibrationState.multiBtnOffset.y.roundToInt()) }
+     .graphicsLayer {
+      scaleX = passEffScale; scaleY = passEffScale
+      transformOrigin = TransformOrigin(0.5f, 0.5f)
+     }
+     .minimumInteractiveComponentSize()
+     .size(56.dp)
+     .zIndex(24f)
+     .wysiwygUnlockOutline(enabled = uiUnlocked, isCircle = true)
+     .then(
+      if (uiUnlocked) {
+       Modifier.pointerInput(Unit) {
+        detectDragGestures(
+         onDragEnd = { RiftCalibrationState.savePersistedLayout(context) },
+         onDragCancel = { RiftCalibrationState.savePersistedLayout(context) },
+        ) { change, dragAmount -> change.consume(); RiftCalibrationState.multiBtnOffset += dragAmount }
+       }
+      } else {
+       Modifier.pointerInput(player.id) {
+        detectTapGestures(
+         onTap = {
+          engine.passRiftIgnitionCore(engine.localPlayer.weaponAngle)
+         }
+        )
+       }.pointerInput(player.id) {
+        detectDragGestures(
+         onDragStart = {
+          isAimingCorePass = true
+          corePassAimDrag = Offset.Zero
+         },
+         onDragCancel = {
+          isAimingCorePass = false
+          corePassAimDrag = Offset.Zero
+         },
+         onDragEnd = {
+          val dragDist = hypot(corePassAimDrag.x, corePassAimDrag.y)
+          val aimRad =
+           if (dragDist >= 10f) atan2(corePassAimDrag.y, corePassAimDrag.x)
+           else engine.localPlayer.weaponAngle
+          isAimingCorePass = false
+          corePassAimDrag = Offset.Zero
+          engine.passRiftIgnitionCore(aimRad)
+         },
+         onDrag = { change, dragAmount ->
+          change.consume()
+          corePassAimDrag += dragAmount
+         },
+        )
+       }
+      }
+     )
+     .testTag("hud_btn_core_pass"),
+    contentAlignment = Alignment.Center,
+   ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+     val cx = size.width * 0.5f
+     val cy = size.height * 0.5f
+     val r = size.minDimension * 0.46f
+     val accent = if (isAimingCorePass) Color(0xFF00F5D4) else Color(0xFFFACC15)
+     val ringAlpha = (0.72f + 0.25f * corePassPulse).coerceIn(0.6f, 1.0f)
+
+     drawCircle(accent.copy(alpha = 0.22f * ringAlpha), r * 1.12f, Offset(cx, cy))
+     drawCircle(Color(0xEB070F1E), r * 1.02f, Offset(cx, cy))
+     drawCircle(accent.copy(alpha = ringAlpha), r * 0.96f, Offset(cx, cy), style = Stroke(width = 2.2.dp.toPx()))
+     drawCircle(Color(0xCC0D2336), r * 0.82f, Offset(cx, cy))
+
+     val iconCy = cy - r * 0.12f
+     val coreRingR = r * 0.44f
+     val spinDeg = ((System.currentTimeMillis() % 2400L) / 2400f) * 360f
+     for (seg in 0 until 3) {
+      drawArc(
+       color = Color(0xFF00F5D4),
+       startAngle = spinDeg + seg * 120f,
+       sweepAngle = 74f,
+       useCenter = false,
+       topLeft = Offset(cx - coreRingR, iconCy - coreRingR),
+       size = Size(coreRingR * 2f, coreRingR * 2f),
+       style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
+      )
+     }
+     val innerCoreR = coreRingR * 0.62f
+     drawCircle(Color(0xFFFACC15), innerCoreR, Offset(cx, iconCy))
+     drawCircle(Color.White, innerCoreR * 0.52f, Offset(cx, iconCy))
+
+     val dragMag = hypot(corePassAimDrag.x, corePassAimDrag.y)
+     if (isAimingCorePass && dragMag >= 6f) {
+      val aimAng = atan2(corePassAimDrag.y, corePassAimDrag.x)
+      val tipLen = dragMag.coerceIn(22f, 54f)
+      val tipX = cx + cos(aimAng) * tipLen
+      val tipY = cy + sin(aimAng) * tipLen
+      drawLine(Color(0xFF00F5D4), Offset(cx, cy), Offset(tipX, tipY), 2.8.dp.toPx(), StrokeCap.Round)
+      drawCircle(Color.White, 4.dp.toPx(), Offset(tipX, tipY))
+     }
+    }
+    Box(
+     modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).clip(RoundedCornerShape(5.dp))
+      .background(Color(0xF0040A16))
+      .border(1.dp, if (isAimingCorePass) Color(0xFF00F5D4) else Color(0xFFFACC15), RoundedCornerShape(5.dp))
+      .padding(horizontal = 4.dp, vertical = 1.dp),
+     contentAlignment = Alignment.Center,
+    ) {
+     Text(
+      text = if (isAimingCorePass) "RELEASE" else "CORE PASS",
+      color = if (isAimingCorePass) Color(0xFF00F5D4) else Color(0xFFFEF08A),
+      fontSize = 6.2.sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      style = CompactCircleTextStyle,
+      maxLines = 1,
+     )
+    }
+   }
+  }
 
   if (engine.isActivelySpectatingTeammates() || uiUnlocked) {
    val specRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_SPECTATOR_BOX) }
@@ -2250,6 +2430,39 @@ private fun CircularRadarMinimap(
      val oCol = when (engine.riftOmegaLockedBy) { 0 -> Color(0xFF00F5D4); 1 -> Color(0xFFF43F5E); else -> Color(0xFF38BDF8) }
      drawCircle(aCol, 4.6f, worldToRadar(engine.riftAlphaX, engine.riftAlphaY), style = Stroke(1.5f))
      drawCircle(oCol, 4.6f, worldToRadar(engine.riftOmegaX, engine.riftOmegaY), style = Stroke(1.5f))
+    } else if (engine.isRiftIgnitionRulesActive()) {
+     val pivPt = worldToRadar(engine.ignitionPivotX, engine.ignitionPivotY)
+     val outerRadPx = (engine.ignitionOuterRingRadius * radarScale).coerceAtLeast(6f)
+     val innerRadPx = (engine.ignitionInnerRingRadius * radarScale).coerceAtLeast(3.5f)
+     val stepDeg = 360f / engine.ignitionRingGapCount.toFloat()
+     val outerSweep = stepDeg - engine.ignitionOuterRingGapDeg
+     val innerSweep = stepDeg - engine.ignitionInnerRingGapDeg
+     for (k in 0 until engine.ignitionRingGapCount) {
+      drawArc(
+       color = Color(0xAA38BDF8),
+       startAngle = engine.ignitionOuterRingAngleDeg + k * stepDeg + engine.ignitionOuterRingGapDeg * 0.5f,
+       sweepAngle = outerSweep,
+       useCenter = false,
+       topLeft = Offset(pivPt.x - outerRadPx, pivPt.y - outerRadPx),
+       size = Size(outerRadPx * 2f, outerRadPx * 2f),
+       style = Stroke(width = 1.4f),
+      )
+      drawArc(
+       color = Color(0xAA00F5D4),
+       startAngle = engine.ignitionInnerRingAngleDeg + k * stepDeg + engine.ignitionInnerRingGapDeg * 0.5f,
+       sweepAngle = innerSweep,
+       useCenter = false,
+       topLeft = Offset(pivPt.x - innerRadPx, pivPt.y - innerRadPx),
+       size = Size(innerRadPx * 2f, innerRadPx * 2f),
+       style = Stroke(width = 1.4f),
+      )
+     }
+     drawCircle(Color(0xFF00F5D4), 4.4f, pivPt, style = Stroke(1.4f))
+     val padPt = worldToRadar(engine.ignitionStartPadX, engine.ignitionStartPadY)
+     drawCircle(Color(0x88FACC15), 3.0f, padPt, style = Stroke(1.0f))
+     val corePt = worldToRadar(engine.ignitionCoreX, engine.ignitionCoreY)
+     drawCircle(Color(0xFFFFD700), 3.8f, corePt)
+     drawCircle(Color.White, 3.8f, corePt, style = Stroke(1.0f))
     }
 
     for (anom in engine.anomalies) {

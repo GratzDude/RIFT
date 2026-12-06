@@ -4590,7 +4590,181 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("RIFT AI knowledge must document Build #239 3-point Rift Control", com.example.engine.RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION.contains("3-point Alpha / Center / Omega"))
   }
+
+  @Test
+  fun build240_riftIgnitionMode_counterRotatingRings_hockeyPass_andVersionLockstep() {
+    val testEngine = engine
+
+    // 1. Mode registration, aliases, universal 4200f scale across 3v3/5v5/10v10, zero outer storm wall & zero Safe Zone
+    assertEquals(RankedGameMode.RIFT_IGNITION, RankedGameMode.fromId("RIFT_IGNITION"))
+    assertEquals(RankedGameMode.RIFT_IGNITION, RankedGameMode.fromId("IGNITION"))
+    for (bracket in listOf(3, 5, 10)) {
+      testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = bracket)
+      assertTrue("Rift Ignition must be active for ${bracket}v${bracket}", testEngine.isRiftIgnitionRulesActive())
+      assertTrue("Rift Ignition must be a team-based ranked mode", testEngine.isTeamBasedRankedMode())
+      assertFalse("Rift Ignition must have zero outer Rift Storm Wall damage", testEngine.isOuterStormWallActive())
+      assertFalse("Rift Ignition must have zero Safe Zone", testEngine.hasActiveSafeZone())
+      assertEquals("Rift Ignition must use universal 4200f radius for ${bracket}v${bracket}", 4200f, testEngine.arenaRadius, 0.5f)
+      assertEquals("Rift Ignition must spawn zero random Rifts", 0, testEngine.anomalies.size)
+    }
+
+    // 2. Counter-rotating rings spin in opposite directions over dt
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    val localAttacker = testEngine.localPlayer
+    val enemyDefender = testEngine.ships.first { it.freq == 1 }
+    testEngine.ships.retainAll { it === localAttacker || it === enemyDefender }
+    localAttacker.freq = 0
+    enemyDefender.freq = 1
+    localAttacker.respawnTimer = 0f
+    enemyDefender.respawnTimer = 0f
+    // Park ships safely away from rings and core initially
+    localAttacker.x = testEngine.arenaCenterX - 900f
+    localAttacker.y = testEngine.ignitionStartPadY - 160f
+    localAttacker.vx = 0f
+    localAttacker.vy = 0f
+    enemyDefender.x = testEngine.arenaCenterX + 900f
+    enemyDefender.y = testEngine.ignitionStartPadY - 160f
+    enemyDefender.vx = 0f
+    enemyDefender.vy = 0f
+
+    val outerStart = testEngine.ignitionOuterRingAngleRad
+    val innerStart = testEngine.ignitionInnerRingAngleRad
+    repeat(10) { testEngine.stepSimulation(0.05f) }
+    assertTrue("Outer ring must rotate clockwise (+0.055 rad/s)", testEngine.ignitionOuterRingAngleRad > outerStart + 0.02f)
+    assertTrue("Inner ring must rotate counter-clockwise (-0.075 rad/s)", testEngine.ignitionInnerRingAngleRad < innerStart - 0.03f)
+
+    // 3. Installer picks up Flux Core at bottom Start Pad; carrier elimination resets Core to bottom Start Pad
+    localAttacker.x = testEngine.ignitionStartPadX
+    localAttacker.y = testEngine.ignitionStartPadY
+    localAttacker.vx = 0f
+    localAttacker.vy = 0f
+    localAttacker.phaseShieldTimer = 0f
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Attacker touching loose Core at Start Pad must pick it up", localAttacker.id, testEngine.ignitionCoreCarrierEntityId)
+
+    // Move carrier away from Start Pad, then eliminate carrier with defender bullet
+    localAttacker.x = testEngine.arenaCenterX + 420f
+    localAttacker.y = testEngine.arenaCenterY + 600f
+    localAttacker.flux = 10f
+    testEngine.bullets.clear()
+    testEngine.bullets.add(
+      com.example.engine.BulletEntity(
+        ownerId = enemyDefender.id,
+        ownerCallsign = enemyDefender.callsign,
+        ownerSyndicateTag = enemyDefender.syndicateTag,
+        ownerArmadaName = enemyDefender.armadaName,
+        ownerIsHuman = false,
+        freq = enemyDefender.freq,
+        x = localAttacker.x,
+        y = localAttacker.y,
+        vx = 0f,
+        vy = 0f,
+        damage = 500f,
+        bouncesLeft = 0,
+        life = 1.0f,
+        color = 0xFFFB7185.toInt(),
+      ),
+    )
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Eliminating carrier must clear ignitionCoreCarrierEntityId", "", testEngine.ignitionCoreCarrierEntityId)
+    assertEquals("Carrier elimination must reset Flux Core X to Start Pad", testEngine.ignitionStartPadX, testEngine.ignitionCoreX, 1.0f)
+    assertEquals("Carrier elimination must reset Flux Core Y to Start Pad", testEngine.ignitionStartPadY, testEngine.ignitionCoreY, 1.0f)
+    assertEquals("Reset Flux Core must be stationary vx=0", 0f, testEngine.ignitionCoreVx, 0.01f)
+    assertEquals("Reset Flux Core must be stationary vy=0", 0f, testEngine.ignitionCoreVy, 0.01f)
+
+    // 4. Directional hockey pass: 1350 px/s launch, exponential drag halt within <= 700px, elastic bounce off rotating ring wall
+    localAttacker.respawnTimer = 0f
+    localAttacker.flux = localAttacker.maxFlux
+    localAttacker.x = testEngine.ignitionStartPadX
+    localAttacker.y = testEngine.ignitionStartPadY
+    localAttacker.vx = 0f
+    localAttacker.vy = 0f
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Attacker must re-acquire Core at Start Pad", localAttacker.id, testEngine.ignitionCoreCarrierEntityId)
+
+    // Place carrier in clear open space south of outer ring and pass east (0 rad)
+    localAttacker.x = testEngine.arenaCenterX - 600f
+    localAttacker.y = testEngine.ignitionStartPadY - 120f
+    val passStartX = localAttacker.x
+    val passStartY = localAttacker.y
+    assertTrue("passRiftIgnitionCore must succeed while carrying", testEngine.passRiftIgnitionCore(0f))
+    assertEquals("Passing must release carrier ID", "", testEngine.ignitionCoreCarrierEntityId)
+    assertEquals("Initial hockey pass vx must match 1350 px/s", 1350f, testEngine.ignitionCoreVx, 1.0f)
+    repeat(80) { testEngine.stepSimulation(0.02f) } // 1.6s
+    val passTravel = hypot(testEngine.ignitionCoreX - passStartX, testEngine.ignitionCoreY - passStartY)
+    val passEndSpeed = hypot(testEngine.ignitionCoreVx, testEngine.ignitionCoreVy)
+    assertTrue("Hockey pass must decelerate smoothly within <= 700px (actual=$passTravel)", passTravel in 200f..700f)
+    assertTrue("Hockey pass must come to rest smoothly (endSpeed=$passEndSpeed)", passEndSpeed < 10f)
+
+    // Aim loose core straight into a solid outer ring arc segment and verify elastic radial bounce
+    val solidArcAngle = testEngine.ignitionOuterRingAngleRad + (Math.PI / 3.0).toFloat() // midway between 120° gaps
+    val cosSolid = kotlin.math.cos(solidArcAngle)
+    val sinSolid = kotlin.math.sin(solidArcAngle)
+    testEngine.ignitionCoreCarrierEntityId = ""
+    testEngine.ignitionCoreX = testEngine.ignitionPivotX + cosSolid * (testEngine.ignitionOuterRingRadius + 110f)
+    testEngine.ignitionCoreY = testEngine.ignitionPivotY + sinSolid * (testEngine.ignitionOuterRingRadius + 110f)
+    testEngine.ignitionCoreVx = -cosSolid * 1200f
+    testEngine.ignitionCoreVy = -sinSolid * 1200f
+    repeat(6) { testEngine.stepSimulation(0.02f) }
+    val postBounceRadialDot = testEngine.ignitionCoreVx * cosSolid + testEngine.ignitionCoreVy * sinSolid
+    assertTrue("Passed Flux Core hitting solid outer ring arc must bounce radially outward", postBounceRadialDot > 0f)
+
+    // 5. Physical Carry Only: loose/passed Flux Core entering top 220f Socket deflects off rim WITHOUT scoring
+    val roundBeforeDeflect = testEngine.ignitionRoundNumber
+    val westWinsBeforeDeflect = testEngine.ignitionWestRoundWins
+    testEngine.ignitionCoreCarrierEntityId = ""
+    testEngine.ignitionCoreX = testEngine.ignitionPivotX
+    testEngine.ignitionCoreY = testEngine.ignitionPivotY + testEngine.ignitionSocketRadius + 10f
+    testEngine.ignitionCoreVx = 0f
+    testEngine.ignitionCoreVy = -900f
+    repeat(3) { testEngine.stepSimulation(0.02f) }
+    assertEquals("Loose/passed Core must NEVER score on top socket", roundBeforeDeflect, testEngine.ignitionRoundNumber)
+    assertEquals("Loose/passed Core must not award round wins", westWinsBeforeDeflect, testEngine.ignitionWestRoundWins)
+    val deflectedDist = hypot(testEngine.ignitionCoreX - testEngine.ignitionPivotX, testEngine.ignitionCoreY - testEngine.ignitionPivotY)
+    assertTrue("Loose/passed Core must deflect cleanly outside top 220f socket (dist=$deflectedDist)", deflectedDist > testEngine.ignitionSocketRadius)
+
+    // 6. Physical Carry into 220f top Socket wins round, swaps Attack/Defense, resets 90s timer & Start Pad
+    val prevAttackerFreq = testEngine.ignitionAttackerFreq
+    testEngine.ignitionCoreCarrierEntityId = localAttacker.id
+    localAttacker.x = testEngine.ignitionPivotX
+    localAttacker.y = testEngine.ignitionPivotY + 80f
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Physical carry into 220f socket must award West Round 1", 1, testEngine.ignitionWestRoundWins)
+    assertEquals("Round number must advance to 2", 2, testEngine.ignitionRoundNumber)
+    assertEquals("Attack/Defense roles must swap between rounds", 1 - prevAttackerFreq, testEngine.ignitionAttackerFreq)
+    assertEquals("Next round timer must reset to 90.0s", 90f, testEngine.ignitionRoundTimerSec, 0.2f)
+    assertEquals("Next round Core must reset to bottom Start Pad X", testEngine.ignitionStartPadX, testEngine.ignitionCoreX, 1.0f)
+    assertEquals("Next round Core must reset to bottom Start Pad Y", testEngine.ignitionStartPadY, testEngine.ignitionCoreY, 1.0f)
+
+    // 7. 90s Timer Expiry awards round to Interceptors (Defenders) and swaps roles
+    // Currently ignitionAttackerFreq == 1 (East attacks, West defends)
+    testEngine.ignitionRoundTimerSec = 0.01f
+    testEngine.stepSimulation(0.05f)
+    assertEquals("Timer expiry must award round to defending West team", 2, testEngine.ignitionWestRoundWins)
+    assertEquals("Round number must advance to 3", 3, testEngine.ignitionRoundNumber)
+    assertEquals("Attack/Defense roles must swap back to West attacking", 0, testEngine.ignitionAttackerFreq)
+
+    // 8. Reaching 3 round wins concludes Best-of-5 match and cleanly resets scores
+    val prevWins = testEngine.convergencesWon
+    testEngine.ignitionCoreCarrierEntityId = localAttacker.id
+    localAttacker.x = testEngine.ignitionPivotX
+    localAttacker.y = testEngine.ignitionPivotY + 40f
+    testEngine.stepSimulation(0.02f)
+    assertEquals("Winning 3 rounds must conclude Best-of-5 and increment match wins", prevWins + 1, testEngine.convergencesWon)
+    assertEquals("New Best-of-5 match must reset West round wins to 0", 0, testEngine.ignitionWestRoundWins)
+    assertEquals("New Best-of-5 match must reset East round wins to 0", 0, testEngine.ignitionEastRoundWins)
+    assertEquals("New Best-of-5 match must reset round number to 1", 1, testEngine.ignitionRoundNumber)
+
+    // 9. Build #240 version lockstep & cumulative Build #1..#240 changelog preservation
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_CODE, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 240", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 240)
+    assertEquals("Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION", com.example.ui.CURRENT_RIFT_BUILD_VERSION, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
+    assertEquals("Build #239 badgeLabel must be updated to FRACTURE OPEN", "FRACTURE OPEN", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 239 }.badgeLabel)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+  }
 }
+
 
 
 

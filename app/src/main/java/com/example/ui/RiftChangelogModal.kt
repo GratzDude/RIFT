@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 239
+const val CURRENT_RIFT_BUILD_VERSION = 240
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 240,
+      versionTag = "v1.0.240 // BUILD #240",
+      releaseDate = "Dec 5, 2026",
+      headline = "Rift Ignition Mode: Best-of-5 Alternating Attack/Defense, Counter-Rotating Rings & Directional Hockey-Pass Core",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#F59E0B",
+      highlights =
+        listOf(
+          "Rift Ignition Best-of-5 Mode (3v3 / 5v5 / 10v10): Added the new 4200f Rift Ignition station assault mode featuring 90-second alternating Attack (Installers) and Defense (Interceptors) rounds where sides swap every round until a squad claims 3 round wins.",
+          "Counter-Rotating Station Rings & Bank-Shot Physics: Built two concentric counter-rotating station ring barriers centered on the upper Installation Core Socket (outer ring rotating clockwise with 3 wide choke gaps, inner containment ring rotating counter-clockwise with 3 phase-offset chamber openings) with full ship, bullet, bomb (+10% bank-shot bonus), and Flux Core collision across both High and Low Graphics.",
+          "Physical Carry Installation & Directional Hockey-Pass Core: Carrying the Flux Core from the bottom start pad into the top 220px Installation Core Socket wins the round for Installers, while carrier elimination resets the Core to the start pad. Added a dedicated CORE PASS drag-to-aim-and-release HUD button with a glowing Flux Core ring icon that launches crisp elastic wall-bouncing passes while strictly deflecting uncarried shots off the top socket rim.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 239,
       versionTag = "v1.0.239 // BUILD #239",
       releaseDate = "Dec 5, 2026",
       headline = "Mobile Flux Conduit, Instant Retro-Brake, Tactical Flow Bot AI, Stasis Vault Breakout, Flux Core Transfer & 3-Point Rift Control",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRACTURE OPEN",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

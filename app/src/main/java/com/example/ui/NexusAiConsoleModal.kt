@@ -1861,7 +1861,8 @@ private class NexusConsoleUiState(
           if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
-        RankedGameMode.FRACTURE ->
+        RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION ->
           if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
         RankedGameMode.STASIS_BREACH -> 10
         RankedGameMode.SECTOR_CONVERGENCE,
@@ -2064,7 +2065,8 @@ private class NexusConsoleUiState(
           if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
-        RankedGameMode.FRACTURE ->
+        RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION ->
           if (customTeamBracket in listOf(3, 5, 10)) customTeamBracket else 5
         RankedGameMode.STASIS_BREACH -> 10
         RankedGameMode.SECTOR_CONVERGENCE,
@@ -5083,6 +5085,8 @@ private fun OrbitalHubSpatialStage(
                       }
                     RankedGameMode.FRACTURE ->
                       "${resolvedBracket}v${resolvedBracket} battle across a ruined concentric-ring Rift Station with linked North/South Phase Rifts and a contested center ring granting +35% Flux recharge to the holding team."
+                    RankedGameMode.RIFT_IGNITION ->
+                      "${resolvedBracket}v${resolvedBracket} Best-of-5 station core assault with 90-second alternating Attack and Defense rounds, counter-rotating ring barriers, and directional Flux Core hockey passes."
                   }
                 val modeAccentHex =
                   when (mode) {
@@ -5093,6 +5097,7 @@ private fun OrbitalHubSpatialStage(
                     RankedGameMode.STASIS_BREACH -> 0xFFC084FCL
                     RankedGameMode.SYNDICATE_WARS -> 0xFFFB7185L
                     RankedGameMode.FRACTURE -> 0xFF2DD4BFL
+                    RankedGameMode.RIFT_IGNITION -> 0xFFF59E0BL
                   }
                 return OverwatchCircularPrompt.InfoStageInspect(
                   kicker = if (mode == RankedGameMode.SYNDICATE_WARS) "SYNDICATE WARFARE" else "RANKED GAME MODE",

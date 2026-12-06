@@ -138,6 +138,12 @@ enum class RankedGameMode(
     "Fracture",
     "Ruined Ring Station • Linked Phase Rifts • Center Flux Hold",
     "3v3 - 10v10 • 4M",
+  ),
+  RIFT_IGNITION(
+    "RIFT_IGNITION",
+    "Rift Ignition",
+    "Best-of-5 • 90s Station Core Assault",
+    "3v3 - 10v10 • BO5",
   );
 
   companion object {
@@ -152,6 +158,7 @@ enum class RankedGameMode(
           "CONTROL", "RIFT_CONTROL", "TUG", "KOTH" -> RIFT_CONTROL
           "WARS", "CLAN_WARS" -> SYNDICATE_WARS
           "FRACTURE", "TRENCH" -> FRACTURE
+          "IGNITION", "RIFT_IGNITION" -> RIFT_IGNITION
           else -> SECTOR_CONVERGENCE
         }
     }
@@ -1143,6 +1150,47 @@ class RiftGameEngine(
   var fractureMatchTimerSec: Float = 240f
   var fracturePostMatchHoldTimerSec: Float = 0f
 
+  // Mode 8 (RIFT_IGNITION): Best-of-5 • 90s Alternating Attack/Defense • Counter-Rotating Rings • Hockey-Pass Core
+  val ignitionRoundDurationSec: Float = 90.0f
+  val ignitionRoundsToWin: Int = 3
+  val ignitionSocketRadius: Float = 220f
+  val ignitionOuterRingAngularVelRad: Float = 0.055f // +0.055 rad/s clockwise
+  val ignitionInnerRingAngularVelRad: Float = -0.075f // -0.075 rad/s counter-clockwise
+  val ignitionOuterRingGapDeg: Float = 34f
+  val ignitionInnerRingGapDeg: Float = 38f
+  val ignitionRingGapCount: Int = 3
+  val ignitionOuterRingHalfThickness: Float = 44f
+  val ignitionInnerRingHalfThickness: Float = 40f
+  val ignitionCorePassImpulsePxPerSec: Float = 1350f
+  val ignitionCoreDragDecayPerSec: Float = 4.2f
+  val ignitionCoreOrbRadius: Float = 26f
+
+  var ignitionPivotX: Float = 4000f
+  var ignitionPivotY: Float = 4000f - 4200f * 0.62f
+  var ignitionStartPadX: Float = 4000f
+  var ignitionStartPadY: Float = 4000f + 4200f * 0.76f
+  var ignitionOuterRingRadius: Float = 4200f * 0.64f
+  var ignitionInnerRingRadius: Float = 4200f * 0.34f
+  var ignitionOuterRingAngleRad: Float = 0f
+  var ignitionInnerRingAngleRad: Float = (PI / 3.0).toFloat()
+  val ignitionOuterRingAngleDeg: Float
+    get() = ignitionOuterRingAngleRad * (180f / PI.toFloat())
+  val ignitionInnerRingAngleDeg: Float
+    get() = ignitionInnerRingAngleRad * (180f / PI.toFloat())
+
+  var ignitionAttackerFreq: Int = 0 // 0 = West attacking (Installers), 1 = East attacking (swaps each round)
+  var ignitionRoundNumber: Int = 1
+  var ignitionWestRoundWins: Int = 0
+  var ignitionEastRoundWins: Int = 0
+  var ignitionRoundTimerSec: Float = 90.0f
+  var ignitionCoreX: Float = 4000f
+  var ignitionCoreY: Float = 4000f + 4200f * 0.76f
+  var ignitionCoreVx: Float = 0f
+  var ignitionCoreVy: Float = 0f
+  var ignitionCoreCarrierEntityId: String = ""
+  var ignitionCorePasserIgnoreId: String = ""
+  var ignitionCorePasserIgnoreSec: Float = 0f
+
   // Fluid Up-to-5-Man Named Armada State (Strictly Real Human Players Only)
   var activeArmadaName: String = "" // "" = SOLO
   val activeArmadaSlots = mutableListOf<ArmadaMemberSlot>()
@@ -1728,7 +1776,7 @@ class RiftGameEngine(
       activeRankedMode = rankedMode
       mode = rankedMode.id
       activeTeamSizeBracket =
-        if (rankedMode == RankedGameMode.FRACTURE) {
+        if (rankedMode == RankedGameMode.FRACTURE || rankedMode == RankedGameMode.RIFT_IGNITION) {
           val requested = customConfig?.teamSizeBracket ?: 3
           when {
             requested >= 10 -> 10
@@ -1784,6 +1832,7 @@ class RiftGameEngine(
       eastBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
       resetRiftControlZones()
       resetFractureState()
+      resetRiftIgnitionMatchState()
 
       if (customConfig != null) {
         for (s in ships) {
@@ -1977,13 +2026,14 @@ class RiftGameEngine(
 
   fun updateDynamicArenaGeometryForShipCount(totalShips: Int, regenerateObstacles: Boolean = false) {
     val targetR =
-      if (isFractureRulesActive()) {
+      if (isFractureRulesActive() || isRiftIgnitionRulesActive()) {
         4200f
       } else {
         computeTargetArenaRadius(totalShips)
       }
     val radiusChanged = kotlin.math.abs(targetR - arenaRadius) > 35f
     arenaRadius = targetR
+    syncRiftIgnitionLandmarkCoordinates()
 
     val brigOffset = (arenaRadius - 560f).coerceIn(1350f, 2600f)
     westBrigReactorX = arenaCenterX - brigOffset
@@ -2978,6 +3028,7 @@ class RiftGameEngine(
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
         RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION,
       )
 
   fun isStasisBreachRulesActive(): Boolean =
@@ -2997,7 +3048,10 @@ class RiftGameEngine(
   fun isFractureRulesActive(): Boolean =
     effectiveModeRules() == RankedGameMode.FRACTURE
 
-  fun isOuterStormWallActive(): Boolean = !isFractureRulesActive()
+  fun isRiftIgnitionRulesActive(): Boolean =
+    effectiveModeRules() == RankedGameMode.RIFT_IGNITION
+
+  fun isOuterStormWallActive(): Boolean = !isFractureRulesActive() && !isRiftIgnitionRulesActive()
 
   fun fractureFluxRechargeBoostForShip(ship: ShipEntity): Float {
     if (!isFractureRulesActive()) return 1.0f
@@ -3365,6 +3419,7 @@ class RiftGameEngine(
         "RIFT_CONTROL", "CONTROL", "TUG", "KOTH" -> RankedGameMode.RIFT_CONTROL
         "SYNDICATE_WARS", "WARS", "CLAN_WARS" -> RankedGameMode.SYNDICATE_WARS
         "FRACTURE", "TRENCH" -> RankedGameMode.FRACTURE
+        "IGNITION", "RIFT_IGNITION" -> RankedGameMode.RIFT_IGNITION
         else -> null
       }
     return mapped == targetMode
@@ -3539,7 +3594,10 @@ class RiftGameEngine(
     val cap =
       when (activeRankedMode) {
         RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-        RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION,
+        RankedGameMode.RIFT_CONTROL,
+        RankedGameMode.SYNDICATE_WARS ->
           (activeTeamSizeBracket.coerceIn(3, 10) * 2)
         else -> 20
       }
@@ -3607,7 +3665,10 @@ class RiftGameEngine(
       when (mode) {
         RankedGameMode.RIFT_SKIRMISH -> teamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+        RankedGameMode.FRACTURE,
+        RankedGameMode.RIFT_IGNITION,
+        RankedGameMode.RIFT_CONTROL,
+        RankedGameMode.SYNDICATE_WARS ->
           when {
             teamSizeBracket >= 10 -> 10
             teamSizeBracket >= 5 -> 5
@@ -3636,6 +3697,7 @@ class RiftGameEngine(
     eastBrigGeneratorHp = getEffectiveBrigReactorMaxHp()
     resetRiftControlZones()
     resetFractureState()
+    resetRiftIgnitionMatchState()
 
     bullets.clear()
     bombs.clear()
@@ -3940,9 +4002,18 @@ class RiftGameEngine(
     val cx = arenaCenterX
     val cy = arenaCenterY
     syncFractureLandmarkCoordinates()
+    syncRiftIgnitionLandmarkCoordinates()
 
     if (isFractureRulesActive()) {
       buildFractureStationLayout(cx, cy, seed)
+    } else if (isRiftIgnitionRulesActive()) {
+      // Counter-rotating dual-ring station handles all geometry cleanly without random asteroid clutter
+      fractureMaskGrid = null
+      fractureMaskGridSize = 0
+      fractureMaskSourceBitmap = null
+      fractureMaskCachedRadius = 0f
+      fractureMaskCachedCenterX = 0f
+      fractureMaskCachedCenterY = 0f
     } else {
       fractureMaskGrid = null
       fractureMaskGridSize = 0
@@ -4358,6 +4429,7 @@ class RiftGameEngine(
   fun circleIntersectsWalls(cx: Float, cy: Float, r: Float): Boolean {
     if (isOuterStormWallActive() && hypot(cx - arenaCenterX, cy - arenaCenterY) + r > arenaRadius) return true
     if (isFractureRulesActive() && isFractureCorridorBlocked(cx, cy, r)) return true
+    if (isRiftIgnitionRulesActive() && isIgnitionRingBlocked(cx, cy, r)) return true
     val skipFallbackFractureBoxes = isFractureMaskActive()
     for (w in walls) {
       if (skipFallbackFractureBoxes && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) continue
@@ -4391,7 +4463,12 @@ class RiftGameEngine(
     riftMargin: Float = 58f,
   ): Boolean {
     val effectiveWallMargin = wallMargin.coerceAtLeast(64f)
-    val maxBoundR = if (isFractureRulesActive()) fractureOuterHullRadius() else arenaRadius
+    val maxBoundR =
+      when {
+        isFractureRulesActive() -> fractureOuterHullRadius()
+        isRiftIgnitionRulesActive() -> arenaRadius - 48f
+        else -> arenaRadius
+      }
     if (hypot(cx - arenaCenterX, cy - arenaCenterY) + effectiveWallMargin > maxBoundR) return false
     if (isInsideSafeZone(cx, cy)) return false
     if (circleIntersectsWalls(cx, cy, effectiveWallMargin)) return false
@@ -4404,6 +4481,10 @@ class RiftGameEngine(
       if (hypot(cx - fractureWestCapacitorX, cy - fractureWestCapacitorY) < capExclusion) return false
       if (hypot(cx - fractureEastCapacitorX, cy - fractureEastCapacitorY) < capExclusion) return false
       if (hypot(cx - arenaCenterX, cy - arenaCenterY) < fractureCenterRadius + 90f) return false
+    }
+    if (isRiftIgnitionRulesActive()) {
+      if (hypot(cx - ignitionPivotX, cy - ignitionPivotY) < ignitionSocketRadius + 120f) return false
+      if (hypot(cx - ignitionStartPadX, cy - ignitionStartPadY) < 260f) return false
     }
     return true
   }
@@ -4422,7 +4503,12 @@ class RiftGameEngine(
       }
     }
     val minDist = if (isFractureRulesActive()) fractureCenterRadius + 140f else 620f
-    val boundR = if (isFractureRulesActive()) fractureOuterHullRadius() else arenaRadius
+    val boundR =
+      when {
+        isFractureRulesActive() -> fractureOuterHullRadius()
+        isRiftIgnitionRulesActive() -> arenaRadius - 48f
+        else -> arenaRadius
+      }
     val maxSpawnR = (boundR - 180f).coerceAtLeast(minDist + 200f)
     for (attempt in 0 until 48) {
       val ang = (attempt / 48f) * (PI.toFloat() * 2f)
@@ -4630,7 +4716,7 @@ class RiftGameEngine(
 
   private fun spawnInitialSpatialAnomalies() {
     anomalies.clear()
-    if (isFractureRulesActive()) return
+    if (isFractureRulesActive() || isRiftIgnitionRulesActive()) return
     spawnSingleAnomaly(AnomalyType.PLASMA_RIFT)
     spawnSingleAnomaly(AnomalyType.REPULSOR_RIFT)
     spawnSingleAnomaly(AnomalyType.GRAVITY_RIFT)
@@ -4697,6 +4783,40 @@ class RiftGameEngine(
       }
       return baseX to baseY
     }
+    if (isRiftIgnitionRulesActive()) {
+      syncRiftIgnitionLandmarkCoordinates()
+      val isAttacker = freq == ignitionAttackerFreq
+      if (isAttacker) {
+        // Installers spawn around lower rim flanking the bottom Flux Core Start Pad
+        for (attempt in 0 until 32) {
+          val spreadX = (Random.nextFloat() - 0.5f) * 1160f
+          val spreadY = (Random.nextFloat() - 0.5f) * 320f
+          val x = ignitionStartPadX + spreadX
+          val y = ignitionStartPadY + spreadY
+          val distFromPad = hypot(x - ignitionStartPadX, y - ignitionStartPadY)
+          val inWorld = hypot(x - arenaCenterX, y - arenaCenterY) < arenaRadius - 140f
+          if (inWorld && distFromPad > 150f && !isIgnitionRingBlocked(x, y, 48f)) {
+            return x to y
+          }
+        }
+        return (ignitionStartPadX - 240f) to (ignitionStartPadY - 140f)
+      } else {
+        // Interceptors defend the upper core chamber inside the inner rotating ring
+        val minSpawnR = ignitionSocketRadius + 95f
+        val maxSpawnR = (ignitionInnerRingRadius - 160f).coerceAtLeast(minSpawnR + 140f)
+        for (attempt in 0 until 32) {
+          val ang = (0.15f + Random.nextFloat() * 0.70f) * PI.toFloat()
+          val dist = minSpawnR + Random.nextFloat() * (maxSpawnR - minSpawnR)
+          val x = ignitionPivotX + cos(ang) * dist
+          val y = ignitionPivotY + sin(ang) * dist
+          val inWorld = hypot(x - arenaCenterX, y - arenaCenterY) < arenaRadius - 140f
+          if (inWorld && !isIgnitionRingBlocked(x, y, 48f)) {
+            return x to y
+          }
+        }
+        return ignitionPivotX to (ignitionPivotY + ignitionSocketRadius + 160f)
+      }
+    }
     val gateOffset = (arenaRadius * 0.76f).coerceAtLeast(1050f)
     val baseX = if (freq == 0) arenaCenterX - gateOffset else arenaCenterX + gateOffset
     val baseY = arenaCenterY
@@ -4717,7 +4837,13 @@ class RiftGameEngine(
   }
 
   private fun getOuterGateSpawnPosition(freq: Int): Pair<Float, Float> {
-    if (isSkirmishRulesActive() || isStasisBreachRulesActive() || isRiftControlRulesActive() || isFractureRulesActive()) {
+    if (
+      isSkirmishRulesActive() ||
+        isStasisBreachRulesActive() ||
+        isRiftControlRulesActive() ||
+        isFractureRulesActive() ||
+        isRiftIgnitionRulesActive()
+    ) {
       return getSkirmishGateSpawnPosition(freq)
     }
     val outerBandMin = (arenaRadius * 0.55f).coerceAtLeast(900f)
@@ -4756,7 +4882,7 @@ class RiftGameEngine(
       when (resolvedMode) {
         RankedGameMode.RIFT_SKIRMISH -> activeTeamSizeBracket.coerceIn(2, 5)
         RankedGameMode.STASIS_BREACH -> 10
-        RankedGameMode.FRACTURE ->
+        RankedGameMode.FRACTURE, RankedGameMode.RIFT_IGNITION ->
           when {
             activeTeamSizeBracket >= 10 -> 10
             activeTeamSizeBracket >= 5 -> 5
@@ -5516,7 +5642,10 @@ class RiftGameEngine(
       val cap =
         when (activeRankedMode) {
           RankedGameMode.RIFT_SKIRMISH -> (activeTeamSizeBracket.coerceIn(2, 5) * 2)
-          RankedGameMode.FRACTURE, RankedGameMode.RIFT_CONTROL, RankedGameMode.SYNDICATE_WARS ->
+          RankedGameMode.FRACTURE,
+          RankedGameMode.RIFT_IGNITION,
+          RankedGameMode.RIFT_CONTROL,
+          RankedGameMode.SYNDICATE_WARS ->
             (activeTeamSizeBracket.coerceIn(3, 10) * 2)
           else -> 20
         }
@@ -5865,7 +5994,7 @@ class RiftGameEngine(
     }
 
     val riftsArr = root.optJSONArray("rifts")
-    if (isFractureRulesActive()) {
+    if (isFractureRulesActive() || isRiftIgnitionRulesActive()) {
       anomalies.clear()
     } else if (riftsArr != null) {
       val seenRiftIds = mutableSetOf<String>()
@@ -8707,6 +8836,66 @@ class RiftGameEngine(
         }
       }
     }
+    if (isRiftIgnitionRulesActive()) {
+      val boundR = (arenaRadius - 24f - pad).coerceAtLeast(400f)
+      val fx = x0 - arenaCenterX
+      val fy = y0 - arenaCenterY
+      val a = dx * dx + dy * dy
+      if (a > 1e-4f) {
+        val b = 2f * (fx * dx + fy * dy)
+        val c = fx * fx + fy * fy - boundR * boundR
+        val disc = b * b - 4f * a * c
+        if (disc >= 0f) {
+          val tHit = (-b + sqrt(disc)) / (2f * a)
+          if (tHit in 0f..1f && tHit < bestT) {
+            val hx = x0 + dx * tHit
+            val hy = y0 + dy * tHit
+            val rLen = hypot(hx - arenaCenterX, hy - arenaCenterY).coerceAtLeast(1f)
+            bestT = tHit
+            bestHit =
+              SweptWallImpact(
+                t = tHit,
+                hitX = hx,
+                hitY = hy,
+                normalX = -(hx - arenaCenterX) / rLen,
+                normalY = -(hy - arenaCenterY) / rLen,
+                wallIndex = -1,
+              )
+          }
+        }
+      }
+      val segLen = hypot(dx, dy)
+      val steps = (segLen / 10f).toInt().coerceIn(1, 28)
+      for (stepIdx in 1..steps) {
+        val tCand = stepIdx.toFloat() / steps.toFloat()
+        if (tCand >= bestT) break
+        val px = x0 + dx * tCand
+        val py = y0 + dy * tCand
+        val hitRingIdx = getIgnitionRingArcHitIndex(px, py, pad)
+        if (hitRingIdx != 0) {
+          val ringR = if (hitRingIdx == 1) ignitionOuterRingRadius else ignitionInnerRingRadius
+          val prevT = ((stepIdx - 1).toFloat() / steps.toFloat()).coerceAtLeast(0f)
+          val prevX = x0 + dx * prevT
+          val prevY = y0 + dy * prevT
+          val prevDist = hypot(prevX - ignitionPivotX, prevY - ignitionPivotY)
+          val rdx = px - ignitionPivotX
+          val rdy = py - ignitionPivotY
+          val rLen = hypot(rdx, rdy).coerceAtLeast(1f)
+          val outSign = if (prevDist >= ringR) 1f else -1f
+          bestT = tCand
+          bestHit =
+            SweptWallImpact(
+              t = tCand,
+              hitX = px,
+              hitY = py,
+              normalX = (rdx / rLen) * outSign,
+              normalY = (rdy / rLen) * outSign,
+              wallIndex = -1,
+            )
+          break
+        }
+      }
+    }
     return bestHit
   }
 
@@ -9482,7 +9671,11 @@ class RiftGameEngine(
         }
       }
     }
-    // Circular Sector Containment Ring Elastic Bounce (disabled in Fracture — no outer storm wall)
+    // Rift Ignition: Solid Outer Perimeter & Dual Counter-Rotating Ring Arc Bounce
+    if (isRiftIgnitionRulesActive()) {
+      resolveShipAgainstIgnitionRings(ship)
+    }
+    // Circular Sector Containment Ring Elastic Bounce (disabled in Fracture & Rift Ignition — no outer storm wall)
     if (isOuterStormWallActive()) {
       val dxC = ship.x - arenaCenterX
       val dyC = ship.y - arenaCenterY
@@ -10374,6 +10567,11 @@ class RiftGameEngine(
     // 1. Mode 3: FLUX_CORE — Killer transfer within 280px outside Safe Zone, else stationary drop
     if (activeRankedMode == RankedGameMode.FLUX_CORE) {
       handleFluxCoreCarrierEliminated(victim, attacker)
+    }
+
+    // 1B. Mode 8: RIFT_IGNITION — Eliminating the Flux Core carrier immediately resets the Core to the bottom Start Pad
+    if (isRiftIgnitionRulesActive() && ignitionCoreCarrierEntityId == victim.id) {
+      resetRiftIgnitionCoreToStartPad(announceReset = true)
     }
 
     // 2. Mode 2: RIFT_SKIRMISH (or 3v3/5v5 SYNDICATE_WARS) — 3-Minute Rounds, No Respawn Until Round End, 1v1 Escalation
@@ -11463,6 +11661,7 @@ class RiftGameEngine(
   private fun isBotFeelerPointBlocked(px: Float, py: Float, pad: Float): Boolean {
     if (hypot(px - arenaCenterX, py - arenaCenterY) > arenaRadius - 68f) return true
     if (isFractureRulesActive() && isFractureCorridorBlocked(px, py, pad)) return true
+    if (isRiftIgnitionRulesActive() && isIgnitionRingBlocked(px, py, pad)) return true
     if (circleIntersectsWalls(px, py, pad)) return true
     return false
   }
@@ -11516,6 +11715,7 @@ class RiftGameEngine(
     val isRiftControlMode = isRiftControlRulesActive()
     val isSkirmishMode = isSkirmishRulesActive()
     val isFractureMode = isFractureRulesActive()
+    val isRiftIgnitionMode = isRiftIgnitionRulesActive()
     val isBotFluxCoreCarrier =
       isFluxCoreMode &&
         fluxCoreCarrierEntityId.isNotEmpty() &&
@@ -12346,6 +12546,102 @@ class RiftGameEngine(
             fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
           } else {
             bot.weaponAngle = routeAng
+            bot.independentAimActive = false
+          }
+        }
+      }
+
+      // BRAIN 4C: RIFT IGNITION AI (Installers carry/pass through rotating ring gaps to top socket; Interceptors defend chamber & hunt carrier)
+      isRiftIgnitionMode -> {
+        val botIsAttacker = bot.freq == ignitionAttackerFreq
+        val botIsCarrier = ignitionCoreCarrierEntityId == bot.id
+        val coreTargetX = ignitionCoreX
+        val coreTargetY = ignitionCoreY
+        val distToPivot = hypot(bot.x - ignitionPivotX, bot.y - ignitionPivotY)
+
+        fun bestRingGapWaypoint(ringR: Float, ringAngRad: Float): Pair<Float, Float> {
+          var bestX = ignitionPivotX
+          var bestY = ignitionPivotY + ringR
+          var bestScore = Float.MAX_VALUE
+          val twoPiOver3 = (PI.toFloat() * 2f) / 3f
+          for (k in 0 until 3) {
+            val gAng = ringAngRad + k * twoPiOver3
+            val gx = ignitionPivotX + cos(gAng) * ringR
+            val gy = ignitionPivotY + sin(gAng) * ringR
+            if (hypot(gx - arenaCenterX, gy - arenaCenterY) > arenaRadius - 140f) continue
+            val d = hypot(gx - bot.x, gy - bot.y)
+            if (d < bestScore) {
+              bestScore = d
+              bestX = gx
+              bestY = gy
+            }
+          }
+          return bestX to bestY
+        }
+
+        val navGoal: Pair<Float, Float> =
+          if (botIsAttacker) {
+            when {
+              ignitionCoreCarrierEntityId.isEmpty() -> coreTargetX to coreTargetY
+              botIsCarrier -> {
+                when {
+                  distToPivot > ignitionOuterRingRadius + 140f ->
+                    bestRingGapWaypoint(ignitionOuterRingRadius, ignitionOuterRingAngleRad)
+                  distToPivot > ignitionInnerRingRadius + 120f ->
+                    bestRingGapWaypoint(ignitionInnerRingRadius, ignitionInnerRingAngleRad)
+                  else -> ignitionPivotX to ignitionPivotY
+                }
+              }
+              else -> {
+                val allyCarrier = ships.firstOrNull { it.id == ignitionCoreCarrierEntityId }
+                if (allyCarrier != null && hypot(allyCarrier.x - bot.x, allyCarrier.y - bot.y) > 480f) {
+                  allyCarrier.x to allyCarrier.y
+                } else {
+                  ignitionPivotX to ignitionPivotY
+                }
+              }
+            }
+          } else {
+            val carrierShip = ships.firstOrNull { it.id == ignitionCoreCarrierEntityId && it.respawnTimer <= 0f }
+            if (carrierShip != null && (bot.aiLaneRole != 0 || hypot(carrierShip.x - ignitionPivotX, carrierShip.y - ignitionPivotY) < ignitionOuterRingRadius + 240f)) {
+              carrierShip.x to carrierShip.y
+            } else {
+              val guardAng = PI.toFloat() * 0.5f + sin((System.currentTimeMillis() % 16000L) * 0.0004f + bot.aiSeed) * 1.15f
+              val guardR = (ignitionSocketRadius + 280f + (bot.aiLaneRole * 140f)).coerceAtMost(ignitionInnerRingRadius - 160f)
+              (ignitionPivotX + cos(guardAng) * guardR) to (ignitionPivotY + sin(guardAng) * guardR)
+            }
+          }
+
+        val toGoalAng = atan2(navGoal.second - bot.y, navGoal.first - bot.x)
+        val distToGoal = hypot(navGoal.first - bot.x, navGoal.second - bot.y)
+
+        // Low-flux Installer carrier looks for a forward open teammate to hockey-pass the Flux Core
+        if (botIsCarrier && fluxRatio < 0.34f && primaryTarget != null && primaryTargetDist < 420f) {
+          val openMate =
+            ships.firstOrNull {
+              it.id != bot.id &&
+                it.freq == bot.freq &&
+                it.respawnTimer <= 0f &&
+                hypot(it.x - bot.x, it.y - bot.y) in 180f..560f &&
+                hypot(it.x - ignitionPivotX, it.y - ignitionPivotY) < distToPivot
+            }
+          if (openMate != null) {
+            passRiftIgnitionCore(atan2(openMate.y - bot.y, openMate.x - bot.x))
+          }
+        }
+
+        if (incomingThreatAngle != null) {
+          desiredAngle = incomingThreatAngle
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+          }
+        } else {
+          desiredAngle = toGoalAng
+          wantsAfterburner = fluxRatio > 0.52f && distToGoal > 560f
+          if (primaryTarget != null && primaryTargetDist < RiftCalibrationState.botGunFireRange) {
+            fireBotCombatOrdnanceAt(bot, primaryTarget, primaryTargetDist, minFluxRatio = 0.24f)
+          } else {
+            bot.weaponAngle = toGoalAng
             bot.independentAimActive = false
           }
         }
@@ -15682,6 +15978,9 @@ class RiftGameEngine(
 
     // 12. Step FRACTURE Mode: Linked North/South Phase Rifts & Contested Center Flux Ring Hold
     stepFractureMode(rawDt)
+
+    // 13. Step RIFT IGNITION Mode: Best-of-5 • 90s Alternating Attack/Defense • Counter-Rotating Rings • Hockey-Pass Core
+    stepRiftIgnitionMode(dt, rawDt)
   }
 
   /**
@@ -16006,6 +16305,416 @@ class RiftGameEngine(
           else -> fractureHolderFreq != 1
         }
       finishFractureMatch(winningFreq = if (westWon) 0 else 1, destroyedCapacitor = false)
+    }
+  }
+
+  private fun syncRiftIgnitionLandmarkCoordinates() {
+    val cx = arenaCenterX
+    val cy = arenaCenterY
+    val r = arenaRadius.coerceAtLeast(1800f)
+    ignitionPivotX = cx
+    ignitionPivotY = cy - r * 0.62f
+    ignitionStartPadX = cx
+    ignitionStartPadY = cy + r * 0.76f
+    ignitionOuterRingRadius = r * 0.64f
+    ignitionInnerRingRadius = r * 0.34f
+  }
+
+  private fun normalizeAngleSignedRad(rad: Float): Float {
+    val twoPi = (PI * 2.0).toFloat()
+    var a = rad % twoPi
+    if (a > PI.toFloat()) a -= twoPi
+    if (a < -PI.toFloat()) a += twoPi
+    return a
+  }
+
+  internal fun isAngleInIgnitionRingGap(worldAngleRad: Float, ringAngleRad: Float, gapDeg: Float): Boolean {
+    val halfGapRad = (gapDeg * 0.5f) * (PI.toFloat() / 180f)
+    val stepRad = (PI.toFloat() * 2f) / ignitionRingGapCount.toFloat()
+    for (k in 0 until ignitionRingGapCount) {
+      val gapCenter = ringAngleRad + k * stepRad
+      if (kotlin.math.abs(normalizeAngleSignedRad(worldAngleRad - gapCenter)) < halfGapRad) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /**
+   * Returns 1 if `(px, py)` with `entityRadius` hits the Outer Rotating Ring arc wall,
+   * 2 if it hits the Inner Rotating Ring arc wall, or 0 if clear.
+   */
+  internal fun getIgnitionRingArcHitIndex(px: Float, py: Float, entityRadius: Float): Int {
+    val dx = px - ignitionPivotX
+    val dy = py - ignitionPivotY
+    val dist = hypot(dx, dy)
+    val ang = atan2(dy, dx)
+    if (
+      kotlin.math.abs(dist - ignitionOuterRingRadius) <= ignitionOuterRingHalfThickness + entityRadius &&
+        !isAngleInIgnitionRingGap(ang, ignitionOuterRingAngleRad, ignitionOuterRingGapDeg)
+    ) {
+      return 1
+    }
+    if (
+      kotlin.math.abs(dist - ignitionInnerRingRadius) <= ignitionInnerRingHalfThickness + entityRadius &&
+        !isAngleInIgnitionRingGap(ang, ignitionInnerRingAngleRad, ignitionInnerRingGapDeg)
+    ) {
+      return 2
+    }
+    return 0
+  }
+
+  internal fun isIgnitionRingBlocked(px: Float, py: Float, entityRadius: Float): Boolean {
+    if (hypot(px - arenaCenterX, py - arenaCenterY) + entityRadius > arenaRadius - 24f) return true
+    return getIgnitionRingArcHitIndex(px, py, entityRadius) != 0
+  }
+
+  private fun resolveShipAgainstIgnitionRings(ship: ShipEntity) {
+    // 1. Solid outer circular arena containment (zero outer storm wall damage)
+    val dxA = ship.x - arenaCenterX
+    val dyA = ship.y - arenaCenterY
+    val distA = hypot(dxA, dyA)
+    val maxShipR = (arenaRadius - 24f - ship.radius).coerceAtLeast(400f)
+    if (distA > maxShipR) {
+      val outNx = dxA / distA.coerceAtLeast(0.001f)
+      val outNy = dyA / distA.coerceAtLeast(0.001f)
+      ship.x = arenaCenterX + outNx * maxShipR
+      ship.y = arenaCenterY + outNy * maxShipR
+      val preVx = ship.vx
+      val preVy = ship.vy
+      val dotOut = preVx * outNx + preVy * outNy
+      if (dotOut > 0f) {
+        val elast = RiftCalibrationState.wallElasticity
+        ship.vx = (preVx - 2f * dotOut * outNx) * elast
+        ship.vy = (preVy - 2f * dotOut * outNy) * elast
+        triggerWallBounceReaction(ship, -outNx, -outNy, preVx, preVy)
+        if (ship.isLocalPlayer && hypot(ship.vx, ship.vy) > 45f) sfx.playBounce()
+      }
+    }
+    // 2. Counter-rotating Outer & Inner Ring Arc collisions
+    val elast = RiftCalibrationState.wallElasticity
+    for (ringIdx in 0..1) {
+      val ringR = if (ringIdx == 0) ignitionOuterRingRadius else ignitionInnerRingRadius
+      val ringAng = if (ringIdx == 0) ignitionOuterRingAngleRad else ignitionInnerRingAngleRad
+      val halfThick = if (ringIdx == 0) ignitionOuterRingHalfThickness else ignitionInnerRingHalfThickness
+      val gapDeg = if (ringIdx == 0) ignitionOuterRingGapDeg else ignitionInnerRingGapDeg
+      val dx = ship.x - ignitionPivotX
+      val dy = ship.y - ignitionPivotY
+      val dist = hypot(dx, dy).coerceAtLeast(0.001f)
+      val bandHalf = halfThick + ship.radius
+      val radialDelta = dist - ringR
+      if (kotlin.math.abs(radialDelta) < bandHalf) {
+        val ang = atan2(dy, dx)
+        if (!isAngleInIgnitionRingGap(ang, ringAng, gapDeg)) {
+          val sign = if (radialDelta >= 0f) 1f else -1f
+          val nx = (dx / dist) * sign
+          val ny = (dy / dist) * sign
+          val targetDist = ringR + sign * (bandHalf + 1.2f)
+          ship.x = ignitionPivotX + (dx / dist) * targetDist
+          ship.y = ignitionPivotY + (dy / dist) * targetDist
+          val preVx = ship.vx
+          val preVy = ship.vy
+          val dot = preVx * nx + preVy * ny
+          if (dot < 0f) {
+            ship.vx = (preVx - 2f * dot * nx) * elast
+            ship.vy = (preVy - 2f * dot * ny) * elast
+            triggerWallBounceReaction(ship, nx, ny, preVx, preVy)
+            if (ship.isLocalPlayer && hypot(ship.vx, ship.vy) > 45f) sfx.playBounce()
+          }
+        }
+      }
+    }
+  }
+
+  fun resetRiftIgnitionCoreToStartPad(announceReset: Boolean = false) {
+    syncRiftIgnitionLandmarkCoordinates()
+    ignitionCoreX = ignitionStartPadX
+    ignitionCoreY = ignitionStartPadY
+    ignitionCoreVx = 0f
+    ignitionCoreVy = 0f
+    ignitionCoreCarrierEntityId = ""
+    ignitionCorePasserIgnoreId = ""
+    ignitionCorePasserIgnoreSec = 0f
+    if (announceReset && hasJoinedMatch && !isInLobbyStaging) {
+      shockwaves.add(ShockwaveEntity(ignitionStartPadX, ignitionStartPadY, 22f, 180f, Color.parseColor("#FACC15")))
+      sfx.playWarp()
+      onPrizeToast("FLUX CORE RESET TO START PAD")
+    }
+  }
+
+  private fun resetRiftIgnitionMatchState() {
+    syncRiftIgnitionLandmarkCoordinates()
+    ignitionAttackerFreq = 0
+    ignitionRoundNumber = 1
+    ignitionWestRoundWins = 0
+    ignitionEastRoundWins = 0
+    ignitionRoundTimerSec = ignitionRoundDurationSec
+    ignitionOuterRingAngleRad = 0f
+    ignitionInnerRingAngleRad = (PI / 3.0).toFloat()
+    resetRiftIgnitionCoreToStartPad(announceReset = false)
+  }
+
+  /**
+   * Launches the carried Rift Ignition Flux Core along `aimAngleRad` with crisp hockey-pass
+   * impulse (`1350f px/s`) and exponential drag (`decay = 4.2 / s`).
+   */
+  fun passRiftIgnitionCore(aimAngleRad: Float): Boolean {
+    if (!isRiftIgnitionRulesActive()) return false
+    if (ignitionCoreCarrierEntityId.isEmpty()) return false
+    val carrier = ships.firstOrNull { it.id == ignitionCoreCarrierEntityId && it.respawnTimer <= 0f } ?: return false
+    val cosA = cos(aimAngleRad)
+    val sinA = sin(aimAngleRad)
+    val launchOffset = carrier.radius + ignitionCoreOrbRadius + 8f
+    ignitionCoreX = carrier.x + cosA * launchOffset
+    ignitionCoreY = carrier.y + sinA * launchOffset
+    ignitionCoreVx = cosA * ignitionCorePassImpulsePxPerSec
+    ignitionCoreVy = sinA * ignitionCorePassImpulsePxPerSec
+    ignitionCoreCarrierEntityId = ""
+    ignitionCorePasserIgnoreId = carrier.id
+    ignitionCorePasserIgnoreSec = 0.35f
+    if (hasJoinedMatch && !isInLobbyStaging) {
+      sfx.playWarp()
+    }
+    shockwaves.add(ShockwaveEntity(ignitionCoreX, ignitionCoreY, 14f, 96f, Color.parseColor("#00F5D4")))
+    return true
+  }
+
+  private fun repositionShipsForIgnitionRound() {
+    for (s in ships) {
+      if (isInLobbyStaging && s.isLocalPlayer) continue
+      s.respawnTimer = 0f
+      s.deathLingerTimer = 0f
+      s.vx = 0f
+      s.vy = 0f
+      s.flux = s.maxFlux
+      s.empTimer = 0f
+      clearNaniteDebuff(s)
+      val sp = getSkirmishGateSpawnPosition(s.freq)
+      s.x = sp.first
+      s.y = sp.second
+      s.angle = if (s.freq == ignitionAttackerFreq) (-PI.toFloat() * 0.5f) else (PI.toFloat() * 0.5f)
+      s.weaponAngle = s.angle
+      s.phaseShieldTimer = effectiveEmergenceShieldSec(s)
+    }
+  }
+
+  private fun resolveRiftIgnitionRoundWon(winningFreq: Int, installedCore: Boolean) {
+    if (winningFreq == 0) {
+      ignitionWestRoundWins++
+    } else {
+      ignitionEastRoundWins++
+    }
+    bullets.clear()
+    bombs.clear()
+    interdictorBubbles.clear()
+    fluxRegenZones.clear()
+
+    val matchDecided =
+      ignitionWestRoundWins >= ignitionRoundsToWin || ignitionEastRoundWins >= ignitionRoundsToWin
+    if (matchDecided) {
+      val westWon = ignitionWestRoundWins >= ignitionEastRoundWins
+      if (hasJoinedMatch) {
+        val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
+        val winLabel = if (westWon) "WEST SQUAD" else "EAST SQUAD"
+        onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
+        if (localTeamWon) {
+          riftShards += 90L
+          convergencesWon++
+          adjustLocalResonance(32, "RIFT IGNITION WIN")
+          awardPilotXp(bountyKilledXp = 125f, notifyChange = false)
+          onExtraCareerStatsDelta(1L, 0L, 0L, 0L, 0L, 0L)
+          onSyndicateContribution(0L, localPlayer.bounty.toLong(), 1L)
+          val msg =
+            "RIFT IGNITION VICTORY! $winLabel ($ignitionWestRoundWins-$ignitionEastRoundWins) (+90 RIFT SHARDS)"
+          highBountyShutdownBanner = msg
+          highBountyShutdownTimer = 5.0f
+          sfx.playPrize()
+          onPrizeToast(msg)
+          onStatsUpdated()
+        } else {
+          onExtraCareerStatsDelta(1L, 1L, 0L, 0L, 0L, 0L)
+          if (liveResonance >= 200) {
+            adjustLocalResonance(-12, "MATCH LOSS")
+          }
+          val msg = "RIFT IGNITION CONCLUDED — $winLabel WON ($ignitionWestRoundWins-$ignitionEastRoundWins)"
+          highBountyShutdownBanner = msg
+          highBountyShutdownTimer = 4.5f
+          sfx.playWarp()
+          onPrizeToast(msg)
+          onStatsUpdated()
+        }
+      }
+      resetRiftIgnitionMatchState()
+      repositionShipsForIgnitionRound()
+      return
+    }
+
+    // Advance to next round & swap Attackers (Installers) vs Defenders (Interceptors)
+    ignitionRoundNumber++
+    ignitionAttackerFreq = 1 - ignitionAttackerFreq
+    ignitionRoundTimerSec = ignitionRoundDurationSec
+    resetRiftIgnitionCoreToStartPad(announceReset = false)
+    repositionShipsForIgnitionRound()
+
+    if (hasJoinedMatch && !isInLobbyStaging) {
+      val localNowAttacking = localPlayer.freq == ignitionAttackerFreq
+      val roleMsg = if (localNowAttacking) "ATTACK: INSTALL CORE" else "DEFEND: BLOCK CORE"
+      val reason = if (installedCore) "CORE INSTALLED" else "TIME EXPIRED"
+      val msg = "ROUND $ignitionRoundNumber ($reason) — SIDES SWAPPED • $roleMsg"
+      highBountyShutdownBanner = msg
+      highBountyShutdownTimer = 3.5f
+      sfx.playPrize()
+      onPrizeToast(msg)
+    }
+  }
+
+  private fun stepRiftIgnitionMode(dt: Float, rawDt: Float) {
+    if (!isRiftIgnitionRulesActive()) return
+    syncRiftIgnitionLandmarkCoordinates()
+
+    // 1. Advance Counter-Rotating Ring Assemblies (Outer CW +0.055 rad/s, Inner CCW -0.075 rad/s)
+    val twoPi = (PI * 2.0).toFloat()
+    ignitionOuterRingAngleRad = (ignitionOuterRingAngleRad + ignitionOuterRingAngularVelRad * dt) % twoPi
+    ignitionInnerRingAngleRad = (ignitionInnerRingAngleRad + ignitionInnerRingAngularVelRad * dt) % twoPi
+
+    if (ignitionCorePasserIgnoreSec > 0f) {
+      ignitionCorePasserIgnoreSec = max(0f, ignitionCorePasserIgnoreSec - dt)
+      if (ignitionCorePasserIgnoreSec <= 0f) {
+        ignitionCorePasserIgnoreId = ""
+      }
+    }
+
+    // 2. Carried vs. Loose / Passed Flux Core Physics
+    if (ignitionCoreCarrierEntityId.isNotEmpty()) {
+      val carrier = ships.firstOrNull { it.id == ignitionCoreCarrierEntityId }
+      if (carrier == null || carrier.respawnTimer > 0f || carrier.freq != ignitionAttackerFreq) {
+        resetRiftIgnitionCoreToStartPad(announceReset = true)
+      } else {
+        ignitionCoreX = carrier.x
+        ignitionCoreY = carrier.y
+        ignitionCoreVx = 0f
+        ignitionCoreVy = 0f
+        // Physical Carry Only: Installers win round when carrier enters the 220f top Station Installation Core Socket
+        if (hypot(carrier.x - ignitionPivotX, carrier.y - ignitionPivotY) <= ignitionSocketRadius) {
+          shockwaves.add(ShockwaveEntity(ignitionPivotX, ignitionPivotY, 32f, 340f, Color.parseColor("#00F5D4")))
+          resolveRiftIgnitionRoundWon(winningFreq = ignitionAttackerFreq, installedCore = true)
+          return
+        }
+      }
+    } else {
+      // Substep loose/passed Flux Core motion so crisp 1350 px/s passes never tunnel through ring walls
+      val spdBefore = hypot(ignitionCoreVx, ignitionCoreVy)
+      val subSteps = if (spdBefore * dt > 22f) 3 else 1
+      val subDt = dt / subSteps.toFloat()
+      val dragFactor = kotlin.math.exp((-ignitionCoreDragDecayPerSec * subDt).toDouble()).toFloat()
+      val maxCoreBoundR = (arenaRadius - 24f - ignitionCoreOrbRadius).coerceAtLeast(400f)
+
+      for (sub in 0 until subSteps) {
+        ignitionCoreX += ignitionCoreVx * subDt
+        ignitionCoreY += ignitionCoreVy * subDt
+        ignitionCoreVx *= dragFactor
+        ignitionCoreVy *= dragFactor
+
+        // Elastic bounce off outer arena perimeter
+        val dxA = ignitionCoreX - arenaCenterX
+        val dyA = ignitionCoreY - arenaCenterY
+        val distA = hypot(dxA, dyA)
+        if (distA > maxCoreBoundR) {
+          val outNx = dxA / distA.coerceAtLeast(0.001f)
+          val outNy = dyA / distA.coerceAtLeast(0.001f)
+          ignitionCoreX = arenaCenterX + outNx * maxCoreBoundR
+          ignitionCoreY = arenaCenterY + outNy * maxCoreBoundR
+          val dotOut = ignitionCoreVx * outNx + ignitionCoreVy * outNy
+          if (dotOut > 0f) {
+            ignitionCoreVx = (ignitionCoreVx - 2f * dotOut * outNx) * 0.88f
+            ignitionCoreVy = (ignitionCoreVy - 2f * dotOut * outNy) * 0.88f
+          }
+        }
+
+        // Elastic bounce off both counter-rotating ring wall assemblies
+        for (ringIdx in 0..1) {
+          val ringR = if (ringIdx == 0) ignitionOuterRingRadius else ignitionInnerRingRadius
+          val ringAng = if (ringIdx == 0) ignitionOuterRingAngleRad else ignitionInnerRingAngleRad
+          val halfThick = if (ringIdx == 0) ignitionOuterRingHalfThickness else ignitionInnerRingHalfThickness
+          val gapDeg = if (ringIdx == 0) ignitionOuterRingGapDeg else ignitionInnerRingGapDeg
+          val dx = ignitionCoreX - ignitionPivotX
+          val dy = ignitionCoreY - ignitionPivotY
+          val dist = hypot(dx, dy).coerceAtLeast(0.001f)
+          val bandHalf = halfThick + ignitionCoreOrbRadius
+          val radialDelta = dist - ringR
+          if (kotlin.math.abs(radialDelta) < bandHalf) {
+            val ang = atan2(dy, dx)
+            if (!isAngleInIgnitionRingGap(ang, ringAng, gapDeg)) {
+              val sign = if (radialDelta >= 0f) 1f else -1f
+              val nx = (dx / dist) * sign
+              val ny = (dy / dist) * sign
+              val pushDist = ringR + sign * (bandHalf + 2f)
+              ignitionCoreX = ignitionPivotX + (dx / dist) * pushDist
+              ignitionCoreY = ignitionPivotY + (dy / dist) * pushDist
+              val dot = ignitionCoreVx * nx + ignitionCoreVy * ny
+              if (dot < 0f) {
+                ignitionCoreVx = (ignitionCoreVx - 2f * dot * nx) * 0.90f
+                ignitionCoreVy = (ignitionCoreVy - 2f * dot * ny) * 0.90f
+                if (hasJoinedMatch && !isInLobbyStaging) sfx.playBounce()
+              }
+            }
+          }
+        }
+
+        // Physical Carry Only: Loose/passed Flux Core NEVER scores — deflects cleanly off the top Socket rim!
+        val sdx = ignitionCoreX - ignitionPivotX
+        val sdy = ignitionCoreY - ignitionPivotY
+        val sDist = hypot(sdx, sdy)
+        val socketRimR = ignitionSocketRadius + ignitionCoreOrbRadius
+        if (sDist <= socketRimR) {
+          val nx = if (sDist > 0.001f) sdx / sDist else 0f
+          val ny = if (sDist > 0.001f) sdy / sDist else 1f
+          ignitionCoreX = ignitionPivotX + nx * (socketRimR + 4f)
+          ignitionCoreY = ignitionPivotY + ny * (socketRimR + 4f)
+          val dot = ignitionCoreVx * nx + ignitionCoreVy * ny
+          if (dot < 0f) {
+            ignitionCoreVx = (ignitionCoreVx - 2f * dot * nx) * 0.85f
+            ignitionCoreVy = (ignitionCoreVy - 2f * dot * ny) * 0.85f
+          } else if (hypot(ignitionCoreVx, ignitionCoreVy) < 90f) {
+            ignitionCoreVx = nx * 180f
+            ignitionCoreVy = ny * 180f
+          }
+          shockwaves.add(ShockwaveEntity(ignitionCoreX, ignitionCoreY, 12f, 88f, Color.parseColor("#38BDF8")))
+          if (hasJoinedMatch && !isInLobbyStaging) sfx.playBounce()
+        }
+      }
+
+      if (hypot(ignitionCoreVx, ignitionCoreVy) < 8f) {
+        ignitionCoreVx = 0f
+        ignitionCoreVy = 0f
+      }
+
+      // Check Installer pickup of the loose Flux Core
+      for (s in ships) {
+        if (isInLobbyStaging && s.isLocalPlayer) continue
+        if (s.respawnTimer > 0f || s.freq != ignitionAttackerFreq) continue
+        if (s.id == ignitionCorePasserIgnoreId && ignitionCorePasserIgnoreSec > 0f) continue
+        if (hypot(s.x - ignitionCoreX, s.y - ignitionCoreY) <= s.radius + ignitionCoreOrbRadius + 16f) {
+          ignitionCoreCarrierEntityId = s.id
+          ignitionCoreX = s.x
+          ignitionCoreY = s.y
+          ignitionCoreVx = 0f
+          ignitionCoreVy = 0f
+          ignitionCorePasserIgnoreId = ""
+          ignitionCorePasserIgnoreSec = 0f
+          if (s.isLocalPlayer && hasJoinedMatch) {
+            sfx.playPrize()
+            onPrizeToast("FLUX CORE SECURED — CARRY TO NORTH SOCKET OR PASS!")
+          }
+          break
+        }
+      }
+    }
+
+    // 3. Step 90.0s Round Countdown — Defenders win round if timer expires first
+    ignitionRoundTimerSec = max(0f, ignitionRoundTimerSec - rawDt)
+    if (ignitionRoundTimerSec <= 0f) {
+      resolveRiftIgnitionRoundWon(winningFreq = 1 - ignitionAttackerFreq, installedCore = false)
     }
   }
 
@@ -16476,8 +17185,8 @@ class RiftGameEngine(
       }
     }
 
-    // FRACTURE Mode uses static offset North/South Phase Rifts only — never spawn, merge, or respawn random Playfield Rifts
-    if (isFractureRulesActive()) {
+    // FRACTURE & RIFT IGNITION Modes never spawn, merge, or respawn random Playfield Rifts
+    if (isFractureRulesActive() || isRiftIgnitionRulesActive()) {
       if (anomalies.isNotEmpty()) {
         anomalies.clear()
       }
@@ -17966,6 +18675,41 @@ class RiftGameEngine(
           isUrgent = enemyCapPct <= 35,
         )
       )
+    }
+
+    if (isRiftIgnitionRulesActive()) {
+      val localAttacking = localFreq == ignitionAttackerFreq
+      val socketLabel = if (localAttacking) "INSTALL SOCKET" else "DEFEND SOCKET"
+      out.add(
+        OffScreenTacticalTarget(
+          id = "obj_ignition_socket",
+          kind = OffScreenTargetKind.RIFT_CONTROL_POINT,
+          label = socketLabel,
+          worldX = ignitionPivotX,
+          worldY = ignitionPivotY,
+          distanceMeters = (hypot(ignitionPivotX - p.x, ignitionPivotY - p.y) / 10f).roundToInt(),
+          colorHex = if (localAttacking) 0xFF00F5D4L else 0xFFF59E0BL,
+          isUrgent = ignitionCoreCarrierEntityId.isNotEmpty(),
+        )
+      )
+      if (ignitionCoreCarrierEntityId != p.id) {
+        val coreLabel =
+          if (ignitionCoreCarrierEntityId.isEmpty()) "FLUX CORE"
+          else if (localAttacking) "ALLY CARRIER"
+          else "ENEMY CARRIER"
+        out.add(
+          OffScreenTacticalTarget(
+            id = "obj_ignition_core",
+            kind = OffScreenTargetKind.STASIS_ENEMY_BRIG,
+            label = coreLabel,
+            worldX = ignitionCoreX,
+            worldY = ignitionCoreY,
+            distanceMeters = (hypot(ignitionCoreX - p.x, ignitionCoreY - p.y) / 10f).roundToInt(),
+            colorHex = if (ignitionCoreCarrierEntityId.isEmpty()) 0xFFFACC15L else if (localAttacking) 0xFF38BDF8L else 0xFFFB7185L,
+            isUrgent = true,
+          )
+        )
+      }
     }
 
     // 2. Living Allied Ships (skip if already represented as Flux Core carrier)
