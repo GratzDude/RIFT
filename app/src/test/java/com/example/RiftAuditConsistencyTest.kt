@@ -5360,6 +5360,55 @@ class RiftAuditConsistencyTest {
       shipSprite.width > 0 && shipSprite.height > 0,
     )
   }
+
+  @Test
+  fun build248_versionLockstep_andAuthoredShipSprites() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 248", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 248)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #247 badgeLabel must be updated to HUD & SHIP CLARITY",
+      "HUD & SHIP CLARITY",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 247 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #248 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 248 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    val revBefore = RiftSpriteBaker.spriteVisualRevision
+    RiftSpriteBaker.invalidateAllVisualTargets()
+    assertTrue(
+      "invalidateAllVisualTargets must increment spriteVisualRevision",
+      RiftSpriteBaker.spriteVisualRevision > revBefore,
+    )
+
+    val cosmicHullIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    for (hullId in cosmicHullIds) {
+      val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
+      assertTrue(
+        "RiftSpriteBaker.getShipSprite($hullId, isAllied = true) must return a valid non-empty bitmap",
+        bmp.width > 0 && bmp.height > 0,
+      )
+    }
+  }
 }
 
 

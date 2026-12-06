@@ -47,6 +47,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -763,7 +764,9 @@ internal fun DossierRightCareerBay(
     }
   var activeDossierTab by remember { mutableIntStateOf(0) } // 0 = CAREER, 1 = HULLS, 2 = TELEMETRY
   var peakTabIdx by remember { mutableIntStateOf(0) }
-  val allShips = remember(RiftSpriteBaker.customShip9Version) { RiftCodex.getAllTenShips() }
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customShipRev = RiftSpriteBaker.customShip9Version
+  val allShips = remember(spriteRev, customShipRev) { RiftCodex.getAllTenShips() }
   val maxShipResonance =
     remember(allShips, currentUserId, liveResonance, dossierRefreshNonce) {
       (allShips.maxOfOrNull { shipResonanceFor(it.id) } ?: 0).coerceAtLeast(100)
@@ -1235,14 +1238,16 @@ internal fun DossierRightCareerBay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Spinning25dShipWithOrbitingFlux(
-                  shipId = ship.id,
-                  shipSpinDeg = shipSpinDeg,
-                  fluxOrbitRad = fluxOrbitRad,
-                  isCharged = false,
-                  isBestShip = isBest,
-                  sizeDp = 32.dp,
-                )
+                key(ship.id, spriteRev, customShipRev) {
+                  Spinning25dShipWithOrbitingFlux(
+                    shipId = ship.id,
+                    shipSpinDeg = shipSpinDeg,
+                    fluxOrbitRad = fluxOrbitRad,
+                    isCharged = false,
+                    isBestShip = isBest,
+                    sizeDp = 32.dp,
+                  )
+                }
                 Column(
                   modifier = Modifier.weight(1f),
                   verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -3018,7 +3023,9 @@ internal fun SquadronRightPlayfieldShipBay(
     } else {
       if (hasAffiliatedLocalTag) "[$cleanLocalTag] $localCallsign" else localCallsign
     }
-  val targetShipSpec = remember(targetShipId, RiftSpriteBaker.customShip9Version) { RiftCodex.getShipById(targetShipId) }
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customShipRev = RiftSpriteBaker.customShip9Version
+  val targetShipSpec = remember(targetShipId, spriteRev, customShipRev) { RiftCodex.getShipById(targetShipId) }
   val cleanShipTitle = remember(targetShipId, targetShipSpec.name) { cleanDisplayShipTitle(targetShipId, targetShipSpec.name) }
   val canLeaveSquadron = armadaName.isNotBlank() || armadaSlots.size > 1
 
@@ -3089,13 +3096,15 @@ internal fun SquadronRightPlayfieldShipBay(
             )
           }
 
-          Spinning25dShipWithOrbitingFlux(
-            shipId = targetShipId,
-            shipSpinDeg = shipSpinDeg,
-            fluxOrbitRad = fluxOrbitRad,
-            isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
-            sizeDp = if (isTabletDeck) 84.dp else 66.dp,
-          )
+          key(targetShipId, spriteRev, customShipRev) {
+            Spinning25dShipWithOrbitingFlux(
+              shipId = targetShipId,
+              shipSpinDeg = shipSpinDeg,
+              fluxOrbitRad = fluxOrbitRad,
+              isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
+              sizeDp = if (isTabletDeck) 84.dp else 66.dp,
+            )
+          }
 
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -3239,13 +3248,15 @@ internal fun SquadronRightPlayfieldShipBay(
             minHeightDp = if (isTabletDeck) 90.dp else 78.dp,
             testTag = "squadron_slot_card_$slotNum",
             visualContent = { sizeDp ->
-              Spinning25dShipWithOrbitingFlux(
-                shipId = member.shipId.coerceIn(1, 10),
-                shipSpinDeg = shipSpinDeg,
-                fluxOrbitRad = fluxOrbitRad,
-                isCharged = member.isOnline,
-                sizeDp = (sizeDp * 0.86f).coerceAtLeast(32.dp),
-              )
+              key(member.shipId, spriteRev, customShipRev) {
+                Spinning25dShipWithOrbitingFlux(
+                  shipId = member.shipId.coerceIn(1, 10),
+                  shipSpinDeg = shipSpinDeg,
+                  fluxOrbitRad = fluxOrbitRad,
+                  isCharged = member.isOnline,
+                  sizeDp = (sizeDp * 0.86f).coerceAtLeast(32.dp),
+                )
+              }
             },
             onClick = { if (member.isLeader) onTapLeaderSlot() else onTapMemberSlot(member) },
           )
@@ -3769,6 +3780,8 @@ internal fun ConduitSoloTrackRightBay(
   onBackToActiveRifts: () -> Unit,
 ) {
   val completedCount = completedMissionNumbers.size
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customShipRev = RiftSpriteBaker.customShip9Version
   Column(
     modifier = Modifier.fillMaxSize().testTag("conduit_solo_track_right_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -3864,15 +3877,17 @@ internal fun ConduitSoloTrackRightBay(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Spinning25dShipWithOrbitingFlux(
-            shipId = mission.requiredShipId,
-            shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
-            fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
-            isCharged = isCompleted,
-            isBestShip = false,
-            isSelected = isSelected,
-            sizeDp = if (isSelected) 40.dp else 30.dp,
-          )
+          key(mission.requiredShipId, spriteRev, customShipRev) {
+            Spinning25dShipWithOrbitingFlux(
+              shipId = mission.requiredShipId,
+              shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
+              fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
+              isCharged = isCompleted,
+              isBestShip = false,
+              isSelected = isSelected,
+              sizeDp = if (isSelected) 40.dp else 30.dp,
+            )
+          }
           Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -7532,7 +7547,11 @@ internal fun HelmRightCodexBay(
           val crystalIdx = RiftCodex.RIFT_ANOMALIES_CODEX.size
           val crystalSelected = selectedCardIndex == crystalIdx
           val crystalBmp =
-            remember(RiftSpriteBaker.spriteVisualRevision, RiftVisualForgeState.visualRevision) {
+            remember(
+              RiftSpriteBaker.spriteVisualRevision,
+              RiftSpriteBaker.customShip9Version,
+              RiftVisualForgeState.visualRevision,
+            ) {
               RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.CRYSTAL_ASTEROID, 0).asImageBitmap()
             }
           RiftVerticalCard(
@@ -7579,7 +7598,11 @@ internal fun HelmRightCodexBay(
           val stationIdx = RiftCodex.RIFT_ANOMALIES_CODEX.size + 1
           val stationSelected = selectedCardIndex == stationIdx
           val orbitalStationBmp =
-            remember(RiftSpriteBaker.spriteVisualRevision, RiftVisualForgeState.visualRevision) {
+            remember(
+              RiftSpriteBaker.spriteVisualRevision,
+              RiftSpriteBaker.customShip9Version,
+              RiftVisualForgeState.visualRevision,
+            ) {
               RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.ORBITAL_STATION, 0).asImageBitmap()
             }
           RiftVerticalCard(

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 247
+const val CURRENT_RIFT_BUILD_VERSION = 248
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 248,
+      versionTag = "v1.0.248 // BUILD #248",
+      releaseDate = "Dec 6, 2026",
+      headline = "Authored Ship Sprite Color & Outline Preservation, Cache Invalidation & Hangar/Overwatch Reactivity",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True Authored Ship Palettes & Neon Outlines: Removed the SRC_ATOP color-wash overlay previously smeared onto decoded authored ship hulls so every ship keeps its authored colors, central Rift Core, and signature outer outline crisp and intact.",
+          "Clean Sprite Cache Invalidation: Ensured ship sprite and relight caches clear cleanly whenever hub assets initialize or invalidate, advancing visual revisions so stale cached hulls are never reused after asset updates.",
+          "Reactive Hangar & Overwatch Ship Previews: Keyed ship roster tiles, Charged Ship previews, Squadron slots, Conduit ship cards, and Overwatch previews on both spriteVisualRevision and customShip9Version so newly decoded authored ships appear immediately.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 247,
       versionTag = "v1.0.247 // BUILD #247",
       releaseDate = "Dec 6, 2026",
       headline = "Clean Minimap Console, Two-Row Top-Left Telemetry & Hub Pill, and Crisp Authored Ship Sprites",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUD & SHIP CLARITY",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Clean Bottom Minimap Console: Removed the left and right flanking wing pills beside the circular radar minimap so the bottom combat deck stays streamlined with only the circular radar (or the single Flux bar when the minimap is hidden).",
