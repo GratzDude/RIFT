@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 242
+const val CURRENT_RIFT_BUILD_VERSION = 243
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 243,
+      versionTag = "v1.0.243 // BUILD #243",
+      releaseDate = "Dec 6, 2026",
+      headline = "Convergence Ongoing World Join Sync & Authenticated Remote Pilot Identity / Presence",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Ongoing Convergence World Join Sync: Normalized all Convergence sector aliases onto a single canonical sector channel so pilots joining or rejoining an active Convergence arena hydrate directly into the live host world seed, match clock, and active combatants instead of overwriting the sector with a fresh bot wave.",
+          "Authenticated Remote Pilot Identity & Presence Hardening: Matched live remote pilots cleanly by account ID, prevented guest fallback packets from overwriting real pilot callsigns or Syndicate tags, and ensured authenticated non-guest pilots always broadcast their sworn callsign and true Syndicate affiliation (or blank when unaffiliated).",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 242,
       versionTag = "v1.0.242 // BUILD #242",
       releaseDate = "Dec 6, 2026",
       headline = "Seamless Procedural Counter-Rotating Rings in Rift Ignition (Zero Rotating Bitmap Seams or Baked Arrows)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SEAMLESS RINGS",
       accentColorHex = "#38BDF8",
       highlights =
         listOf(

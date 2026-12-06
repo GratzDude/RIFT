@@ -2072,25 +2072,94 @@ fun RiftArenaScreen(
   }
 
   val mergedLivePilots =
-    remember(sectorPilotsState, allOnlineHumansState, blockedPilotUids) {
+    remember(
+      sectorPilotsState,
+      allOnlineHumansState,
+      blockedPilotUids,
+      isGoogleAuthenticated,
+      currentUserId,
+      callsign,
+      syndicateTag,
+    ) {
+      val localAuthenticatedSworn =
+        isGoogleAuthenticated && !localPrefs.isGuestBypassEnabled() && currentUserId.isNotBlank()
+      val localSafeCallsign =
+        callsign.trim().takeIf { it.length >= 2 && !it.equals("GUEST", ignoreCase = true) }
+          ?: localPrefs.getCallsign(currentUserId).trim().takeIf {
+            it.length >= 2 && !it.equals("GUEST", ignoreCase = true)
+          }
+          ?: "PILOT"
+      val localSafeSynTag =
+        localPrefs.sanitizeSyndicateTag(syndicateTag).let { t ->
+          if (t.equals("GUEST", ignoreCase = true) || t in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "" else t
+        }
+      fun normalizeIncomingPilot(raw: LivePilotState, prev: LivePilotState?): LivePilotState {
+        val pUid = raw.userId.trim().ifBlank { raw.id.trim() }
+        val normalizedSector =
+          raw.sectorId.trim().let { sec ->
+            if (sec.isBlank() || sec.equals("NEXUS_LOBBY", ignoreCase = true)) sec.ifBlank { "NEXUS_LOBBY" }
+            else engine.normalizeConvergenceSectorKey(sec)
+          }
+        val rawCall = raw.callsign.trim()
+        val rawCallIsGuest = rawCall.isBlank() || rawCall.equals("GUEST", ignoreCase = true)
+        val prevCall = prev?.callsign?.trim().orEmpty()
+        val prevCallValid = prevCall.isNotBlank() && !prevCall.equals("GUEST", ignoreCase = true)
+        val resolvedCall =
+          when {
+            localAuthenticatedSworn && pUid == currentUserId && rawCallIsGuest -> localSafeCallsign
+            rawCallIsGuest && prevCallValid -> prevCall
+            rawCallIsGuest -> "PILOT"
+            else -> rawCall
+          }
+        val rawSyn = raw.syndicateTag.trim().uppercase(Locale.US)
+        val rawSynIsGuest = rawSyn == "GUEST"
+        val cleanSyn =
+          localPrefs.sanitizeSyndicateTag(rawSyn).let { t ->
+            if (t.equals("GUEST", ignoreCase = true) || t in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "" else t
+          }
+        val prevSyn =
+          localPrefs.sanitizeSyndicateTag(prev?.syndicateTag.orEmpty()).let { t ->
+            if (t.equals("GUEST", ignoreCase = true) || t in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "" else t
+          }
+        val resolvedSyn =
+          when {
+            localAuthenticatedSworn && pUid == currentUserId && rawSynIsGuest -> localSafeSynTag
+            rawSynIsGuest && prevSyn.isNotBlank() -> prevSyn
+            else -> cleanSyn
+          }
+        return if (
+          normalizedSector == raw.sectorId &&
+            resolvedCall == raw.callsign &&
+            resolvedSyn == raw.syndicateTag
+        ) {
+          raw
+        } else {
+          raw.copy(
+            sectorId = normalizedSector,
+            callsign = resolvedCall,
+            syndicateTag = resolvedSyn,
+          )
+        }
+      }
+
       val byUid = linkedMapOf<String, LivePilotState>()
       for (pilot in allOnlineHumansState) {
-        val pUid = pilot.userId.ifEmpty { pilot.id }
+        val pUid = pilot.userId.trim().ifBlank { pilot.id.trim() }
         if (pUid.isBlank() || pUid in blockedPilotUids) continue
-        byUid[pUid] = pilot
+        byUid[pUid] = normalizeIncomingPilot(pilot, byUid[pUid])
       }
       val sectorList = (sectorPilotsState as? UiState.Success)?.data.orEmpty()
       for (pilot in sectorList) {
-        val pUid = pilot.userId.ifEmpty { pilot.id }
+        val pUid = pilot.userId.trim().ifBlank { pilot.id.trim() }
         if (pUid.isBlank() || pUid in blockedPilotUids) continue
         val prev = byUid[pUid]
         if (prev == null) {
-          byUid[pUid] = pilot
+          byUid[pUid] = normalizeIncomingPilot(pilot, null)
         } else {
           val prevMs = prev.updatedAt?.toDate()?.time ?: 0L
           val curMs = pilot.updatedAt?.toDate()?.time ?: 0L
           if (curMs >= prevMs) {
-            byUid[pUid] = pilot
+            byUid[pUid] = normalizeIncomingPilot(pilot, prev)
           }
         }
       }
@@ -2100,7 +2169,7 @@ fun RiftArenaScreen(
   val remoteOnlyLivePilots =
     remember(mergedLivePilots, currentUserId) {
       mergedLivePilots.filter { pilot ->
-        val pUid = pilot.userId.ifEmpty { pilot.id }
+        val pUid = pilot.userId.trim().ifBlank { pilot.id.trim() }
         pUid.isNotBlank() && pUid != currentUserId
       }
     }
@@ -2121,21 +2190,50 @@ fun RiftArenaScreen(
     val p = suspended?.localPlayerSnapshot ?: engine.localPlayer
     val activeLiveMatch =
       suspended != null || (engine.hasJoinedMatch && !engine.isEphemeralPracticeRift)
+    val isAuthenticatedSwornPilot = isGoogleAuthenticated && !localPrefs.isGuestBypassEnabled()
+    val candidateCallsign =
+      if (isAuthenticatedSwornPilot) {
+        listOf(
+          p.callsign.trim(),
+          callsign.trim(),
+          if (currentUserId.isNotBlank()) localPrefs.getCallsign(currentUserId).trim() else "",
+        ).firstOrNull { it.length >= 2 && !it.equals("GUEST", ignoreCase = true) } ?: "PILOT"
+      } else {
+        p.callsign.trim().ifBlank { callsign.trim() }.ifBlank { "PILOT" }
+      }
     val safeCallsign =
-      p.callsign.trim().ifBlank { callsign.trim() }.ifBlank { "PILOT" }.take(24).let {
+      candidateCallsign.take(24).let {
         if (it.length < 2) "PILOT" else it
       }
-    val broadcastSector =
+    val rawBroadcastSector =
       when {
         !queueTargetSector.isNullOrBlank() -> queueTargetSector
         suspended != null -> suspended.sectorTag
         else -> engine.activeMatchSectorTag()
       }
+    val broadcastSector =
+      if (rawBroadcastSector.equals("NEXUS_LOBBY", ignoreCase = true)) {
+        "NEXUS_LOBBY"
+      } else {
+        engine.normalizeConvergenceSectorKey(rawBroadcastSector)
+      }
     if (broadcastSector != lastBroadcastSectorSent) {
       lastBroadcastSectorSent = broadcastSector
       viewModel.setActiveSector(broadcastSector)
     }
-    val cleanLiveSynTag = localPrefs.sanitizeSyndicateTag(p.syndicateTag)
+    val cleanLiveSynTag =
+      localPrefs
+        .sanitizeSyndicateTag(p.syndicateTag.ifBlank { syndicateTag })
+        .let { tag ->
+          if (
+            isAuthenticatedSwornPilot &&
+              (tag.equals("GUEST", ignoreCase = true) || tag in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS)
+          ) {
+            ""
+          } else {
+            tag
+          }
+        }
     val baseBomb =
       p.spec.bombType
         .trim()
@@ -3506,7 +3604,9 @@ fun RiftArenaScreen(
                         syncEquippedCosmeticsToEngine(engine)
                         selectedMode = mode.id
                         localPrefs.setPreferredMode(mode.id)
-                        viewModel.setActiveSector(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
+                        viewModel.setActiveSector(
+                          engine.normalizeConvergenceSectorKey(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
+                        )
                         engine.deployToRankedMode(
                           mode,
                           bracket,
@@ -3516,6 +3616,10 @@ fun RiftArenaScreen(
                         engine.onStatsUpdated()
                         viewModel.setActiveSector(engine.activeMatchSectorTag())
                         engine.updateRemotePilots(mergedLivePilots, currentUserId)
+                        engine.applyCachedOngoingSectorWorldIfPresent(currentUserId)
+                        if (!sectorWorldStateJson.isNullOrBlank()) {
+                          engine.applyRemoteSectorWorldStateJson(sectorWorldStateJson, currentUserId)
+                        }
                         pushLivePilotHeartbeatNow()
                         isNexusShellOpen = false
                         sfx.playPrize()
@@ -3555,7 +3659,9 @@ fun RiftArenaScreen(
                       syncEquippedCosmeticsToEngine(engine)
                       selectedMode = mode.id
                       localPrefs.setPreferredMode(mode.id)
-                      viewModel.setActiveSector(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
+                      viewModel.setActiveSector(
+                        engine.normalizeConvergenceSectorKey(sectorOverride?.takeIf { it.isNotBlank() } ?: mode.id)
+                      )
                       engine.deployToRankedMode(
                         mode,
                         bracket,
@@ -3565,6 +3671,10 @@ fun RiftArenaScreen(
                       engine.onStatsUpdated()
                       viewModel.setActiveSector(engine.activeMatchSectorTag())
                       engine.updateRemotePilots(mergedLivePilots, currentUserId)
+                      engine.applyCachedOngoingSectorWorldIfPresent(currentUserId)
+                      if (!sectorWorldStateJson.isNullOrBlank()) {
+                        engine.applyRemoteSectorWorldStateJson(sectorWorldStateJson, currentUserId)
+                      }
                       pushLivePilotHeartbeatNow()
                       isNexusShellOpen = false
                       sfx.playPrize()
@@ -4365,7 +4475,7 @@ fun RiftArenaScreen(
                     } else {
                       selectedMode = inst.rankedMode.id
                       localPrefs.setPreferredMode(inst.rankedMode.id)
-                      viewModel.setActiveSector(inst.rankedMode.id)
+                      viewModel.setActiveSector(engine.normalizeConvergenceSectorKey(inst.rankedMode.id))
                       engine.deployToRankedMode(
                         inst.rankedMode,
                         targetBracket,
@@ -4376,6 +4486,10 @@ fun RiftArenaScreen(
                     engine.onStatsUpdated()
                     viewModel.setActiveSector(engine.activeMatchSectorTag())
                     engine.updateRemotePilots(mergedLivePilots, currentUserId)
+                    engine.applyCachedOngoingSectorWorldIfPresent(currentUserId)
+                    if (!sectorWorldStateJson.isNullOrBlank()) {
+                      engine.applyRemoteSectorWorldStateJson(sectorWorldStateJson, currentUserId)
+                    }
                     pushLivePilotHeartbeatNow()
                     isNexusShellOpen = false
                     sfx.playPrize()

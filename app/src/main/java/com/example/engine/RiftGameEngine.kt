@@ -3398,21 +3398,32 @@ class RiftGameEngine(
     syncFractureLandmarkCoordinates()
   }
 
+  fun normalizeConvergenceSectorKey(rawSectorId: String): String {
+    val clean = rawSectorId.trim().uppercase(java.util.Locale.US)
+    return when (clean) {
+      "FFA", "CONVERGENCE", "SECTOR_CONVERGENCE", "SECTOR_CONVERGENCE_1", "OPEN" ->
+        RankedGameMode.SECTOR_CONVERGENCE.id
+      else -> clean
+    }
+  }
+
   fun activeMatchSectorTag(): String =
     if (!hasJoinedMatch || isEphemeralPracticeRift) {
       "NEXUS_LOBBY"
     } else {
       currentCustomGame?.let { "CUSTOM_${it.instanceId}" }
-        ?: activeSectorInstanceOverride?.takeIf { it.isNotBlank() }
-        ?: activeRankedMode.id
+        ?: normalizeConvergenceSectorKey(
+          activeSectorInstanceOverride?.takeIf { it.isNotBlank() } ?: activeRankedMode.id
+        )
     }
 
   private fun matchesRankedModeSector(rawSectorId: String, targetMode: RankedGameMode): Boolean {
-    val clean = rawSectorId.trim().uppercase()
+    val clean = rawSectorId.trim().uppercase(java.util.Locale.US)
     if (clean.isEmpty() || clean == "NEXUS_LOBBY" || clean.startsWith("CUSTOM_")) return false
     val mapped =
       when (clean) {
-        "SECTOR_CONVERGENCE", "SECTOR_CONVERGENCE_2", "FFA", "CONVERGENCE" -> RankedGameMode.SECTOR_CONVERGENCE
+        "SECTOR_CONVERGENCE", "SECTOR_CONVERGENCE_1", "SECTOR_CONVERGENCE_2", "FFA", "CONVERGENCE", "OPEN" ->
+          RankedGameMode.SECTOR_CONVERGENCE
         "RIFT_SKIRMISH", "SKIRMISH", "TDM", "3V3", "5V5" -> RankedGameMode.RIFT_SKIRMISH
         "FLUX_CORE", "CORE", "JUGGERNAUT" -> RankedGameMode.FLUX_CORE
         "STASIS_BREACH", "BREACH", "JAILBREAK", "10V10" -> RankedGameMode.STASIS_BREACH
@@ -3425,17 +3436,22 @@ class RiftGameEngine(
     return mapped == targetMode
   }
 
-  private fun canonicalSectorWorldCacheKey(rawSectorId: String): String {
-    val clean = rawSectorId.trim()
-    if (clean.equals("FFA", ignoreCase = true) || clean.equals("SECTOR_CONVERGENCE", ignoreCase = true)) {
-      return RankedGameMode.SECTOR_CONVERGENCE.id
-    }
-    return clean.uppercase(java.util.Locale.US)
+  private fun canonicalSectorWorldCacheKey(rawSectorId: String): String =
+    normalizeConvergenceSectorKey(rawSectorId)
+
+  private fun lookupCachedOngoingSectorWorldJson(rawSectorTag: String): String? {
+    val canonicalTag = canonicalSectorWorldCacheKey(rawSectorTag)
+    return cachedSectorWorldJsonBySector[canonicalTag]
+      ?: cachedSectorWorldJsonBySector[rawSectorTag]
+      ?: if (canonicalTag == RankedGameMode.SECTOR_CONVERGENCE.id) {
+        cachedSectorWorldJsonBySector["FFA"] ?: cachedSectorWorldJsonBySector["CONVERGENCE"]
+      } else {
+        null
+      }
   }
 
   fun matchesCurrentInstanceSector(rawSectorId: String): Boolean {
-    val rawClean = rawSectorId.trim().uppercase(java.util.Locale.US)
-    val clean = if (rawClean == "FFA") RankedGameMode.SECTOR_CONVERGENCE.id else rawClean
+    val clean = normalizeConvergenceSectorKey(rawSectorId)
     if (clean.isEmpty() || clean == "NEXUS_LOBBY") return false
     val myCustom = currentCustomGame
     if (myCustom != null) {
@@ -3657,7 +3673,11 @@ class RiftGameEngine(
     hasJoinedMatch = true
     isInLobbyStaging = false
     currentCustomGame = null
-    activeSectorInstanceOverride = sectorInstanceOverride?.takeIf { it.isNotBlank() }
+    activeSectorInstanceOverride =
+      sectorInstanceOverride
+        ?.takeIf { it.isNotBlank() }
+        ?.let { normalizeConvergenceSectorKey(it) }
+        ?.takeUnless { it == mode.id }
     publicMatchCycleLimitSec = RiftCalibrationState.publicMatchCycleLimitSec
     activeRankedMode = mode
     this.mode = mode.id
@@ -3710,13 +3730,52 @@ class RiftGameEngine(
     reactivePrecipitates.clear()
     reactiveFilaments.clear()
 
-    rebuildRosterForMode(mode.id)
-    spawnLocalPlayerCleanly()
+    val isStandardConvergence = mode == RankedGameMode.SECTOR_CONVERGENCE
+    val cachedConvergenceJson =
+      if (isStandardConvergence) lookupCachedOngoingSectorWorldJson(activeMatchSectorTag()) else null
+    val hasRemoteInConvergence =
+      isStandardConvergence &&
+        (remotePilots.values.any { !it.isLocalPlayer } ||
+          onlineRemoteSectorByUid.any { (uid, sec) ->
+            uid != currentAuthenticatedUid && matchesCurrentInstanceSector(sec)
+          })
+
     sectorJoinedElapsedMs = android.os.SystemClock.elapsedRealtime()
     hasReceivedInitialWorldSnapshotForSector = false
     activeWorldHostUid = ""
     lastWorldSnapshotReceivedElapsedMs = 0L
-    applyCachedOngoingSectorWorldIfPresent()
+
+    val hydratedOngoingConvergence =
+      if (isStandardConvergence && !cachedConvergenceJson.isNullOrBlank()) {
+        if (ships.none { it.isLocalPlayer }) {
+          ships.add(localPlayer)
+        }
+        updateDynamicArenaGeometryForShipCount(20, regenerateObstacles = false)
+        spawnLocalPlayerCleanly()
+        reattachRemotePilotsToRoster()
+        applyCachedOngoingSectorWorldIfPresent()
+      } else {
+        false
+      }
+
+    if (!hydratedOngoingConvergence) {
+      val preserveLiveConvergenceRoster =
+        isStandardConvergence &&
+          hasRemoteInConvergence &&
+          ships.any { !it.isHuman && !it.isLocalPlayer }
+      if (preserveLiveConvergenceRoster) {
+        if (ships.none { it.isLocalPlayer }) {
+          ships.add(localPlayer)
+        }
+        spawnLocalPlayerCleanly()
+        reattachRemotePilotsToRoster()
+      } else {
+        rebuildRosterForMode(mode.id)
+        spawnLocalPlayerCleanly()
+        reattachRemotePilotsToRoster()
+      }
+      applyCachedOngoingSectorWorldIfPresent()
+    }
     isShipLockedForMatch = doesModeLockShipSelection()
     sfx.playWarp()
     val humanCount = getHumanPilotCountForMode(mode)
@@ -5283,12 +5342,17 @@ class RiftGameEngine(
   }
 
   fun updateRemotePilots(states: List<LivePilotState>, currentUid: String) {
+    val cleanCurrentUid = currentUid.trim()
     val liveOnlineUids = mutableSetOf<String>()
     for (st in states) {
-      val uid = st.userId.ifEmpty { st.id }
-      if (uid.isEmpty() || uid == currentUid) continue
+      val uid = st.userId.trim().ifBlank { st.id.trim() }
+      if (uid.isEmpty() || uid == cleanCurrentUid) continue
       liveOnlineUids.add(uid)
-      onlineRemoteSectorByUid[uid] = st.sectorId.ifBlank { "NEXUS_LOBBY" }
+      onlineRemoteSectorByUid[uid] =
+        st.sectorId.trim().ifBlank { "NEXUS_LOBBY" }.let { sec ->
+          if (sec.equals("NEXUS_LOBBY", ignoreCase = true)) "NEXUS_LOBBY"
+          else normalizeConvergenceSectorKey(sec)
+        }
     }
     val offlineUids = onlineRemoteSectorByUid.keys.filter { it !in liveOnlineUids }
     for (off in offlineUids) {
@@ -5305,13 +5369,15 @@ class RiftGameEngine(
       return
     }
 
-    currentAuthenticatedUid = currentUid
+    if (cleanCurrentUid.isNotBlank()) {
+      currentAuthenticatedUid = cleanCurrentUid
+    }
     val activeMatchRemoteUids = mutableSetOf<String>()
     var needsInitialRosterBuild = ships.isEmpty()
 
     for (st in states) {
-      val uid = st.userId.ifEmpty { st.id }
-      if (uid.isEmpty() || uid == currentUid) continue
+      val uid = st.userId.trim().ifBlank { st.id.trim() }
+      if (uid.isEmpty() || uid == cleanCurrentUid) continue
       if (!matchesCurrentInstanceSector(st.sectorId)) continue
 
       activeMatchRemoteUids.add(uid)
@@ -5320,8 +5386,13 @@ class RiftGameEngine(
       val spec = RiftCodex.getShipById(st.shipId.toInt())
       val remoteLiveRes = st.liveResonance.toInt().coerceAtLeast(0)
       val remoteCosmetics = decodeRemoteCosmetics(st.secondaryType, remoteLiveRes)
+      val incomingCallsign = st.callsign.trim()
+      val incomingCallsignIsGuestOrBlank =
+        incomingCallsign.isBlank() || incomingCallsign.equals("GUEST", ignoreCase = true)
+      val incomingSynRaw = st.syndicateTag.trim().uppercase(java.util.Locale.US)
+      val incomingSynIsGuest = incomingSynRaw == "GUEST"
       val cleanRemoteSyn =
-        st.syndicateTag.trim().uppercase().let { raw ->
+        incomingSynRaw.let { raw ->
           if (
             raw in com.example.data.LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS ||
               raw in LEGACY_FOUNDRY_TAGS
@@ -5383,10 +5454,12 @@ class RiftGameEngine(
             (1..99).firstOrNull { f -> ships.none { it.freq == f } }
               ?: (((uid.hashCode() and 0x7FFFFFFF) % 80) + 11)
           }
+        val resolvedCreatedCallsign =
+          if (!incomingCallsignIsGuestOrBlank) incomingCallsign else "PILOT"
         val created =
           ShipEntity(
             id = remoteEntityId,
-            callsign = st.callsign,
+            callsign = resolvedCreatedCallsign,
             syndicateTag = cleanRemoteSyn,
             armadaName = st.armadaName,
             shipId = spec.id,
@@ -5463,8 +5536,14 @@ class RiftGameEngine(
         val kinematicsChanged =
           (kinHash != existing.lastRemoteKinematicsHash) ||
             (serverMs > existing.lastRemoteServerMs && existing.lastRemoteServerMs > 0L)
-        existing.callsign = st.callsign
-        existing.syndicateTag = cleanRemoteSyn
+        if (!incomingCallsignIsGuestOrBlank || existing.callsign.isBlank() || existing.callsign.equals("GUEST", ignoreCase = true)) {
+          existing.callsign = if (!incomingCallsignIsGuestOrBlank) incomingCallsign else "PILOT"
+        }
+        if (!incomingSynIsGuest && !(incomingCallsignIsGuestOrBlank && incomingSynRaw.isBlank())) {
+          existing.syndicateTag = cleanRemoteSyn
+        } else if (existing.syndicateTag.isBlank() || existing.syndicateTag.equals("GUEST", ignoreCase = true)) {
+          existing.syndicateTag = cleanRemoteSyn
+        }
         existing.armadaName = st.armadaName
         if (isTeamBasedRankedMode()) {
           existing.freq = st.freq.toInt().coerceIn(0, 1)
@@ -5692,6 +5771,14 @@ class RiftGameEngine(
     if (needsInitialRosterBuild && (hasJoinedMatch || isHubOverwatchActive)) {
       rebuildRosterForMode(mode)
     }
+    if (
+      hasJoinedMatch &&
+        activeRankedMode == RankedGameMode.SECTOR_CONVERGENCE &&
+        !hasReceivedInitialWorldSnapshotForSector &&
+        remotePilots.isNotEmpty()
+    ) {
+      applyCachedOngoingSectorWorldIfPresent(cleanCurrentUid)
+    }
   }
 
   private fun computeRemoteKinematicsHash(
@@ -5714,22 +5801,24 @@ class RiftGameEngine(
     return h
   }
 
-  private fun applyCachedOngoingSectorWorldIfPresent() {
-    if (!hasJoinedMatch || isEphemeralPracticeRift) return
+  fun applyCachedOngoingSectorWorldIfPresent(currentUidOverride: String = currentAuthenticatedUid): Boolean {
+    if (!hasJoinedMatch || isEphemeralPracticeRift) return false
+    val effectiveUid = currentUidOverride.trim().ifBlank { currentAuthenticatedUid.trim() }
     val rawTag = activeMatchSectorTag()
-    val canonicalTag = canonicalSectorWorldCacheKey(rawTag)
-    val ongoingJson =
-      cachedSectorWorldJsonBySector[canonicalTag]
-        ?: cachedSectorWorldJsonBySector[rawTag]
-        ?: if (canonicalTag == RankedGameMode.SECTOR_CONVERGENCE.id) cachedSectorWorldJsonBySector["FFA"] else null
+    val ongoingJson = lookupCachedOngoingSectorWorldJson(rawTag) ?: return false
+    val snapshotHostUid =
+      runCatching { org.json.JSONObject(ongoingJson).optString("hostUid", "").trim() }.getOrDefault("")
     val hasOtherHumanInSector =
       remotePilots.isNotEmpty() ||
         onlineRemoteSectorByUid.any { (uid, sec) ->
-          uid != currentAuthenticatedUid && matchesCurrentInstanceSector(sec)
-        }
-    if (!ongoingJson.isNullOrBlank() && hasOtherHumanInSector) {
-      applyRemoteSectorWorldStateJson(ongoingJson, currentAuthenticatedUid)
+          uid != effectiveUid && matchesCurrentInstanceSector(sec)
+        } ||
+        (snapshotHostUid.isNotBlank() && snapshotHostUid != effectiveUid)
+    if (hasOtherHumanInSector) {
+      applyRemoteSectorWorldStateJson(ongoingJson, effectiveUid)
+      return true
     }
+    return false
   }
 
   fun isLocalObjectiveHost(currentUid: String): Boolean {

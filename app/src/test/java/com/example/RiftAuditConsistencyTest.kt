@@ -4906,6 +4906,140 @@ class RiftAuditConsistencyTest {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
   }
+
+  @Test
+  fun build243_convergenceOngoingWorldJoin_remotePilotIdentity_andVersionLockstep() {
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+
+    // 1. Canonical Convergence sector alias normalization
+    assertEquals("SECTOR_CONVERGENCE", testEngine.normalizeConvergenceSectorKey("FFA"))
+    assertEquals("SECTOR_CONVERGENCE", testEngine.normalizeConvergenceSectorKey("CONVERGENCE"))
+    assertEquals("SECTOR_CONVERGENCE", testEngine.normalizeConvergenceSectorKey("SECTOR_CONVERGENCE"))
+    assertEquals("SECTOR_CONVERGENCE", testEngine.normalizeConvergenceSectorKey("SECTOR_CONVERGENCE_1"))
+    assertEquals("SECTOR_CONVERGENCE", testEngine.normalizeConvergenceSectorKey("OPEN"))
+
+    // 2. Joining/rejoining an ongoing SECTOR_CONVERGENCE world with a cached host snapshot + remote pilot
+    // must preserve the ongoing arenaSeed, match clock, and active bots instead of resetting to a fresh Safe-Zone wave.
+    val ongoingSeed = 91827364
+    val ongoingSnapshotJson =
+      org.json.JSONObject()
+        .apply {
+          put("sectorId", "SECTOR_CONVERGENCE")
+          put("hostUid", "host_u1")
+          put("arenaSeed", ongoingSeed)
+          put("matchElapsedSec", 185.0)
+          put(
+            "bots",
+            org.json.JSONArray().apply {
+              // Wire format: id|callsign|shipId|freq|x|y|vx|vy|angle*100|flux|bounty|liveRes|respawn*10|brig
+              put("bot_ongoing_alpha|KESTREL|1|12|5400|4100|120|-45|40|920|240|0|0|0")
+              put("bot_ongoing_beta|SPECTRE|4|13|2650|3850|-95|60|210|1040|310|0|0|0")
+            },
+          )
+        }
+        .toString()
+
+    // Seed cache using legacy alias key "FFA" to verify alias normalization during lookup
+    testEngine.cachedSectorWorldJsonBySector["FFA"] = ongoingSnapshotJson
+    testEngine.currentAuthenticatedUid = "joiner_u2"
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+
+    assertEquals(
+      "Joining ongoing Convergence must hydrate cached host arenaSeed",
+      ongoingSeed,
+      testEngine.currentArenaSeed,
+    )
+    assertEquals(
+      "Joining ongoing Convergence must preserve ongoing match clock (~185s)",
+      185f,
+      testEngine.publicMatchDurationSec,
+      1.0f,
+    )
+    assertTrue(
+      "Joining ongoing Convergence must preserve active host bots outside Safe Zone",
+      testEngine.ships.any { it.id == "bot_ongoing_alpha" && hypot(it.x - 5400f, it.y - 4100f) < 5f } &&
+        testEngine.ships.any { it.id == "bot_ongoing_beta" && hypot(it.x - 2650f, it.y - 3850f) < 5f },
+    )
+    assertEquals("SECTOR_CONVERGENCE", testEngine.activeMatchSectorTag())
+
+    // 3. Remote pilot presence matching by userId.ifBlank { id } (excluding local UID) + anti-GUEST overwrite guard
+    val remoteValidHost =
+      com.example.data.LivePilotState(
+        id = "doc_host_u1",
+        userId = "host_u1",
+        callsign = "VANGUARD",
+        syndicateTag = "APX",
+        shipId = 2L,
+        sectorId = "FFA", // legacy alias must still match SECTOR_CONVERGENCE
+        x = 5100.0,
+        y = 4020.0,
+        energy = 1100L,
+        maxEnergy = 1200L,
+      )
+    val remoteUnaffiliated =
+      com.example.data.LivePilotState(
+        id = "solo_u3",
+        userId = "", // blank userId falls back to id
+        callsign = "SOLOIST",
+        syndicateTag = "",
+        shipId = 3L,
+        sectorId = "CONVERGENCE",
+        x = 4900.0,
+        y = 3950.0,
+        energy = 980L,
+        maxEnergy = 1200L,
+      )
+    val selfEcho =
+      com.example.data.LivePilotState(
+        id = "joiner_u2",
+        userId = "joiner_u2",
+        callsign = "LOCAL_SELF",
+        syndicateTag = "OWN",
+        shipId = 1L,
+        sectorId = "SECTOR_CONVERGENCE",
+        x = 4000.0,
+        y = 4000.0,
+      )
+
+    testEngine.updateRemotePilots(listOf(remoteValidHost, remoteUnaffiliated, selfEcho), currentUid = "joiner_u2")
+    assertTrue("Local pilot UID must never be added as a remote ship", testEngine.ships.none { it.id == "remote_joiner_u2" })
+
+    val syncedHost = requireNotNull(testEngine.ships.firstOrNull { it.id == "remote_host_u1" }) { "Remote host matched by userId must exist in ships" }
+    assertEquals("VANGUARD", syncedHost.callsign)
+    assertEquals("APX", syncedHost.syndicateTag)
+
+    val syncedSolo = requireNotNull(testEngine.ships.firstOrNull { it.id == "remote_solo_u3" }) { "Remote pilot matched by id fallback must exist in ships" }
+    assertEquals("SOLOIST", syncedSolo.callsign)
+    assertEquals("", syncedSolo.syndicateTag)
+
+    // Subsequent fallback packet carrying "GUEST" callsign/tag must update kinematics WITHOUT clobbering real identity
+    val degradedGuestFallback =
+      remoteValidHost.copy(
+        callsign = "GUEST",
+        syndicateTag = "GUEST",
+        x = 5180.0,
+        y = 4060.0,
+      )
+    testEngine.updateRemotePilots(listOf(degradedGuestFallback, remoteUnaffiliated), currentUid = "joiner_u2")
+    val afterFallback = requireNotNull(testEngine.ships.firstOrNull { it.id == "remote_host_u1" })
+    assertEquals("GUEST fallback must never overwrite valid callsign", "VANGUARD", afterFallback.callsign)
+    assertEquals("GUEST fallback must never overwrite valid syndicateTag", "APX", afterFallback.syndicateTag)
+    assertEquals("Kinematics target X must still update cleanly", 5180f, afterFallback.netTargetX, 1.0f)
+    assertEquals("Kinematics target Y must still update cleanly", 4060f, afterFallback.netTargetY, 1.0f)
+
+    // 4. Build #243 version lockstep & cumulative Build #1..#243 changelog preservation
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_CODE, com.example.ui.CURRENT_RIFT_BUILD_VERSION)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 243", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 243)
+    assertEquals("Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION", com.example.ui.CURRENT_RIFT_BUILD_VERSION, com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel)
+    assertEquals("Build #242 badgeLabel must be updated to SEAMLESS RINGS", "SEAMLESS RINGS", com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 242 }.badgeLabel)
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    val recordedBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
+    }
+  }
 }
 
 
