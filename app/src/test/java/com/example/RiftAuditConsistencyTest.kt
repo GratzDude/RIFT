@@ -5457,6 +5457,64 @@ class RiftAuditConsistencyTest {
       )
     }
   }
+
+  @Test
+  fun build250_versionLockstep_andRemappedShipSlugs() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 250", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 250)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #249 badgeLabel must be updated to ASSET CLEANUP",
+      "ASSET CLEANUP",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 249 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #250 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 250 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    val expectedSlugs =
+      mapOf(
+        1 to "pulsar",
+        4 to "rift_frame",
+        5 to "eclipse",
+        6 to "orion",
+        7 to "umbra",
+        8 to "solaris",
+        9 to "quasar",
+        10 to "manta",
+      )
+    RiftSpriteBaker.invalidateAllVisualTargets()
+    for ((hullId, expectedSlug) in expectedSlugs) {
+      assertEquals(
+        "Ship ID $hullId must map to remapped slug $expectedSlug",
+        expectedSlug,
+        RiftSpriteBaker.shipSlugForId(hullId),
+      )
+      val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
+      assertTrue(
+        "RiftSpriteBaker.getShipSprite($hullId, isAllied = true) must return a valid non-empty bitmap",
+        bmp.width > 0 && bmp.height > 0,
+      )
+    }
+  }
 }
 
 

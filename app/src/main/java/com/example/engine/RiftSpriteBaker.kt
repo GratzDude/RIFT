@@ -1143,16 +1143,16 @@ object RiftSpriteBaker {
     return normalSpecBmp
   }
 
-  private fun shipSlugForId(shipId: Int): String =
+  internal fun shipSlugForId(shipId: Int): String =
     when (shipId) {
       1 -> "pulsar"
-      4 -> "quasar"
-      5 -> "orion"
-      6 -> "umbra"
-      7 -> "solaris"
-      8 -> "manta"
-      9 -> "eclipse"
-      else -> "rift_frame"
+      4 -> "rift_frame"
+      5 -> "eclipse"
+      6 -> "orion"
+      7 -> "umbra"
+      8 -> "solaris"
+      9 -> "quasar"
+      else -> "manta"
     }
 
   private fun obstacleStyleSlug(type: SpaceObstacleType): String =
@@ -3795,7 +3795,7 @@ object RiftSpriteBaker {
     val slug = shipSlugForId(normalizedShip)
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
     val candidateNames =
-      if (normalizedShip == 10) {
+      if (slug == "rift_frame") {
         listOf("ship_${slug}_3d", "ship_10_3d")
       } else {
         listOf("ship_${slug}_3d")

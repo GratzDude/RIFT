@@ -624,9 +624,9 @@ internal fun Spinning25dShipWithOrbitingFlux(
       previewHaloStyleId != null || previewWarpStyleId != null || previewFinisherId != null
     val hullFraction =
       when {
-        hasCosmeticFx -> 0.58f
-        isCharged -> 0.68f
-        else -> 0.72f
+        hasCosmeticFx -> 0.64f
+        isCharged -> 0.82f
+        else -> 0.85f
       }
     Image(
       bitmap = shipBmp,
@@ -4906,12 +4906,7 @@ private fun OrbitalHubSpatialStage(
                   )
                 },
                 onOpenWeaponCompare = { isPri ->
-                  val staged = if (isPri) comparePrimaryIds else compareSecondaryIds
-                  if (staged.isNotEmpty()) {
-                    openWeaponCompareInOverwatch(isPri)
-                  } else {
-                    openCompareInOverwatch(if (isPri) 1 else 2)
-                  }
+                  openWeaponCompareInOverwatch(isPri)
                 },
                 onOpenFrameRenamePrompt = {
                   frameRenameDraft = activeCustomSlot.customName.ifBlank { activeCustomSlotId }
@@ -8780,7 +8775,6 @@ private fun OverwatchCircularGlassPromptOverlay(
             (prompt.previewHaloStyleId ?: resolveShipHalo(ship.id)).coerceIn(0, 4)
           }
         val isRiftFrameWithActions = ship.id == 10 && !prompt.hideChargeButton
-        val isInCompare = ship.id in compareShipIds
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(false) }
         LaunchedEffect(prompt.previewFinisherTriggerNonce) {
@@ -8999,33 +8993,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
               if (!prompt.hideChargeButton) {
-                val compareSlotIdx = compareShipIds.indexOf(ship.id)
-                Box(
-                  modifier =
-                    Modifier.minimumInteractiveComponentSize()
-                      .heightIn(min = 48.dp)
-                      .cockpitReticleSurface(
-                        accent = if (isInCompare) Color(0xFFFFD700) else Color(0xFF64748B),
-                        isSelected = isInCompare,
-                        drawCornerTicks = isInCompare,
-                        featherAlpha = if (isInCompare) 0.48f else 0.24f,
-                      )
-                      .clickable { onToggleCompareShip(ship.id) }
-                      .padding(horizontal = 6.dp, vertical = 3.dp)
-                      .testTag("overwatch_compare_checkbox"),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = if (compareSlotIdx >= 0) "COMPARE #${compareSlotIdx + 1}" else "+ COMPARE",
-                    color = if (isInCompare) Color(0xFFFFD700) else Color(0xFFCBD5E1),
-                    fontSize = 8.8.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                }
+                Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_compare_checkbox"))
               }
               if (isRiftFrameWithActions) {
                 Box(
@@ -12743,10 +12711,10 @@ private fun resolveWeaponTelemetry(
 private fun OverwatchWeaponInspectView(
   prompt: OverwatchCircularPrompt.WeaponInspect,
   activeCustomSlot: CustomShipLoadoutSlot,
-  comparePrimaryIds: List<String>,
-  compareSecondaryIds: List<String>,
-  onToggleCompareWeapon: (Boolean, String) -> Unit,
-  onOpenWeaponCompare: (Boolean, String?) -> Unit,
+  @Suppress("UNUSED_PARAMETER") comparePrimaryIds: List<String>,
+  @Suppress("UNUSED_PARAMETER") compareSecondaryIds: List<String>,
+  @Suppress("UNUSED_PARAMETER") onToggleCompareWeapon: (Boolean, String) -> Unit,
+  @Suppress("UNUSED_PARAMETER") onOpenWeaponCompare: (Boolean, String?) -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val sourceShip =
@@ -12767,8 +12735,6 @@ private fun OverwatchWeaponInspectView(
     prompt.allowInstall &&
       (if (prompt.isPrimary) activeCustomSlot.primaryArchetype.equals(info.weaponId, ignoreCase = true)
       else activeCustomSlot.secondaryType.equals(info.weaponId, ignoreCase = true))
-  val activeCompareIds = if (prompt.isPrimary) comparePrimaryIds else compareSecondaryIds
-  val isInCompare = activeCompareIds.any { it.equals(info.weaponId, ignoreCase = true) }
 
   val statPairs =
     remember(info) {
@@ -12836,65 +12802,14 @@ private fun OverwatchWeaponInspectView(
       }
     }
 
-    // Compare Checkbox + (In Hangar inspect) quick COMPARE > button
+    // Inline Overwatch compare controls removed; comparison launches via bottom-left Hangar COMPARE pod
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.Center,
     ) {
-      val weaponCompareSlotIdx = activeCompareIds.indexOfFirst { it.equals(info.weaponId, ignoreCase = true) }
-      Box(
-        modifier =
-          Modifier.minimumInteractiveComponentSize()
-            .heightIn(min = 48.dp)
-            .cockpitReticleSurface(
-              accent = if (isInCompare) Color(0xFFFFD700) else Color(0xFF64748B),
-              isSelected = isInCompare,
-              drawCornerTicks = isInCompare,
-              featherAlpha = if (isInCompare) 0.48f else 0.24f,
-            )
-            .clickable { onToggleCompareWeapon(prompt.isPrimary, info.weaponId) }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .testTag("overwatch_weapon_compare_checkbox"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = if (weaponCompareSlotIdx >= 0) "COMPARE #${weaponCompareSlotIdx + 1}" else "+ COMPARE",
-          color = if (isInCompare) Color(0xFFFFD700) else Color(0xFFCBD5E1),
-          fontSize = 9.2.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-      }
+      Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_weapon_compare_checkbox"))
       if (!prompt.allowInstall) {
-        Box(
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .cockpitReticleSurface(
-                accent = Color(0xFFFFD700),
-                isSelected = true,
-                drawCornerTicks = true,
-                featherAlpha = 0.42f,
-              )
-              .clickable { onOpenWeaponCompare(prompt.isPrimary, info.weaponId) }
-              .padding(horizontal = 10.dp, vertical = 4.dp)
-              .testTag("overwatch_weapon_open_compare_btn"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "COMPARE >",
-            color = Color(0xFFFFD700),
-            fontSize = 9.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
-        }
+        Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_weapon_open_compare_btn"))
       }
     }
 

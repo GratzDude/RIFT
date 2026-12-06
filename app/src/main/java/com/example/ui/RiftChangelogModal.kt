@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 249
+const val CURRENT_RIFT_BUILD_VERSION = 250
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 250,
+      versionTag = "v1.0.250 // BUILD #250",
+      releaseDate = "Dec 6, 2026",
+      headline = "Ship Graphic Remap, Bigger Hangar Ship Sprites, 2x Compare Button & Cleaner Overwatch Selection",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Remapped Cosmic Hull Artwork: Updated canonical ship graphic assignments across the 8-hull roster (Pulsar -> pulsar, Quasar -> rift_frame, Orion -> eclipse, Umbra -> orion, Solaris -> umbra, Manta -> solaris, Eclipse -> quasar, Rift Frame -> manta) with full sprite cache invalidation.",
+          "Bigger Hangar Ship Sprites & 2x Compare Pod: Enlarged spinning 2.5D ship previews across the Hangar roster and Charged Ship card, and doubled the footprint and preview icons of the bottom-left COMPARE button while preserving full unclipped visibility on phones and tablets.",
+          "Streamlined Overwatch Inspection: Removed the inline Compare toggle buttons from Overwatch ship and weapon inspection views so hull and weapon telemetry stays uncluttered and comparison launches cleanly from the enlarged Hangar COMPARE pod.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 249,
       versionTag = "v1.0.249 // BUILD #249",
       releaseDate = "Dec 6, 2026",
       headline = "Purge Legacy Skin1 & Duplicate Numbered Ship Drawables, Unify Canonical Ship Slug Resolution & Flush Ship Caches",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "ASSET CLEANUP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Canonical Ship Slug Lookup: Simplified authored ship sprite resolution strictly to ship_<slug>_3d (plus ship_10_3d fallback for Rift Frame) so legacy cyan skin1 drawables can never override the 8 cosmic hulls.",
