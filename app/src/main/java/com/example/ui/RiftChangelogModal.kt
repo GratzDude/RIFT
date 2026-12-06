@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 245
+const val CURRENT_RIFT_BUILD_VERSION = 247
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,41 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 247,
+      versionTag = "v1.0.247 // BUILD #247",
+      releaseDate = "Dec 6, 2026",
+      headline = "Clean Minimap Console, Two-Row Top-Left Telemetry & Hub Pill, and Crisp Authored Ship Sprites",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Bottom Minimap Console: Removed the left and right flanking wing pills beside the circular radar minimap so the bottom combat deck stays streamlined with only the circular radar (or the single Flux bar when the minimap is hidden).",
+          "Two-Row Top-Left Resonance, Hub & Quick Ship Pill: Rebuilt the top-left HUD pill with Live Account Resonance and a cyan-slate Rift Hub button across the top row, stacked cleanly above a second row holding the context-aware Quick Ship Change button, Ship Resonance, and gold Kills/Deaths counter, with the vertical Squadron Flux stack anchored cleanly below.",
+          "Crisp Authored Ship Sprites & Asset Pipeline Guard: Removed the artificial outer rim blur and brightness washout filter from playfield ship sprites so authored neon silhouettes, metallic hulls, and central Rift Cores render at full sharpness, and added a workflow guard to clear any stale density-bucket ship duplicates outside drawable-nodpi.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 246,
+      versionTag = "v1.0.246 // BUILD #246",
+      releaseDate = "Dec 6, 2026",
+      headline = "6-Second Round-End Summary Toast, Skirmish Last-Kill Fix, Stasis Detained Fire Lock, Swarm Core Targeting & Rift Ignition Clarity",
+      badgeLabel = "ROUND TOAST & AI",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "6-Second Round-End Winner & Prep Toast: Added a non-blocking top-center 6.0-second round summary toast across Rift Skirmish, Syndicate Wars, and Rift Ignition showing the winning side, updated series score, and a live countdown to the next round.",
+          "Skirmish Last-Kill Resolution & Clean Round Reset: Fixed Skirmish and Syndicate Wars round checks so eliminating the final living enemy immediately awards the round, clears spectating, and resets all fighters alive for the next round without stalling.",
+          "Stasis Vault Detained Fire Lock & Swarm Core Targeting: Locked primary weapons, secondary ordnance, and ship specials for pilots detained inside a Stasis Vault so allies must breach the Vault Core to free them, and upgraded Swarm Drones to target the nearest active enemy ship, Fracture Capacitor, or Stasis Vault Core.",
+          "Rift Ignition Ring Clarity & Bot Gap Navigation: Added luminous gateway chevrons, Core Socket docking beacons, and a glowing Core Start Pad launch marker in Rift Ignition, upgraded bot AI with 3-step tangential wall-gap avoidance, and balanced Phase Dash while carrying the Ignition Core.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 245,
       versionTag = "v1.0.245 // BUILD #245",
       releaseDate = "Dec 6, 2026",
       headline = "HUD Declutter, Top-Left Hull & Rift Control Pill, Vertical Squadron Flux Stack, Alive Spectate Timer, 1.25x Ship Scale & Flux Ring / Edge Glow Toggles",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUD & 1.25X SCALE",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Top-Left Hull & Rift Control Pill + Leave Rift Confirmation: Added a crisp top-left cockpit pill showing Live Account Resonance, Charged Ship Name, Ship Resonance, a context-aware Quick Ship Change button (visible only when ship switching is unlocked), and a Main Menu button that opens a Leave Rift confirmation dialog before returning to Rift Hub orbit.",

@@ -3814,66 +3814,11 @@ object RiftSpriteBaker {
 
   private fun enhancePlayfieldShipContrast(
     source: Bitmap,
-    isAllied: Boolean,
-    accentColor: Int,
+    @Suppress("UNUSED_PARAMETER") isAllied: Boolean,
+    @Suppress("UNUSED_PARAMETER") accentColor: Int,
   ): Bitmap {
-    val w = source.width
-    val h = source.height
-    if (w <= 0 || h <= 0) return source
-    val enhanced = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(enhanced)
-
-    // 1. Subtle 2.5px team/class silhouette rim-edge pop behind the hull so fighters separate cleanly from deep space
-    val alphaMask = source.extractAlpha()
-    val rimColor =
-      if (isAllied) {
-        val skyR = 56
-        val skyG = 189
-        val skyB = 248
-        val accR = Color.red(accentColor)
-        val accG = Color.green(accentColor)
-        val accB = Color.blue(accentColor)
-        Color.argb(
-          118,
-          (skyR * 0.65f + accR * 0.35f).roundToInt().coerceIn(0, 255),
-          (skyG * 0.65f + accG * 0.35f).roundToInt().coerceIn(0, 255),
-          (skyB * 0.65f + accB * 0.35f).roundToInt().coerceIn(0, 255),
-        )
-      } else {
-        Color.argb(134, 251, 113, 133)
-      }
-    val rimGlowPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        color = rimColor
-        maskFilter = BlurMaskFilter(2.5f, BlurMaskFilter.Blur.OUTER)
-      }
-    canvas.drawBitmap(alphaMask, 0f, 0f, rimGlowPaint)
-    val rimEdgePaint =
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        color = Color.argb((Color.alpha(rimColor) * 0.45f).roundToInt().coerceIn(28, 96), Color.red(rimColor), Color.green(rimColor), Color.blue(rimColor))
-      }
-    canvas.drawBitmap(alphaMask, -1.6f, 0f, rimEdgePaint)
-    canvas.drawBitmap(alphaMask, 1.6f, 0f, rimEdgePaint)
-    canvas.drawBitmap(alphaMask, 0f, -1.6f, rimEdgePaint)
-    canvas.drawBitmap(alphaMask, 0f, 1.6f, rimEdgePaint)
-    alphaMask.recycle()
-
-    // 2. Lift midtone and metallic highlight contrast without washing out hull shadows
-    val contrastMatrix =
-      ColorMatrix(
-        floatArrayOf(
-          1.18f, 0f, 0f, 0f, 10f,
-          0f, 1.18f, 0f, 0f, 10f,
-          0f, 0f, 1.18f, 0f, 10f,
-          0f, 0f, 0f, 1.0f, 0f,
-        ),
-      )
-    val fgPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(contrastMatrix)
-      }
-    canvas.drawBitmap(source, 0f, 0f, fgPaint)
-    return enhanced
+    // Preserve crisp authored neon ship outlines, colors, and central Rift Cores without double-halo blur or washout.
+    return source
   }
 
   private fun tryDecodeAuthoredShipBitmap(

@@ -401,8 +401,20 @@ class RiftAuditConsistencyTest {
     assertTrue("Eliminated ship in Stasis Breach must be captured in Stasis Vault", eastVictim.isInStasisBrig)
     assertEquals("Capturing 1 pilot must scale Vault HP to 16,500", 16500f, engine.getEffectiveBrigReactorMaxHp(0), 0.1f)
 
-    // Detained pilot inside the West Stasis Vault destroys the scaled reactor core at 100% weapon damage
-    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = engine.westBrigGeneratorHp)
+    // Detained pilot inside the West Stasis Vault is weapon-locked and deals 0 damage to the Vault Core
+    val hpBeforeDetainedHit = engine.westBrigGeneratorHp
+    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastVictim, rawDamage = 5000f)
+    assertEquals(
+      "Detained pilot must deal 0 damage to Stasis Vault Reactor Core",
+      hpBeforeDetainedHit,
+      engine.westBrigGeneratorHp,
+      0.1f,
+    )
+    assertTrue("Detained pilot must remain in Stasis Vault after blocked self-breakout attempt", eastVictim.isInStasisBrig)
+
+    // Non-detained allied East rescuer destroys the West Stasis Vault Reactor Core to free detained teammates
+    val eastRescuer = engine.ships.first { it.freq == 1 && !it.isInStasisBrig }
+    engine.damageBrigReactorCore(targetBrigFreq = 0, attacker = eastRescuer, rawDamage = engine.westBrigGeneratorHp)
 
     assertFalse("Destroyed Stasis Vault Reactor Core must release detained pilot", eastVictim.isInStasisBrig)
     assertEquals("Stasis Vault Reactor Core HP must reset to base 14,000f after breach", 14000f, engine.westBrigGeneratorHp, 0.1f)
@@ -5149,6 +5161,204 @@ class RiftAuditConsistencyTest {
     for (b in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
       assertTrue("Changelog must preserve Build #$b", recordedBuilds.contains(b))
     }
+  }
+
+  @Test
+  fun build246_skirmishLastKill_6sRoundToast_stasisDetainedLock_andSwarmCoreTarget() {
+    // 1. Skirmish last-kill immediate round resolution + all ships reset alive + 6.0s round-end toast
+    engine.deployToRankedMode(RankedGameMode.RIFT_SKIRMISH, teamSizeBracket = 3)
+    engine.skirmishReadyCountdownSec = 0f
+    val local = engine.localPlayer
+    local.respawnTimer = 0f
+    local.deathLingerTimer = 0f
+    local.phaseShieldTimer = 0f
+    local.spawnShieldTimer = 0f
+    local.inSafeZone = false
+    local.wasInSafeZone = false
+    local.x = engine.arenaCenterX - 350f
+    local.y = engine.arenaCenterY
+
+    val eastShips = engine.ships.filter { it.freq == 1 }
+    assertTrue("Skirmish must spawn East team ships", eastShips.isNotEmpty())
+    val lastEast = eastShips.first()
+    eastShips.drop(1).forEach { deadEast ->
+      deadEast.respawnTimer = 99f
+      deadEast.deathLingerTimer = 0f
+      deadEast.flux = 0f
+    }
+    lastEast.respawnTimer = 0f
+    lastEast.deathLingerTimer = 0f
+    lastEast.phaseShieldTimer = 0f
+    lastEast.spawnShieldTimer = 0f
+    lastEast.inSafeZone = false
+    lastEast.wasInSafeZone = false
+    lastEast.x = engine.arenaCenterX + 350f
+    lastEast.y = engine.arenaCenterY
+    lastEast.flux = 10f
+
+    engine.bullets.clear()
+    engine.bullets.add(
+      com.example.engine.BulletEntity(
+        ownerId = local.id,
+        ownerCallsign = local.callsign,
+        ownerSyndicateTag = local.syndicateTag,
+        ownerArmadaName = local.armadaName,
+        ownerIsHuman = true,
+        freq = local.freq,
+        x = lastEast.x,
+        y = lastEast.y,
+        vx = 0f,
+        vy = 0f,
+        damage = 250f,
+        bouncesLeft = 0,
+        life = 1.0f,
+        color = 0xFF00F5D4.toInt(),
+      ),
+    )
+    engine.stepSimulation(0.05f)
+
+    assertEquals("Eliminating final East ship must award West round 1 immediately", 1, engine.skirmishWestRoundWins)
+    assertTrue("6.0s round-end toast timer must activate on round end", engine.roundEndBannerTimerSec > 5.0f)
+    assertTrue("Round-end toast title must identify winning side", engine.roundEndSummaryTitle.contains("WEST", ignoreCase = true))
+    assertEquals("Next round number must advance to Round 2", 2, engine.roundEndNextRoundNumber)
+    assertTrue("Next round prep countdown must be active", engine.roundEndNextRoundCountdownSec > 0f)
+    assertTrue(
+      "All fighters must reset alive for the next Skirmish round",
+      engine.ships.all { it.respawnTimer <= 0f && it.flux > 0f },
+    )
+
+    // 2. Stasis Vault detained weapon lock (primary/secondary blocked + 0 Vault Core damage)
+    engine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 3)
+    val sbLocal = engine.localPlayer
+    sbLocal.isInStasisBrig = true
+    sbLocal.respawnTimer = 0f
+    sbLocal.flux = sbLocal.maxFlux
+    engine.bullets.clear()
+    engine.bombs.clear()
+    engine.firePrimaryGun(sbLocal)
+    engine.fireSecondaryBomb(sbLocal)
+    assertTrue("Detained pilot must not fire primary bullets", engine.bullets.isEmpty())
+    assertTrue("Detained pilot must not fire secondary ordnance", engine.bombs.isEmpty())
+
+    // 3. Swarm Drones target & damage enemy Fracture Capacitor when no closer enemy ship is present
+    engine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    val frLocal = engine.localPlayer
+    frLocal.respawnTimer = 0f
+    frLocal.inSafeZone = false
+    engine.ships.filter { it.freq == 1 }.forEach { enemy ->
+      enemy.x = 200f
+      enemy.y = 200f
+      enemy.respawnTimer = 10f
+    }
+    val initialEastCapHp = engine.fractureEastCapacitorHp
+    engine.swarmDrones.clear()
+    engine.swarmDrones.add(
+      com.example.engine.SwarmDroneEntity(
+        id = "test_drone_fracture",
+        ownerId = frLocal.id,
+        ownerCallsign = frLocal.callsign,
+        ownerSyndicateTag = frLocal.syndicateTag,
+        ownerArmadaName = frLocal.armadaName,
+        ownerIsHuman = true,
+        ownerShipLabel = frLocal.spec.name,
+        freq = frLocal.freq,
+        x = engine.fractureEastCapacitorX - engine.fractureCapacitorRadius - 40f,
+        y = engine.fractureEastCapacitorY,
+        vx = 280f,
+        vy = 0f,
+        angle = 0f,
+        damage = 260f,
+      ),
+    )
+    repeat(10) { engine.stepSimulation(0.05f) }
+    assertTrue(
+      "Swarm Drone must home into and damage enemy Fracture Capacitor",
+      engine.fractureEastCapacitorHp < initialEastCapHp,
+    )
+
+    // 4. Swarm Drones owned by a non-detained ally damage enemy Stasis Vault Core
+    engine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 3)
+    val eastAlly = engine.ships.first { it.freq == 1 }
+    eastAlly.isInStasisBrig = false
+    eastAlly.respawnTimer = 0f
+    engine.ships.filter { it.freq == 0 }.forEach { westShip ->
+      westShip.x = 7600f
+      westShip.y = 7600f
+      westShip.respawnTimer = 10f
+    }
+    val initialWestVaultHp = engine.westBrigGeneratorHp
+    engine.swarmDrones.clear()
+    engine.swarmDrones.add(
+      com.example.engine.SwarmDroneEntity(
+        id = "test_drone_stasis_core",
+        ownerId = eastAlly.id,
+        ownerCallsign = eastAlly.callsign,
+        ownerSyndicateTag = eastAlly.syndicateTag,
+        ownerArmadaName = eastAlly.armadaName,
+        ownerIsHuman = false,
+        ownerShipLabel = eastAlly.spec.name,
+        freq = eastAlly.freq,
+        x = engine.westBrigReactorX + engine.stasisJailRadius + 36f,
+        y = engine.westBrigReactorY,
+        vx = -280f,
+        vy = 0f,
+        angle = Math.PI.toFloat(),
+        damage = 260f,
+      ),
+    )
+    repeat(10) { engine.stepSimulation(0.05f) }
+    assertTrue(
+      "Non-detained Swarm Drone must home into and damage enemy Stasis Vault Core",
+      engine.westBrigGeneratorHp < initialWestVaultHp,
+    )
+
+    // 5. Rift Ignition round-end 6.0s summary toast on timer expiry
+    engine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    engine.roundEndBannerTimerSec = 0f
+    engine.ignitionRoundTimerSec = 0.02f
+    engine.stepSimulation(0.05f)
+    assertTrue(
+      "Rift Ignition round conclusion must trigger the 6.0s round-end summary toast",
+      engine.roundEndBannerTimerSec > 5.0f && engine.roundEndSummaryTitle.isNotBlank(),
+    )
+  }
+
+  @Test
+  fun build247_versionLockstep_andRiftSpriteBakerReady() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 247", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 247)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Build #246 changelog entry must be preserved",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 246 },
+    )
+    assertTrue(
+      "Build #247 changelog entry must be preserved",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 247 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    val shipSprite = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+    assertTrue(
+      "RiftSpriteBaker.getShipSprite(1, isAllied = true) must return a valid non-empty bitmap",
+      shipSprite.width > 0 && shipSprite.height > 0,
+    )
   }
 }
 

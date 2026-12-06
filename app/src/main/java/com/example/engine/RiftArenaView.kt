@@ -4200,10 +4200,37 @@ class RiftArenaView(
         canvas.drawArc(arcRect, startDeg, solidSweep, false, anomalyRingPaint)
 
         // Crisp neon bulkhead end-caps framing each open choke gap
-        anomalyRingPaint.strokeWidth = thick + 2f
-        anomalyRingPaint.color = Color.argb(edgeAlpha, trimR, trimG, trimB)
+        anomalyRingPaint.strokeWidth = thick + 4f
+        anomalyRingPaint.color = Color.argb((205 + (45 * pulse).toInt()).coerceIn(180, 255), trimR, trimG, trimB)
         canvas.drawArc(arcRect, startDeg, capSweep, false, anomalyRingPaint)
         canvas.drawArc(arcRect, startDeg + solidSweep - capSweep, capSweep, false, anomalyRingPaint)
+
+        // Bright entry beacon chevrons flanking each open ring choke gap (zero allocations)
+        val gapCenterDeg = ringAngleDeg + (k + 0.5f) * stepDeg
+        val gapCenterRad = Math.toRadians(gapCenterDeg.toDouble()).toFloat()
+        val gx = pivotX + cos(gapCenterRad) * ringR
+        val gy = pivotY + sin(gapCenterRad) * ringR
+        val inX = -cos(gapCenterRad)
+        val inY = -sin(gapCenterRad)
+        val tanX = -sin(gapCenterRad)
+        val tanY = cos(gapCenterRad)
+        val chevAlpha = (165 + (80 * pulse).toInt()).coerceIn(140, 250)
+        anomalyRingPaint.strokeWidth = 4.2f
+        anomalyRingPaint.color = Color.argb(chevAlpha, trimR, trimG, trimB)
+        for (cIdx in 0..1) {
+          val radialShift = if (cIdx == 0) 24f else -24f
+          val tipX = gx + inX * (radialShift + 26f)
+          val tipY = gy + inY * (radialShift + 26f)
+          val wingBaseX = gx + inX * (radialShift - 8f)
+          val wingBaseY = gy + inY * (radialShift - 8f)
+          canvas.drawLine(wingBaseX - tanX * 30f, wingBaseY - tanY * 30f, tipX, tipY, anomalyRingPaint)
+          canvas.drawLine(wingBaseX + tanX * 30f, wingBaseY + tanY * 30f, tipX, tipY, anomalyRingPaint)
+        }
+        anomalyFillPaint.color = Color.argb((120 + (95 * pulse).toInt()).coerceIn(90, 225), 255, 255, 255)
+        val leftGapRad = Math.toRadians((gapCenterDeg - halfGap).toDouble()).toFloat()
+        val rightGapRad = Math.toRadians((gapCenterDeg + halfGap).toDouble()).toFloat()
+        canvas.drawCircle(pivotX + cos(leftGapRad) * ringR, pivotY + sin(leftGapRad) * ringR, 9f, anomalyFillPaint)
+        canvas.drawCircle(pivotX + cos(rightGapRad) * ringR, pivotY + sin(rightGapRad) * ringR, 9f, anomalyFillPaint)
 
         // Crisp neon energy edge highlights along inner & outer ring faces
         anomalyRingPaint.strokeWidth = 3.2f
@@ -4246,62 +4273,86 @@ class RiftArenaView(
       trimB = 212,
     )
 
-    // 3. Top Station Installation Core Socket (220f radius)
+    // 3. Top Station Installation Core Socket (220f radius) with pulsing directional beacon ring
     val sockR = engine.ignitionSocketRadius
-    if (pivotX + sockR + 80f >= viewLeft && pivotX - sockR - 80f <= viewRight &&
-      pivotY + sockR + 80f >= viewTop && pivotY - sockR - 80f <= viewBottom
+    if (pivotX + sockR + 110f >= viewLeft && pivotX - sockR - 110f <= viewRight &&
+      pivotY + sockR + 110f >= viewTop && pivotY - sockR - 110f <= viewBottom
     ) {
       val localAttacking = localShip.freq == engine.ignitionAttackerFreq
       val sR = if (localAttacking) 0 else 245
       val sG = if (localAttacking) 245 else 158
       val sB = if (localAttacking) 212 else 11
-      anomalyFillPaint.color = Color.argb((30 + (22 * pulse).toInt()).coerceIn(22, 65), sR, sG, sB)
+      anomalyFillPaint.color = Color.argb((38 + (28 * pulse).toInt()).coerceIn(28, 76), sR, sG, sB)
       canvas.drawCircle(pivotX, pivotY, sockR, anomalyFillPaint)
-      anomalyRingPaint.strokeWidth = 6.5f
-      anomalyRingPaint.color = Color.argb((175 + (60 * pulse).toInt()).coerceIn(150, 245), sR, sG, sB)
+      // Outer pulsing directional beacon halo
+      val beaconR = sockR + 22f + 16f * pulse
+      anomalyRingPaint.strokeWidth = 3.2f
+      anomalyRingPaint.color = Color.argb((130 - (65 * pulse).toInt()).coerceIn(45, 165), sR, sG, sB)
+      canvas.drawCircle(pivotX, pivotY, beaconR, anomalyRingPaint)
+      // Main high-contrast socket ring
+      anomalyRingPaint.strokeWidth = 8.0f
+      anomalyRingPaint.color = Color.argb((195 + (55 * pulse).toInt()).coerceIn(175, 255), sR, sG, sB)
       canvas.drawCircle(pivotX, pivotY, sockR, anomalyRingPaint)
-      anomalyRingPaint.strokeWidth = 2.4f
-      anomalyRingPaint.color = Color.argb(180, 255, 255, 255)
+      anomalyRingPaint.strokeWidth = 3.0f
+      anomalyRingPaint.color = Color.argb(215, 255, 255, 255)
       arcRect.set(pivotX - sockR * 0.72f, pivotY - sockR * 0.72f, pivotX + sockR * 0.72f, pivotY + sockR * 0.72f)
-      val retSpin = (tSec * 32f) % 360f
+      val retSpin = (tSec * 36f) % 360f
       for (seg in 0 until 4) {
-        canvas.drawArc(arcRect, retSpin + seg * 90f, 44f, false, anomalyRingPaint)
+        canvas.drawArc(arcRect, retSpin + seg * 90f, 48f, false, anomalyRingPaint)
       }
-      anomalyFillPaint.color = Color.argb(145, sR, sG, sB)
-      canvas.drawCircle(pivotX, pivotY, 26f + 6f * pulse, anomalyFillPaint)
+      // Four cardinal docking alignment ticks pointing inward into the Core Socket
+      anomalyRingPaint.strokeWidth = 4.0f
+      anomalyRingPaint.color = Color.argb(210, sR, sG, sB)
+      canvas.drawLine(pivotX, pivotY - sockR + 8f, pivotX, pivotY - sockR * 0.45f, anomalyRingPaint)
+      canvas.drawLine(pivotX, pivotY + sockR - 8f, pivotX, pivotY + sockR * 0.45f, anomalyRingPaint)
+      canvas.drawLine(pivotX - sockR + 8f, pivotY, pivotX - sockR * 0.45f, pivotY, anomalyRingPaint)
+      canvas.drawLine(pivotX + sockR - 8f, pivotY, pivotX + sockR * 0.45f, pivotY, anomalyRingPaint)
+      anomalyFillPaint.color = Color.argb(175, sR, sG, sB)
+      canvas.drawCircle(pivotX, pivotY, 30f + 7f * pulse, anomalyFillPaint)
+      anomalyFillPaint.color = Color.argb(220, 255, 255, 255)
+      canvas.drawCircle(pivotX, pivotY, 12f + 2f * pulse, anomalyFillPaint)
       drawWorldOverheadBanner(
         canvas = canvas,
-        text = if (localAttacking) "INSTALL CORE SOCKET" else "DEFEND CORE SOCKET",
+        text = if (localAttacking) "INSTALL HERE" else "DEFEND SOCKET",
         worldX = pivotX,
-        worldY = pivotY - sockR - 22f,
+        worldY = pivotY - sockR - 26f,
         fillColor = if (localAttacking) Color.parseColor("#00F5D4") else Color.parseColor("#F59E0B"),
         worldScale = curWorldScale,
-        sizeMultiplier = 1.22f,
+        sizeMultiplier = 1.32f,
       )
     }
 
-    // 4. Bottom Flux Core Start / Recovery Pad
+    // 4. Bottom Flux Core Start / Recovery Pad with pulsing gold/cyan beacon & North guidance chevron
     val padX = engine.ignitionStartPadX
     val padY = engine.ignitionStartPadY
-    if (padX + 180f >= viewLeft && padX - 180f <= viewRight &&
-      padY + 180f >= viewTop && padY - 180f <= viewBottom
+    if (padX + 200f >= viewLeft && padX - 200f <= viewRight &&
+      padY + 200f >= viewTop && padY - 200f <= viewBottom
     ) {
-      anomalyFillPaint.color = Color.argb(38, 250, 204, 21)
-      canvas.drawCircle(padX, padY, 96f, anomalyFillPaint)
-      anomalyRingPaint.strokeWidth = 3.5f
-      anomalyRingPaint.color = Color.argb((145 + (55 * pulse).toInt()).coerceIn(120, 220), 250, 204, 21)
-      canvas.drawCircle(padX, padY, 96f, anomalyRingPaint)
-      anomalyRingPaint.strokeWidth = 2.0f
-      anomalyRingPaint.color = Color.argb(165, 56, 189, 248)
-      canvas.drawCircle(padX, padY, 58f, anomalyRingPaint)
+      anomalyFillPaint.color = Color.argb((42 + (24 * pulse).toInt()).coerceIn(32, 74), 250, 204, 21)
+      canvas.drawCircle(padX, padY, 102f, anomalyFillPaint)
+      anomalyRingPaint.strokeWidth = 2.8f
+      anomalyRingPaint.color = Color.argb((125 - (55 * pulse).toInt()).coerceIn(50, 150), 0, 245, 212)
+      canvas.drawCircle(padX, padY, 114f + 10f * pulse, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 4.6f
+      anomalyRingPaint.color = Color.argb((180 + (65 * pulse).toInt()).coerceIn(150, 250), 250, 204, 21)
+      canvas.drawCircle(padX, padY, 100f, anomalyRingPaint)
+      anomalyRingPaint.strokeWidth = 2.6f
+      anomalyRingPaint.color = Color.argb(200, 56, 189, 248)
+      canvas.drawCircle(padX, padY, 62f, anomalyRingPaint)
+      // Directional North launch chevron pointing toward the counter-rotating rings
+      val chevTipY = padY - 128f - 8f * pulse
+      anomalyRingPaint.strokeWidth = 4.5f
+      anomalyRingPaint.color = Color.argb((175 + (70 * pulse).toInt()).coerceIn(150, 250), 0, 245, 212)
+      canvas.drawLine(padX - 28f, chevTipY + 26f, padX, chevTipY, anomalyRingPaint)
+      canvas.drawLine(padX + 28f, chevTipY + 26f, padX, chevTipY, anomalyRingPaint)
       drawWorldOverheadBanner(
         canvas = canvas,
         text = "CORE START PAD",
         worldX = padX,
-        worldY = padY + 122f,
+        worldY = padY + 128f,
         fillColor = Color.parseColor("#FACC15"),
         worldScale = curWorldScale,
-        sizeMultiplier = 1.05f,
+        sizeMultiplier = 1.12f,
       )
     }
 

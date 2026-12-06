@@ -315,16 +315,34 @@ jobs:
                       tag = "AUTO-CUTOUT" if was_cutout else "DIRECT"
                       print(f"Moved loose [{tag}] {entry} -> {out_path}")
 
+          stale_dpi_ships = []
+          res_root = pathlib.Path("app/src/main/res")
+          if res_root.exists():
+              for dpi_dir in sorted(res_root.glob("drawable-*dpi")):
+                  if not dpi_dir.is_dir() or dpi_dir.name == "drawable-nodpi":
+                      continue
+                  for stale_ship in sorted(dpi_dir.glob("ship_*")):
+                      if stale_ship.is_file():
+                          stale_dpi_ships.append(str(stale_ship))
+                          try:
+                              stale_ship.unlink()
+                          except OSError:
+                              pass
+                          print(f"Removed stale density-bucket ship sprite: {stale_ship}")
+
           pathlib.Path("/tmp/rift_asset_zips_to_remove.txt").write_text(
               "\n".join(zips_to_remove), encoding="utf-8"
           )
           pathlib.Path("/tmp/rift_loose_assets_moved.txt").write_text(
               "\n".join(loose_moved), encoding="utf-8"
           )
+          pathlib.Path("/tmp/rift_stale_dpi_ships.txt").write_text(
+              "\n".join(stale_dpi_ships), encoding="utf-8"
+          )
           print(
               f"3D & normal-map asset auto-filer complete: extracted={extracted_count}, "
               f"auto_cutout={auto_cutout_count}, cleanup_zips={len(zips_to_remove)}, "
-              f"loose_moved={len(loose_moved)}, pillow={HAS_PIL}"
+              f"loose_moved={len(loose_moved)}, stale_dpi_ships_removed={len(stale_dpi_ships)}, pillow={HAS_PIL}"
           )
           PY
 
@@ -344,7 +362,15 @@ jobs:
             rm -f /tmp/rift_loose_assets_moved.txt
           fi
 
-          if [ -n "$(git status --porcelain app/src/main/res/drawable-nodpi incoming-assets *.zip *.png *.webp *.jpg *.jpeg 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
+          if [ -s /tmp/rift_stale_dpi_ships.txt ]; then
+            while IFS= read -r sf; do
+              [ -n "$sf" ] || continue
+              git rm -f --ignore-unmatch "$sf" || true
+            done < /tmp/rift_stale_dpi_ships.txt
+            rm -f /tmp/rift_stale_dpi_ships.txt
+          fi
+
+          if [ -n "$(git status --porcelain app/src/main/res incoming-assets *.zip *.png *.webp *.jpg *.jpeg 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A app/src/main/res/drawable-nodpi
