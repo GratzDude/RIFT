@@ -1456,12 +1456,16 @@ fun RiftHudOverlay(
    }
 
    val hideMinimap = RiftCalibrationState.minimapHidden && !uiUnlocked
+   val showBottomFluxBarNow = hideMinimap && (RiftCalibrationState.showBottomFluxBar || uiUnlocked)
    Row(
-    modifier = Modifier.zIndex(3f).padding(bottom = 4.dp).testTag("hud_bottom_flux_bars_row"),
+    modifier =
+     Modifier.zIndex(3f)
+      .padding(bottom = if (showBottomFluxBarNow || !hideMinimap) 4.dp else 0.dp)
+      .testTag("hud_bottom_flux_bars_row"),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
    ) {
-    if (hideMinimap) {
+    if (showBottomFluxBarNow) {
      UnifiedBottomFluxBar(
       flux = player.flux,
       maxFlux = player.maxFlux,
@@ -1473,7 +1477,7 @@ fun RiftHudOverlay(
       textScale = textScale,
       modifier = Modifier.testTag("hud_flux_bar_single"),
      )
-    } else {
+    } else if (!hideMinimap) {
      // Minimap visible: circular radar displays its own plasma Flux ring; omit duplicate horizontal Flux bars.
      Box(modifier = Modifier.size(1.dp).testTag("hud_flux_bar_left"))
      Box(modifier = Modifier.size(1.dp).testTag("hud_flux_bar_right"))

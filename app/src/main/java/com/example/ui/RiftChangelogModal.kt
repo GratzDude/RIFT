@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 253
+const val CURRENT_RIFT_BUILD_VERSION = 254
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 254,
+      versionTag = "v1.0.254 // BUILD #254",
+      releaseDate = "Dec 7, 2026",
+      headline = "Independent Bottom Flux Bar Toggle in Helm Systems for Modular Flux Indicators",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Independent Bottom Flux Bar Toggle: Added a persisted Bottom Flux Bar toggle in Helm Systems (Controls -> HUD Layout & Sizing) so pilots can independently show or hide the unified bottom Flux bar when the minimap is hidden.",
+          "Zero-Height Clean Omission: When the minimap is hidden and the Bottom Flux Bar is toggled off, the bottom Flux bar collapses cleanly to 0dp so pilots can fly with just the circular Ship Flux Ring, Screen-Edge Flux Glow, or any custom combination.",
+          "Full Persistence & Layout Reset: Saved the Bottom Flux Bar preference alongside other HUD toggles and wired it to reset cleanly back to ON whenever HUD layout offsets or all settings are reset.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 253,
       versionTag = "v1.0.253 // BUILD #253",
       releaseDate = "Dec 7, 2026",
       headline = "90% Screen Startup Briefing & Enlarged Hub Guided Tutorial Text",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "SPLASH & GUIDE",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "90% Screen Startup Welcome Briefing: Expanded the startup Quick Pilot Briefing stage to fill roughly 90% of the viewport with centered scrollable content and proportionally enlarged title, kicker, briefing bullets, and Skip / Tutorial buttons for effortless readability on phones and tablets.",

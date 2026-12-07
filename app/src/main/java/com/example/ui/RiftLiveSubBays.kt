@@ -5353,33 +5353,70 @@ internal fun HelmLeftSystemsBay(
             )
           }
 
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .chamferedSciFiPodSurface(
-                  isRightSide = false,
-                  primaryBorder = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
-                  secondaryBorder = Color(0xFF091528),
-                )
-                .clickable {
-                  val next = !minimapHidden
-                  minimapHidden = next
-                  RiftCalibrationState.minimapHidden = next
-                  RiftCalibrationState.savePersistedLayout(context)
-                }
-                .testTag("helm_toggle_minimap_hidden"),
-            contentAlignment = Alignment.Center,
+          val showBottomFluxBar = RiftCalibrationState.showBottomFluxBar
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Text(
-              text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON",
-              color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
-              fontSize = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-            )
+            Box(
+              modifier =
+                Modifier.weight(0.44f)
+                  .minimumInteractiveComponentSize()
+                  .height(48.dp)
+                  .chamferedSciFiPodSurface(
+                    isRightSide = false,
+                    primaryBorder = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .clickable {
+                    val next = !minimapHidden
+                    minimapHidden = next
+                    RiftCalibrationState.minimapHidden = next
+                    RiftCalibrationState.savePersistedLayout(context)
+                  }
+                  .padding(horizontal = 4.dp)
+                  .testTag("helm_toggle_minimap_hidden"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON",
+                color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Box(
+              modifier =
+                Modifier.weight(0.56f)
+                  .minimumInteractiveComponentSize()
+                  .height(48.dp)
+                  .chamferedSciFiPodSurface(
+                    isRightSide = false,
+                    primaryBorder = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF475569),
+                    secondaryBorder = Color(0xFF091528),
+                  )
+                  .clickable {
+                    RiftCalibrationState.showBottomFluxBar = !RiftCalibrationState.showBottomFluxBar
+                    RiftCalibrationState.calibrationRevision++
+                    RiftCalibrationState.savePersistedLayout(context)
+                  }
+                  .padding(horizontal = 4.dp)
+                  .testTag("helm_toggle_bottom_flux_bar"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = if (showBottomFluxBar) "BOTTOM FLUX BAR: ON" else "BOTTOM FLUX BAR: OFF",
+                color = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
 
           Row(

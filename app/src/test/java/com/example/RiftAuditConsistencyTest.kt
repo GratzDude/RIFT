@@ -5634,6 +5634,58 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
     )
   }
+
+  @Test
+  fun build254_versionLockstep_andBottomFluxBarToggle() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 254", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 254)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #253 badgeLabel must be updated to SPLASH & GUIDE",
+      "SPLASH & GUIDE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 253 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #254 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 254 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    RiftCalibrationState.resetLayoutOffsets(ctx)
+    assertTrue("showBottomFluxBar must default to true", RiftCalibrationState.showBottomFluxBar)
+
+    RiftCalibrationState.showBottomFluxBar = false
+    assertFalse("showBottomFluxBar must toggle cleanly to false", RiftCalibrationState.showBottomFluxBar)
+    RiftCalibrationState.savePersistedLayout(ctx)
+
+    RiftCalibrationState.showBottomFluxBar = true
+    RiftCalibrationState.loadPersistedLayout(ctx)
+    assertFalse("showBottomFluxBar=false must restore cleanly from SharedPreferences", RiftCalibrationState.showBottomFluxBar)
+
+    RiftCalibrationState.resetLayoutOffsets(ctx)
+    assertTrue("resetLayoutOffsets must reset showBottomFluxBar back to true", RiftCalibrationState.showBottomFluxBar)
+
+    RiftCalibrationState.showBottomFluxBar = false
+    RiftCalibrationState.resetAll(ctx)
+    assertTrue("resetAll must reset showBottomFluxBar back to true", RiftCalibrationState.showBottomFluxBar)
+  }
 }
 
 

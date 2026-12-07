@@ -120,6 +120,7 @@ object RiftCalibrationState {
   var teamVoicePushToTalk by mutableStateOf(false)
   var showShipFluxRing by mutableStateOf(false)
   var showScreenEdgeFluxGlow by mutableStateOf(false)
+  var showBottomFluxBar by mutableStateOf(true)
   var aliveTeamSpectateDurationSec by mutableFloatStateOf(5.0f)
 
   // Transient live teammate spectate camera state (supports spectating allies while alive or dead)
@@ -1812,6 +1813,7 @@ object RiftCalibrationState {
     teamVoicePushToTalk = prefs.getBoolean("teamVoicePushToTalk", false)
     showShipFluxRing = prefs.getBoolean("showShipFluxRing", false)
     showScreenEdgeFluxGlow = prefs.getBoolean("showScreenEdgeFluxGlow", false)
+    showBottomFluxBar = prefs.getBoolean("showBottomFluxBar", true)
     aliveTeamSpectateDurationSec = prefs.getFloat("aliveTeamSpectateDurationSec", 5.0f).coerceIn(1.0f, 15.0f)
 
     val hiddenCsv = prefs.getString(KEY_HIDDEN_SET, "") ?: ""
@@ -1968,6 +1970,7 @@ object RiftCalibrationState {
     editor.putBoolean("teamVoicePushToTalk", teamVoicePushToTalk)
     editor.putBoolean("showShipFluxRing", showShipFluxRing)
     editor.putBoolean("showScreenEdgeFluxGlow", showScreenEdgeFluxGlow)
+    editor.putBoolean("showBottomFluxBar", showBottomFluxBar)
     editor.putFloat("aliveTeamSpectateDurationSec", aliveTeamSpectateDurationSec.coerceIn(1.0f, 15.0f))
     editor.putString(KEY_HIDDEN_SET, hiddenCalibrationKeys.joinToString(","))
 
@@ -2084,6 +2087,7 @@ object RiftCalibrationState {
     combatArcScale = 1.0f
     showShipFluxRing = false
     showScreenEdgeFluxGlow = false
+    showBottomFluxBar = true
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
 
@@ -2121,6 +2125,7 @@ object RiftCalibrationState {
     minimapHidden = false
     showShipFluxRing = false
     showScreenEdgeFluxGlow = false
+    showBottomFluxBar = true
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
     calibrationRevision++
