@@ -2496,8 +2496,8 @@ class RiftArenaView(
       val lateralScaleY = kotlin.math.abs(cosRoll).coerceAtLeast(0.28f) * drawScale
       val rollSkewY = sinRoll * 0.14f
 
-      // 10a-0. Optional Local-Ship Circular Plasma Flux Ring (Helm Systems toggle) + Crisp Forward Heading Chevron
-      if (s.isLocalPlayer && (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f)) {
+      // 10a-0. Optional Circular Plasma Flux Ring (local ship + allied teammates) + Local Forward Heading Chevron
+      if ((s.isLocalPlayer || isFriendly) && (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f)) {
         val ringAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor else 1.0f
         if (RiftCalibrationState.showShipFluxRing) {
           val fluxPct = (s.flux / s.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -2562,7 +2562,10 @@ class RiftArenaView(
             canvas.drawCircle(tipCx, tipCy, arcW * 0.52f, shipFluxRingTipPaint)
           }
         }
+      }
 
+      if (s.isLocalPlayer && (!isHubOverwatchMode || overwatchLabelAlphaFactor > 0.15f)) {
+        val ringAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor else 1.0f
         val noseX = cos(renderHeadingRad)
         val noseY = sin(renderHeadingRad)
         val perpX = -noseY
@@ -2860,40 +2863,6 @@ class RiftArenaView(
         continue // Skip drawing nametag when projected under HUD buttons so ship names never bleed over MULTI or BRAKE STOP
       }
 
-      // Compact Overhead Allied Flux Micro-Bar above friendly teammates in the 2.5D arena
-      var alliedFluxBarTopShift = 0f
-      if (isFriendly && !s.isLocalPlayer && !isHubOverwatchMode) {
-        val fluxFrac = (s.flux / s.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        val barWidthW = (44f * dpDensity * baseTextScale) / safeWorldScale
-        val barHeightW = (4.8f * dpDensity * baseTextScale) / safeWorldScale
-        val barCenterY = s.y - (44f * shipVisualScale + 5.5f)
-        val barLeft = s.x - barWidthW * 0.5f
-        val barTop = barCenterY - barHeightW * 0.5f
-        val barCorner = (2.2f * dpDensity) / safeWorldScale
-
-        arcRect.set(barLeft, barTop, barLeft + barWidthW, barTop + barHeightW)
-        hudCircleFillPaint.color = Color.argb((215 * (labelAlpha / 255f)).roundToInt().coerceIn(0, 235), 6, 13, 26)
-        canvas.drawRoundRect(arcRect, barCorner, barCorner, hudCircleFillPaint)
-
-        if (fluxFrac > 0.01f) {
-          val fillW = (barWidthW * fluxFrac).coerceAtLeast(barHeightW * 0.5f)
-          arcRect.set(barLeft, barTop, barLeft + fillW, barTop + barHeightW)
-          hudCircleFillPaint.color =
-            when {
-              fluxFrac >= 0.45f -> Color.argb(labelAlpha, 0, 245, 212)
-              fluxFrac >= 0.22f -> Color.argb(labelAlpha, 250, 204, 21)
-              else -> Color.argb(labelAlpha, 251, 113, 133)
-            }
-          canvas.drawRoundRect(arcRect, barCorner, barCorner, hudCircleFillPaint)
-        }
-
-        arcRect.set(barLeft, barTop, barLeft + barWidthW, barTop + barHeightW)
-        anomalyRingPaint.strokeWidth = (1.1f * dpDensity) / safeWorldScale
-        anomalyRingPaint.color = Color.argb((195 * (labelAlpha / 255f)).roundToInt().coerceIn(0, 235), 56, 189, 248)
-        canvas.drawRoundRect(arcRect, barCorner, barCorner, anomalyRingPaint)
-        alliedFluxBarTopShift = barHeightW + (4.2f * dpDensity) / safeWorldScale
-      }
-
       val badgePrefix =
         when {
           !s.isHuman -> "[BOT]"
@@ -2921,7 +2890,7 @@ class RiftArenaView(
       val resonanceColor = if (isHvt) Color.parseColor("#FFD700") else Color.parseColor("#FACC15")
 
       val radialDist = (44f * shipVisualScale + 12f) * RiftCalibrationState.labelDistanceOffset
-      val topRadialDist = radialDist + alliedFluxBarTopShift
+      val topRadialDist = radialDist
 
       val isConsolidated = (RiftCalibrationState.bountyPlacement == LabelPlacement.CONSOLIDATED_TOP ||
         RiftCalibrationState.bountyPlacement == LabelPlacement.CONSOLIDATED_BOTTOM ||

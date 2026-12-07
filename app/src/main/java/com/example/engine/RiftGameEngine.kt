@@ -1016,9 +1016,42 @@ class RiftGameEngine(
   var roundEndBannerTimerSec: Float = 0f
   var roundEndNextRoundCountdownSec: Float = 0f
   var roundEndNextRoundNumber: Int = 0
+  var matchEndSummaryVisible: Boolean = false
+  var matchEndWinnerTitle: String = ""
+  var matchEndScoreSummary: String = ""
+  var matchEndModeTitle: String = ""
+  var matchEndLocalWon: Boolean = false
+  var matchEndPersonalStats: String = ""
+  var matchEndDisplayTimerSec: Float = 0f
   var spectatingTargetShipId: String = ""
   var rivalSyndicateWarTag: String = "BOT"
   var onSyndicateWarFinished: (won: Boolean, trophyDelta: Int) -> Unit = { _, _ -> }
+
+  fun dismissMatchEndSummary() {
+    matchEndSummaryVisible = false
+    matchEndDisplayTimerSec = 0f
+  }
+
+  private fun triggerMatchEndSummary(
+    modeTitle: String,
+    winnerTitle: String,
+    scoreSummary: String,
+    localWon: Boolean,
+    rewardNote: String,
+    personalCaptures: Int? = null,
+  ) {
+    clearRoundEndSummaryBanner()
+    val shipLabel = formatShipLabel(localPlayer)
+    val capturesPart = if (personalCaptures != null) " • CAPTURES $personalCaptures" else ""
+    matchEndModeTitle = modeTitle
+    matchEndWinnerTitle = winnerTitle
+    matchEndScoreSummary = scoreSummary
+    matchEndLocalWon = localWon
+    matchEndPersonalStats =
+      "K/D ${localPlayer.kills}/${localPlayer.deaths}$capturesPart • $shipLabel • $rewardNote"
+    matchEndDisplayTimerSec = 8.0f
+    matchEndSummaryVisible = true
+  }
 
   private fun clearRoundEndSummaryBanner() {
     roundEndSummaryTitle = ""
@@ -2669,6 +2702,9 @@ class RiftGameEngine(
 
     onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
 
+    val cycleModeTitle =
+      if (effectiveModeRules() == RankedGameMode.FLUX_CORE) "FLUX CORE" else "SECTOR CONVERGENCE"
+
     if (topShip != null && (topShip.isLocalPlayer || localPlayer.bounty >= topShip.bounty)) {
       if (presenceRatio > 0.50f) {
         convergencesWon++
@@ -2682,6 +2718,13 @@ class RiftGameEngine(
           "SECTOR CONVERGENCE VICTORY! #1 RESONANCE (${localPlayer.liveResonanceRating} Resonance • $presencePct% PRESENCE) — +100 RIFT SHARDS & NEW FFA MAP!"
         highBountyShutdownBanner = bannerMsg
         highBountyShutdownTimer = 5.5f
+        triggerMatchEndSummary(
+          modeTitle = cycleModeTitle,
+          winnerTitle = "${localPlayer.callsign.uppercase()} CLAIMS #1 RESONANCE",
+          scoreSummary = "${localPlayer.liveResonanceRating} RESONANCE • $presencePct% PRESENCE",
+          localWon = true,
+          rewardNote = "+30 RESONANCE • +100 SHARDS",
+        )
         onPrizeToast(bannerMsg)
       } else {
         onExtraCareerStatsDelta(1L, 0L, 0L, 0L, 0L, 0L)
@@ -2689,6 +2732,13 @@ class RiftGameEngine(
           "SECTOR CONVERGENCE: #1 RESONANCE ACHIEVED, BUT PRESENCE ($presencePct%) <= 50% — NEW FFA MAP GENERATED!"
         highBountyShutdownBanner = bannerMsg
         highBountyShutdownTimer = 4.5f
+        triggerMatchEndSummary(
+          modeTitle = cycleModeTitle,
+          winnerTitle = "${localPlayer.callsign.uppercase()} TOP RESONANCE",
+          scoreSummary = "${localPlayer.liveResonanceRating} RESONANCE • $presencePct% PRESENCE",
+          localWon = false,
+          rewardNote = "PRESENCE <= 50% • NEW ARENA",
+        )
         onPrizeToast(bannerMsg)
       }
     } else {
@@ -2699,6 +2749,13 @@ class RiftGameEngine(
         "SECTOR CONVERGENCE: WINNER $winnerName ($winnerRes Resonance) — PROCEDURAL NEW FFA MAP ONLINE!"
       highBountyShutdownBanner = bannerMsg
       highBountyShutdownTimer = 4.5f
+      triggerMatchEndSummary(
+        modeTitle = cycleModeTitle,
+        winnerTitle = "${winnerName.uppercase()} WINS THE SECTOR",
+        scoreSummary = "TOP RESONANCE $winnerRes • YOUR RESONANCE ${localPlayer.liveResonanceRating}",
+        localWon = false,
+        rewardNote = "NEW PROCEDURAL MAP ONLINE",
+      )
       onPrizeToast(bannerMsg)
     }
 
@@ -3604,6 +3661,7 @@ class RiftGameEngine(
     sectorJoinedElapsedMs = 0L
     resetDeathmatchEscalationAndReadyState()
     clearRoundEndSummaryBanner()
+    dismissMatchEndSummary()
     spectatingTargetShipId = ""
     ships.clear()
     remotePilots.clear()
@@ -11051,11 +11109,25 @@ class RiftGameEngine(
         sfx.playWarp()
         onPrizeToast(defeatTitle)
       }
-      triggerRoundEndSummaryBanner(
-        title = "$winHorizon WINS ${if (isClanWar) "SYNDICATE WAR" else "RIFT SKIRMISH"} ($winScore - $loseScore)",
-        subtitle = "SERIES CONCLUDED • NEW MATCH READY-UP",
-        nextRoundNumber = 1,
-        countdownSec = skirmishReadyCountdownSec.coerceAtLeast(6.0f),
+      val rewardNote =
+        when {
+          localTeamWon && isClanWar -> "+30 RESONANCE • +75 SHARDS • +25 TROPHIES"
+          localTeamWon -> "+30 RESONANCE • +75 SHARDS"
+          isClanWar -> "-15 TROPHIES"
+          liveResonance >= 200 -> "-12 RESONANCE"
+          else -> "RESONANCE PROTECTED"
+        }
+      triggerMatchEndSummary(
+        modeTitle = if (isClanWar) "SYNDICATE WARS" else "RIFT SKIRMISH",
+        winnerTitle =
+          if (isClanWar) {
+            if (localTeamWon) "[${localPlayer.syndicateTag.ifEmpty { "SOLO" }}] WINS" else "[$rivalSyndicateWarTag] WINS"
+          } else {
+            "$winHorizon WINS"
+          },
+        scoreSummary = "FINAL SERIES $winScore - $loseScore",
+        localWon = localTeamWon,
+        rewardNote = rewardNote,
       )
       skirmishRound = 1
       skirmishWestRoundWins = 0
@@ -11174,6 +11246,16 @@ class RiftGameEngine(
       highBountyShutdownBanner = msg
       highBountyShutdownTimer = 5.5f
       sfx.playPrize()
+      triggerMatchEndSummary(
+        modeTitle = if (isClanWar) "SYNDICATE WARS • STASIS BREACH" else "STASIS BREACH",
+        winnerTitle = "$winTeamLabel WINS",
+        scoreSummary =
+          "$westScoreFinal - $eastScoreFinal CAPTURES" +
+            if (isTotalLockdown) " • TOTAL LOCKDOWN" else "",
+        localWon = true,
+        rewardNote = "+30 RESONANCE • +$shardReward SHARDS",
+        personalCaptures = personalCapsFinal,
+      )
       onPrizeToast(msg)
       onStatsUpdated()
     } else {
@@ -11186,13 +11268,23 @@ class RiftGameEngine(
       }
       val msg =
         if (isTotalLockdown) {
-          "TOTAL STASIS LOCKDOWN — $winTeamLabel JAILED ALL PILOTS ($westScoreFinal-$eastScoreFinal CAPTURES)"
+          "TOTAL STASIS LOCKDOWN — $winTeamLabel DETAINED ALL PILOTS ($westScoreFinal-$eastScoreFinal CAPTURES)"
         } else {
           "STASIS BREACH CONCLUDED — $winTeamLabel WON $westScoreFinal-$eastScoreFinal CAPTURES (YOU $personalCapsFinal)"
         }
       highBountyShutdownBanner = msg
       highBountyShutdownTimer = 4.8f
       sfx.playWarp()
+      triggerMatchEndSummary(
+        modeTitle = if (isClanWar) "SYNDICATE WARS • STASIS BREACH" else "STASIS BREACH",
+        winnerTitle = "$winTeamLabel WINS",
+        scoreSummary =
+          "$westScoreFinal - $eastScoreFinal CAPTURES" +
+            if (isTotalLockdown) " • TOTAL LOCKDOWN" else "",
+        localWon = false,
+        rewardNote = if (liveResonance >= 200) "-12 RESONANCE" else "RESONANCE PROTECTED",
+        personalCaptures = personalCapsFinal,
+      )
       onPrizeToast(msg)
       onStatsUpdated()
     }
@@ -13602,6 +13694,12 @@ class RiftGameEngine(
       }
       if (roundEndBannerTimerSec <= 0f) {
         clearRoundEndSummaryBanner()
+      }
+    }
+    if (matchEndSummaryVisible && matchEndDisplayTimerSec > 0f) {
+      matchEndDisplayTimerSec = max(0f, matchEndDisplayTimerSec - rawDt)
+      if (matchEndDisplayTimerSec <= 0f) {
+        dismissMatchEndSummary()
       }
     }
 
@@ -16596,6 +16694,13 @@ class RiftGameEngine(
         highBountyShutdownBanner = msg
         highBountyShutdownTimer = 5.0f
         sfx.playPrize()
+        triggerMatchEndSummary(
+          modeTitle = "FRACTURE",
+          winnerTitle = "$winTeamLabel WINS",
+          scoreSummary = reasonLabel,
+          localWon = true,
+          rewardNote = "+30 RESONANCE • +85 SHARDS",
+        )
         onPrizeToast(msg)
         onStatsUpdated()
       } else {
@@ -16607,6 +16712,13 @@ class RiftGameEngine(
         highBountyShutdownBanner = msg
         highBountyShutdownTimer = 4.5f
         sfx.playWarp()
+        triggerMatchEndSummary(
+          modeTitle = "FRACTURE",
+          winnerTitle = "$winTeamLabel WINS",
+          scoreSummary = reasonLabel,
+          localWon = false,
+          rewardNote = if (liveResonance >= 200) "-12 RESONANCE" else "RESONANCE PROTECTED",
+        )
         onPrizeToast(msg)
         onStatsUpdated()
       }
@@ -17006,12 +17118,9 @@ class RiftGameEngine(
       if (hasJoinedMatch) {
         val localTeamWon = if (localPlayer.freq == 1) !westWon else westWon
         val winLabel = if (westWon) "WEST SQUAD" else "EAST SQUAD"
-        triggerRoundEndSummaryBanner(
-          title = "$winLabel WINS RIFT IGNITION ($ignitionWestRoundWins - $ignitionEastRoundWins)",
-          subtitle = if (installedCore) "FINAL CORE INSTALLED • NEW SERIES" else "DEFENSE HELD • NEW SERIES",
-          nextRoundNumber = 1,
-          countdownSec = 6.0f,
-        )
+        val finalSeriesLine =
+          "FINAL SCORE $ignitionWestRoundWins - $ignitionEastRoundWins • " +
+            if (installedCore) "FINAL CORE INSTALLED" else "DEFENSE HELD"
         onDailyDirectiveEvent(DailyDirectiveMetric.MATCHES_PLAYED, 1, false)
         if (localTeamWon) {
           riftShards += 90L
@@ -17025,6 +17134,13 @@ class RiftGameEngine(
           highBountyShutdownBanner = msg
           highBountyShutdownTimer = 5.0f
           sfx.playPrize()
+          triggerMatchEndSummary(
+            modeTitle = "RIFT IGNITION",
+            winnerTitle = "$winLabel WINS THE SERIES",
+            scoreSummary = finalSeriesLine,
+            localWon = true,
+            rewardNote = "+32 RESONANCE • +90 SHARDS",
+          )
           onPrizeToast(msg)
           onStatsUpdated()
         } else {
@@ -17036,6 +17152,13 @@ class RiftGameEngine(
           highBountyShutdownBanner = msg
           highBountyShutdownTimer = 4.5f
           sfx.playWarp()
+          triggerMatchEndSummary(
+            modeTitle = "RIFT IGNITION",
+            winnerTitle = "$winLabel WINS THE SERIES",
+            scoreSummary = finalSeriesLine,
+            localWon = false,
+            rewardNote = if (liveResonance >= 200) "-12 RESONANCE" else "RESONANCE PROTECTED",
+          )
           onPrizeToast(msg)
           onStatsUpdated()
         }
@@ -17417,6 +17540,13 @@ class RiftGameEngine(
           highBountyShutdownBanner = msg
           highBountyShutdownTimer = 5.0f
           sfx.playPrize()
+          triggerMatchEndSummary(
+            modeTitle = "RIFT CONTROL",
+            winnerTitle = "$winTeamLabel WINS",
+            scoreSummary = "FINAL SCORE ${riftControlWestScore.toInt()} - ${riftControlEastScore.toInt()}",
+            localWon = true,
+            rewardNote = "+30 RESONANCE • +85 SHARDS",
+          )
           onPrizeToast(msg)
           onStatsUpdated()
         } else {
@@ -17429,6 +17559,13 @@ class RiftGameEngine(
           highBountyShutdownBanner = msg
           highBountyShutdownTimer = 4.5f
           sfx.playWarp()
+          triggerMatchEndSummary(
+            modeTitle = "RIFT CONTROL",
+            winnerTitle = "$winTeamLabel WINS",
+            scoreSummary = "FINAL SCORE ${riftControlWestScore.toInt()} - ${riftControlEastScore.toInt()}",
+            localWon = false,
+            rewardNote = if (liveResonance >= 200) "-12 RESONANCE" else "RESONANCE PROTECTED",
+          )
           onPrizeToast(msg)
           onStatsUpdated()
         }

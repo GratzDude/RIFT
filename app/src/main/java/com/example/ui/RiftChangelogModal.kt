@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 251
+const val CURRENT_RIFT_BUILD_VERSION = 252
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 252,
+      versionTag = "v1.0.252 // BUILD #252",
+      releaseDate = "Dec 6, 2026",
+      headline = "Circular Flux Rings on Allied Ships, 1/2-Screen Between-Round Announcements & Match-End Summary Screen",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Circular Allied Flux Rings: Replaced the floating rectangular Flux bar above friendly teammates with the same zero-allocation circular plasma Flux arc ring used on your own ship whenever the Ship Flux Ring setting is enabled.",
+          "Half-Screen Between-Round Announcements: Expanded round-end announcements into a bold centered tactical card displaying the round winner, series scoreline, live next-round countdown, and progress bar while suppressing overlapping top-center banners.",
+          "Dedicated Match-End Summary Screen: Added a full Match-End Summary overlay across Rift Skirmish, Syndicate Wars, Stasis Breach, Rift Control, Fracture, Rift Ignition, Flux Core, and timed Sector Convergence matches showing Victory or Concluded status, final scoreline, personal K/D, ship flown, Live Resonance, and Continue / Rift Hub actions.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 251,
       versionTag = "v1.0.251 // BUILD #251",
       releaseDate = "Dec 6, 2026",
       headline = "Compact Top-Left HUD Pill Fix with Two-Row Live Resonance, Hub, Change Ship, Ship Resonance & Gold K/D",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "COMPACT TOP HUD",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Compact Top-Left HUD Anchoring: Fixed the top-left combat HUD pill so it wraps tightly to its content in the top-left corner instead of stretching across the full width of the screen.",

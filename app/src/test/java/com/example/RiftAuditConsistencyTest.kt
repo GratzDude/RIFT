@@ -5548,6 +5548,59 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
     )
   }
+
+  @Test
+  fun build252_versionLockstep_andMatchEndSummary() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 252", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 252)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #251 badgeLabel must be updated to COMPACT TOP HUD",
+      "COMPACT TOP HUD",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 251 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #252 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 252 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.hasJoinedMatch = true
+    testEngine.isInLobbyStaging = false
+    testEngine.localPlayer.bounty = 9999
+    testEngine.localPlayer.liveResonanceRating = 1400
+    testEngine.publicMatchDurationSec = 100f
+    testEngine.localPlayer.matchPresenceTimeSec = 95f
+    testEngine.concludePublicFfaMatchCycle(forceSimulateWinWithPresence = true)
+
+    assertTrue("Match conclusion must set matchEndSummaryVisible = true", testEngine.matchEndSummaryVisible)
+    assertTrue("Match-end summary must populate winner title", testEngine.matchEndWinnerTitle.isNotBlank())
+    assertTrue("Match-end summary must populate scoreline", testEngine.matchEndScoreSummary.isNotBlank())
+    assertTrue("Match-end summary display timer must be active", testEngine.matchEndDisplayTimerSec > 7.0f)
+
+    testEngine.dismissMatchEndSummary()
+    assertFalse("dismissMatchEndSummary() must reset matchEndSummaryVisible to false", testEngine.matchEndSummaryVisible)
+    assertEquals("dismissMatchEndSummary() must reset matchEndDisplayTimerSec to 0f", 0f, testEngine.matchEndDisplayTimerSec, 0.001f)
+  }
 }
 
 
