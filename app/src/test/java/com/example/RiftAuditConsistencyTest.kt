@@ -5601,6 +5601,39 @@ class RiftAuditConsistencyTest {
     assertFalse("dismissMatchEndSummary() must reset matchEndSummaryVisible to false", testEngine.matchEndSummaryVisible)
     assertEquals("dismissMatchEndSummary() must reset matchEndDisplayTimerSec to 0f", 0f, testEngine.matchEndDisplayTimerSec, 0.001f)
   }
+
+  @Test
+  fun build253_versionLockstep_andStartupTutorialScaling() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 253", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 253)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #252 badgeLabel must be updated to ROUND & MATCH END",
+      "ROUND & MATCH END",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 252 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #253 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 253 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+  }
 }
 
 

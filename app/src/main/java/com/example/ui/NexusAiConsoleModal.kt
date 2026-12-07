@@ -6223,8 +6223,8 @@ private fun OrbitalHubSpatialStage(
             Modifier.align(Alignment.BottomCenter)
               .zIndex(4f)
               .padding(bottom = 8.dp, start = 12.dp, end = 12.dp)
-              .fillMaxWidth(0.76f)
-              .widthIn(min = 320.dp, max = 520.dp),
+              .fillMaxWidth(0.84f)
+              .widthIn(min = 340.dp, max = 640.dp),
           step = hubTutorialStep,
           isTabletDeck = isTabletDeck,
           pulseAlpha = tutorialPulseAlpha,
@@ -6367,8 +6367,8 @@ private fun HubGuidedTutorialCoachmarkCard(
         .testTag("hub_guided_tutorial_card"),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(7.dp),
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -6378,7 +6378,7 @@ private fun HubGuidedTutorialCoachmarkCard(
         Text(
           text = "HUB GUIDE • STEP $step OF 6",
           color = Color(0xFF00F5D4),
-          fontSize = if (isTabletDeck) 11.0.sp else 10.5.sp,
+          fontSize = 12.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           style = TextStyle(shadow = textShadow),
@@ -6411,7 +6411,7 @@ private fun HubGuidedTutorialCoachmarkCard(
       Text(
         text = title,
         color = Color(0xFFFACC15),
-        fontSize = if (isTabletDeck) 15.2.sp else 14.5.sp,
+        fontSize = if (isTabletDeck) 18.5.sp else 17.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -6421,11 +6421,11 @@ private fun HubGuidedTutorialCoachmarkCard(
       Text(
         text = summary,
         color = Color(0xFFF1F5F9),
-        fontSize = if (isTabletDeck) 12.2.sp else 11.8.sp,
-        lineHeight = if (isTabletDeck) 16.2.sp else 15.5.sp,
+        fontSize = if (isTabletDeck) 15.0.sp else 14.0.sp,
+        lineHeight = if (isTabletDeck) 20.5.sp else 19.0.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.SansSerif,
-        maxLines = 4,
+        maxLines = 5,
         overflow = TextOverflow.Ellipsis,
         style = TextStyle(shadow = textShadow),
       )
@@ -6453,7 +6453,7 @@ private fun HubGuidedTutorialCoachmarkCard(
           Text(
             text = if (step == 1) "CLOSE" else "< BACK",
             color = Color(0xFFE2E8F0),
-            fontSize = 10.5.sp,
+            fontSize = 12.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -6480,7 +6480,7 @@ private fun HubGuidedTutorialCoachmarkCard(
             Text(
               text = "SKIP TO FLIGHT >",
               color = Color(0xFF00F5D4),
-              fontSize = 10.5.sp,
+              fontSize = 12.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -6507,7 +6507,7 @@ private fun HubGuidedTutorialCoachmarkCard(
           Text(
             text = if (isFinalStep) "START FLIGHT TRAINING >" else "NEXT >",
             color = if (isFinalStep) Color(0xFF00F5D4) else Color(0xFFFEF08A),
-            fontSize = 10.5.sp,
+            fontSize = 12.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -6557,7 +6557,8 @@ private fun RiftStartupWelcomeOverlay(
   ) {
     Box(
       modifier =
-        Modifier.widthIn(min = 320.dp, max = if (isTabletDeck) 520.dp else 456.dp)
+        Modifier.fillMaxWidth(0.90f)
+          .fillMaxHeight(0.88f)
           .drawBehind {
             val w = size.width
             val h = size.height
@@ -6634,46 +6635,48 @@ private fun RiftStartupWelcomeOverlay(
               cap = StrokeCap.Round,
             )
           }
-          .padding(horizontal = 18.dp, vertical = 14.dp),
+          .padding(horizontal = 24.dp, vertical = 18.dp),
+      contentAlignment = Alignment.Center,
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 12.dp else 10.dp),
       ) {
         Text(
           text = "QUICK PILOT BRIEFING",
           color = Color(0xFFFACC15),
-          fontSize = 9.2.sp,
+          fontSize = if (isTabletDeck) 13.5.sp else 12.5.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 1.2.sp,
+          letterSpacing = 1.3.sp,
           style = TextStyle(shadow = textShadow),
         )
         Text(
           text = "WELCOME TO RIFT",
           color = Color(0xFF00F5D4),
-          fontSize = 15.sp,
+          fontSize = if (isTabletDeck) 24.sp else 22.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 1.1.sp,
+          letterSpacing = 1.2.sp,
           style = TextStyle(shadow = textShadow),
         )
 
         Column(
-          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 10.dp else 8.dp),
         ) {
           bullets.forEach { (lead, body) ->
             Row(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(7.dp),
+              horizontalArrangement = Arrangement.spacedBy(9.dp),
               verticalAlignment = Alignment.Top,
             ) {
               Text(
                 text = "▸",
                 color = Color(0xFF38BDF8),
-                fontSize = if (isTabletDeck) 10.5.sp else 9.6.sp,
+                fontSize = if (isTabletDeck) 15.0.sp else 13.5.sp,
+                lineHeight = if (isTabletDeck) 20.5.sp else 18.5.sp,
                 fontWeight = FontWeight.Black,
                 style = TextStyle(shadow = textShadow),
               )
@@ -6687,8 +6690,8 @@ private fun RiftStartupWelcomeOverlay(
                       append(body)
                     }
                   },
-                fontSize = if (isTabletDeck) 9.8.sp else 9.0.sp,
-                lineHeight = if (isTabletDeck) 13.0.sp else 12.0.sp,
+                fontSize = if (isTabletDeck) 15.0.sp else 13.5.sp,
+                lineHeight = if (isTabletDeck) 20.5.sp else 18.5.sp,
                 fontFamily = FontFamily.SansSerif,
                 style = TextStyle(shadow = textShadow),
               )
@@ -6697,8 +6700,8 @@ private fun RiftStartupWelcomeOverlay(
         }
 
         Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(
@@ -6713,14 +6716,14 @@ private fun RiftStartupWelcomeOverlay(
                   featherAlpha = 0.42f,
                 )
                 .clickable { onSkipWelcome() }
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = 16.dp)
                 .testTag("welcome_btn_skip"),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "SKIP",
               color = Color(0xFFCBD5E1),
-              fontSize = 10.4.sp,
+              fontSize = if (isTabletDeck) 14.0.sp else 13.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               letterSpacing = 1.0.sp,
@@ -6740,14 +6743,14 @@ private fun RiftStartupWelcomeOverlay(
                   featherAlpha = 0.56f,
                 )
                 .clickable { onStartTutorial() }
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = 16.dp)
                 .testTag("welcome_btn_tutorial"),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "TUTORIAL",
               color = Color(0xFF00F5D4),
-              fontSize = 10.4.sp,
+              fontSize = if (isTabletDeck) 14.0.sp else 13.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               letterSpacing = 1.0.sp,

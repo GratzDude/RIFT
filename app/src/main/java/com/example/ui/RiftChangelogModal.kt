@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 252
+const val CURRENT_RIFT_BUILD_VERSION = 253
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 253,
+      versionTag = "v1.0.253 // BUILD #253",
+      releaseDate = "Dec 7, 2026",
+      headline = "90% Screen Startup Briefing & Enlarged Hub Guided Tutorial Text",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "90% Screen Startup Welcome Briefing: Expanded the startup Quick Pilot Briefing stage to fill roughly 90% of the viewport with centered scrollable content and proportionally enlarged title, kicker, briefing bullets, and Skip / Tutorial buttons for effortless readability on phones and tablets.",
+          "Enlarged Hub Guided Tutorial Coachmark: Widened the 6-step Hub Guided Tutorial card within safe viewport margins and scaled up the step indicator, gold headline, 5-line body explanations, and Back / Skip to Flight / Next action button labels on full 48dp touch targets.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 252,
       versionTag = "v1.0.252 // BUILD #252",
       releaseDate = "Dec 6, 2026",
       headline = "Circular Flux Rings on Allied Ships, 1/2-Screen Between-Round Announcements & Match-End Summary Screen",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "ROUND & MATCH END",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Circular Allied Flux Rings: Replaced the floating rectangular Flux bar above friendly teammates with the same zero-allocation circular plasma Flux arc ring used on your own ship whenever the Ship Flux Ring setting is enabled.",
