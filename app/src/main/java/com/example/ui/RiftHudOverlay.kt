@@ -3037,17 +3037,39 @@ private fun CircularRadarMinimap(
    // 3D AGSL Swirling Plasma Flux Ring wrapping the Circular Minimap
    val fluxPct = (p.flux / p.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
    val critFlash = if (fluxPct < 0.20f || p.isIdleDraining) 0.38f + 0.62f * (0.5f + 0.5f * sin((nowMs % 320L) / 320f * 6.28318f)) else 1.0f
-   val ringPrimary = when {
-    p.isIdleDraining || fluxPct < 0.20f -> Color(0xFFEF4444).copy(alpha = critFlash)
-    fluxPct >= 0.70f -> Color(0xFF00F5D4)
-    fluxPct >= 0.35f -> Color(0xFF38BDF8)
-    else -> Color(0xFFF59E0B)
-   }
-   val ringSecondary = when {
-    p.isIdleDraining || fluxPct < 0.20f -> Color(0xFFF97316).copy(alpha = critFlash)
-    fluxPct >= 0.70f -> Color(0xFF38BDF8)
-    fluxPct >= 0.35f -> Color(0xFF10B981)
-    else -> Color(0xFFEF4444)
+   val ringPrimary: Color
+   val ringSecondary: Color
+   when {
+    p.isIdleDraining -> {
+     ringPrimary = Color(0xFFEF4444).copy(alpha = critFlash)
+     ringSecondary = Color(0xFFF97316).copy(alpha = critFlash)
+    }
+    fluxPct >= 0.50f -> {
+     val t = ((fluxPct - 0.50f) / 0.50f).coerceIn(0f, 1f)
+     // Primary: Amber (#F59E0B) -> Emerald Green (#10B981)
+     val pr = (245f + (16f - 245f) * t) / 255f
+     val pg = (158f + (185f - 158f) * t) / 255f
+     val pb = (11f + (129f - 11f) * t) / 255f
+     // Secondary highlight: Amber-Orange (#FBBF24) -> Bright Mint-Cyan (#00F5D4)
+     val sr = (251f + (0f - 251f) * t) / 255f
+     val sg = (191f + (245f - 191f) * t) / 255f
+     val sb = (36f + (212f - 36f) * t) / 255f
+     ringPrimary = Color(red = pr, green = pg, blue = pb, alpha = critFlash)
+     ringSecondary = Color(red = sr, green = sg, blue = sb, alpha = critFlash)
+    }
+    else -> {
+     val t = (fluxPct / 0.50f).coerceIn(0f, 1f)
+     // Primary: Crimson Red (#EF4444) -> Amber (#F59E0B)
+     val pr = (239f + (245f - 239f) * t) / 255f
+     val pg = (68f + (158f - 68f) * t) / 255f
+     val pb = (68f + (11f - 68f) * t) / 255f
+     // Secondary highlight: Orange-Coral (#F97316) -> Gold-Amber (#FBBF24)
+     val sr = (249f + (251f - 249f) * t) / 255f
+     val sg = (115f + (191f - 115f) * t) / 255f
+     val sb = (22f + (36f - 22f) * t) / 255f
+     ringPrimary = Color(red = pr, green = pg, blue = pb, alpha = critFlash)
+     ringSecondary = Color(red = sr, green = sg, blue = sb, alpha = critFlash)
+    }
    }
 
    val trackStrokeW = 5.0.dp.toPx()

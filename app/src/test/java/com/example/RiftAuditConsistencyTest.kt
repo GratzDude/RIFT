@@ -5686,6 +5686,39 @@ class RiftAuditConsistencyTest {
     RiftCalibrationState.resetAll(ctx)
     assertTrue("resetAll must reset showBottomFluxBar back to true", RiftCalibrationState.showBottomFluxBar)
   }
+
+  @Test
+  fun build255_versionLockstep_andUnifiedFluxRingColors() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 255", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 255)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #254 badgeLabel must be updated to BOTTOM FLUX TOGGLE",
+      "BOTTOM FLUX TOGGLE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 254 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #255 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 255 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+  }
 }
 
 

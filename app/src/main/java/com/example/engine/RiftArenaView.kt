@@ -2523,21 +2523,31 @@ class RiftArenaView(
             val sG: Int
             val sB: Int
             when {
-              s.isIdleDraining || fluxPct < 0.20f -> {
+              s.isIdleDraining -> {
                 pR = 239; pG = 68; pB = 68
                 sR = 249; sG = 115; sB = 22
               }
-              fluxPct >= 0.70f -> {
-                pR = 0; pG = 245; pB = 212
-                sR = 56; sG = 189; sB = 248
-              }
-              fluxPct >= 0.35f -> {
-                pR = 56; pG = 189; pB = 248
-                sR = 16; sG = 185; sB = 129
+              fluxPct >= 0.50f -> {
+                val t = ((fluxPct - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                // Primary: Amber (245, 158, 11) -> Emerald Green (16, 185, 129)
+                pR = (245f + (16f - 245f) * t).roundToInt().coerceIn(0, 255)
+                pG = (158f + (185f - 158f) * t).roundToInt().coerceIn(0, 255)
+                pB = (11f + (129f - 11f) * t).roundToInt().coerceIn(0, 255)
+                // Secondary highlight: Amber-Orange (251, 191, 36) -> Bright Mint-Cyan (0, 245, 212)
+                sR = (251f + (0f - 251f) * t).roundToInt().coerceIn(0, 255)
+                sG = (191f + (245f - 191f) * t).roundToInt().coerceIn(0, 255)
+                sB = (36f + (212f - 36f) * t).roundToInt().coerceIn(0, 255)
               }
               else -> {
-                pR = 245; pG = 158; pB = 11
-                sR = 239; sG = 68; sB = 68
+                val t = (fluxPct / 0.50f).coerceIn(0f, 1f)
+                // Primary: Crimson Red (239, 68, 68) -> Amber (245, 158, 11)
+                pR = (239f + (245f - 239f) * t).roundToInt().coerceIn(0, 255)
+                pG = (68f + (158f - 68f) * t).roundToInt().coerceIn(0, 255)
+                pB = (68f + (11f - 68f) * t).roundToInt().coerceIn(0, 255)
+                // Secondary highlight: Orange-Coral (249, 115, 22) -> Gold-Amber (251, 191, 36)
+                sR = (249f + (251f - 249f) * t).roundToInt().coerceIn(0, 255)
+                sG = (115f + (191f - 115f) * t).roundToInt().coerceIn(0, 255)
+                sB = (22f + (36f - 22f) * t).roundToInt().coerceIn(0, 255)
               }
             }
             val effAlpha = ringAlphaScale * critPulse

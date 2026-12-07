@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 254
+const val CURRENT_RIFT_BUILD_VERSION = 255
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 255,
+      versionTag = "v1.0.255 // BUILD #255",
+      releaseDate = "Dec 7, 2026",
+      headline = "Unified Emerald-to-Amber-to-Crimson Flux Ring Colors Across Ships, Minimap & Screen Edge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Smooth On-Ship Flux Ring Blending: Replaced the stepped cyan and blue color buckets on player and allied ship Flux rings with continuous zero-allocation Emerald Green (high Flux) -> Amber (mid Flux) -> Crimson Red (low Flux or idle drain) interpolation matching the Screen-Edge Flux Glow.",
+          "1:1 Minimap Flux Ring Parity: Updated the circular radar minimap Flux ring (both AGSL shader and Canvas fallback arcs) to use the exact same Emerald-to-Amber-to-Crimson progression so your ship ring, minimap ring, and screen-edge glow stay visually synchronized at every Flux level.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 254,
       versionTag = "v1.0.254 // BUILD #254",
       releaseDate = "Dec 7, 2026",
       headline = "Independent Bottom Flux Bar Toggle in Helm Systems for Modular Flux Indicators",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "BOTTOM FLUX TOGGLE",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Independent Bottom Flux Bar Toggle: Added a persisted Bottom Flux Bar toggle in Helm Systems (Controls -> HUD Layout & Sizing) so pilots can independently show or hide the unified bottom Flux bar when the minimap is hidden.",
