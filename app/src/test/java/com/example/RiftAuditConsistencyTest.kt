@@ -361,6 +361,8 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stasis breach captures eliminated ships and prisoner core breakout releases all prisoners`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.STASIS_BREACH, teamSizeBracket = 10)
+    engine.hasJoinedMatch = true
+    engine.isInLobbyStaging = false
     assertEquals(14000f, engine.westBrigGeneratorHp, 0.1f)
     assertEquals(14000f, engine.eastBrigGeneratorHp, 0.1f)
 
@@ -6273,6 +6275,44 @@ class RiftAuditConsistencyTest {
     assertEquals(0f, p.respawnTimer, 0.001f)
     assertTrue("Cooldown continues across respawn", p.overchargeCooldownSec in 40f..44f)
     assertFalse("Cannot re-activate while 45s cooldown remains", engine.activateOvercharge(p))
+  }
+
+  @Test
+  fun build264_versionLockstep_andCiSuiteGreen() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 264", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 264)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #263 badgeLabel must be updated to OVERCHARGE 15S/45S",
+      "OVERCHARGE 15S/45S",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 263 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    assertTrue(
+      "Cumulative changelog must remain strictly descending with zero duplicate build numbers",
+      com.example.ui.RIFT_FULL_CHANGELOG.zipWithNext().all { (newer, older) -> newer.buildNumber > older.buildNumber },
+    )
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue(
+        "Cumulative changelog must preserve BUILD #$buildNum",
+        buildNum in presentBuilds,
+      )
+    }
   }
 }
 

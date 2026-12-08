@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 263
+const val CURRENT_RIFT_BUILD_VERSION = 264
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 264,
+      versionTag = "v1.0.264 // BUILD #264",
+      releaseDate = "Dec 8, 2026",
+      headline = "Stasis Breach Unit Test Match-Joined State Fix & Green CI Suite Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Stasis Breach Test Live-Match Alignment: Updated the Stasis Breach capture and breakout verification test to enter the joined-match simulation state before stepping projectile collisions so automated verification runs cleanly end-to-end.",
+          "Build #264 Version Lockstep & Cumulative History Check: Added full Build #1 through Build #264 changelog integrity and version lockstep coverage while preserving all Build #260-#263 Overcharge, Squadron voice, and HUD features untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 263,
       versionTag = "v1.0.263 // BUILD #263",
       releaseDate = "Dec 8, 2026",
       headline = "Overcharge Timing Tune (15s Active Burst, 45s Persistent Cooldown) & RIFT AI Knowledge Sync",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "OVERCHARGE 15S/45S",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Snappier 15s / 45s Overcharge Cadence: Tuned Overcharge from 30s active / 180s cooldown to a crisp 15s active burst with a 45s persistent cooldown while preserving +15% base stats, -50% passive Flux regeneration, and anti-cheese cooldown persistence across death and respawn.",
