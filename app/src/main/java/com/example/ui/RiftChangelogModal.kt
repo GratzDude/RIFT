@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 255
+const val CURRENT_RIFT_BUILD_VERSION = 256
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 256,
+      versionTag = "v1.0.256 // BUILD #256",
+      releaseDate = "Dec 7, 2026",
+      headline = "Static Current-Ship Sprite Icon in Top-Left HUD Ship Badge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Static Current-Ship HUD Icon: Replaced the generic swap arrows inside the top-left HUD ship badge with a crisp, static sprite of the exact starfighter you are currently flying—including your active ship skin and custom Rift Frame visual recipe—memoized for zero per-frame allocations.",
+          "Always-Visible Active Hull Readout: Kept the static ship sprite icon visible inside the top-left HUD pill both when quick ship switching is unlocked and during ship-locked competitive modes.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 255,
       versionTag = "v1.0.255 // BUILD #255",
       releaseDate = "Dec 7, 2026",
       headline = "Unified Emerald-to-Amber-to-Crimson Flux Ring Colors Across Ships, Minimap & Screen Edge",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "FLUX RING COLORS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Smooth On-Ship Flux Ring Blending: Replaced the stepped cyan and blue color buckets on player and allied ship Flux rings with continuous zero-allocation Emerald Green (high Flux) -> Amber (mid Flux) -> Crimson Red (low Flux or idle drain) interpolation matching the Screen-Edge Flux Glow.",

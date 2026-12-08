@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -2422,6 +2423,22 @@ private fun TopLeftHullAndRiftPill(
 ) {
  val canQuickChangeShip =
   !engine.isShipLockedForMatch && (!engine.isTeamBasedRankedMode() || engine.hasActiveSafeZone())
+ val activeShipId = player.shipId.coerceIn(1, 10)
+ val currentShipSpriteBitmap =
+  remember(
+   activeShipId,
+   RiftSpriteBaker.activeHullTrimStyle,
+   RiftSpriteBaker.spriteVisualRevision,
+   RiftSpriteBaker.customShip9Version,
+  ) {
+   RiftSpriteBaker.getShipSprite(
+    shipId = activeShipId,
+    isAllied = true,
+    isHitFlashing = false,
+    trimStyleOverride = RiftSpriteBaker.activeHullTrimStyle,
+   ).asImageBitmap()
+  }
+ val currentShipName = remember(activeShipId) { RiftCodex.getShipById(activeShipId).name }
 
  Column(
   modifier =
@@ -2495,7 +2512,7 @@ private fun TopLeftHullAndRiftPill(
    }
   }
 
-  // Row 2: Compact Change Ship button (when unlocked) + Ship Resonance + Gold K/D
+  // Row 2: Compact Change Ship button / static ship sprite badge + Ship Resonance + Gold K/D
   Row(
    modifier = Modifier.wrapContentSize(),
    verticalAlignment = Alignment.CenterVertically,
@@ -2515,18 +2532,17 @@ private fun TopLeftHullAndRiftPill(
        Modifier.clip(RoundedCornerShape(12.dp))
         .background(Color(0xDD0B243B))
         .border(1.dp, Color(0xFF00F5D4), RoundedCornerShape(12.dp))
-        .padding(horizontal = 8.dp, vertical = 5.dp),
+        .padding(horizontal = 7.dp, vertical = 3.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp),
      ) {
-      Canvas(modifier = Modifier.size(11.dp)) {
-       val w = size.width
-       val h = size.height
-       drawLine(Color(0xFF00F5D4), Offset(w * 0.14f, h * 0.34f), Offset(w * 0.86f, h * 0.34f), 1.5.dp.toPx(), StrokeCap.Round)
-       drawLine(Color(0xFF00F5D4), Offset(w * 0.64f, h * 0.14f), Offset(w * 0.86f, h * 0.34f), 1.5.dp.toPx(), StrokeCap.Round)
-       drawLine(Color(0xFF38BDF8), Offset(w * 0.86f, h * 0.68f), Offset(w * 0.14f, h * 0.68f), 1.5.dp.toPx(), StrokeCap.Round)
-       drawLine(Color(0xFF38BDF8), Offset(w * 0.36f, h * 0.88f), Offset(w * 0.14f, h * 0.68f), 1.5.dp.toPx(), StrokeCap.Round)
-      }
+      Image(
+       bitmap = currentShipSpriteBitmap,
+       contentDescription = currentShipName,
+       contentScale = ContentScale.Fit,
+       filterQuality = FilterQuality.High,
+       modifier = Modifier.size(19.dp).testTag("hud_current_ship_sprite_icon"),
+      )
       Text(
        text = "SHIP",
        color = Color(0xFF00F5D4),
@@ -2537,6 +2553,24 @@ private fun TopLeftHullAndRiftPill(
        maxLines = 1,
       )
      }
+    }
+   } else {
+    Box(
+     modifier =
+      Modifier.clip(RoundedCornerShape(10.dp))
+       .background(Color(0xCC0A192F))
+       .border(1.dp, Color(0x6638BDF8), RoundedCornerShape(10.dp))
+       .padding(horizontal = 5.dp, vertical = 2.dp)
+       .testTag("hud_current_ship_indicator"),
+     contentAlignment = Alignment.Center,
+    ) {
+     Image(
+      bitmap = currentShipSpriteBitmap,
+      contentDescription = currentShipName,
+      contentScale = ContentScale.Fit,
+      filterQuality = FilterQuality.High,
+      modifier = Modifier.size(19.dp).testTag("hud_current_ship_sprite_icon"),
+     )
     }
    }
 
