@@ -1455,6 +1455,38 @@ class LocalPilotPrefs(context: Context) {
     return out
   }
 
+  private fun shipKillsBaseKey(shipId: Int): String =
+    "${KEY_SHIP_KILLS_PREFIX}${shipId.coerceIn(1, 10)}"
+
+  private fun shipDeathsBaseKey(shipId: Int): String =
+    "${KEY_SHIP_DEATHS_PREFIX}${shipId.coerceIn(1, 10)}"
+
+  fun getShipKills(shipId: Int, uid: String? = null): Int {
+    val base = shipKillsBaseKey(shipId)
+    val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getInt(base, 0) else 0
+    return prefs.getInt(uidKey(base, uid), fallback).coerceAtLeast(0)
+  }
+
+  fun getShipDeaths(shipId: Int, uid: String? = null): Int {
+    val base = shipDeathsBaseKey(shipId)
+    val fallback = if (canUseLegacyUnscopedFallback(uid)) prefs.getInt(base, 0) else 0
+    return prefs.getInt(uidKey(base, uid), fallback).coerceAtLeast(0)
+  }
+
+  fun recordShipKillOrDeath(shipId: Int, isKill: Boolean, uid: String? = null): Int {
+    val cleanId = shipId.coerceIn(1, 10)
+    val base = if (isKill) shipKillsBaseKey(cleanId) else shipDeathsBaseKey(cleanId)
+    val current = if (isKill) getShipKills(cleanId, uid) else getShipDeaths(cleanId, uid)
+    val next = (current + 1).coerceAtLeast(0)
+    val ed = prefs.edit().putInt(uidKey(base, uid), next)
+    if (canUseLegacyUnscopedFallback(uid)) {
+      ed.putInt(base, next)
+    }
+    ed.apply()
+    touchProgUpdatedAtMs(uid)
+    return next
+  }
+
   fun setShipResonance(shipId: Int, value: Int, uid: String? = null): Pair<Int, Int> {
     ensureShipResonancesMigrated(uid)
     val cleanId = shipId.coerceIn(1, 10)
@@ -2909,6 +2941,8 @@ class LocalPilotPrefs(context: Context) {
       keys.add("cosmetic_unlocked_HVT_HALO_$styleId")
     }
     for (shipId in 1..10) {
+      keys.add("${KEY_SHIP_KILLS_PREFIX}$shipId")
+      keys.add("${KEY_SHIP_DEATHS_PREFIX}$shipId")
       for (cat in listOf("HULL_TRIM", "KILL_FINISHER", "HVT_HALO")) {
         keys.add("cosmetic_ship_${shipId}_equipped_$cat")
       }
@@ -3054,6 +3088,10 @@ class LocalPilotPrefs(context: Context) {
     putScopedInt(KEY_PEAK_RESONANCE, 0)
     putScopedBoolean(KEY_RESONANCE_MIGRATED, true)
     putScopedBoolean(KEY_SHIP_RESONANCE_MIGRATED, true)
+    for (shipId in 1..10) {
+      putScopedInt("${KEY_SHIP_KILLS_PREFIX}$shipId", 0)
+      putScopedInt("${KEY_SHIP_DEATHS_PREFIX}$shipId", 0)
+    }
     putScopedLong(KEY_DAILY_DIRECTIVES_UTC_DAY, -1L)
     putScopedBoolean(KEY_DAILY_DIRECTIVE_REROLL_USED, false)
     putScopedBoolean(KEY_DAILY_SWEEP_CLAIMED, false)
@@ -4964,6 +5002,8 @@ class LocalPilotPrefs(context: Context) {
     private const val KEY_RESONANCE_MIGRATED = "conduit_resonance_migrated_v57"
     private const val KEY_SHIP_RESONANCE_PREFIX = "conduit_ship_resonance_v83_"
     private const val KEY_SHIP_RESONANCE_MIGRATED = "conduit_ship_resonance_migrated_v83"
+    private const val KEY_SHIP_KILLS_PREFIX = "ship_kills_"
+    private const val KEY_SHIP_DEATHS_PREFIX = "ship_deaths_"
     private const val KEY_DAILY_DIRECTIVES_UTC_DAY = "daily_directives_utc_day"
     private const val KEY_DAILY_DIRECTIVE_PROGRESS_PREFIX = "daily_directive_prog_"
     private const val KEY_DAILY_DIRECTIVE_CLAIMED_PREFIX = "daily_directive_claimed_"

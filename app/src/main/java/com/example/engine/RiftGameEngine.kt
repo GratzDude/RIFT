@@ -2403,8 +2403,11 @@ class RiftGameEngine(
   var unlockedExtraSlots: Int = 0
   var aiShipDesignTokens: Int = 0
 
-  // Rift Conduit Continuous Per-Ship, Live & Peak Resonance + Daily Directive Hooks
+  // Rift Conduit Continuous Per-Ship, Live & Peak Resonance + Per-Ship K/D + Daily Directive Hooks
+  var localPrefs: com.example.data.LocalPilotPrefs? = null
   val shipResonanceById: IntArray = IntArray(11)
+  private val shipKillsById: IntArray = IntArray(11)
+  private val shipDeathsById: IntArray = IntArray(11)
   private var combatDamageResonanceCarry: Float = 0f
   var liveResonance: Int = 0
   var peakResonance: Int = 0
@@ -2416,6 +2419,40 @@ class RiftGameEngine(
 
   fun getShipResonance(shipId: Int): Int =
     shipResonanceById[shipId.coerceIn(1, 10)].coerceAtLeast(0)
+
+  fun getShipKills(shipId: Int): Int {
+    val cleanId = shipId.coerceIn(1, 10)
+    val persisted = localPrefs?.getShipKills(cleanId)
+    return if (persisted != null) max(persisted, shipKillsById[cleanId]) else shipKillsById[cleanId].coerceAtLeast(0)
+  }
+
+  fun getShipDeaths(shipId: Int): Int {
+    val cleanId = shipId.coerceIn(1, 10)
+    val persisted = localPrefs?.getShipDeaths(cleanId)
+    return if (persisted != null) max(persisted, shipDeathsById[cleanId]) else shipDeathsById[cleanId].coerceAtLeast(0)
+  }
+
+  fun recordShipKillOrDeath(shipId: Int, isKill: Boolean): Int {
+    val cleanId = shipId.coerceIn(1, 10)
+    val prefsRef = localPrefs
+    return if (prefsRef != null) {
+      val updated = prefsRef.recordShipKillOrDeath(cleanId, isKill)
+      if (isKill) {
+        shipKillsById[cleanId] = max(shipKillsById[cleanId] + 1, updated)
+      } else {
+        shipDeathsById[cleanId] = max(shipDeathsById[cleanId] + 1, updated)
+      }
+      updated
+    } else {
+      if (isKill) {
+        shipKillsById[cleanId] = (shipKillsById[cleanId] + 1).coerceAtLeast(0)
+        shipKillsById[cleanId]
+      } else {
+        shipDeathsById[cleanId] = (shipDeathsById[cleanId] + 1).coerceAtLeast(0)
+        shipDeathsById[cleanId]
+      }
+    }
+  }
 
   fun loadShipResonances(resonances: Map<Int, Int>, fallbackLiveResonance: Int = liveResonance) {
     var sum = 0
@@ -2536,6 +2573,8 @@ class RiftGameEngine(
     aiShipDesignTokens = 0
     for (id in 1..10) {
       shipResonanceById[id] = 0
+      shipKillsById[id] = 0
+      shipDeathsById[id] = 0
     }
     combatDamageResonanceCarry = 0f
     liveResonance = 0
@@ -10582,6 +10621,7 @@ class RiftGameEngine(
 
       if (!isEphemeralPracticeRift && attackerId == localPlayer.id) {
         allTimeKills++
+        recordShipKillOrDeath(localPlayer.shipId, isKill = true)
         onDailyDirectiveEvent(DailyDirectiveMetric.KILLS_EARNED, 1, false)
         if (wasHvt) {
           hvtEliminations++
@@ -10613,6 +10653,7 @@ class RiftGameEngine(
         onStatsUpdated()
       } else if (!isEphemeralPracticeRift && target.isLocalPlayer) {
         allTimeDeaths++
+        recordShipKillOrDeath(target.shipId, isKill = false)
         if (attackerIsHuman) pvpDeaths++
         when {
           isUnstableRiftKill -> {
@@ -11464,6 +11505,9 @@ class RiftGameEngine(
       triggerHitStop(2)
       addTrauma(0.45f)
       allTimeDeaths++
+      if (!isEphemeralPracticeRift) {
+        recordShipKillOrDeath(target.shipId, isKill = false)
+      }
       currentLifeStats.bountyReached = max(currentLifeStats.bountyReached, victimPreDeathBounty)
       val finalized =
         currentLifeStats.toSnapshot(
@@ -11562,6 +11606,7 @@ class RiftGameEngine(
       addTrauma(0.55f)
       if (!isEphemeralPracticeRift) {
         allTimeDeaths++
+        recordShipKillOrDeath(target.shipId, isKill = false)
       }
       currentLifeStats.bountyReached = max(currentLifeStats.bountyReached, victimPreDeathBounty)
       val finalized =

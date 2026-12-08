@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 257
+const val CURRENT_RIFT_BUILD_VERSION = 258
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 258,
+      versionTag = "v1.0.258 // BUILD #258",
+      releaseDate = "Dec 7, 2026",
+      headline = "Expandable Top-Left Corner Radar, Per-Ship K/D, In-Place Quick-Ship Bar & Rift Leaderboard",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Expandable Top-Left Corner Radar: Anchored a tap-to-expand quarter-circle corner radar in the top-left HUD that scales smoothly outward and auto-collapses after 3.5 seconds, with curved rim controls for HUB, SHIP, Overall Resonance + Overall K/D, and Ship Resonance + Per-Ship K/D.",
+          "Per-Ship K/D Tracking & Persistence: Added per-hull elimination and death counters stored locally per pilot and updated live in combat, displayed in gold directly alongside your active hull Resonance.",
+          "In-Place Quick-Ship Bar: Tapping the top-left SHIP button opens a centered top hull picker with all 8 starfighters so you can switch hulls instantly at full Flux without leaving your active Rift.",
+          "Kill-Feed Rift Leaderboard: Made the top-right kill feed tappable to open a translucent mode-specific Rift Leaderboard showing live match scores, timers, team splits or solo rankings, callsigns, hulls, K/D, and Resonance.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 257,
       versionTag = "v1.0.257 // BUILD #257",
       releaseDate = "Dec 7, 2026",
       headline = "Live-Reactive Static Current-Ship Sprite Icon in Top-Left HUD Ship Badge",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUD SHIP REACTIVITY",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Instant Ship & Skin HUD Reactivity: Passed active ship ID, active hull skin style, visual forge revision, and frame tick directly into the top-left HUD pill so the static 20dp ship sprite badge immediately updates whenever you switch ships, swap skins, or customize Rift Frame mid-match with zero per-frame allocations.",

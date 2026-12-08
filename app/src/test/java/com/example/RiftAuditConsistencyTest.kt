@@ -5815,6 +5815,66 @@ class RiftAuditConsistencyTest {
       }
     }
   }
+
+  @Test
+  fun build258_versionLockstep_perShipKd_andHudOverlays() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 258", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 258)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #257 badgeLabel must be updated to HUD SHIP REACTIVITY",
+      "HUD SHIP REACTIVITY",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 257 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #258 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 258 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Headless engine per-ship K/D tracking (without bound prefs)
+    engine.localPrefs = null
+    val startKills = engine.getShipKills(1)
+    val startDeaths = engine.getShipDeaths(1)
+    assertEquals(startKills + 1, engine.recordShipKillOrDeath(1, isKill = true))
+    assertEquals(startKills + 1, engine.getShipKills(1))
+    assertEquals(startDeaths + 1, engine.recordShipKillOrDeath(1, isKill = false))
+    assertEquals(startDeaths + 1, engine.getShipDeaths(1))
+    // Separate hull counters remain isolated
+    assertEquals(0, engine.getShipKills(5))
+    assertEquals(0, engine.getShipDeaths(5))
+
+    // Persistent LocalPilotPrefs per-ship K/D round-trip
+    val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    val prefs = com.example.data.LocalPilotPrefs(ctx)
+    val testUid = "test_build258_ship_kd_uid"
+    prefs.wipeAllStatsArmadasAndSyndicates(testUid)
+    assertEquals(0, prefs.getShipKills(4, testUid))
+    assertEquals(0, prefs.getShipDeaths(4, testUid))
+    assertEquals(1, prefs.recordShipKillOrDeath(4, isKill = true, uid = testUid))
+    assertEquals(2, prefs.recordShipKillOrDeath(4, isKill = true, uid = testUid))
+    assertEquals(1, prefs.recordShipKillOrDeath(4, isKill = false, uid = testUid))
+    assertEquals(2, prefs.getShipKills(4, testUid))
+    assertEquals(1, prefs.getShipDeaths(4, testUid))
+    assertEquals(0, prefs.getShipKills(6, testUid))
+    assertEquals(0, prefs.getShipDeaths(6, testUid))
+  }
 }
 
 
