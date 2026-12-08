@@ -5766,6 +5766,55 @@ class RiftAuditConsistencyTest {
       )
     }
   }
+
+  @Test
+  fun build257_versionLockstep_andReactiveHudShipSprite() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 257", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 257)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #256 badgeLabel must be updated to HUD SHIP SPRITE",
+      "HUD SHIP SPRITE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 256 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #257 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 257 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    for (shipId in listOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+      for (trim in 0..5) {
+        val bmp =
+          RiftSpriteBaker.getShipSprite(
+            shipId = shipId,
+            isAllied = true,
+            isHitFlashing = false,
+            trimStyleOverride = trim,
+          )
+        assertTrue(
+          "Static HUD sprite for ship $shipId trim $trim must be non-empty",
+          bmp.width > 0 && bmp.height > 0,
+        )
+      }
+    }
+  }
 }
 
 

@@ -372,6 +372,10 @@ fun RiftHudOverlay(
     TopLeftHullAndRiftPill(
      engine = engine,
      player = player,
+     activeShipId = player.shipId.coerceIn(1, 10),
+     activeTrimStyle = RiftSpriteBaker.activeHullTrimStyle,
+     visualRev = visualRev,
+     frameTick = tickRead,
      textScale = textScale,
      onOpenHangar = onOpenHangar,
      onOpenHub = onOpenNexus,
@@ -2416,29 +2420,35 @@ private fun MatchEndSummaryOverlay(
 private fun TopLeftHullAndRiftPill(
  engine: RiftGameEngine,
  player: ShipEntity,
+ activeShipId: Int,
+ activeTrimStyle: Int,
+ visualRev: Int,
+ frameTick: Int,
  textScale: Float,
  onOpenHangar: () -> Unit,
  onOpenHub: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
+ if (frameTick == Int.MIN_VALUE) return
  val canQuickChangeShip =
   !engine.isShipLockedForMatch && (!engine.isTeamBasedRankedMode() || engine.hasActiveSafeZone())
- val activeShipId = player.shipId.coerceIn(1, 10)
+ val clampedShipId = activeShipId.coerceIn(1, 10)
  val currentShipSpriteBitmap =
   remember(
-   activeShipId,
-   RiftSpriteBaker.activeHullTrimStyle,
+   clampedShipId,
+   activeTrimStyle,
+   visualRev,
    RiftSpriteBaker.spriteVisualRevision,
    RiftSpriteBaker.customShip9Version,
   ) {
    RiftSpriteBaker.getShipSprite(
-    shipId = activeShipId,
+    shipId = clampedShipId,
     isAllied = true,
     isHitFlashing = false,
-    trimStyleOverride = RiftSpriteBaker.activeHullTrimStyle,
+    trimStyleOverride = activeTrimStyle,
    ).asImageBitmap()
   }
- val currentShipName = remember(activeShipId) { RiftCodex.getShipById(activeShipId).name }
+ val currentShipName = remember(clampedShipId) { RiftCodex.getShipById(clampedShipId).name }
 
  Column(
   modifier =
@@ -2541,7 +2551,7 @@ private fun TopLeftHullAndRiftPill(
        contentDescription = currentShipName,
        contentScale = ContentScale.Fit,
        filterQuality = FilterQuality.High,
-       modifier = Modifier.size(19.dp).testTag("hud_current_ship_sprite_icon"),
+       modifier = Modifier.size(20.dp).testTag("hud_current_ship_sprite_icon"),
       )
       Text(
        text = "SHIP",
@@ -2569,7 +2579,7 @@ private fun TopLeftHullAndRiftPill(
       contentDescription = currentShipName,
       contentScale = ContentScale.Fit,
       filterQuality = FilterQuality.High,
-      modifier = Modifier.size(19.dp).testTag("hud_current_ship_sprite_icon"),
+      modifier = Modifier.size(20.dp).testTag("hud_current_ship_sprite_icon"),
      )
     }
    }

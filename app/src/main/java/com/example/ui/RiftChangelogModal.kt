@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 256
+const val CURRENT_RIFT_BUILD_VERSION = 257
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 257,
+      versionTag = "v1.0.257 // BUILD #257",
+      releaseDate = "Dec 7, 2026",
+      headline = "Live-Reactive Static Current-Ship Sprite Icon in Top-Left HUD Ship Badge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Instant Ship & Skin HUD Reactivity: Passed active ship ID, active hull skin style, visual forge revision, and frame tick directly into the top-left HUD pill so the static 20dp ship sprite badge immediately updates whenever you switch ships, swap skins, or customize Rift Frame mid-match with zero per-frame allocations.",
+          "Consistent Active Ship Visibility: Kept the crisp static current-ship sprite visible inside both the quick-change Ship button and the locked-match ship badge alongside Ship Resonance and K/D telemetry.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 256,
       versionTag = "v1.0.256 // BUILD #256",
       releaseDate = "Dec 7, 2026",
       headline = "Static Current-Ship Sprite Icon in Top-Left HUD Ship Badge",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUD SHIP SPRITE",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Static Current-Ship HUD Icon: Replaced the generic swap arrows inside the top-left HUD ship badge with a crisp, static sprite of the exact starfighter you are currently flying—including your active ship skin and custom Rift Frame visual recipe—memoized for zero per-frame allocations.",
