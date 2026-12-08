@@ -6363,6 +6363,122 @@ class RiftAuditConsistencyTest {
       assertTrue("maxBlipR must stay strictly inside projected arena", spec.maxBlipR < spec.arenaProjR && spec.maxBlipR > 8f)
     }
   }
+
+  @Test
+  fun build266_liveShipSkins_recolorAndCacheFlush() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 266", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 266)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #265 badgeLabel must be updated to RADAR & HUB ORB",
+      "RADAR & HUB ORB",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 265 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(ctx)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+
+      // 1. Verify getShipSprite(1, isAllied = true, trimStyleOverride = 0..4) returns 5 distinct non-empty bitmaps
+      val distinctSprites = java.util.IdentityHashMap<android.graphics.Bitmap, Int>()
+      for (style in 0..4) {
+        val bmp = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = style)
+        assertFalse("Ship skin $style bitmap must not be recycled", bmp.isRecycled)
+        assertTrue("Ship skin $style bitmap width must be > 0", bmp.width > 0)
+        assertTrue("Ship skin $style bitmap height must be > 0", bmp.height > 0)
+        distinctSprites[bmp] = style
+      }
+      assertEquals(
+        "Ship skin styles 0, 1, 2, 3, and 4 must produce 5 distinct non-empty bitmaps",
+        5,
+        distinctSprites.size,
+      )
+
+      // 2. Verify activeHullTrimStyle setter invalidates cached ship sprites & increments spriteVisualRevision
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      val revBefore = RiftSpriteBaker.spriteVisualRevision
+      val cachedDefaultBefore = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+      RiftSpriteBaker.activeHullTrimStyle = 2
+      assertTrue("Switching activeHullTrimStyle must increment spriteVisualRevision", RiftSpriteBaker.spriteVisualRevision > revBefore)
+      val liveGold = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+      assertTrue("Switching activeHullTrimStyle from 0 to 2 must return a distinct live bitmap", cachedDefaultBefore !== liveGold)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      val freshDefaultAfterFlush = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+      assertTrue(
+        "Switching activeHullTrimStyle must clear trimmedShipSpriteCache so stale cached entries are rebuilt",
+        cachedDefaultBefore !== freshDefaultAfterFlush,
+      )
+
+      // 3. Verify pixel-level silhouette, dark-seam, and bright Rift Core preservation + distinct hues across skins 0..5
+      val sz = 32
+      val basePixels = IntArray(sz * sz) { 0x00000000 }
+      for (y in 4 until 28) {
+        for (x in 4 until 28) {
+          basePixels[y * sz + x] = 0xFF6B7C93.toInt() // Midtone metallic armor plate
+        }
+      }
+      // Dark panel seam row
+      for (x in 6 until 26) {
+        basePixels[10 * sz + x] = 0xFF0A0D12.toInt()
+      }
+      // Bright central Rift Core pixel at (16, 16)
+      basePixels[16 * sz + 16] = 0xFFF8FAFC.toInt()
+      val syntheticBase = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+      syntheticBase.setPixels(basePixels, 0, sz, 0, 0, sz, sz)
+
+      fun pixelHash(bmp: android.graphics.Bitmap): Long {
+        val px = IntArray(sz * sz)
+        bmp.getPixels(px, 0, sz, 0, 0, sz, sz)
+        var h = 1125899906842597L
+        for (c in px) h = h * 31L + c.toLong()
+        return h
+      }
+
+      val skinPixelHashes = mutableSetOf<Long>()
+      skinPixelHashes.add(pixelHash(syntheticBase))
+      for (style in 1..5) {
+        val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(syntheticBase, style)
+        assertEquals("Transparent silhouette corner must remain alpha 0 for skin $style", 0, (skinned.getPixel(0, 0) ushr 24) and 0xFF)
+        val seamPixel = skinned.getPixel(12, 10)
+        val seamR = (seamPixel ushr 16) and 0xFF
+        val seamG = (seamPixel ushr 8) and 0xFF
+        val seamB = seamPixel and 0xFF
+        assertTrue("Dark panel seam must stay dark for skin $style", seamR < 24 && seamG < 24 && seamB < 28)
+        val corePixel = skinned.getPixel(16, 16)
+        val coreLum = ((corePixel ushr 16) and 0xFF) * 0.299f + ((corePixel ushr 8) and 0xFF) * 0.587f + (corePixel and 0xFF) * 0.114f
+        assertTrue("Bright central Rift Core must stay luminous for skin $style", coreLum > 220f)
+        skinPixelHashes.add(pixelHash(skinned))
+      }
+      assertEquals(
+        "Base (0) and skins 1..5 must produce 6 distinct pixel signatures",
+        6,
+        skinPixelHashes.size,
+      )
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+    }
+  }
 }
 
 

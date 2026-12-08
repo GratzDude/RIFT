@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 265
+const val CURRENT_RIFT_BUILD_VERSION = 266
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 266,
+      versionTag = "v1.0.266 // BUILD #266",
+      releaseDate = "Dec 8, 2026",
+      headline = "Live Working Ship Skins (Dedicated Overlays, Silhouette-Preserving Recolor & Cache Flush)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Instant Ship Skin Switching & Cache Invalidation: Updating your active Ship Skin now immediately flushes cached ship sprites and 2.5D relighting bundles so Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium skins take effect live across the Hangar, HUD, and arena.",
+          "Dedicated Skin Drawable Support & Silhouette-Preserving Color Layer: Authored ship rendering now checks for dedicated per-skin drawables first and applies a midtone-focused metallic color layer when falling back to the base hull—keeping transparent silhouettes, dark panel seams, and bright central Rift Core highlights intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 265,
       versionTag = "v1.0.265 // BUILD #265",
       releaseDate = "Dec 8, 2026",
       headline = "Top-Left 1/3-Circle Corner Minimap Alignment & Circular Rift Hub Orb Button",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "RADAR & HUB ORB",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Centered 120-Degree Corner Minimap Projection: Inscribed the circular arena cleanly inside the top-left 1/3-circle dome with aligned concentric range rings, crosshairs, Safe Zone, Playfield Rifts, mode objectives, ship blips, outer Flux arc, and cached Canvas paths/rects for zero per-frame allocations.",

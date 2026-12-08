@@ -399,6 +399,10 @@ object RiftSpriteBaker {
       val clamped = value.coerceIn(0, 5)
       if (field != clamped) {
         field = clamped
+        synchronized(cacheLock) {
+          trimmedShipSpriteCache.clear()
+          shipRelightBundleCache.clear()
+        }
         customShip9Version++
         spriteVisualRevision++
       }
@@ -3788,23 +3792,153 @@ object RiftSpriteBaker {
     return source
   }
 
+  internal fun applyAuthoredShipSkinColorLayer(
+    source: Bitmap,
+    trimStyle: Int,
+  ): Bitmap {
+    if (trimStyle !in 1..5) return source
+    val w = source.width
+    val h = source.height
+    if (w <= 0 || h <= 0) return source
+
+    val primaryHex: Int
+    val deepHex: Int
+    when (trimStyle) {
+      1 -> { // Obsidian Ice-Cyan
+        primaryHex = 0x00F5D4
+        deepHex = 0x0B2E3B
+      }
+      2 -> { // Sovereign Solar Gold
+        primaryHex = 0xFACC15
+        deepHex = 0x422806
+      }
+      3 -> { // Rift Singularity Violet
+        primaryHex = 0xD946EF
+        deepHex = 0x2E1045
+      }
+      4 -> { // Crimson Forge Anodized
+        primaryHex = 0xFB7185
+        deepHex = 0x4A0D1C
+      }
+      else -> { // 5 = Cryo-Titanium
+        primaryHex = 0xBAE6FD
+        deepHex = 0x1E3A52
+      }
+    }
+
+    val primR = ((primaryHex ushr 16) and 0xFF) / 255f
+    val primG = ((primaryHex ushr 8) and 0xFF) / 255f
+    val primB = (primaryHex and 0xFF) / 255f
+    val deepR = ((deepHex ushr 16) and 0xFF) / 255f
+    val deepG = ((deepHex ushr 8) and 0xFF) / 255f
+    val deepB = (deepHex and 0xFF) / 255f
+
+    val pixelCount = w * h
+    val pixels = IntArray(pixelCount)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    val cx = w * 0.5f
+    val cy = h * 0.5f
+    val coreRadius = min(w, h) * 0.15f
+    val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
+
+    for (idx in 0 until pixelCount) {
+      val argb = pixels[idx]
+      val a = (argb ushr 24) and 0xFF
+      if (a == 0) continue
+
+      val rf = ((argb ushr 16) and 0xFF) / 255f
+      val gf = ((argb ushr 8) and 0xFF) / 255f
+      val bf = (argb and 0xFF) / 255f
+
+      val lum = 0.299f * rf + 0.587f * gf + 0.114f * bf
+      // Preserve dark metallic panel seams & deep recesses
+      val seamWeight = ((lum - 0.08f) / 0.18f).coerceIn(0f, 1f)
+      if (seamWeight <= 0.001f) continue
+
+      val px = (idx % w).toFloat()
+      val py = (idx / w).toFloat()
+      val dx = px - cx
+      val dy = py - cy
+      val distNorm = hypot(dx, dy) * invCoreRadius
+
+      // Preserve bright specular glints and the bright central Rift Core highlights
+      val highlightKeep = ((lum - 0.74f) / 0.22f).coerceIn(0f, 1f)
+      val coreProtect =
+        if (distNorm < 1f && lum > 0.60f) {
+          ((1f - distNorm) * ((lum - 0.60f) / 0.24f)).coerceIn(0f, 0.88f)
+        } else {
+          0f
+        }
+      val brightGuard = (1f - max(highlightKeep * 0.85f, coreProtect)).coerceIn(0f, 1f)
+      if (brightGuard <= 0.001f) continue
+
+      val cMax = max(rf, max(gf, bf))
+      val cMin = min(rf, min(gf, bf))
+      val sat = cMax - cMin
+      val blendStrength = (seamWeight * brightGuard * (0.58f + 0.30f * sat)).coerceIn(0f, 0.86f)
+
+      val tintR = deepR + (primR - deepR) * lum
+      val tintG = deepG + (primG - deepG) * lum
+      val tintB = deepB + (primB - deepB) * lum
+      val tintLum = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(0.06f)
+      val lumScale = (lum * 1.04f) / tintLum
+
+      val styledR = (tintR * lumScale).coerceIn(0f, 1f)
+      val styledG = (tintG * lumScale).coerceIn(0f, 1f)
+      val styledB = (tintB * lumScale).coerceIn(0f, 1f)
+
+      val outR = ((rf + (styledR - rf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
+      val outG = ((gf + (styledG - gf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
+      val outB = ((bf + (styledB - bf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
+      pixels[idx] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+    }
+
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    out.setPixels(pixels, 0, w, 0, 0, w, h)
+    return out
+  }
+
   private fun tryDecodeAuthoredShipBitmap(
     normalizedShip: Int,
     isAllied: Boolean,
-    @Suppress("UNUSED_PARAMETER") effectiveTrim: Int,
+    effectiveTrim: Int,
   ): Bitmap? {
     if (lowGraphicsMode || hubAssetContext == null) return null
     val slug = shipSlugForId(normalizedShip)
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
+
+    // 1. Check for a dedicated authored skin drawable first when a ship skin (1..5) is active
+    if (effectiveTrim in 1..5) {
+      val skinCandidates = listOf("ship_${slug}_skin${effectiveTrim}_3d", "ship_${slug}_skin${effectiveTrim}")
+      val dedicatedSkin = tryDecodeAuthoredDrawable(skinCandidates, 256)
+      if (dedicatedSkin != null) {
+        val enhancedSkin = enhancePlayfieldShipContrast(dedicatedSkin, isAllied, shipAccentColor)
+        if (enhancedSkin !== dedicatedSkin) dedicatedSkin.recycle()
+        return enhancedSkin
+      }
+    }
+
+    // 2. Decode base authored hull drawable (with ship_10_3d fallback for Rift Frame)
     val candidateNames =
-      if (slug == "rift_frame") {
+      if (normalizedShip == 10 || slug == "rift_frame") {
         listOf("ship_${slug}_3d", "ship_10_3d")
       } else {
         listOf("ship_${slug}_3d")
       }
     val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(candidateNames, 256) ?: return null
-    val enhanced = enhancePlayfieldShipContrast(rawBitmap, isAllied, shipAccentColor)
-    if (enhanced !== rawBitmap) rawBitmap.recycle()
+
+    // 3. Apply silhouette-preserving, core-preserving color layer when skin 1..5 has no dedicated overlay
+    val skinned =
+      if (effectiveTrim in 1..5) {
+        applyAuthoredShipSkinColorLayer(rawBitmap, effectiveTrim)
+      } else {
+        rawBitmap
+      }
+    if (skinned !== rawBitmap) rawBitmap.recycle()
+
+    val enhanced = enhancePlayfieldShipContrast(skinned, isAllied, shipAccentColor)
+    if (enhanced !== skinned) skinned.recycle()
     return enhanced
   }
 
