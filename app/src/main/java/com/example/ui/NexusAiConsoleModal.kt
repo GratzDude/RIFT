@@ -1,15 +1,8 @@
 package com.example.ui
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -82,7 +75,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -152,10 +144,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.ArmadaMemberSlot
 import com.example.data.CloudSyncHealth
@@ -199,11 +187,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val NEXUS_STARTER_CHIPS =
   listOf(
@@ -16061,12 +16046,12 @@ private fun SubspaceCommsDiscordDeck(
   onSubmitAiQuery: () -> Unit,
   onSendStarterQuestion: (String) -> Unit,
   onRetryLastQuestion: () -> Unit,
-  callsign: String = "COMMANDER",
+  @Suppress("UNUSED_PARAMETER") callsign: String = "COMMANDER",
   cleanSyndicateTag: String,
   syndicateName: String,
   isLocalArchitect: Boolean,
-  isInMatch: Boolean = false,
-  activeRankedModeTitle: String = "Convergence",
+  @Suppress("UNUSED_PARAMETER") isInMatch: Boolean = false,
+  @Suppress("UNUSED_PARAMETER") activeRankedModeTitle: String = "Convergence",
   activeArmadaName: String,
   armadaSlots: List<ArmadaMemberSlot>,
   canAccessSyndicateServer: Boolean,
@@ -16090,7 +16075,7 @@ private fun SubspaceCommsDiscordDeck(
   channelChatInput: String,
   onChannelChatInputChange: (String) -> Unit,
   onSendToChannel: (String, String) -> Unit,
-  onSendVoiceHeartbeat: (String, String) -> Unit = { _, _ -> },
+  @Suppress("UNUSED_PARAMETER") onSendVoiceHeartbeat: (String, String) -> Unit = { _, _ -> },
   bugCategory: String,
   onSelectBugCategory: (String) -> Unit,
   bugDescription: String,
@@ -16228,17 +16213,6 @@ private fun SubspaceCommsDiscordDeck(
         accent = Color(0xFF60A5FA),
         onClick = { onSelectChannel(strikeWingKey) },
         tag = "nexus_ch_armada_chat",
-      )
-
-      Spacer(modifier = Modifier.height(4.dp))
-      ChannelCategoryHeader("// VOICE COMMS")
-      SubspaceTeamVoiceChatDeck(
-        callsign = callsign,
-        activeArmadaName = activeArmadaName,
-        isInMatch = isInMatch,
-        activeRankedModeTitle = activeRankedModeTitle,
-        strikeWingKey = strikeWingKey,
-        onSendVoiceHeartbeat = onSendVoiceHeartbeat,
       )
     }
 
@@ -17428,396 +17402,6 @@ private fun formatNexusMarkdown(raw: String): AnnotatedString = buildAnnotatedSt
     }
     append(raw[i])
     i++
-  }
-}
-
-@Composable
-private fun SubspaceTeamVoiceChatDeck(
-  callsign: String,
-  activeArmadaName: String,
-  isInMatch: Boolean,
-  activeRankedModeTitle: String,
-  strikeWingKey: String,
-  onSendVoiceHeartbeat: (String, String) -> Unit,
-) {
-  val context = LocalContext.current
-  val lifecycleOwner = LocalLifecycleOwner.current
-  var voiceScopeTeamMatch by remember { mutableStateOf(isInMatch) }
-  var micActive by remember { mutableStateOf(!RiftCalibrationState.teamVoiceMuted && RiftCalibrationState.squadronVoiceEnabled) }
-  var deafened by remember { mutableStateOf(false) }
-  var pushToTalk by remember { mutableStateOf(RiftCalibrationState.teamVoicePushToTalk) }
-  var micLevel by remember { mutableFloatStateOf(0f) }
-  var permissionDeniedBanner by remember { mutableStateOf(false) }
-
-  val targetVoiceKey =
-    if (voiceScopeTeamMatch) {
-      "voice:team:${activeRankedModeTitle.lowercase(Locale.US).replace(" ", "_")}"
-    } else {
-      strikeWingKey
-    }
-
-  val micPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      if (granted) {
-        permissionDeniedBanner = false
-        deafened = false
-        micActive = true
-        RiftCalibrationState.teamVoiceMuted = false
-        RiftCalibrationState.savePersistedLayout(context)
-        onSendVoiceHeartbeat(targetVoiceKey, "[VOICE-STATE] $callsign joined voice comms (MIC LIVE)")
-      } else {
-        micActive = false
-        RiftCalibrationState.teamVoiceMuted = true
-        permissionDeniedBanner = true
-      }
-    }
-
-  // Strictly halt microphone capture when app pauses/stops in background
-  DisposableEffect(lifecycleOwner) {
-    val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-        micActive = false
-        micLevel = 0f
-      }
-    }
-    lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose {
-      lifecycleOwner.lifecycle.removeObserver(observer)
-      micActive = false
-    }
-  }
-
-  LaunchedEffect(micActive, deafened) {
-    if (!micActive || deafened || isHeadlessGlEnvironment()) {
-      micLevel = 0f
-      return@LaunchedEffect
-    }
-    val hasPerm =
-      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
-    if (!hasPerm) {
-      micActive = false
-      micLevel = 0f
-      return@LaunchedEffect
-    }
-    withContext(Dispatchers.IO) {
-      val sampleRate = 16000
-      val minBuf =
-        AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-          )
-          .coerceAtLeast(1024)
-      var recorder: AudioRecord? = null
-      try {
-        recorder =
-          AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf,
-          )
-        if (recorder.state == AudioRecord.STATE_INITIALIZED) {
-          recorder.startRecording()
-          val buf = ShortArray(512)
-          while (isActive) {
-            val read = recorder.read(buf, 0, buf.size)
-            if (read > 0) {
-              var sumSq = 0.0
-              for (k in 0 until read) {
-                val s = buf[k].toDouble() / 32768.0
-                sumSq += s * s
-              }
-              val rms = sqrt(sumSq / read.toDouble()).toFloat()
-              micLevel = (rms * 4.5f).coerceIn(0.05f, 1.0f)
-            }
-            delay(65L)
-          }
-        }
-      } catch (_: SecurityException) {
-        micLevel = 0f
-      } catch (_: Throwable) {
-        micLevel = 0f
-      } finally {
-        try {
-          recorder?.stop()
-        } catch (_: Throwable) {}
-        try {
-          recorder?.release()
-        } catch (_: Throwable) {}
-        micLevel = 0f
-      }
-    }
-  }
-
-  Column(
-    modifier =
-      Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(7.dp))
-        .background(Brush.verticalGradient(listOf(Color(0xFF091528), Color(0xFF030711))))
-        .border(
-          1.dp,
-          if (micActive && !deafened) Color(0xFF00F5D4) else Color(0xFF334155),
-          RoundedCornerShape(7.dp),
-        )
-        .padding(6.dp)
-        .testTag("subspace_voice_chat_deck"),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier =
-          Modifier.weight(1f)
-            .minimumInteractiveComponentSize()
-            .clickable { voiceScopeTeamMatch = false }
-            .padding(vertical = 3.dp)
-            .testTag("subspace_voice_scope_squadron"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(5.dp))
-              .background(if (!voiceScopeTeamMatch) Color(0x3800F5D4) else Color(0x6602050B))
-              .border(
-                1.dp,
-                if (!voiceScopeTeamMatch) Color(0xFF00F5D4) else Color(0xFF334155),
-                RoundedCornerShape(5.dp),
-              )
-              .padding(vertical = 4.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "SQUADRON",
-            color = if (!voiceScopeTeamMatch) Color.White else Color(0xFF94A3B8),
-            fontSize = 7.4.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-      Box(
-        modifier =
-          Modifier.weight(1f)
-            .minimumInteractiveComponentSize()
-            .clickable { voiceScopeTeamMatch = true }
-            .padding(vertical = 3.dp)
-            .testTag("subspace_voice_scope_team"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(5.dp))
-              .background(if (voiceScopeTeamMatch) Color(0x3838BDF8) else Color(0x6602050B))
-              .border(
-                1.dp,
-                if (voiceScopeTeamMatch) Color(0xFF38BDF8) else Color(0xFF334155),
-                RoundedCornerShape(5.dp),
-              )
-              .padding(vertical = 4.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "TEAM MATCH",
-            color = if (voiceScopeTeamMatch) Color.White else Color(0xFF94A3B8),
-            fontSize = 7.4.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-    }
-
-    Text(
-      text =
-        if (voiceScopeTeamMatch) "CH: ${activeRankedModeTitle.uppercase(Locale.US)}"
-        else "CH: ${activeArmadaName.ifBlank { "SOLO SQUADRON" }.uppercase(Locale.US)}",
-      color = Color(0xFF38BDF8),
-      fontSize = 7.2.sp,
-      fontWeight = FontWeight.Bold,
-      fontFamily = FontFamily.Monospace,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-
-    // Live Mic Input Meter Bar
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(5.dp)
-          .clip(RoundedCornerShape(3.dp))
-          .background(Color(0xFF02050B))
-          .border(0.6.dp, Color(0x4438BDF8), RoundedCornerShape(3.dp)),
-    ) {
-      val fillFrac = if (micActive && !deafened) micLevel.coerceIn(0.08f, 1f) else 0f
-      if (fillFrac > 0f) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth(fillFrac)
-              .fillMaxHeight()
-              .background(
-                Brush.horizontalGradient(listOf(Color(0xFF00F5D4), Color(0xFFFACC15)))
-              )
-        )
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier =
-          Modifier.weight(1.1f)
-            .minimumInteractiveComponentSize()
-            .clickable {
-              if (micActive) {
-                micActive = false
-                RiftCalibrationState.teamVoiceMuted = true
-                RiftCalibrationState.savePersistedLayout(context)
-                onSendVoiceHeartbeat(targetVoiceKey, "[VOICE-STATE] $callsign muted mic")
-              } else {
-                val granted =
-                  ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (granted) {
-                  permissionDeniedBanner = false
-                  deafened = false
-                  micActive = true
-                  RiftCalibrationState.teamVoiceMuted = false
-                  RiftCalibrationState.savePersistedLayout(context)
-                  onSendVoiceHeartbeat(
-                    targetVoiceKey,
-                    "[VOICE-STATE] $callsign joined voice comms (MIC LIVE)",
-                  )
-                } else {
-                  micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-              }
-            }
-            .padding(vertical = 3.dp)
-            .testTag("subspace_voice_mic_toggle"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(5.dp))
-              .background(
-                if (micActive && !deafened) Color(0xFF065F46) else Color(0xFF0B192E)
-              )
-              .border(
-                1.dp,
-                if (micActive && !deafened) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                RoundedCornerShape(5.dp),
-              )
-              .padding(vertical = 5.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = if (micActive && !deafened) "MIC LIVE" else "MIC MUTED",
-            color = Color.White,
-            fontSize = 7.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-
-      Box(
-        modifier =
-          Modifier.weight(0.9f)
-            .minimumInteractiveComponentSize()
-            .clickable {
-              val nextPtt = !pushToTalk
-              pushToTalk = nextPtt
-              RiftCalibrationState.teamVoicePushToTalk = nextPtt
-              RiftCalibrationState.savePersistedLayout(context)
-            }
-            .padding(vertical = 3.dp)
-            .testTag("subspace_voice_ptt_toggle"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(5.dp))
-              .background(if (pushToTalk) Color(0x38FACC15) else Color(0xFF060D1A))
-              .border(
-                1.dp,
-                if (pushToTalk) Color(0xFFFACC15) else Color(0xFF475569),
-                RoundedCornerShape(5.dp),
-              )
-              .padding(vertical = 5.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = if (pushToTalk) "PTT ON" else "OPEN MIC",
-            color = if (pushToTalk) Color(0xFFFACC15) else Color(0xFFCBD5E1),
-            fontSize = 6.9.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-
-      Box(
-        modifier =
-          Modifier.weight(0.9f)
-            .minimumInteractiveComponentSize()
-            .clickable {
-              deafened = !deafened
-              if (deafened) {
-                micActive = false
-                RiftCalibrationState.teamVoiceMuted = true
-                RiftCalibrationState.savePersistedLayout(context)
-              }
-            }
-            .padding(vertical = 3.dp)
-            .testTag("subspace_voice_deafen_toggle"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(5.dp))
-              .background(if (deafened) Color(0xFF4C0519) else Color(0xFF060D1A))
-              .border(
-                1.dp,
-                if (deafened) Color(0xFFFB7185) else Color(0xFF475569),
-                RoundedCornerShape(5.dp),
-              )
-              .padding(vertical = 5.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = if (deafened) "DEAFENED" else "DEAFEN",
-            color = if (deafened) Color(0xFFFECDD3) else Color(0xFFCBD5E1),
-            fontSize = 6.9.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-      }
-    }
-
-    if (permissionDeniedBanner) {
-      Text(
-        text = "MIC PERMISSION REQUIRED FOR LIVE VOICE",
-        color = Color(0xFFFB7185),
-        fontSize = 6.8.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-      )
-    }
   }
 }
 

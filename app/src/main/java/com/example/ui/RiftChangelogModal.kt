@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 259
+const val CURRENT_RIFT_BUILD_VERSION = 263
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,66 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 263,
+      versionTag = "v1.0.263 // BUILD #263",
+      releaseDate = "Dec 8, 2026",
+      headline = "Overcharge Timing Tune (15s Active Burst, 45s Persistent Cooldown) & RIFT AI Knowledge Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Snappier 15s / 45s Overcharge Cadence: Tuned Overcharge from 30s active / 180s cooldown to a crisp 15s active burst with a 45s persistent cooldown while preserving +15% base stats, -50% passive Flux regeneration, and anti-cheese cooldown persistence across death and respawn.",
+          "Synced Combat-Arc Countdown Rings & RIFT AI Ground Truth: Updated the right-joystick OVERCHARGE button's active and cooldown radial progress arcs to 15s and 45s, updated activation callouts to 15S, and documented Overcharge mechanics in #rift-ai.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 262,
+      versionTag = "v1.0.262 // BUILD #262",
+      releaseDate = "Dec 8, 2026",
+      headline = "Overcharge Tactical Ability (+15% Base Stats for 30s, -50% Flux Regen & Persistent 180s Cooldown)",
+      badgeLabel = "OVERCHARGE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Overcharge Tactical Ability: Added an activatable 30-second Overcharge burst that amplifies your starfighter's Max Flux, base Flux recharge, top speed, afterburner speed, thrust acceleration, turn responsiveness, primary weapon damage, and secondary/bomb damage by +15%, while reducing passive Flux regeneration by -50% for high-stakes risk/reward play.",
+          "Anti-Cheese 180s Persistent Cooldown: Overcharge carries a 3-minute cooldown that continues ticking down through elimination and respawn—being destroyed ends the active 30s burst immediately without resetting the remaining cooldown.",
+          "Combat-Arc Overcharge Ring, Hull Aura & HUD Badge: Added a dedicated circular OVERCHARGE button on the right-joystick combat arc with bright cyan-gold ready styling, a golden-amber 30s countdown ring, a dimmed locked cooldown timer, a pulsing cyan-gold overdrive aura around overcharged hulls, and a compact active HUD countdown badge.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 261,
+      versionTag = "v1.0.261 // BUILD #261",
+      releaseDate = "Dec 8, 2026",
+      headline = "Squadron Voice Status Indicator & Rift Leaderboard Column Headers",
+      badgeLabel = "VOICE STATUS & HEADERS",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Squadron Voice Status Indicator: Added a single-line voice status readout (VOICE: ACTIVE, VOICE: MUTED, or VOICE: DEAFENED) directly above the in-match Squadron Mute and Deafen controls so you can confirm your voice state at a glance.",
+          "Rift Leaderboard Column Headers: Added crisp, color-coded PILOT / HULL, K/D, and RESONANCE column headers directly below the Rift Leaderboard divider so team splits and solo rankings stay neatly aligned across every row.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 260,
+      versionTag = "v1.0.260 // BUILD #260",
+      releaseDate = "Dec 8, 2026",
+      headline = "In-Match Squadron Mute & Deafen Controls, Compact Larger-Text Squadron Cards & Phone-Readable HUD",
+      badgeLabel = "SQUADRON VOICE & HUD",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "In-Match Squadron Voice Controls: Added quick-access MUTE/UNMUTE and DEAFEN/UNDEAFEN buttons directly above the in-match Squadron list whenever you fly with a Squadron, and removed the unused voice chat section from Subspace Comms.",
+          "Compact Larger-Text Squadron Cards: Narrowed the Squadron flux stack to 138dp with larger callsigns, Resonance readouts, ship labels, and thicker Flux bars so teammates remain easy to read without crowding the left flank.",
+          "Balanced Phone-Readable HUD Typography: Scaled up the top mode banner, Rift Control tug-of-war bar, top-left corner radar controls, kill-feed rows, bottom Flux bar, and static upgrade badge for clear readability on handheld screens.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 259,
       versionTag = "v1.0.259 // BUILD #259",
       releaseDate = "Dec 8, 2026",
       headline = "Nanites Weapon Graphic, 1/3-Circle Corner Radar, Static Buff Pill & Larger Leaderboard Text",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "NANITES & RADAR HUD",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Nanites Weapon Graphic & Clean Weapon Roster: Assigned the authored Ion Needler 3D weapon emblem to Nanites across Umbra and the Rift Frame drydock, retired the duplicate Ion Needler entry, and normalized legacy saved Frame loadouts directly to Nanites.",

@@ -918,6 +918,10 @@ class RiftArenaView(
   private var utilBtnRadius = 0f
   private var arcDistBomb = 0f
   private var arcDistUtil = 0f
+  private var overchargeBtnX = 0f
+  private var overchargeBtnY = 0f
+  private var overchargeBtnR = 0f
+  private val overchargeCountdownRect = RectF()
 
   // UI Unlock drag state for canvas controls
   private var uiDragPointerId: Int = MotionEvent.INVALID_POINTER_ID
@@ -1117,6 +1121,19 @@ class RiftArenaView(
         iconBuffType = 7, // Codex / Playfield Repel Charge icon
       )
     )
+
+    // Slot 3 (Dedicated Tactical Overcharge Ring at 148° lower-arc around Fire stick, clamped inside viewport)
+    val radOvercharge = (148.0 * PI / 180.0).toFloat()
+    val ocCos = if (swapped) -cos(radOvercharge) else cos(radOvercharge)
+    overchargeBtnR = max(scaledR, 24f * dpDensity)
+    val rawOcX = baseArcX + ocCos * scaledDist
+    val rawOcY = baseArcY + sin(radOvercharge) * scaledDist
+    overchargeBtnX =
+      if (width > 0) rawOcX.coerceIn(overchargeBtnR + 8f * dpDensity, width.toFloat() - overchargeBtnR - 8f * dpDensity)
+      else rawOcX
+    overchargeBtnY =
+      if (height > 0) rawOcY.coerceIn(overchargeBtnR + 8f * dpDensity, height.toFloat() - overchargeBtnR - 10f * dpDensity)
+      else rawOcY
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -2748,6 +2765,19 @@ class RiftArenaView(
         bombRingPaint.strokeWidth = 3.2f
         bombRingPaint.color = Color.argb(235, 0, 245, 212)
         canvas.drawCircle(s.x, s.y, 50f * shipVisualScale, bombRingPaint)
+        bombRingPaint.strokeWidth = 2.2f
+      }
+      if (s.overchargeActiveTimerSec > 0f && s.respawnTimer <= 0f) {
+        val ocPulse = 0.5f + 0.5f * sin(tSec * 7.5f)
+        val ocR = (47f + 4.5f * ocPulse) * shipVisualScale
+        anomalyFillPaint.color = Color.argb((26 + (22 * ocPulse).toInt()).coerceIn(0, 96), 0, 245, 212)
+        canvas.drawCircle(s.x, s.y, ocR + 6f, anomalyFillPaint)
+        bombRingPaint.strokeWidth = 2.8f
+        bombRingPaint.color = Color.argb((180 + (55 * ocPulse).toInt()).coerceIn(0, 255), 250, 204, 21)
+        canvas.drawCircle(s.x, s.y, ocR, bombRingPaint)
+        bombRingPaint.strokeWidth = 1.6f
+        bombRingPaint.color = Color.argb((150 + (75 * ocPulse).toInt()).coerceIn(0, 255), 0, 245, 212)
+        canvas.drawCircle(s.x, s.y, ocR + 5.5f, bombRingPaint)
         bombRingPaint.strokeWidth = 2.2f
       }
       if (engine.isFluxCoreRulesActive() && engine.fluxCoreCarrierEntityId == s.id) {
@@ -6134,6 +6164,144 @@ class RiftArenaView(
         iconBuffType = slot.iconBuffType,
       )
     }
+
+    // 5. Dedicated Tactical OVERCHARGE Circular Button (148° Right-Joystick Arc: Ready / 15s Active / 45s Cooldown)
+    if (overchargeBtnR > 1f) {
+      drawOverchargeButton(
+        canvas = canvas,
+        p = p,
+        cx = overchargeBtnX,
+        cy = overchargeBtnY,
+        r = overchargeBtnR,
+        arcScale = arcScale,
+        unlocked = unlocked,
+      )
+    }
+  }
+
+  private fun drawOverchargeButton(
+    canvas: Canvas,
+    p: ShipEntity,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    arcScale: Float,
+    unlocked: Boolean,
+  ) {
+    val isActive = p.overchargeActiveTimerSec > 0f
+    val isCooldown = !isActive && p.overchargeCooldownSec > 0f
+    val isReady = !isActive && !isCooldown && p.respawnTimer <= 0f && !p.isInStasisBrig
+    val alphaVal =
+      when {
+        isActive -> 255
+        isReady -> 248
+        else -> 125
+      }
+
+    // Outer dark-glass bezel housing
+    hudCircleFillPaint.color =
+      when {
+        isActive -> Color.argb(235, 42, 24, 5)
+        isReady -> Color.argb(228, 6, 22, 34)
+        else -> Color.argb(150, 9, 15, 28)
+      }
+    canvas.drawCircle(cx, cy, r * 1.06f, hudCircleFillPaint)
+
+    hudCircleFillPaint.color =
+      when {
+        isActive -> Color.argb(190, 120, 72, 10)
+        isReady -> Color.argb(165, 8, 68, 76)
+        else -> Color.argb(85, 18, 28, 46)
+      }
+    canvas.drawCircle(cx, cy, r * 0.92f, hudCircleFillPaint)
+
+    // Base border ring
+    hudCircleStrokePaint.strokeWidth = 2.4f * dpDensity * arcScale
+    hudCircleStrokePaint.color =
+      when {
+        isActive -> Color.argb(130, 245, 158, 11)
+        isReady -> Color.argb(255, 0, 245, 212)
+        else -> Color.argb(120, 71, 85, 105)
+      }
+    canvas.drawCircle(cx, cy, r, hudCircleStrokePaint)
+
+    // State-specific progress/ready ring (zero allocations via pre-allocated RectF & Paint)
+    overchargeCountdownRect.set(cx - r, cy - r, cx + r, cy + r)
+    if (isActive) {
+      val frac = (p.overchargeActiveTimerSec / RiftGameEngine.OVERCHARGE_DURATION_SEC).coerceIn(0f, 1f)
+      shipFluxRingArcPaint.strokeWidth = 3.2f * dpDensity * arcScale
+      shipFluxRingArcPaint.color = Color.argb(255, 250, 204, 21)
+      canvas.drawArc(overchargeCountdownRect, -90f, 360f * frac, false, shipFluxRingArcPaint)
+      hudCircleStrokePaint.strokeWidth = 1.2f * dpDensity * arcScale
+      hudCircleStrokePaint.color = Color.argb(210, 0, 245, 212)
+      canvas.drawCircle(cx, cy, r * 0.84f, hudCircleStrokePaint)
+    } else if (isReady) {
+      hudCircleStrokePaint.strokeWidth = 1.5f * dpDensity * arcScale
+      hudCircleStrokePaint.color = Color.argb(235, 250, 204, 21)
+      canvas.drawCircle(cx, cy, r * 0.84f, hudCircleStrokePaint)
+    } else if (isCooldown) {
+      val progress = (1f - (p.overchargeCooldownSec / RiftGameEngine.OVERCHARGE_COOLDOWN_SEC).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+      shipFluxRingArcPaint.strokeWidth = 2.4f * dpDensity * arcScale
+      shipFluxRingArcPaint.color = Color.argb(175, 56, 189, 248)
+      canvas.drawArc(overchargeCountdownRect, -90f, 360f * progress, false, shipFluxRingArcPaint)
+    }
+    hudCircleStrokePaint.strokeWidth = 2.6f
+
+    // Center telemetry text
+    val centerText =
+      when {
+        isActive -> "${kotlin.math.ceil(p.overchargeActiveTimerSec).toInt()}s"
+        isCooldown -> {
+          val rem = kotlin.math.ceil(p.overchargeCooldownSec).toInt().coerceAtLeast(1)
+          if (rem >= 60) {
+            val mins = rem / 60
+            val secs = rem % 60
+            if (secs < 10) "$mins:0$secs" else "$mins:$secs"
+          } else {
+            "${rem}s"
+          }
+        }
+        else -> "+15%"
+      }
+    hudLabelPaint.textSize = (if (isActive) 10.6f else 9.2f) * dpDensity * arcScale
+    hudLabelPaint.color =
+      when {
+        isActive -> Color.argb(255, 254, 240, 138)
+        isReady -> Color.argb(255, 250, 204, 21)
+        else -> Color.argb(185, 148, 163, 184)
+      }
+    canvas.drawText(centerText, cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
+
+    // Bottom OVERCHARGE label pill
+    val pillW = r * 2.02f
+    val pillH = 13.5f * dpDensity * arcScale
+    val pillTop = cy + r * 0.36f
+    arcRect.set(cx - pillW * 0.5f, pillTop, cx + pillW * 0.5f, pillTop + pillH)
+    hudCircleFillPaint.color = Color.argb(if (isActive || isReady) 235 else 175, 4, 10, 22)
+    canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleFillPaint)
+    hudCircleStrokePaint.strokeWidth = 1.1f * dpDensity * arcScale
+    hudCircleStrokePaint.color =
+      when {
+        isActive -> Color.argb(255, 250, 204, 21)
+        isReady -> Color.argb(255, 0, 245, 212)
+        else -> Color.argb(120, 71, 85, 105)
+      }
+    canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleStrokePaint)
+    hudCircleStrokePaint.strokeWidth = 2.6f
+
+    hudLabelPaint.textSize = 6.6f * dpDensity * arcScale
+    hudLabelPaint.color =
+      when {
+        isActive -> Color.argb(255, 254, 240, 138)
+        isReady -> Color.argb(alphaVal, 0, 245, 212)
+        else -> Color.argb(150, 148, 163, 184)
+      }
+    canvas.drawText("OVERCHARGE", cx, pillTop + pillH * 0.74f, hudLabelPaint)
+
+    if (unlocked) {
+      canvas.drawCircle(cx, cy, r, unlockDashPaint)
+      drawUnlockCornerBadge(canvas, cx + r * 0.707f, cy - r * 0.707f)
+    }
   }
 
   private fun drawUnlockCornerBadge(canvas: Canvas, x: Float, y: Float) {
@@ -6541,6 +6709,17 @@ class RiftArenaView(
             engine.activateUtility(slot.type)
             return true
           }
+        }
+
+        // 1b. Check Dedicated Tactical OVERCHARGE Circular Button (ignores input while active or cooling down)
+        if (overchargeBtnR > 1f && hypot(x - overchargeBtnX, y - overchargeBtnY) <= max(overchargeBtnR * 1.18f, 24f * dpDensity)) {
+          if (p.overchargeCooldownSec <= 0f && p.overchargeActiveTimerSec <= 0f) {
+            if (engine.activateOvercharge(p)) {
+              performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+              invalidate()
+            }
+          }
+          return true
         }
 
         // 2. Check Secondary / Class Ability Concentric Slot (universal drag-to-aim including Lance & Tractor)

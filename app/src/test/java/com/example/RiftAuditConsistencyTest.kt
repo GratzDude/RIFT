@@ -5943,6 +5943,337 @@ class RiftAuditConsistencyTest {
       nanitesBmp === RiftSpriteBaker.getPrimaryWeaponIconForShip(RiftCodex.getShipById(6)),
     )
   }
+
+  @Test
+  fun build260_versionLockstep_andSquadronVoiceControls() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 260", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 260)
+    assertEquals(
+      "Build #259 badgeLabel must be updated to NANITES & RADAR HUD",
+      "NANITES & RADAR HUD",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 259 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #260 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 260 },
+    )
+    val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousMuted = RiftCalibrationState.teamVoiceMuted
+    try {
+      RiftCalibrationState.teamVoiceMuted = true
+      RiftCalibrationState.savePersistedLayout(ctx)
+      RiftCalibrationState.teamVoiceMuted = false
+      RiftCalibrationState.loadPersistedLayout(ctx)
+      assertTrue("Persisted teamVoiceMuted=true must survive reload", RiftCalibrationState.teamVoiceMuted)
+
+      RiftCalibrationState.teamVoiceMuted = false
+      RiftCalibrationState.savePersistedLayout(ctx)
+      RiftCalibrationState.teamVoiceMuted = true
+      RiftCalibrationState.loadPersistedLayout(ctx)
+      assertFalse("Persisted teamVoiceMuted=false must survive reload", RiftCalibrationState.teamVoiceMuted)
+    } finally {
+      RiftCalibrationState.teamVoiceMuted = previousMuted
+      RiftCalibrationState.savePersistedLayout(ctx)
+    }
+  }
+
+  @Test
+  fun build261_versionLockstep_andLeaderboardColumns() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 261", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 261)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #260 badgeLabel must be updated to SQUADRON VOICE & HUD",
+      "SQUADRON VOICE & HUD",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 260 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #261 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 261 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+  }
+
+  @Test
+  fun build260_overcharge_statBoost_fluxPenalty_andPersistentCooldown() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 262", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 262)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #261 badgeLabel must be updated to VOICE STATUS & HEADERS",
+      "VOICE STATUS & HEADERS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 261 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #262 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 262 },
+    )
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.hasJoinedMatch = true
+    engine.isInLobbyStaging = false
+    engine.ships.removeAll { !it.isLocalPlayer }
+    val p = engine.localPlayer
+    p.respawnTimer = 0f
+    p.isInStasisBrig = false
+    p.x = engine.arenaCenterX + 1200f
+    p.y = engine.arenaCenterY
+    p.vx = 0f
+    p.vy = 0f
+    p.inSafeZone = false
+    p.empTimer = 0f
+    p.primaryAttackRegenTimer = 0f
+    p.damagedRegenTimer = 0f
+    p.isIdleDraining = false
+    p.isCloaked = false
+    p.overchargeActiveTimerSec = 0f
+    p.overchargeCooldownSec = 0f
+    engine.syncShipMaxFlux(p)
+
+    val baseMaxFlux = p.maxFlux
+    val baseTopSpeed = engine.effectiveTopSpeed(p)
+    val baseAfterburner = engine.effectiveAfterburnerSpeed(p)
+    val baseThrust = engine.effectiveThrust(p)
+    val baseTurn = engine.effectiveTurnRateMult(p)
+    val baseRecharge = engine.effectiveRechargeRate(p)
+    val basePrimaryDmg = engine.effectivePrimaryDamage(p)
+    val baseBombDmg = engine.effectiveBombDamage(p)
+
+    // Measure baseline passive Flux regen outside Safe Zone over 0.20s
+    p.flux = baseMaxFlux * 0.40f
+    val beforeBaseFlux = p.flux
+    engine.stepSimulation(0.20f)
+    val baseRegenDelta = p.flux - beforeBaseFlux
+    assertTrue("Baseline passive Flux regen must be positive", baseRegenDelta > 1f)
+
+    // Activate Overcharge -> 15s active, 45s cooldown, +15% stats, double-activate blocked
+    assertTrue("activateOvercharge must succeed when ready", engine.activateOvercharge(p))
+    assertEquals(RiftGameEngine.OVERCHARGE_DURATION_SEC, p.overchargeActiveTimerSec, 0.01f)
+    assertEquals(RiftGameEngine.OVERCHARGE_COOLDOWN_SEC, p.overchargeCooldownSec, 0.01f)
+    assertFalse("activateOvercharge must fail while already active", engine.activateOvercharge(p))
+
+    assertEquals(baseMaxFlux * 1.15f, p.maxFlux, 0.5f)
+    assertEquals(baseTopSpeed * 1.15f, engine.effectiveTopSpeed(p), 0.5f)
+    assertEquals(baseAfterburner * 1.15f, engine.effectiveAfterburnerSpeed(p), 0.5f)
+    assertEquals(baseThrust * 1.15f, engine.effectiveThrust(p), 0.5f)
+    assertEquals(baseTurn * 1.15f, engine.effectiveTurnRateMult(p), 0.001f)
+    assertEquals(baseRecharge * 1.15f, engine.effectiveRechargeRate(p), 0.5f)
+    assertEquals(basePrimaryDmg * 1.15f, engine.effectivePrimaryDamage(p), 0.5f)
+    assertEquals(baseBombDmg * 1.15f, engine.effectiveBombDamage(p), 0.5f)
+
+    // Measure Overcharged passive Flux regen over 0.20s -> baseRecharge * 1.15 * 0.50 = 0.575x baseline
+    p.x = engine.arenaCenterX + 1200f
+    p.y = engine.arenaCenterY
+    p.empTimer = 0f
+    p.primaryAttackRegenTimer = 0f
+    p.damagedRegenTimer = 0f
+    p.isIdleDraining = false
+    p.flux = baseMaxFlux * 0.40f
+    val beforeOcFlux = p.flux
+    engine.stepSimulation(0.20f)
+    val ocRegenDelta = p.flux - beforeOcFlux
+    assertEquals(
+      "Overcharge passive Flux regen must apply +15% rechargeRate followed by -50% Overcharge penalty (0.575x baseline)",
+      baseRegenDelta * 1.15f * 0.50f,
+      ocRegenDelta,
+      1.5f,
+    )
+
+    // Verify fired primary bullet damage is amplified by 1.15x while Overcharge is active
+    engine.bullets.clear()
+    p.gunTimer = 0f
+    p.flux = p.maxFlux
+    engine.firePrimaryGun(p)
+    val ocBullet = engine.bullets.firstOrNull { it.ownerId == p.id }
+    assertNotNull("Primary weapon must fire while Overcharge is active", ocBullet)
+    assertEquals(
+      "Primary bullet damage must be amplified by 1.15x during Overcharge",
+      p.spec.primaryDamage * 1.15f,
+      ocBullet!!.damage,
+      1.0f,
+    )
+
+    // Eliminate ship -> overchargeActiveTimerSec clears to 0f, maxFlux restores, 45s cooldown persists and ticks while dead
+    val cooldownBeforeDeath = p.overchargeCooldownSec
+    assertTrue("Cooldown before death must be > 40s", cooldownBeforeDeath > 40f)
+    engine.applyProjectileDamage(
+      target = p,
+      attackerId = "enemy_overcharge_test",
+      attackerIsHuman = false,
+      rawDamage = p.maxFlux + 5000f,
+      impactAngle = 0f,
+      isHeavyImpact = true,
+      isEmp = false,
+      attackerShipLabel = "Viper",
+      weaponLabel = "Rail",
+    )
+    assertTrue("Ship must be respawning after lethal damage", p.respawnTimer > 0f)
+    assertEquals("Death must clear overchargeActiveTimerSec to 0f", 0f, p.overchargeActiveTimerSec, 0.001f)
+    assertEquals("Death must restore maxFlux to 1.0x base", baseMaxFlux, p.maxFlux, 0.5f)
+    assertEquals(
+      "Death must NOT reset overchargeCooldownSec",
+      cooldownBeforeDeath,
+      p.overchargeCooldownSec,
+      0.01f,
+    )
+
+    // Step simulation while dead and through respawn -> cooldown keeps ticking down and cannot be re-activated early
+    engine.stepSimulation(0.50f)
+    assertTrue(
+      "overchargeCooldownSec must continue decrementing while dead",
+      p.overchargeCooldownSec < cooldownBeforeDeath - 0.35f && p.overchargeCooldownSec > 35f,
+    )
+    p.respawnTimer = 0.1f
+    engine.stepSimulation(0.25f)
+    assertEquals("Ship should have respawned", 0f, p.respawnTimer, 0.001f)
+    assertTrue("Cooldown must remain active after respawn", p.overchargeCooldownSec > 35f)
+    assertFalse("Overcharge must stay locked while cooldown > 0s after respawn", engine.activateOvercharge(p))
+  }
+
+  @Test
+  fun build261_overchargeTiming_15sDuration_45sPersistentCooldown() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 263", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 263)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #262 badgeLabel must be updated to OVERCHARGE",
+      "OVERCHARGE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 262 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #263 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 263 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    assertEquals(15.0f, RiftGameEngine.OVERCHARGE_DURATION_SEC, 0.001f)
+    assertEquals(45.0f, RiftGameEngine.OVERCHARGE_COOLDOWN_SEC, 0.001f)
+
+    // Verify #rift-ai knowledge documents OVERCHARGE 15s / 45s / +15% / -50%
+    val kb = RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION
+    assertTrue("RIFT AI knowledge must document OVERCHARGE", kb.contains("OVERCHARGE"))
+    assertTrue("RIFT AI knowledge must document 15s Overcharge duration", kb.contains("15s"))
+    assertTrue("RIFT AI knowledge must document 45s Overcharge cooldown", kb.contains("45s"))
+    assertTrue("RIFT AI knowledge must document -50% Flux regen penalty", kb.contains("-50%"))
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.hasJoinedMatch = true
+    engine.isInLobbyStaging = false
+    engine.ships.removeAll { !it.isLocalPlayer }
+    val p = engine.localPlayer
+    p.respawnTimer = 0f
+    p.isInStasisBrig = false
+    p.x = engine.arenaCenterX + 1200f
+    p.y = engine.arenaCenterY
+    p.vx = 0f
+    p.vy = 0f
+    p.inSafeZone = false
+    p.empTimer = 0f
+    p.primaryAttackRegenTimer = 0f
+    p.damagedRegenTimer = 0f
+    p.isIdleDraining = false
+    p.isCloaked = false
+    p.overchargeActiveTimerSec = 0f
+    p.overchargeCooldownSec = 0f
+    engine.syncShipMaxFlux(p)
+
+    val baseMaxFlux = p.maxFlux
+    p.flux = baseMaxFlux * 0.40f
+    val beforeBase = p.flux
+    engine.stepSimulation(0.20f)
+    val baseRegen = p.flux - beforeBase
+
+    assertTrue("activateOvercharge must activate cleanly", engine.activateOvercharge(p))
+    assertEquals(15.0f, p.overchargeActiveTimerSec, 0.01f)
+    assertEquals(45.0f, p.overchargeCooldownSec, 0.01f)
+    assertEquals(1.15f, engine.overchargeStatMult(p), 0.001f)
+    assertEquals(0.50f, engine.overchargeFluxRegenMult(p), 0.001f)
+    assertEquals(baseMaxFlux * 1.15f, p.maxFlux, 0.5f)
+
+    p.x = engine.arenaCenterX + 1200f
+    p.y = engine.arenaCenterY
+    p.flux = baseMaxFlux * 0.40f
+    val beforeOc = p.flux
+    engine.stepSimulation(0.20f)
+    val ocRegen = p.flux - beforeOc
+    assertEquals(baseRegen * 1.15f * 0.50f, ocRegen, 1.5f)
+
+    p.phaseShieldTimer = 0f
+    val cdPreDeath = p.overchargeCooldownSec
+    engine.applyProjectileDamage(
+      target = p,
+      attackerId = "enemy_overcharge_15_45",
+      attackerIsHuman = false,
+      rawDamage = p.maxFlux + 5000f,
+      impactAngle = 0f,
+      isHeavyImpact = true,
+      isEmp = false,
+      attackerShipLabel = "Viper",
+      weaponLabel = "Rail",
+    )
+    assertEquals("Death clears active Overcharge burst to 0f", 0f, p.overchargeActiveTimerSec, 0.001f)
+    assertEquals("Death preserves 45s cooldown", cdPreDeath, p.overchargeCooldownSec, 0.01f)
+    engine.stepSimulation(1.0f)
+    assertEquals(cdPreDeath - 1.0f, p.overchargeCooldownSec, 0.05f)
+    p.respawnTimer = 0.05f
+    engine.stepSimulation(0.20f)
+    assertEquals(0f, p.respawnTimer, 0.001f)
+    assertTrue("Cooldown continues across respawn", p.overchargeCooldownSec in 40f..44f)
+    assertFalse("Cannot re-activate while 45s cooldown remains", engine.activateOvercharge(p))
+  }
 }
 
 

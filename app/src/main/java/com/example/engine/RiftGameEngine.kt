@@ -281,6 +281,8 @@ data class ShipEntity(
   var rechargeOverchargeStacks: Int = 0, // Stacks up to 3x (+8% Flux Recharge per stack until death)
   var turnOverchargeStacks: Int = 0, // Stacks up to 3x (+12% Turn Rate per stack until death)
   var maxFluxOverchargeStacks: Int = 0, // Stacks up to 3x (+10% Max Flux per stack until death)
+  var overchargeActiveTimerSec: Float = 0f, // 15.0s Tactical Overcharge (+15% base stats, -50% passive Flux regen)
+  var overchargeCooldownSec: Float = 0f, // Persistent 45.0s cooldown (counts down across death/respawn)
   var sniperOverchargeReady: Boolean = false, // Viper / Phase Dash overcharges next rail shot (+35% vel & dmg)
   var isCloaked: Boolean = false, // Disruptor / Cloak+EMP stealth cloak (36 Flux/s drain, hides ship & minimap dot)
   var rocketBoostTimer: Float = 0f, // 3.0s Hyper Surge boost (1.65x max speed at 0 Flux)
@@ -810,6 +812,8 @@ class RiftGameEngine(
     const val WALL_ELASTICITY = 0.65f
     const val SAFE_ZONE_BOT_BAN_MARGIN = 400f
     const val HVT_BOUNTY_THRESHOLD = 250
+    const val OVERCHARGE_DURATION_SEC = 15.0f
+    const val OVERCHARGE_COOLDOWN_SEC = 45.0f
 
     private val BOT_CALLSIGNS =
       listOf(
@@ -6589,7 +6593,8 @@ class RiftGameEngine(
     localPlayer.maxFlux =
       spec.maxFlux *
         (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
-        customHealthMult
+        customHealthMult *
+        overchargeStatMult(localPlayer)
     localPlayer.flux = localPlayer.maxFlux
     localPlayer.repels = spec.initialRepels
     localPlayer.shotgunWavesRemaining = 0
@@ -6622,7 +6627,8 @@ class RiftGameEngine(
       localPlayer.maxFlux =
         updatedSpec.maxFlux *
           (1f + localPlayer.maxFluxOverchargeStacks * 0.10f + localPlayer.damageShieldStacks * 0.05f) *
-          customHealthMult
+          customHealthMult *
+          overchargeStatMult(localPlayer)
       localPlayer.flux = (localPlayer.maxFlux * fluxRatio).coerceAtLeast(200f)
       localPlayer.multifireOn = updatedSpec.supportsNativeMultifire || updatedSpec.bombType == "NATIVE_MULTI"
       if (updatedSpec.bombType != "CLOAK_EMP") {
@@ -6630,6 +6636,80 @@ class RiftGameEngine(
       }
     }
     onStatsUpdated()
+  }
+
+  fun overchargeStatMult(ship: ShipEntity): Float =
+    if (ship.overchargeActiveTimerSec > 0f) 1.15f else 1.0f
+
+  fun overchargeFluxRegenMult(ship: ShipEntity): Float =
+    if (ship.overchargeActiveTimerSec > 0f) 0.50f else 1.0f
+
+  fun computeEffectiveMaxFlux(ship: ShipEntity): Float =
+    ship.spec.maxFlux *
+      (1f + ship.maxFluxOverchargeStacks * 0.10f + ship.damageShieldStacks * 0.05f) *
+      (currentCustomGame?.healthMult ?: 1.0f) *
+      overchargeStatMult(ship)
+
+  fun syncShipMaxFlux(ship: ShipEntity) {
+    val nextMax = computeEffectiveMaxFlux(ship)
+    ship.maxFlux = nextMax
+    if (ship.flux > nextMax) {
+      ship.flux = nextMax
+    }
+  }
+
+  fun effectiveTopSpeed(ship: ShipEntity): Float =
+    ship.spec.topSpeed *
+      (1f + ship.speedOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
+      overchargeStatMult(ship) *
+      (currentCustomGame?.speedMult ?: 1.0f)
+
+  fun effectiveAfterburnerSpeed(ship: ShipEntity): Float =
+    ship.spec.afterburnerSpeed *
+      (1f + ship.speedOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
+      overchargeStatMult(ship) *
+      (currentCustomGame?.speedMult ?: 1.0f)
+
+  fun effectiveThrust(ship: ShipEntity): Float =
+    ship.spec.thrust *
+      (1f + ship.thrustOverchargeStacks * 0.08f) *
+      overchargeStatMult(ship) *
+      (currentCustomGame?.speedMult ?: 1.0f)
+
+  fun effectiveTurnRateMult(ship: ShipEntity): Float =
+    (1f + ship.turnOverchargeStacks * 0.08f) * overchargeStatMult(ship)
+
+  fun effectiveRechargeRate(ship: ShipEntity): Float =
+    ship.spec.rechargeRate *
+      (1f + ship.rechargeOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
+      overchargeStatMult(ship) *
+      (currentCustomGame?.rechargeMult ?: 1.0f)
+
+  fun effectivePrimaryDamage(ship: ShipEntity): Float =
+    ship.spec.primaryDamage * overchargeStatMult(ship) * (currentCustomGame?.damageMult ?: 1.0f)
+
+  fun effectiveBombDamage(ship: ShipEntity): Float =
+    ship.spec.bombDamage * overchargeStatMult(ship) * (currentCustomGame?.damageMult ?: 1.0f)
+
+  fun activateOvercharge(ship: ShipEntity = localPlayer): Boolean {
+    if (ship.respawnTimer > 0f || ship.isInStasisBrig) return false
+    if (ship.overchargeCooldownSec > 0f || ship.overchargeActiveTimerSec > 0f) return false
+    ship.overchargeActiveTimerSec = OVERCHARGE_DURATION_SEC
+    ship.overchargeCooldownSec = OVERCHARGE_COOLDOWN_SEC
+    syncShipMaxFlux(ship)
+    if (ship.isLocalPlayer) {
+      buffVersion++
+      sfx.playWarp()
+      spawnPooledFct(
+        text = "OVERCHARGE +15% • 15S",
+        x = ship.x,
+        y = ship.y - 30f,
+        color = Color.parseColor("#FACC15"),
+        maxLife = 1.35f,
+      )
+      onPrizeToast("OVERCHARGE +15% • 15S (-50% FLUX REGEN)")
+    }
+    return true
   }
 
   fun engageManualBrake() {
@@ -6830,7 +6910,11 @@ class RiftGameEngine(
       }
     val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val overchargeMult = (if (overcharged) (1.0f + bonusPct) else 1.0f) * (1.0f + fluxCoreTierBonus) * customDmgMult
+    val overchargeMult =
+      (if (overcharged) (1.0f + bonusPct) else 1.0f) *
+        overchargeStatMult(ship) *
+        (1.0f + fluxCoreTierBonus) *
+        customDmgMult
 
     // Permanent-Until-Death Bouncing Bullets Hull Upgrade (+1 wall bounce)
     val bonusBounce = if (ship.hasBouncingBulletsUpgrade) 1 else 0
@@ -7601,7 +7685,7 @@ class RiftGameEngine(
       notifyLocalLifecycleSync()
     }
 
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
 
     // 3. 8-Manta Proximity Mines (supports aimed drag placement up to 180px along fireAngle, or rear 44px on quick-tap)
@@ -7941,7 +8025,7 @@ class RiftGameEngine(
       addTrauma(0.25f)
     }
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val count = RiftCalibrationState.novaBoltCount.coerceIn(6, 64)
     val boltSpeed = RiftCalibrationState.novaBoltSpeed * customSpdMult
     val boltDmg = RiftCalibrationState.novaBoltDamage * customDmgMult
@@ -7987,7 +8071,7 @@ class RiftGameEngine(
       sfx.playShotgun()
     }
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val pelletCount = RiftCalibrationState.shatterPelletsPerWave.coerceIn(3, 24)
     val pelletDmg = RiftCalibrationState.shatterPelletDamage * customDmgMult
     val coneRad = (PI.toFloat() / 3f) // 60-degree cone
@@ -8035,7 +8119,7 @@ class RiftGameEngine(
       addTrauma(0.20f)
     }
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val seekerSpd = max(RiftCalibrationState.seekerSpeed, 560f) * customSpdMult
     val seekerLife = RiftCalibrationState.seekerFlightTime
     val seekerDmg = RiftCalibrationState.seekerDamage * customDmgMult
@@ -8252,7 +8336,7 @@ class RiftGameEngine(
       addTrauma(0.20f)
     }
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val cruiseSpd = 540f * customSpdMult
     val lockR = 340f
     val mx = ship.x + cos(aimAngle) * 48f
@@ -8322,7 +8406,7 @@ class RiftGameEngine(
 
   private fun launchChakramDisc(ship: ShipEntity, aimAngle: Float) {
     val customSpdMult = currentCustomGame?.speedMult ?: 1.0f
-    val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+    val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
     val discSpeed = 760f * customSpdMult
     val discDmg = 520f * customDmgMult
     val cx = ship.x + cos(aimAngle) * 48f
@@ -10383,6 +10467,7 @@ class RiftGameEngine(
       target.damagedRegenTimer = 0f
       clearNaniteDebuff(target)
       target.isCloaked = false
+      target.overchargeActiveTimerSec = 0f
       target.sniperOverchargeReady = false
       target.rocketBoostTimer = 0f
       target.phaseDashTimer = 0f
@@ -11478,6 +11563,7 @@ class RiftGameEngine(
     target.safeZoneStayTimer = 0f
     target.isIdleDraining = false
     target.isCloaked = false
+    target.overchargeActiveTimerSec = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -11577,6 +11663,7 @@ class RiftGameEngine(
     target.isIdleDraining = false
     target.shotgunWavesRemaining = 0
     target.isCloaked = false
+    target.overchargeActiveTimerSec = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -13264,9 +13351,10 @@ class RiftGameEngine(
       selfDrainFlux(bot, RiftCalibrationState.afterburnerDrainPerSec * cloakAbMult * dt)
     }
 
+    val botOcMult = overchargeStatMult(bot)
     val turnMult = 1f + bot.turnOverchargeStacks * 0.08f
-    val thrustSurgeMult = (1f + bot.thrustOverchargeStacks * 0.08f) * (currentCustomGame?.speedMult ?: 1.0f)
-    val sideDamp = (0.34 / turnMult.coerceAtLeast(1f)).pow(dt.toDouble()).toFloat()
+    val thrustSurgeMult = (1f + bot.thrustOverchargeStacks * 0.08f) * botOcMult * (currentCustomGame?.speedMult ?: 1.0f)
+    val sideDamp = (0.34 / (turnMult * botOcMult).coerceAtLeast(1f)).pow(dt.toDouble()).toFloat()
     bot.vx = bot.vx * sideDamp + cos(desiredAngle) * bot.spec.thrust * thrustSurgeMult * turnMult * afterburnAccelMult * dt
     bot.vy = bot.vy * sideDamp + sin(desiredAngle) * bot.spec.thrust * thrustSurgeMult * turnMult * afterburnAccelMult * dt
     if (hypot(bot.vx, bot.vy) > 2f) {
@@ -13539,7 +13627,7 @@ class RiftGameEngine(
       ship.lanceTickTimer -= dt
       if (ship.lanceTickTimer <= 0f) {
         ship.lanceTickTimer = 0.50f
-        val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+        val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
         val tickDmg = (260f + (stacks - 1) * 45f) * customDmgMult
         when (hitKind) {
           1 -> {
@@ -13621,7 +13709,7 @@ class RiftGameEngine(
         ship.plasmaShieldTickTimer = 0.25f
         val stacks = ship.plasmaShieldStacks.coerceIn(1, 3)
         val auraR = 210f + 30f * (stacks - 1)
-        val customDmgMult = currentCustomGame?.damageMult ?: 1.0f
+        val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
         val tickDmg = (220f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
         val targetsSnapshot = ships.toList()
         for (cand in targetsSnapshot) {
@@ -13847,8 +13935,10 @@ class RiftGameEngine(
       localPlayer.weaponState = if (localInSafe) "DISARMED" else "ARMED"
       val wasAfterburning = localPlayer.afterburning
       localPlayer.afterburning = false
+      val localOcMult = overchargeStatMult(localPlayer)
       val turnMult = 1f + localPlayer.turnOverchargeStacks * 0.08f
-      val thrustSurgeMult = (1f + localPlayer.thrustOverchargeStacks * 0.08f) * (currentCustomGame?.speedMult ?: 1.0f)
+      val thrustSurgeMult =
+        (1f + localPlayer.thrustOverchargeStacks * 0.08f) * localOcMult * (currentCustomGame?.speedMult ?: 1.0f)
       val rocketMult = if (localPlayer.rocketBoostTimer > 0f) RiftCalibrationState.hyperSurgeSpeedMult else 1.0f
 
       if (leftStickActive && leftStickMag > 0.08f) {
@@ -14210,6 +14300,16 @@ class RiftGameEngine(
       if (s.netLocalBotDamageGraceSec > 0f) {
         s.netLocalBotDamageGraceSec = max(0f, s.netLocalBotDamageGraceSec - rawDt)
       }
+      if (s.overchargeCooldownSec > 0f) {
+        s.overchargeCooldownSec = max(0f, s.overchargeCooldownSec - rawDt)
+      }
+      if (s.overchargeActiveTimerSec > 0f) {
+        s.overchargeActiveTimerSec = max(0f, s.overchargeActiveTimerSec - rawDt)
+        if (s.overchargeActiveTimerSec <= 0f) {
+          syncShipMaxFlux(s)
+          if (s.isLocalPlayer) buffVersion++
+        }
+      }
       if (s.respawnTimer > 0f) {
         if (s.deathLingerTimer > 0f) {
           s.deathLingerTimer = max(0f, s.deathLingerTimer - rawDt)
@@ -14279,6 +14379,7 @@ class RiftGameEngine(
           s.multiShotCharges = 0
           s.hasBouncingBulletsUpgrade = false
           s.sniperOverchargeReady = false
+          s.overchargeActiveTimerSec = 0f
           s.isCloaked = false
           s.rocketBoostTimer = 0f
           s.phaseDashTimer = 0f
@@ -14586,8 +14687,11 @@ class RiftGameEngine(
           fluxCoreCarrierEntityId == s.id
       val fluxCoreRchMult =
         if (isCarrierOfFluxCore) (1f + fluxCoreOrb.overchargeTier.coerceIn(0, 10) * 0.025f) else 1f
+      val overchargeStatAmp = overchargeStatMult(s)
+      val overchargeRegenPenalty = overchargeFluxRegenMult(s)
       val rechargeSurgeMult =
         (1f + s.rechargeOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
+          overchargeStatAmp *
           fluxCoreRchMult *
           fractureFluxRechargeBoostForShip(s) *
           (currentCustomGame?.rechargeMult ?: 1.0f)
@@ -14619,7 +14723,11 @@ class RiftGameEngine(
         s.empTimer = max(0f, s.empTimer - dt)
       } else if (!s.isIdleDraining && !s.isCloaked && !s.tractorBeamActive && !s.lanceBeamActive && !s.plasmaShieldActive) {
         val safeBonus = if (currentlyInSafe) RiftCalibrationState.safeZoneRechargeMult else 1.0f
-        s.flux = min(s.maxFlux, s.flux + s.spec.rechargeRate * rechargeSurgeMult * safeBonus * combatRegenMult * dt)
+        s.flux =
+          min(
+            s.maxFlux,
+            s.flux + s.spec.rechargeRate * rechargeSurgeMult * overchargeRegenPenalty * safeBonus * combatRegenMult * dt,
+          )
       }
       if (s.maxFlux > 1f && s.flux >= s.maxFlux * 0.98f && s.damagedRegenTimer <= 0f) {
         s.lifeFirstDamageTakenMs = 0L
@@ -14633,6 +14741,7 @@ class RiftGameEngine(
         if (isCarrierOfFluxCore) (1f + fluxCoreOrb.overchargeTier.coerceIn(0, 10) * 0.04f) else 1f
       val speedSurgeMult =
         (1f + s.speedOverchargeStacks * RiftCalibrationState.overchargeSurgePctPerStack) *
+          overchargeStatAmp *
           fluxCoreSpdMult *
           (currentCustomGame?.speedMult ?: 1.0f)
       val rocketSpeedMult = if (s.rocketBoostTimer > 0f) RiftCalibrationState.hyperSurgeSpeedMult else 1.0f
@@ -14988,7 +15097,8 @@ class RiftGameEngine(
               s.maxFlux =
                 s.spec.maxFlux *
                   (1f + s.maxFluxOverchargeStacks * 0.10f + s.damageShieldStacks * 0.05f) *
-                  customHealthMult
+                  customHealthMult *
+                  overchargeStatMult(s)
               if (s.damageShieldStacks > prevStacks) {
                 s.flux = min(s.maxFlux, s.flux + s.spec.maxFlux * 0.05f * customHealthMult)
               }
@@ -15019,7 +15129,8 @@ class RiftGameEngine(
               s.maxFlux =
                 s.spec.maxFlux *
                   (1f + s.maxFluxOverchargeStacks * 0.10f + s.damageShieldStacks * 0.05f) *
-                  customHealthMult
+                  customHealthMult *
+                  overchargeStatMult(s)
               s.flux = min(s.maxFlux, s.flux + s.spec.maxFlux * 0.10f * customHealthMult)
             }
             else -> {
