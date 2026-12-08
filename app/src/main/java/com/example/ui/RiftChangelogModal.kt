@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 264
+const val CURRENT_RIFT_BUILD_VERSION = 265
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 265,
+      versionTag = "v1.0.265 // BUILD #265",
+      releaseDate = "Dec 8, 2026",
+      headline = "Top-Left 1/3-Circle Corner Minimap Alignment & Circular Rift Hub Orb Button",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Centered 120-Degree Corner Minimap Projection: Inscribed the circular arena cleanly inside the top-left 1/3-circle dome with aligned concentric range rings, crosshairs, Safe Zone, Playfield Rifts, mode objectives, ship blips, outer Flux arc, and cached Canvas paths/rects for zero per-frame allocations.",
+          "Restored Circular Rift Hub Orb Button: Replaced the plain text HUB chip with a 48dp circular obsidian and cyan-gold orbital ring Rift Hub emblem featuring an inner hexagonal portal core and crisp HUB sub-label nested cleanly below SHIP without overlapping telemetry rows.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 264,
       versionTag = "v1.0.264 // BUILD #264",
       releaseDate = "Dec 8, 2026",
       headline = "Stasis Breach Unit Test Match-Joined State Fix & Green CI Suite Lockstep",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "TEST FIX & CI GREEN",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Stasis Breach Test Live-Match Alignment: Updated the Stasis Breach capture and breakout verification test to enter the joined-match simulation state before stepping projectile collisions so automated verification runs cleanly end-to-end.",

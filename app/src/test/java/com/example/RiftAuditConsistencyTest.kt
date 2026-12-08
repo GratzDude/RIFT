@@ -6314,6 +6314,55 @@ class RiftAuditConsistencyTest {
       )
     }
   }
+
+  @Test
+  fun build265_cornerMinimap_andRiftHubOrbButton() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 265", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 265)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #264 badgeLabel must be updated to TEST FIX & CI GREEN",
+      "TEST FIX & CI GREEN",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 264 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify top-left 1/3-circle corner radar inscribes the circular arena cleanly with zero clipping across phone & tablet densities
+    for (density in listOf(1.0f, 2.0f, 2.75f, 3.0f)) {
+      val sizePx = 132f * density
+      val spec = com.example.ui.computeCornerRadarLayout(sizePx, sizePx, density)
+      assertTrue("Projected arena must clear top edge without clipping", spec.arenaCy - spec.arenaProjR >= 2.5f * density)
+      assertTrue("Projected arena must clear left edge without clipping", spec.arenaCx - spec.arenaProjR >= 2.5f * density)
+      val diagDistToOuterEdge = kotlin.math.hypot(spec.arenaCx - spec.cx, spec.arenaCy - spec.cy) + spec.arenaProjR
+      assertTrue(
+        "Projected arena must fit cleanly inside playfieldR with margin before the Flux bezel arc",
+        diagDistToOuterEdge <= spec.playfieldR - 2.0f * density,
+      )
+      assertTrue(
+        "Projected arena radius must generously fill the 120-deg corner dome (> 49% of outerR)",
+        spec.arenaProjR > spec.outerR * 0.49f,
+      )
+      assertTrue("maxBlipR must stay strictly inside projected arena", spec.maxBlipR < spec.arenaProjR && spec.maxBlipR > 8f)
+    }
+  }
 }
 
 
