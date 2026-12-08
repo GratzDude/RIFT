@@ -1640,7 +1640,8 @@ class RiftAuditConsistencyTest {
 
     // 1. Verify Build #189 TTK primary weapon damages and passive Flux recharge trim
     assertEquals(135f, RiftCodex.getPrimaryWeaponStats("LIGHT_PULSE").damagePerBolt, 0.01f)
-    assertEquals(68f, RiftCodex.getPrimaryWeaponStats("ION_NEEDLER").damagePerBolt, 0.01f)
+    assertEquals(26f, RiftCodex.getPrimaryWeaponStats("NANITE_SWARM").damagePerBolt, 0.01f)
+    assertEquals(26f, RiftCodex.getPrimaryWeaponStats("ION_NEEDLER").damagePerBolt, 0.01f)
     assertEquals(46f, RiftCodex.getPrimaryWeaponStats("TWIN_SCATTER").damagePerBolt, 0.01f)
     assertEquals(80f, RiftCodex.getPrimaryWeaponStats("ANGLED_PULSE").damagePerBolt, 0.01f)
     assertEquals(53f, RiftCodex.getPrimaryWeaponStats("TRI_PRISM").damagePerBolt, 0.01f)
@@ -5874,6 +5875,73 @@ class RiftAuditConsistencyTest {
     assertEquals(1, prefs.getShipDeaths(4, testUid))
     assertEquals(0, prefs.getShipKills(6, testUid))
     assertEquals(0, prefs.getShipDeaths(6, testUid))
+  }
+
+  @Test
+  fun build259_versionLockstep_nanitesGraphic_andHudPolish() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 259", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 259)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #258 badgeLabel must be updated to CORNER RADAR & LEADERBOARD",
+      "CORNER RADAR & LEADERBOARD",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 258 }.badgeLabel,
+    )
+    assertTrue(
+      "Build #259 changelog entry must be present",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 259 },
+    )
+    assertTrue(
+      "Build #1 changelog entry must remain intact",
+      com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify duplicate ION_NEEDLER is retired and normalized to NANITE_SWARM
+    assertFalse(
+      "Retired ION_NEEDLER must not appear in PRIMARY_OPTIONS",
+      CustomShipLoadoutSlot.PRIMARY_OPTIONS.any { it.id == "ION_NEEDLER" },
+    )
+    assertTrue(
+      "NANITE_SWARM must remain in PRIMARY_OPTIONS",
+      CustomShipLoadoutSlot.PRIMARY_OPTIONS.any { it.id == "NANITE_SWARM" },
+    )
+    assertEquals("NANITE_SWARM", CustomShipLoadoutSlot.normalizeLegacyPrimaryCode("ION_NEEDLER"))
+    assertEquals("NANITE_SWARM", CustomShipLoadoutSlot.normalizeLegacyPrimaryCode("NEEDLER"))
+    assertEquals("NANITE_SWARM", CustomShipLoadoutSlot.normalizeLegacyPrimaryCode("NANITES"))
+    assertEquals("NANITE_SWARM", CustomShipLoadoutSlot.defaultSlot("Frame D").primaryArchetype)
+
+    // Verify Nanites primary weapon emblem resolves cleanly for NANITES, aliases, and Umbra (shipId 6)
+    val nanitesBmp = RiftSpriteBaker.getPrimaryWeaponIconBitmap("NANITES")
+    assertTrue("Nanites weapon icon bitmap must be non-empty", nanitesBmp.width > 0 && nanitesBmp.height > 0)
+    assertTrue(
+      "NANITE_SWARM must resolve to the Nanites bitmap",
+      nanitesBmp === RiftSpriteBaker.getPrimaryWeaponIconBitmap("NANITE_SWARM"),
+    )
+    assertTrue(
+      "ION_NEEDLER legacy alias must resolve to the Nanites bitmap",
+      nanitesBmp === RiftSpriteBaker.getPrimaryWeaponIconBitmap("ION_NEEDLER"),
+    )
+    assertTrue(
+      "NEEDLER legacy alias must resolve to the Nanites bitmap",
+      nanitesBmp === RiftSpriteBaker.getPrimaryWeaponIconBitmap("NEEDLER"),
+    )
+    assertTrue(
+      "Umbra (shipId 6) must resolve to the Nanites bitmap",
+      nanitesBmp === RiftSpriteBaker.getPrimaryWeaponIconForShip(RiftCodex.getShipById(6)),
+    )
   }
 }
 

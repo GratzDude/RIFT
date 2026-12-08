@@ -997,22 +997,6 @@ private val CANONICAL_PRIMARY_WEAPON_STATS: Map<String, PrimaryWeaponStats> =
         isParallel = false,
         summary = "Fast single-bolt repeater (14 Flux • 135 DMG • 0 Bounces)",
       ),
-    "ION_NEEDLER" to
-      PrimaryWeaponStats(
-        id = "ION_NEEDLER",
-        title = "Ion Needler",
-        shortLabel = "NEEDLER",
-        pointCost = 10,
-        streams = 2,
-        damagePerBolt = 68f,
-        cooldown = 0.13f,
-        fluxCost = 13f,
-        speed = 960f,
-        spreadRad = 0.04f,
-        bounces = 0,
-        isParallel = false,
-        summary = "Rapid twin-stream ion bolts (13 Flux • 2x68 DMG • 0 Bounces)",
-      ),
     "NANITE_SWARM" to
       PrimaryWeaponStats(
         id = "NANITE_SWARM",
@@ -1376,6 +1360,7 @@ data class CustomShipLoadoutSlot(
     fun normalizeLegacyPrimaryCode(rawCode: String): String =
       when (rawCode.trim().uppercase(Locale.US)) {
         "QUAD_PULSE" -> "TRI_PRISM"
+        "ION_NEEDLER", "NEEDLER", "NANITES" -> "NANITE_SWARM"
         else -> rawCode.trim().uppercase(Locale.US)
       }
 
@@ -1467,7 +1452,7 @@ data class CustomShipLoadoutSlot(
             turnPts = 20,
             maxFluxPts = 5,
             rechargePts = 12,
-            primaryArchetype = "ION_NEEDLER",
+            primaryArchetype = "NANITE_SWARM",
             secondaryType = "CLOAK_EMP",
             visualRecipe =
               CustomHullVisualRecipe(

@@ -514,8 +514,7 @@ object RiftSpriteBaker {
     val primaries =
       listOf(
         "LIGHT_PULSE",
-        "ION_NEEDLER",
-        "NEEDLER",
+        "NANITES",
         "TWIN_SCATTER",
         "ANGLED_PULSE",
         "QUAD_PULSE",
@@ -525,12 +524,15 @@ object RiftSpriteBaker {
         "PARALLEL_AUTOCANNON",
       )
     for (priId in primaries) {
+      val drawableCandidates =
+        if (priId == "NANITES") {
+          listOf("wpn_nanites_3d", "wpn_nanites", "wpn_ion_needler_3d", "wpn_ion_needler")
+        } else {
+          listOf("wpn_${priId.lowercase()}_3d", "wpn_${priId.lowercase()}")
+        }
       primaryWeaponIconCache[priId] =
         (if (!lowGraphicsMode) {
-          tryDecodeAuthoredDrawable(
-            listOf("wpn_${priId.lowercase()}_3d", "wpn_${priId.lowercase()}"),
-            128,
-          )
+          tryDecodeAuthoredDrawable(drawableCandidates, 128)
         } else {
           null
         }) ?: bakePrimaryWeaponIconBitmap(priId, 68)
@@ -3910,17 +3912,24 @@ object RiftSpriteBaker {
 
   fun getPrimaryWeaponIconBitmap(primaryId: String): Bitmap {
     val norm = primaryId.trim().uppercase()
-    val canonical = if (norm == "NEEDLER") "ION_NEEDLER" else norm
+    val canonical =
+      when (norm) {
+        "NEEDLER", "ION_NEEDLER", "NANITE_SWARM", "NANITES" -> "NANITES"
+        else -> norm
+      }
     synchronized(cacheLock) {
       primaryWeaponIconCache[canonical]?.let { return it }
       primaryWeaponIconCache[norm]?.let { return it }
     }
+    val drawableCandidates =
+      if (canonical == "NANITES") {
+        listOf("wpn_nanites_3d", "wpn_nanites", "wpn_ion_needler_3d", "wpn_ion_needler")
+      } else {
+        listOf("wpn_${canonical.lowercase()}_3d", "wpn_${canonical.lowercase()}")
+      }
     val baked =
       (if (!lowGraphicsMode) {
-        tryDecodeAuthoredDrawable(
-          listOf("wpn_${canonical.lowercase()}_3d", "wpn_${canonical.lowercase()}"),
-          128,
-        )
+        tryDecodeAuthoredDrawable(drawableCandidates, 128)
       } else {
         null
       }) ?: bakePrimaryWeaponIconBitmap(canonical, 68)
@@ -3940,7 +3949,7 @@ object RiftSpriteBaker {
           1 -> "SNIPER_RAIL"
           4 -> "HEAVY_PLASMA"
           5 -> "PARALLEL_AUTOCANNON"
-          6 -> "ION_NEEDLER"
+          6 -> "NANITES"
           7 -> "TRI_PRISM"
           8 -> "TWIN_SCATTER"
           9 -> "ANGLED_PULSE"
@@ -4115,7 +4124,7 @@ object RiftSpriteBaker {
     val accentHex =
       when (norm) {
         "LIGHT_PULSE" -> "#38BDF8"
-        "ION_NEEDLER", "NEEDLER" -> "#00F5D4"
+        "NANITES", "NANITE_SWARM", "ION_NEEDLER", "NEEDLER" -> "#00F5D4"
         "TWIN_SCATTER" -> "#FB7185"
         "ANGLED_PULSE" -> "#60A5FA"
         "QUAD_PULSE" -> "#34D399"
@@ -4178,7 +4187,7 @@ object RiftSpriteBaker {
         c.drawPath(chev, mainStroke)
         c.drawCircle(cx, cy - u * 0.74f, u * 0.14f, fillWhite)
       }
-      "ION_NEEDLER", "NEEDLER" -> {
+      "NANITES", "NANITE_SWARM", "ION_NEEDLER", "NEEDLER" -> {
         for (sign in floatArrayOf(-1f, 1f)) {
           val bx = cx + sign * u * 0.34f
           drawBolt(bx, cy + u * 0.76f, bx, cy + u * 0.22f)

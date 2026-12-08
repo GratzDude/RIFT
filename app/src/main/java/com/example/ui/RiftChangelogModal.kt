@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 258
+const val CURRENT_RIFT_BUILD_VERSION = 259
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 259,
+      versionTag = "v1.0.259 // BUILD #259",
+      releaseDate = "Dec 8, 2026",
+      headline = "Nanites Weapon Graphic, 1/3-Circle Corner Radar, Static Buff Pill & Larger Leaderboard Text",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Nanites Weapon Graphic & Clean Weapon Roster: Assigned the authored Ion Needler 3D weapon emblem to Nanites across Umbra and the Rift Frame drydock, retired the duplicate Ion Needler entry, and normalized legacy saved Frame loadouts directly to Nanites.",
+          "1/3-Circle Top-Left Radar & Control Swap: Expanded the top-left corner radar into a true 120-degree 1/3-circle dome showing the arena ring, Safe Zone, Playfield Rifts, mode objectives, and ship blips, while moving the SHIP button to the top rim and HUB to the lower rim.",
+          "Single Static-Only Buff Pill: Consolidated active persistent ship upgrades (Multi, Bounce, Overclock, Thrust, Agility, Recharge, Max Flux, Aegis, Magnet, and EMP Lock) into one clean glass pill that stays hidden when empty and excludes temporary attack charges.",
+          "Larger Rift Leaderboard Text: Scaled up Rift Leaderboard titles, team headers, callsigns, hull labels, K/D counters, and Resonance readouts with generous row padding for effortless at-a-glance readability.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 258,
       versionTag = "v1.0.258 // BUILD #258",
       releaseDate = "Dec 7, 2026",
       headline = "Expandable Top-Left Corner Radar, Per-Ship K/D, In-Place Quick-Ship Bar & Rift Leaderboard",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CORNER RADAR & LEADERBOARD",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Expandable Top-Left Corner Radar: Anchored a tap-to-expand quarter-circle corner radar in the top-left HUD that scales smoothly outward and auto-collapses after 3.5 seconds, with curved rim controls for HUB, SHIP, Overall Resonance + Overall K/D, and Ship Resonance + Per-Ship K/D.",
