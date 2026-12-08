@@ -2637,6 +2637,22 @@ class RiftArenaView(
         canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
       }
 
+      // 10a-2. Flowing Nanocore Wings (wispy smoke plumes & branching lightning) beneath active non-cloaked paid-skin hulls
+      if (!s.isCloaked && !s.isInStasisBrig && resolvedSkin in 1..5 && !RiftSpriteBaker.lowGraphicsMode) {
+        RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+          canvas = canvas,
+          cx = s.x,
+          cy = s.y,
+          shipRadius = 44f * shipVisualScale,
+          headingRad = renderHeadingRad,
+          vx = s.vx,
+          vy = s.vy,
+          skinStyle = resolvedSkin,
+          tSec = tSec,
+          alphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceIn(0.45f, 1.0f) else 1.0f,
+        )
+      }
+
       // 10b. Foreshortened, Perspective-Skewed & Normal-Mapped 2.5D Ship Hull (inverted cool-steel belly tint when cosRoll < 0f)
       if (s.isCloaked) {
         shipMatrix.reset()

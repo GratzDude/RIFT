@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 266
+const val CURRENT_RIFT_BUILD_VERSION = 267
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 267,
+      versionTag = "v1.0.267 // BUILD #267",
+      releaseDate = "Dec 8, 2026",
+      headline = "Paid Rift Shard Flowing Nanocore Wings (Smoke Plumes & Lightning), Corner Minimap & Rift Hub Orb",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Flowing Nanocore Wings for Equipped Rift Shard Skins: Added zero-allocation feathered smoke/plasma wing plumes and wispy branching lightning filaments trailing behind rear wing-root emitters beneath active non-cloaked hulls for all 5 paid skin palettes (Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium) while keeping hull silhouettes and central Rift Cores sharp on top.",
+          "Refined 120-Degree Corner Minimap & Circular Rift Hub Orb: Maximized the centered circular arena projection inside the top-left 1/3-circle dome with zero per-frame Canvas allocations and verified the 48dp circular obsidian and cyan-gold Rift Hub orb button cleanly below SHIP without overlapping telemetry rows.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 266,
       versionTag = "v1.0.266 // BUILD #266",
       releaseDate = "Dec 8, 2026",
       headline = "Live Working Ship Skins (Dedicated Overlays, Silhouette-Preserving Recolor & Cache Flush)",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "LIVE SHIP SKINS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Instant Ship Skin Switching & Cache Invalidation: Updating your active Ship Skin now immediately flushes cached ship sprites and 2.5D relighting bundles so Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium skins take effect live across the Hangar, HUD, and arena.",

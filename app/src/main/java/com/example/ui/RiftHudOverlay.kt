@@ -2579,9 +2579,9 @@ internal fun computeCornerRadarLayout(
  val cx = outerR * sin15
  val cy = outerR * sin15
  val fluxR = (outerR - 3.6f * safeDensity).coerceAtLeast(18f)
- val playfieldR = (fluxR - 3.6f * safeDensity).coerceAtLeast(14f)
- val edgePad = 3.0f * safeDensity
- val innerLimitR = (playfieldR - 2.6f * safeDensity).coerceAtLeast(16f)
+ val playfieldR = (fluxR - 3.4f * safeDensity).coerceAtLeast(14f)
+ val edgePad = 2.6f * safeDensity
+ val innerLimitR = (playfieldR - 2.2f * safeDensity).coerceAtLeast(16f)
  val arenaProjR = ((innerLimitR + sqrt2 * (cx - edgePad)) / (1f + sqrt2)).coerceAtLeast(14f)
  val arenaCx = edgePad + arenaProjR
  val arenaCy = edgePad + arenaProjR
@@ -2836,7 +2836,7 @@ private fun TopLeftCornerRadarAndControls(
   }
  val currentShipName = remember(clampedShipId) { RiftCodex.getShipById(clampedShipId).name }
  val radarCache = remember { CornerRadarRenderCache() }
- val radarSizeDp = 132.dp
+ val radarSizeDp = 134.dp
 
  Box(
   modifier =

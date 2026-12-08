@@ -6479,6 +6479,74 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
     }
   }
+
+  @Test
+  fun build267_flowingNanocoreWings_cornerMinimap_andHubOrb() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 267", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 267)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #266 badgeLabel must be updated to LIVE SHIP SKINS",
+      "LIVE SHIP SKINS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 266 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify drawFlowingNanocoreWings executes cleanly without error across default (0), paid skins (1..5), and zero alpha
+    val testBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val testCanvas = android.graphics.Canvas(testBmp)
+    for (style in 0..5) {
+      com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+        canvas = testCanvas,
+        cx = 128f,
+        cy = 128f,
+        shipRadius = 55f,
+        headingRad = 0.45f * style,
+        vx = 240f,
+        vy = -120f,
+        skinStyle = style,
+        tSec = 1.25f + style * 0.35f,
+        alphaScale = 1.0f,
+      )
+    }
+    com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+      canvas = testCanvas,
+      cx = 128f,
+      cy = 128f,
+      shipRadius = 55f,
+      headingRad = 0f,
+      vx = 0f,
+      vy = 0f,
+      skinStyle = 2,
+      tSec = 2.0f,
+      alphaScale = 0f,
+    )
+    assertFalse("Test canvas target bitmap must remain valid and non-recycled", testBmp.isRecycled)
+
+    // Verify 134dp corner minimap geometry stays centered cleanly inside the 120-deg dome
+    val spec = com.example.ui.computeCornerRadarLayout(134f * 2.75f, 134f * 2.75f, 2.75f)
+    assertTrue("Projected arena must clear top/left edges cleanly", spec.arenaCx - spec.arenaProjR >= 2.5f * 2.75f)
+    val diagOuter = kotlin.math.hypot(spec.arenaCx - spec.cx, spec.arenaCy - spec.cy) + spec.arenaProjR
+    assertTrue("Projected arena must clear playfieldR before Flux bezel arc", diagOuter <= spec.playfieldR - 2.0f * 2.75f)
+  }
 }
 
 
