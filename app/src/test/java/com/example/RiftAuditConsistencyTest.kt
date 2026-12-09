@@ -6545,7 +6545,161 @@ class RiftAuditConsistencyTest {
     val spec = com.example.ui.computeCornerRadarLayout(134f * 2.75f, 134f * 2.75f, 2.75f)
     assertTrue("Projected arena must clear top/left edges cleanly", spec.arenaCx - spec.arenaProjR >= 2.5f * 2.75f)
     val diagOuter = kotlin.math.hypot(spec.arenaCx - spec.cx, spec.arenaCy - spec.cy) + spec.arenaProjR
-    assertTrue("Projected arena must clear playfieldR before Flux bezel arc", diagOuter <= spec.playfieldR - 2.0f * 2.75f)
+    assertTrue("Projected arena must clear playfieldR cleanly", diagOuter <= spec.playfieldR - 2.0f * 2.75f)
+  }
+
+  @Test
+  fun build268_cornerMinimapAlwaysOn_wingedHubPopup_conditionalLeavePenalty_andNanocoreWings() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 268", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 268)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #267 badgeLabel must be updated to WINGS & RADAR PASS",
+      "WINGS & RADAR PASS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 267 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val sfx = RiftSoundSynthesizer(context.cacheDir)
+    val engine = RiftGameEngine(sfx)
+    var statsUpdatedCount = 0
+    engine.onStatsUpdated = { statsUpdatedCount++ }
+    try {
+      engine.isEphemeralPracticeRift = false
+      engine.hasJoinedMatch = true
+      engine.isInLobbyStaging = false
+      engine.liveResonance = 300
+
+      // 1. SECTOR_CONVERGENCE (non-team FFA) must NEVER charge early-leave penalty even with other real human pilots
+      engine.activeRankedMode = RankedGameMode.SECTOR_CONVERGENCE
+      val otherHuman =
+        engine.localPlayer.copy(
+          id = "remote_human_1",
+          callsign = "VanguardPilot",
+          shipId = 1,
+          freq = 1,
+          isLocalPlayer = false,
+          isHuman = true,
+        )
+      engine.ships.clear()
+      engine.ships.add(engine.localPlayer)
+      engine.ships.add(otherHuman)
+      assertTrue("hasOtherRealPilotsInActiveRift must detect active non-local human pilot", engine.hasOtherRealPilotsInActiveRift())
+      assertEquals(
+        "SECTOR_CONVERGENCE must return 0 early-leave Resonance penalty even with other humans",
+        0,
+        engine.computeEarlyLeaveResonancePenalty(),
+      )
+
+      // 2. RIFT_SKIRMISH solo with only AI bots must return 0 early-leave penalty
+      engine.activeRankedMode = RankedGameMode.RIFT_SKIRMISH
+      val aiBot =
+        engine.localPlayer.copy(
+          id = "bot_1",
+          callsign = "AiWingman",
+          shipId = 4,
+          freq = 1,
+          isLocalPlayer = false,
+          isHuman = false,
+        )
+      engine.ships.clear()
+      engine.ships.add(engine.localPlayer)
+      engine.ships.add(aiBot)
+      assertFalse("Solo match with only AI bots must report no other real pilots", engine.hasOtherRealPilotsInActiveRift())
+      assertEquals(
+        "RIFT_SKIRMISH solo with only AI bots must return 0 early-leave penalty",
+        0,
+        engine.computeEarlyLeaveResonancePenalty(),
+      )
+
+      // 3. RIFT_SKIRMISH & FRACTURE with another real human pilot must return > 0 and deduct accurately
+      engine.ships.add(otherHuman)
+      assertTrue("Team match with another real human must report other real pilots", engine.hasOtherRealPilotsInActiveRift())
+      val skirmishPenalty = engine.computeEarlyLeaveResonancePenalty()
+      assertTrue("RIFT_SKIRMISH with another human must compute penalty in 12..45 (was $skirmishPenalty)", skirmishPenalty in 12..45)
+      assertEquals("300 Live Resonance * 8% must compute 24 penalty", 24, skirmishPenalty)
+
+      engine.activeRankedMode = RankedGameMode.FRACTURE
+      val fracturePenalty = engine.computeEarlyLeaveResonancePenalty()
+      assertEquals("FRACTURE with another human at 300 Live Resonance must compute 24 penalty", 24, fracturePenalty)
+
+      val deducted = engine.applyEarlyLeavePenaltyIfEligible()
+      assertEquals("applyEarlyLeavePenaltyIfEligible must return exact deducted penalty", fracturePenalty, deducted)
+      assertEquals("liveResonance must decrease by exact deducted amount", 300 - fracturePenalty, engine.liveResonance)
+      assertTrue("onStatsUpdated must be invoked when penalty is deducted", statsUpdatedCount > 0)
+
+      // Low Live Resonance cap check: penalty must never push liveResonance below 0
+      engine.liveResonance = 7
+      val cappedPenalty = engine.computeEarlyLeaveResonancePenalty()
+      assertEquals("Penalty must cap cleanly to remaining liveResonance", 7, cappedPenalty)
+      engine.applyEarlyLeavePenaltyIfEligible()
+      assertEquals("liveResonance must floor cleanly at 0", 0, engine.liveResonance)
+
+      // Practice Rift must never charge leave penalty
+      engine.liveResonance = 400
+      engine.isEphemeralPracticeRift = true
+      assertEquals("Practice Rift must always return 0 early-leave penalty", 0, engine.computeEarlyLeaveResonancePenalty())
+    } finally {
+      sfx.release()
+    }
+
+    // Verify Flowing Nanocore Wings & Hangar/Overwatch drawShipWithShadow execute cleanly across skins 0..5
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val testBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val testCanvas = android.graphics.Canvas(testBmp)
+      val spriteBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      for (style in 0..5) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+          canvas = testCanvas,
+          cx = 128f,
+          cy = 128f,
+          shipRadius = 55f,
+          headingRad = 0.5f * style,
+          vx = 280f,
+          vy = -140f,
+          skinStyle = style,
+          tSec = 1.5f + style * 0.4f,
+          alphaScale = 1.0f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = testCanvas,
+          bmp = spriteBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = 0.3f * style,
+          drawSize = 88f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = style,
+        )
+      }
+      assertFalse("Test canvas bitmap must remain valid", testBmp.isRecycled)
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+    }
   }
 }
 

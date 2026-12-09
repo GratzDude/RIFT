@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 267
+const val CURRENT_RIFT_BUILD_VERSION = 268
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 268,
+      versionTag = "v1.0.268 // BUILD #268",
+      releaseDate = "Dec 8, 2026",
+      headline = "Always-On Corner Minimap, Winged Hub Crest, In-Rift Hub Pop-Up & Paid Shard Wings",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Always-On Top-Left 1/3-Circle Corner Minimap: Removed the legacy bottom-center circular radar, hide toggle gating, and outer corner Flux arc so the top-left 120-degree minimap stays always on and vividly populated with arena bounds, range rings, crosshairs, Safe Zone, Playfield Rifts, mode objectives, and ship blips using zero per-frame allocations.",
+          "Winged Orbital Rift Hub Crest & In-Rift Hub Pop-Up: Replaced the Hub button below SHIP with a winged gold-and-slate orbital crest opening a translucent obsidian In-Rift Hub pop-up featuring a conditional LEAVE RIFT button (showing dynamic Live Resonance deduction only in active team ranked matches with other real human pilots) and quick in-rift toggles for Playfield Scale, Ship Flux Ring, Screen Edge Flux Glow, Bottom Flux Bar, and Music.",
+          "Vivid Paid Rift Shard Flowing Nanocore Wings: Enhanced feathered smoke/plasma wing plumes and branching jagged lightning arcs across all 5 Rift Shard skins with zero-allocation rendering in both live arena play and Hangar/Overwatch previews.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 267,
       versionTag = "v1.0.267 // BUILD #267",
       releaseDate = "Dec 8, 2026",
       headline = "Paid Rift Shard Flowing Nanocore Wings (Smoke Plumes & Lightning), Corner Minimap & Rift Hub Orb",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "WINGS & RADAR PASS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Flowing Nanocore Wings for Equipped Rift Shard Skins: Added zero-allocation feathered smoke/plasma wing plumes and wispy branching lightning filaments trailing behind rear wing-root emitters beneath active non-cloaked hulls for all 5 paid skin palettes (Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium) while keeping hull silhouettes and central Rift Cores sharp on top.",

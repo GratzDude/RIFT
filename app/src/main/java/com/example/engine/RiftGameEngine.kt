@@ -3157,6 +3157,36 @@ class RiftGameEngine(
         RankedGameMode.RIFT_IGNITION,
       )
 
+  fun hasOtherRealPilotsInActiveRift(): Boolean {
+    if (!hasJoinedMatch || isEphemeralPracticeRift || isInLobbyStaging) return false
+    return ships.any { !it.isLocalPlayer && it.isHuman } ||
+      remotePilots.values.any { !it.isLocalPlayer && it.isHuman }
+  }
+
+  fun computeEarlyLeaveResonancePenalty(): Int {
+    if (
+      isEphemeralPracticeRift ||
+        !hasJoinedMatch ||
+        isCustomGameActive() ||
+        !isTeamBasedRankedMode() ||
+        !hasOtherRealPilotsInActiveRift()
+    ) {
+      return 0
+    }
+    val current = liveResonance
+    if (current <= 0) return 0
+    val rawPenalty = (current * 0.08f).roundToInt().coerceIn(12, 45)
+    return rawPenalty.coerceAtMost(current)
+  }
+
+  fun applyEarlyLeavePenaltyIfEligible(): Int {
+    val penalty = computeEarlyLeaveResonancePenalty()
+    if (penalty <= 0) return 0
+    liveResonance = (liveResonance - penalty).coerceAtLeast(0)
+    onStatsUpdated()
+    return penalty
+  }
+
   fun isStasisBreachRulesActive(): Boolean =
     effectiveModeRules() == RankedGameMode.STASIS_BREACH ||
       (effectiveModeRules() == RankedGameMode.SYNDICATE_WARS && activeTeamSizeBracket >= 10)
