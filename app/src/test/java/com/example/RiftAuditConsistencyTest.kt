@@ -6797,6 +6797,220 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
     }
   }
+
+  @Test
+  fun build270_floatingMinimap_topLeftCluster_andPaidShardOnlyCompactWings() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 270", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 270)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #269 badgeLabel must be updated to SIDE WINGS & RADAR",
+      "SIDE WINGS & RADAR",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 269 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify 0.8x floating bottom-center minimap diameter & persisted hide/offset calibration
+    assertEquals(
+      "Floating bottom-center minimap must be 0.8x scale (106dp)",
+      106f,
+      com.example.ui.FLOATING_MINIMAP_DIAMETER_DP,
+      0.01f,
+    )
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val prevHidden = com.example.engine.RiftCalibrationState.minimapHidden
+    val prevOffset = com.example.engine.RiftCalibrationState.floatingMinimapOffset
+    try {
+      com.example.engine.RiftCalibrationState.minimapHidden = true
+      com.example.engine.RiftCalibrationState.floatingMinimapOffset = androidx.compose.ui.geometry.Offset(42f, -28f)
+      com.example.engine.RiftCalibrationState.savePersistedLayout(ctx)
+
+      com.example.engine.RiftCalibrationState.minimapHidden = false
+      com.example.engine.RiftCalibrationState.floatingMinimapOffset = androidx.compose.ui.geometry.Offset.Zero
+      com.example.engine.RiftCalibrationState.loadPersistedLayout(ctx)
+      assertTrue("minimapHidden=true must persist across loadPersistedLayout", com.example.engine.RiftCalibrationState.minimapHidden)
+      assertEquals(42f, com.example.engine.RiftCalibrationState.floatingMinimapOffset.x, 0.01f)
+      assertEquals(-28f, com.example.engine.RiftCalibrationState.floatingMinimapOffset.y, 0.01f)
+
+      com.example.engine.RiftCalibrationState.resetLayoutOffsets(ctx)
+      assertFalse("resetLayoutOffsets must restore minimapHidden to false", com.example.engine.RiftCalibrationState.minimapHidden)
+      assertEquals(androidx.compose.ui.geometry.Offset.Zero, com.example.engine.RiftCalibrationState.floatingMinimapOffset)
+
+      com.example.engine.RiftCalibrationState.minimapHidden = true
+      com.example.engine.RiftCalibrationState.floatingMinimapOffset = androidx.compose.ui.geometry.Offset(-18f, 15f)
+      com.example.engine.RiftCalibrationState.resetAll(ctx)
+      assertFalse("resetAll must restore minimapHidden to false", com.example.engine.RiftCalibrationState.minimapHidden)
+      assertEquals(androidx.compose.ui.geometry.Offset.Zero, com.example.engine.RiftCalibrationState.floatingMinimapOffset)
+    } finally {
+      com.example.engine.RiftCalibrationState.minimapHidden = prevHidden
+      com.example.engine.RiftCalibrationState.floatingMinimapOffset = prevOffset
+      com.example.engine.RiftCalibrationState.savePersistedLayout(ctx)
+    }
+
+    // Verify paid-shard-only compact wing gating: skinStyle == 1 ONLY (never 0 or Live Resonance skins 2..4)
+    assertTrue(
+      "Paid Rift Shard skin (style 1) must enable flowing wings",
+      com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(1),
+    )
+    for (nonPaidStyle in listOf(0, 2, 3, 4, 5)) {
+      assertFalse(
+        "Non-paid skin style $nonPaidStyle must NOT render flowing wings",
+        com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(nonPaidStyle),
+      )
+    }
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val testBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val testCanvas = android.graphics.Canvas(testBmp)
+      val spriteBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      for (style in listOf(0, 1, 2, 3, 4)) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+          canvas = testCanvas,
+          cx = 128f,
+          cy = 128f,
+          shipRadius = 46f,
+          headingRad = 0.2f * style,
+          vx = 210f,
+          vy = -70f,
+          skinStyle = style,
+          tSec = 2.4f + style * 0.3f,
+          alphaScale = 1.0f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = testCanvas,
+          bmp = spriteBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = 0.2f * style,
+          drawSize = 84f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = style,
+        )
+      }
+      assertFalse("Test canvas bitmap must remain valid after compact paid-shard wing render pass", testBmp.isRecycled)
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+    }
+  }
+
+  @Test
+  fun build271_defaultZoom08x_andCompactSquadronStack() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 271", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 271)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #270 badgeLabel must be updated to FLOATING MINIMAP",
+      "FLOATING MINIMAP",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 270 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify default 0.8x playfield zoom, persisted custom zoom loading (0.35f..2.20f), and resetAll/resetLayoutOffsets restoration to 0.8f
+    assertEquals(
+      "DEFAULT_CAMERA_ZOOM_SCALE must be 0.8f",
+      0.8f,
+      com.example.engine.RiftCalibrationState.DEFAULT_CAMERA_ZOOM_SCALE,
+      0.001f,
+    )
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val prevZoom = com.example.engine.RiftCalibrationState.cameraZoomScale
+    try {
+      // Fresh preference key missing -> loads 0.8f default
+      ctx.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE).edit().remove("camera_zoom_scale").commit()
+      com.example.engine.RiftCalibrationState.cameraZoomScale = 1.4f
+      com.example.engine.RiftCalibrationState.loadPersistedLayout(ctx)
+      assertEquals(
+        "Unset camera_zoom_scale preference must load default 0.8f",
+        0.8f,
+        com.example.engine.RiftCalibrationState.cameraZoomScale,
+        0.001f,
+      )
+
+      // Explicitly saved custom zoom persists across loadPersistedLayout within 0.35f..2.20f
+      com.example.engine.RiftCalibrationState.cameraZoomScale = 1.35f
+      com.example.engine.RiftCalibrationState.savePersistedLayout(ctx)
+      com.example.engine.RiftCalibrationState.cameraZoomScale = 0.8f
+      com.example.engine.RiftCalibrationState.loadPersistedLayout(ctx)
+      assertEquals(
+        "Explicitly saved user cameraZoomScale must survive loadPersistedLayout",
+        1.35f,
+        com.example.engine.RiftCalibrationState.cameraZoomScale,
+        0.001f,
+      )
+
+      // resetLayoutOffsets restores 0.8f
+      com.example.engine.RiftCalibrationState.resetLayoutOffsets(ctx)
+      assertEquals(
+        "resetLayoutOffsets must restore cameraZoomScale to 0.8f",
+        0.8f,
+        com.example.engine.RiftCalibrationState.cameraZoomScale,
+        0.001f,
+      )
+
+      // resetAll restores 0.8f
+      com.example.engine.RiftCalibrationState.cameraZoomScale = 1.85f
+      com.example.engine.RiftCalibrationState.resetAll(ctx)
+      assertEquals(
+        "resetAll must restore cameraZoomScale to 0.8f",
+        0.8f,
+        com.example.engine.RiftCalibrationState.cameraZoomScale,
+        0.001f,
+      )
+    } finally {
+      com.example.engine.RiftCalibrationState.cameraZoomScale = prevZoom
+      com.example.engine.RiftCalibrationState.savePersistedLayout(ctx)
+    }
+
+    // Verify compact SquadronVerticalFluxStack stays 118dp wide and clears the left virtual joystick zone (y >= 325dp on 960x540)
+    assertEquals("Squadron stack width must be tightened to 118dp", 118f, com.example.ui.SQUADRON_STACK_WIDTH_DP, 0.01f)
+    assertEquals("Squadron stack top offset must be 148dp", 148f, com.example.ui.SQUADRON_STACK_TOP_DP, 0.01f)
+    assertEquals("Squadron stack max height must be 176dp", 176f, com.example.ui.SQUADRON_STACK_MAX_HEIGHT_DP, 0.01f)
+    assertTrue(
+      "Squadron stack bottom edge (top + maxHeight) must stay clear of left joystick top boundary (325dp on 540dp screen)",
+      com.example.ui.SQUADRON_STACK_TOP_DP + com.example.ui.SQUADRON_STACK_MAX_HEIGHT_DP <= 325f,
+    )
+  }
 }
 
 

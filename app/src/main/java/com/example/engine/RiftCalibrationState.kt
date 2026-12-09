@@ -69,7 +69,8 @@ object RiftCalibrationState {
   var calibrationRevision by mutableIntStateOf(0)
 
   // 1. Camera, HUD & 1:1 Physical Screen-Pixel Text Sizes (Tab 0)
-  var cameraZoomScale by mutableFloatStateOf(1.0f)     // Multiplier on base 0.65f camera zoom (0.35x .. 2.2x)
+  const val DEFAULT_CAMERA_ZOOM_SCALE = 0.8f
+  var cameraZoomScale by mutableFloatStateOf(DEFAULT_CAMERA_ZOOM_SCALE)     // Multiplier on base 0.65f camera zoom (0.35x .. 2.20x)
   var nametagFontSizePx by mutableFloatStateOf(15.0f)  // True 1:1 physical screen pixels for ship [TAG] Callsign
   var bountyFontSizePx by mutableFloatStateOf(16.0f)   // True 1:1 physical screen pixels for ship Resonance readout
   var fctFontSizePx by mutableFloatStateOf(14.0f)      // True 1:1 physical screen pixels for Floating Combat Text
@@ -272,6 +273,7 @@ object RiftCalibrationState {
   var buffBarOffset by mutableStateOf(Offset.Zero)
   var killLogOffset by mutableStateOf(Offset.Zero)
   var bottomConsoleOffset by mutableStateOf(Offset.Zero)
+  var floatingMinimapOffset by mutableStateOf(Offset.Zero)
   var combatArcOffset by mutableStateOf(Offset.Zero)
   var leftStickOffset by mutableStateOf(Offset.Zero)
   var fireStickOffset by mutableStateOf(Offset.Zero)
@@ -1774,6 +1776,7 @@ object RiftCalibrationState {
     buffBarOffset = readOffset("buffBar")
     killLogOffset = readOffset("killLog")
     bottomConsoleOffset = readOffset("bottomConsole")
+    floatingMinimapOffset = readOffset("floatingMinimap")
     combatArcOffset = readOffset("combatArc")
     leftStickOffset = readOffset("leftStick")
     fireStickOffset = readOffset("fireStick")
@@ -1905,8 +1908,8 @@ object RiftCalibrationState {
       } catch (_: Exception) {}
     }
     RiftCodex.getShipById(6).bombCost = 0f
-    // Keep base constants neutral so user Settings (rift_user_settings) exclusively controls Zoom & Text Size
-    cameraZoomScale = 1.0f
+    // Restore explicitly saved playfield zoom (default 0.8x, clamped 0.35x..2.20x) while keeping base text constants neutral
+    cameraZoomScale = prefs.getFloat("camera_zoom_scale", DEFAULT_CAMERA_ZOOM_SCALE).coerceIn(0.35f, 2.20f)
     nametagFontSizePx = 15.0f
     bountyFontSizePx = 16.0f
     fctFontSizePx = 14.0f
@@ -1933,6 +1936,7 @@ object RiftCalibrationState {
     writeOffset("buffBar", buffBarOffset)
     writeOffset("killLog", killLogOffset)
     writeOffset("bottomConsole", bottomConsoleOffset)
+    writeOffset("floatingMinimap", floatingMinimapOffset)
     writeOffset("combatArc", combatArcOffset)
     writeOffset("leftStick", leftStickOffset)
     writeOffset("fireStick", fireStickOffset)
@@ -1959,6 +1963,7 @@ object RiftCalibrationState {
     editor.putFloat("touchJoystickSensitivity", touchJoystickSensitivity.coerceIn(0.60f, 1.80f))
     editor.putFloat("gamepad_stick_sensitivity", gamepadStickSensitivity.coerceIn(0.60f, 1.80f))
     editor.putBoolean("minimap_hidden", minimapHidden)
+    editor.putFloat("camera_zoom_scale", cameraZoomScale.coerceIn(0.35f, 2.20f))
     editor.putFloat("bottom_console_scale", bottomConsoleScale.coerceIn(0.50f, 1.40f))
     editor.putFloat("left_stick_scale", leftStickScale.coerceIn(0.70f, 1.40f))
     editor.putFloat("combat_arc_scale", combatArcScale.coerceIn(0.70f, 1.40f))
@@ -2066,6 +2071,7 @@ object RiftCalibrationState {
     buffBarOffset = Offset.Zero
     killLogOffset = Offset.Zero
     bottomConsoleOffset = Offset.Zero
+    floatingMinimapOffset = Offset.Zero
     combatArcOffset = Offset.Zero
     leftStickOffset = Offset.Zero
     fireStickOffset = Offset.Zero
@@ -2081,6 +2087,7 @@ object RiftCalibrationState {
     idleWarningBannerOffset = Offset.Zero
 
     gamepadStickSensitivity = 1.0f
+    cameraZoomScale = DEFAULT_CAMERA_ZOOM_SCALE
     minimapHidden = false
     bottomConsoleScale = 1.0f
     leftStickScale = 1.0f
@@ -2105,6 +2112,7 @@ object RiftCalibrationState {
     buffBarOffset = Offset.Zero
     killLogOffset = Offset.Zero
     bottomConsoleOffset = Offset.Zero
+    floatingMinimapOffset = Offset.Zero
     combatArcOffset = Offset.Zero
     leftStickOffset = Offset.Zero
     fireStickOffset = Offset.Zero
@@ -2122,6 +2130,7 @@ object RiftCalibrationState {
     leftStickScale = 1.0f
     combatArcScale = 1.0f
     gamepadStickSensitivity = 1.0f
+    cameraZoomScale = DEFAULT_CAMERA_ZOOM_SCALE
     minimapHidden = false
     showShipFluxRing = false
     showScreenEdgeFluxGlow = false
@@ -2158,6 +2167,7 @@ object RiftCalibrationState {
         put("buffBar", offsetJson(buffBarOffset))
         put("killLog", offsetJson(killLogOffset))
         put("bottomConsole", offsetJson(bottomConsoleOffset))
+        put("floatingMinimap", offsetJson(floatingMinimapOffset))
         put("combatArc", offsetJson(combatArcOffset))
         put("leftStick", offsetJson(leftStickOffset))
         put("fireStick", offsetJson(fireStickOffset))
@@ -2237,6 +2247,7 @@ object RiftCalibrationState {
         buffBarOffset = parseOff("buffBar", buffBarOffset)
         killLogOffset = parseOff("killLog", killLogOffset)
         bottomConsoleOffset = parseOff("bottomConsole", bottomConsoleOffset)
+        floatingMinimapOffset = parseOff("floatingMinimap", floatingMinimapOffset)
         combatArcOffset = parseOff("combatArc", combatArcOffset)
         leftStickOffset = parseOff("leftStick", leftStickOffset)
         fireStickOffset = parseOff("fireStick", fireStickOffset)

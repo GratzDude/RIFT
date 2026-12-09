@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 269
+const val CURRENT_RIFT_BUILD_VERSION = 271
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 271,
+      versionTag = "v1.0.271 // BUILD #271",
+      releaseDate = "Dec 9, 2026",
+      headline = "0.8x Default Playfield Zoom & Compact Left-Joystick-Safe Squadron Stack",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "0.8x Default Playfield Zoom: Changed the default arena camera zoom from 1.0x to 0.8x for wider tactical situational awareness right out of the hangar, preserving your custom zoom adjustments (0.35x to 2.20x) across sessions and cleanly restoring 0.8x on layout or full calibration resets.",
+          "Compact Left-Joystick-Safe Squadron Stack: Slimmed allied teammate cards to 118dp wide with tight vertical padding and spacing positioned cleanly above the left flight stick path with smooth scrolling when needed, eliminating accidental thumb overlap while keeping every teammate readout phone-readable.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 270,
+      versionTag = "v1.0.270 // BUILD #270",
+      releaseDate = "Dec 9, 2026",
+      headline = "Floating Draggable Bottom-Center Minimap, Top-Left Hub/Ship Cluster & Compact Paid-Shard Wings",
+      badgeLabel = "FLOATING MINIMAP",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Floating 0.8x Draggable Bottom-Center Minimap & Hide Toggle: Replaced the top-left corner minimap with a compact 0.8x circular tactical radar anchored at bottom center that you can drag anywhere on screen (position persists across matches and resets with layout reset) and show or hide anytime via the MINIMAP toggle inside the In-Rift Hub pop-up.",
+          "Clean Top-Left Hub, Ship & Resonance Cluster: Moved the winged Rift Hub crest to the top-left corner with your Live Resonance and overall K/D directly beneath it, and placed the Change Ship button immediately to its right with your active Ship Resonance and per-ship K/D neatly aligned underneath.",
+          "Compact Paid-Shard-Only Side Wings: Restricted flowing smoke plumes and wispy branching lightning exclusively to the paid Rift Shard hull skin—never on default or Live Resonance reward skins—halving plume length and anchoring emitters at the outer wingtips so they sweep gracefully outward from the flanks without obscuring the hull.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 269,
       versionTag = "v1.0.269 // BUILD #269",
       releaseDate = "Dec 8, 2026",
       headline = "Side-Swept Paid Shard Wings (Playfield & Hangar), Corner-Fill Slide-Out Minimap & Exact Hub Crest",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "SIDE WINGS & RADAR",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Side-Swept Paid Rift Shard Nanocore Wings (Arena & Hangar): Re-anchored paid skin wing emitters directly onto the left and right hull flanks so wispy feathered smoke plumes and branching lightning tendrils flare laterally outward with a ~32-degree backward starfighter wing sweep—live in arena combat, Hangar mini-rift duels, and static hull close-up inspection.",
