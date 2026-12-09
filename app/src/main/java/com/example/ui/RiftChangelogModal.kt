@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 268
+const val CURRENT_RIFT_BUILD_VERSION = 269
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 269,
+      versionTag = "v1.0.269 // BUILD #269",
+      releaseDate = "Dec 8, 2026",
+      headline = "Side-Swept Paid Shard Wings (Playfield & Hangar), Corner-Fill Slide-Out Minimap & Exact Hub Crest",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Side-Swept Paid Rift Shard Nanocore Wings (Arena & Hangar): Re-anchored paid skin wing emitters directly onto the left and right hull flanks so wispy feathered smoke plumes and branching lightning tendrils flare laterally outward with a ~32-degree backward starfighter wing sweep—live in arena combat, Hangar mini-rift duels, and static hull close-up inspection.",
+          "Corner-Fill Slide-Out Tactical Minimap: Refitted the top-left circular minimap flush into the screen corner with zero dead corner gap; tapping now smoothly slides the full circular minimap outward at true 1:1 scale instead of zooming and slides cleanly back on second tap or after 3.5 seconds.",
+          "Exact Winged Vortex Rift Hub Crest: Replaced the custom-drawn Hub button below SHIP and the In-Rift Hub pop-up emblem with the exact live-animated winged Rift vortex crest on an edge-free 48dp+ touch target.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 268,
       versionTag = "v1.0.268 // BUILD #268",
       releaseDate = "Dec 8, 2026",
       headline = "Always-On Corner Minimap, Winged Hub Crest, In-Rift Hub Pop-Up & Paid Shard Wings",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUB POP-UP & RADAR",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Always-On Top-Left 1/3-Circle Corner Minimap: Removed the legacy bottom-center circular radar, hide toggle gating, and outer corner Flux arc so the top-left 120-degree minimap stays always on and vividly populated with arena bounds, range rings, crosshairs, Safe Zone, Playfield Rifts, mode objectives, and ship blips using zero per-frame allocations.",

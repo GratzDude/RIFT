@@ -6701,6 +6701,102 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
     }
   }
+
+  @Test
+  fun build269_sideSweptNanocoreWings_slideOutCornerMinimap_andExactHubCrest() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 269", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 269)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #268 badgeLabel must be updated to HUB POP-UP & RADAR",
+      "HUB POP-UP & RADAR",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 268 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify corner-fill slide-out minimap fills (0, 0) with zero dead corner gap at rest and slides smoothly outward
+    val radiusDp = com.example.ui.CORNER_RADAR_FULL_DIAMETER_DP * 0.5f
+    val restOff = com.example.ui.computeCornerRadarSlideOffsetDp(0f)
+    val restCenterX = restOff.x + radiusDp
+    val restCenterY = restOff.y + radiusDp
+    assertTrue(
+      "Rest minimap circle must enclose top-left origin (0, 0) with zero dead corner gap",
+      kotlin.math.hypot(restCenterX, restCenterY) < radiusDp - 10f,
+    )
+    val expandedOff = com.example.ui.computeCornerRadarSlideOffsetDp(1f)
+    assertTrue("Expanded minimap must slide positively outward from the corner", expandedOff.x > 0f && expandedOff.y > 0f)
+    val midOff = com.example.ui.computeCornerRadarSlideOffsetDp(0.5f)
+    assertTrue("Mid-slide offset must interpolate smoothly between rest and expanded", midOff.x > restOff.x && midOff.x < expandedOff.x)
+
+    // Verify Side-Swept Paid Shard Nanocore Wings execute cleanly across skins 0..5 and stock/alpha=0 guard
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val testBmp = android.graphics.Bitmap.createBitmap(320, 320, android.graphics.Bitmap.Config.ARGB_8888)
+      val testCanvas = android.graphics.Canvas(testBmp)
+      val spriteBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      for (style in 0..5) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+          canvas = testCanvas,
+          cx = 160f,
+          cy = 160f,
+          shipRadius = 46f,
+          headingRad = 0f,
+          vx = 240f,
+          vy = -90f,
+          skinStyle = style,
+          tSec = 1.8f + style * 0.35f,
+          alphaScale = 1.0f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = testCanvas,
+          bmp = spriteBmp,
+          cx = 160f,
+          cy = 160f,
+          headingRad = 0.25f * style,
+          drawSize = 88f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = style,
+        )
+      }
+      com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+        canvas = testCanvas,
+        cx = 160f,
+        cy = 160f,
+        shipRadius = 46f,
+        headingRad = 0f,
+        vx = 0f,
+        vy = 0f,
+        skinStyle = 3,
+        tSec = 2.0f,
+        alphaScale = 0f,
+      )
+      assertFalse("Test canvas bitmap must remain valid", testBmp.isRecycled)
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+    }
+  }
 }
 
 

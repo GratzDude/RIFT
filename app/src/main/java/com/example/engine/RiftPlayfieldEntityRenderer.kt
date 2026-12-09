@@ -1338,9 +1338,9 @@ object RiftPlayfieldEntityRenderer {
   }
 
   /**
-   * Renders zero-allocation Flowing Nanocore Wings (vivid feathered wispy smoke/plasma plumes
-   * paired with branching jagged lightning filaments) trailing behind rear wing-root emitters
-   * for equipped Rift Shard skins (`skinStyle in 1..5`).
+   * Renders zero-allocation Side-Swept Flowing Nanocore Wings (vivid feathered wispy smoke/plasma
+   * plumes paired with branching jagged lightning filaments) flaring laterally outward from the
+   * hull flanks with a ~32-degree backward wing sweep for equipped Rift Shard skins (`1..5`).
    */
   fun drawFlowingNanocoreWings(
     canvas: Canvas,
@@ -1377,43 +1377,57 @@ object RiftPlayfieldEntityRenderer {
     val rightY = fwdX
 
     val speed = hypot(vx, vy)
-    val speedNorm = (speed / 480f).coerceIn(0f, 1.45f)
-    val dragX = (vx / 580f).coerceIn(-0.90f, 0.90f) * 0.58f
-    val dragY = (vy / 580f).coerceIn(-0.90f, 0.90f) * 0.58f
-    val rawTrailX = -fwdX - dragX
-    val rawTrailY = -fwdY - dragY
-    val trailLen = hypot(rawTrailX, rawTrailY).coerceAtLeast(0.001f)
-    val trailX = rawTrailX / trailLen
-    val trailY = rawTrailY / trailLen
-    val trailPerpX = -trailY
-    val trailPerpY = trailX
+    val speedNorm = (speed / 500f).coerceIn(0f, 1.35f)
+    // Gentle inertial drag pulls wing tips subtly with velocity without collapsing lateral wingspan
+    val dragX = (vx / 680f).coerceIn(-0.65f, 0.65f) * 0.28f
+    val dragY = (vy / 680f).coerceIn(-0.65f, 0.65f) * 0.28f
 
     for (sideIdx in 0..1) {
       val side = if (sideIdx == 0) -1f else 1f
+      val latX = rightX * side
+      val latY = rightY * side
+
       for (tier in 0..1) {
-        val localX = if (tier == 0) -0.34f * shipRadius else -0.56f * shipRadius
-        val localY = (if (tier == 0) 0.44f else 0.66f) * shipRadius * side
+        // Anchor left & right emitters directly at the ship's lateral hull flanks/wings
+        val localX = if (tier == 0) -0.06f * shipRadius else -0.22f * shipRadius
+        val localY = (if (tier == 0) 0.46f else 0.62f) * shipRadius * side
         val rootX = cx + fwdX * localX + rightX * localY
         val rootY = cy + fwdY * localX + rightY * localY
 
-        val plumeSpan = shipRadius * (if (tier == 0) 1.88f else 1.52f) * (0.90f + 0.36f * speedNorm)
-        val flareOut = shipRadius * (if (tier == 0) 0.78f else 1.04f) * side
-        val wavePhase = tSec * (5.4f + tier * 1.5f) + side * 1.15f + tier * 0.95f
-        val w1 = sin(wavePhase) * shipRadius * 0.16f
-        val w2 = sin(wavePhase - 1.35f) * shipRadius * 0.25f
-        val w3 = sin(wavePhase - 2.65f) * shipRadius * 0.32f
+        // Primary wing sweeps laterally outward with ~32 deg backward sweep (cos 32 ≈ 0.848, sin 32 ≈ 0.530);
+        // secondary lower pinion fans slightly further aft (~42 deg) for layered starfighter wings.
+        val latCoeff = if (tier == 0) 0.848f else 0.743f
+        val backCoeff = if (tier == 0) 0.530f else 0.669f
+        val rawDirX = latX * latCoeff - fwdX * backCoeff - dragX
+        val rawDirY = latY * latCoeff - fwdY * backCoeff - dragY
+        val dirLen = hypot(rawDirX, rawDirY).coerceAtLeast(0.001f)
+        val wingDirX = rawDirX / dirLen
+        val wingDirY = rawDirY / dirLen
+        // Chordwise normal pointing aft/trailing edge of each wing
+        val chordBackX = -fwdX * 0.78f + latX * 0.22f
+        val chordBackY = -fwdY * 0.78f + latY * 0.22f
+        val chordLen = hypot(chordBackX, chordBackY).coerceAtLeast(0.001f)
+        val wingBackX = chordBackX / chordLen
+        val wingBackY = chordBackY / chordLen
 
-        val p1x = rootX + trailX * (plumeSpan * 0.34f) + trailPerpX * (flareOut * 0.58f + w1)
-        val p1y = rootY + trailY * (plumeSpan * 0.34f) + trailPerpY * (flareOut * 0.58f + w1)
-        val p2x = rootX + trailX * (plumeSpan * 0.72f) + trailPerpX * (flareOut * 0.96f + w2)
-        val p2y = rootY + trailY * (plumeSpan * 0.72f) + trailPerpY * (flareOut * 0.96f + w2)
-        val p3x = rootX + trailX * (plumeSpan * 1.12f) + trailPerpX * (flareOut * 0.76f + w3)
-        val p3y = rootY + trailY * (plumeSpan * 1.12f) + trailPerpY * (flareOut * 0.76f + w3)
+        val wingSpan = shipRadius * (if (tier == 0) 2.02f else 1.58f) * (0.94f + 0.22f * speedNorm)
+        val wavePhase = tSec * (5.2f + tier * 1.4f) + side * 1.15f + tier * 0.90f
+        val w1 = sin(wavePhase) * shipRadius * 0.13f
+        val w2 = sin(wavePhase - 1.35f) * shipRadius * 0.20f
+        val w3 = sin(wavePhase - 2.65f) * shipRadius * 0.27f
 
-        // Subtle wing-root nanocore emitter glow anchored tucked behind the wing root
+        // Graceful side-swept pinion curve: slight forward arch near shoulder, sweeping aft to feathered tip
+        val p1x = rootX + wingDirX * (wingSpan * 0.34f) - wingBackX * (shipRadius * 0.08f) + wingBackX * w1
+        val p1y = rootY + wingDirY * (wingSpan * 0.34f) - wingBackY * (shipRadius * 0.08f) + wingBackY * w1
+        val p2x = rootX + wingDirX * (wingSpan * 0.70f) + wingBackX * (shipRadius * 0.14f + w2)
+        val p2y = rootY + wingDirY * (wingSpan * 0.70f) + wingBackY * (shipRadius * 0.14f + w2)
+        val p3x = rootX + wingDirX * (wingSpan * 1.06f) + wingBackX * (shipRadius * 0.38f + w3)
+        val p3y = rootY + wingDirY * (wingSpan * 1.06f) + wingBackY * (shipRadius * 0.38f + w3)
+
+        // Subtle wing-root nanocore emitter glow tucked cleanly behind the hull flank
         val rootFlareR = shipRadius * (if (tier == 0) 0.28f else 0.21f)
         wingBoundsRect.set(rootX - rootFlareR, rootY - rootFlareR, rootX + rootFlareR, rootY + rootFlareR)
-        wingWispFillPaint.color = Color.argb((74f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
+        wingWispFillPaint.color = Color.argb((78f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
         canvas.drawOval(wingBoundsRect, wingWispFillPaint)
 
         // 1. Multi-pass vivid feathered smoke/plasma wing plume (zero hard boxes)
@@ -1422,20 +1436,20 @@ object RiftPlayfieldEntityRenderer {
         wingPlumePath.cubicTo(p1x, p1y, p2x, p2y, p3x, p3y)
 
         wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.56f else 0.40f)
-        wingPlumePaint.color = Color.argb((58f * clampedAlpha).roundToInt().coerceIn(0, 255), deepR, deepG, deepB)
+        wingPlumePaint.color = Color.argb((60f * clampedAlpha).roundToInt().coerceIn(0, 255), deepR, deepG, deepB)
         canvas.drawPath(wingPlumePath, wingPlumePaint)
 
         wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.32f else 0.23f)
-        wingPlumePaint.color = Color.argb((108f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
+        wingPlumePaint.color = Color.argb((112f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
         canvas.drawPath(wingPlumePath, wingPlumePaint)
 
         wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.13f else 0.095f)
-        wingPlumePaint.color = Color.argb((142f * clampedAlpha).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
+        wingPlumePaint.color = Color.argb((148f * clampedAlpha).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
         canvas.drawPath(wingPlumePath, wingPlumePaint)
 
-        // Layered wispy smoke/plasma clouds tapering smoothly along the wing plume
+        // Layered wispy feathered smoke/plasma clouds tapering outward toward the swept wingtip
         for (puff in 0..3) {
-          val u = 0.18f + puff * 0.23f
+          val u = 0.16f + puff * 0.24f
           val invU = 1f - u
           val bx = invU * invU * invU * rootX +
             3f * invU * invU * u * p1x +
@@ -1445,7 +1459,7 @@ object RiftPlayfieldEntityRenderer {
             3f * invU * invU * u * p1y +
             3f * invU * u * u * p2y +
             u * u * u * p3y
-          val puffR = shipRadius * (0.32f - puff * 0.052f) * (if (tier == 0) 1.05f else 0.84f)
+          val puffR = shipRadius * (0.31f - puff * 0.050f) * (if (tier == 0) 1.04f else 0.84f)
           val puffAlpha = ((54f - puff * 10f) * clampedAlpha).roundToInt().coerceIn(0, 255)
           wingBoundsRect.set(bx - puffR, by - puffR, bx + puffR, by + puffR)
           wingWispFillPaint.color = Color.argb(puffAlpha, deepR, deepG, deepB)
@@ -1456,22 +1470,22 @@ object RiftPlayfieldEntityRenderer {
           canvas.drawOval(wingBoundsRect, wingWispFillPaint)
         }
 
-        // 2. Vivid midpoint-displaced jagged branching lightning arcs streaming along the plume spine
-        val jitterAmp = shipRadius * (if (tier == 0) 0.18f else 0.14f)
+        // 2. Vivid midpoint-displaced jagged branching lightning arcs racing out along the wing span
+        val jitterAmp = shipRadius * (if (tier == 0) 0.17f else 0.13f)
         val crackleSeed = tSec * 24.5f + side * 2.4f + tier * 3.7f
         val j1 = sin(crackleSeed + 1.1f) * jitterAmp
-        val j2 = sin(crackleSeed * 1.41f + 2.9f) * jitterAmp * 1.24f
-        val j3 = sin(crackleSeed * 1.79f + 4.6f) * jitterAmp * 1.02f
-        val j4 = sin(crackleSeed * 2.13f + 6.1f) * jitterAmp * 0.78f
+        val j2 = sin(crackleSeed * 1.41f + 2.9f) * jitterAmp * 1.22f
+        val j3 = sin(crackleSeed * 1.79f + 4.6f) * jitterAmp * 1.00f
+        val j4 = sin(crackleSeed * 2.13f + 6.1f) * jitterAmp * 0.76f
 
-        val l1x = rootX + (p1x - rootX) * 0.86f + trailPerpX * j1
-        val l1y = rootY + (p1y - rootY) * 0.86f + trailPerpY * j1
-        val l2x = rootX + (p2x - rootX) * 0.72f + trailPerpX * j2
-        val l2y = rootY + (p2y - rootY) * 0.72f + trailPerpY * j2
-        val l3x = rootX + (p2x - rootX) * 1.02f + trailPerpX * j3
-        val l3y = rootY + (p2y - rootY) * 1.02f + trailPerpY * j3
-        val l4x = rootX + (p3x - rootX) * 0.90f + trailPerpX * j4
-        val l4y = rootY + (p3y - rootY) * 0.90f + trailPerpY * j4
+        val l1x = rootX + (p1x - rootX) * 0.88f + wingBackX * j1
+        val l1y = rootY + (p1y - rootY) * 0.88f + wingBackY * j1
+        val l2x = rootX + (p2x - rootX) * 0.72f + wingBackX * j2
+        val l2y = rootY + (p2y - rootY) * 0.72f + wingBackY * j2
+        val l3x = rootX + (p2x - rootX) * 1.02f + wingBackX * j3
+        val l3y = rootY + (p2y - rootY) * 1.02f + wingBackY * j3
+        val l4x = rootX + (p3x - rootX) * 0.92f + wingBackX * j4
+        val l4y = rootY + (p3y - rootY) * 0.92f + wingBackY * j4
 
         wingLightningPath.reset()
         wingLightningPath.moveTo(rootX, rootY)
@@ -1480,16 +1494,16 @@ object RiftPlayfieldEntityRenderer {
         wingLightningPath.lineTo(l3x, l3y)
         wingLightningPath.lineTo(l4x, l4y)
 
-        // Two outward crackling lightning forks splitting from upper & lower wing spine
-        val forkDirA = side * (0.34f + 0.14f * sin(crackleSeed * 0.9f))
-        val forkMidAX = l1x + trailX * (plumeSpan * 0.24f) + trailPerpX * (shipRadius * forkDirA + j2 * 0.55f)
-        val forkMidAY = l1y + trailY * (plumeSpan * 0.24f) + trailPerpY * (shipRadius * forkDirA + j2 * 0.55f)
-        val forkTipAX = forkMidAX + trailX * (plumeSpan * 0.20f) + trailPerpX * (shipRadius * forkDirA * 0.78f - j1 * 0.5f)
-        val forkTipAY = forkMidAY + trailY * (plumeSpan * 0.20f) + trailPerpY * (shipRadius * forkDirA * 0.78f - j1 * 0.5f)
+        // Two crackling lightning feather forks fanning off trailing & leading wing edges
+        val forkTrailingScale = 0.32f + 0.14f * sin(crackleSeed * 0.9f)
+        val forkMidAX = l1x + wingDirX * (wingSpan * 0.24f) + wingBackX * (shipRadius * forkTrailingScale + j2 * 0.50f)
+        val forkMidAY = l1y + wingDirY * (wingSpan * 0.24f) + wingBackY * (shipRadius * forkTrailingScale + j2 * 0.50f)
+        val forkTipAX = forkMidAX + wingDirX * (wingSpan * 0.20f) + wingBackX * (shipRadius * forkTrailingScale * 0.75f - j1 * 0.45f)
+        val forkTipAY = forkMidAY + wingDirY * (wingSpan * 0.20f) + wingBackY * (shipRadius * forkTrailingScale * 0.75f - j1 * 0.45f)
 
-        val forkDirB = -side * (0.22f + 0.10f * sin(crackleSeed * 1.25f + 1.4f))
-        val forkTipBX = l2x + trailX * (plumeSpan * 0.22f) + trailPerpX * (shipRadius * forkDirB + j3 * 0.48f)
-        val forkTipBY = l2y + trailY * (plumeSpan * 0.22f) + trailPerpY * (shipRadius * forkDirB + j3 * 0.48f)
+        val forkLeadingScale = -(0.20f + 0.09f * sin(crackleSeed * 1.25f + 1.4f))
+        val forkTipBX = l2x + wingDirX * (wingSpan * 0.22f) + wingBackX * (shipRadius * forkLeadingScale + j3 * 0.45f)
+        val forkTipBY = l2y + wingDirY * (wingSpan * 0.22f) + wingBackY * (shipRadius * forkLeadingScale + j3 * 0.45f)
 
         wingBranchPath.reset()
         wingBranchPath.moveTo(l1x, l1y)
@@ -1499,8 +1513,8 @@ object RiftPlayfieldEntityRenderer {
         wingBranchPath.lineTo(forkTipBX, forkTipBY)
 
         val pulseFlicker = 0.76f + 0.24f * sin(tSec * 18.7f + side * 1.9f + tier * 2.7f)
-        val glowAlpha = (148f * clampedAlpha * pulseFlicker).roundToInt().coerceIn(0, 255)
-        val coreAlpha = (245f * clampedAlpha * pulseFlicker).roundToInt().coerceIn(0, 255)
+        val glowAlpha = (152f * clampedAlpha * pulseFlicker).roundToInt().coerceIn(0, 255)
+        val coreAlpha = (248f * clampedAlpha * pulseFlicker).roundToInt().coerceIn(0, 255)
 
         wingLightningGlowPaint.strokeWidth = shipRadius * (if (tier == 0) 0.145f else 0.110f)
         wingLightningGlowPaint.color = Color.argb(glowAlpha, primR, primG, primB)
