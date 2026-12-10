@@ -1,9 +1,6 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -338,7 +335,7 @@ fun RiftHudOverlay(
   val showPracticeTutorialPanel =
    engine.isEphemeralPracticeRift && !uiUnlocked && activeTutorialStep != null
   val tutorialPhaseRad =
-   ((System.currentTimeMillis() % 6283L) / 1000f) + (tickRead * 0.0001f)
+   if (showPracticeTutorialPanel) ((tickRead and 0x7FFF) * 0.06f) else 0f
 
   if (RiftCalibrationState.showScreenEdgeFluxGlow && !uiUnlocked) {
    ScreenEdgeFluxGlowOverlay(
@@ -1296,7 +1293,7 @@ fun RiftHudOverlay(
   if (hasUnstableRift || hasShutdown || hasIdleDrain || hasToast || hasSafeLockout || hasSafeEviction || uiUnlocked) {
    val warnRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_WARNING_BANNER) }
    val warnScale = (RiftCalibrationState.idleWarningBannerScale * warnRec.pixelScale).coerceIn(0.6f, 1.8f)
-   val pulseWave = 0.55f + 0.45f * (0.5f + 0.5f * sin((System.currentTimeMillis() % 440L) / 440f * 6.28318f))
+   val pulseWave = 0.55f + 0.45f * (0.5f + 0.5f * sin((tickRead and 0x7FFF) * 0.42f))
    val fluxPctInt = ((player.flux / player.maxFlux).coerceIn(0f, 1f) * 100f).roundToInt()
    val drainPctInt = (RiftCalibrationState.playfieldIdleDrainPctPerSec * 100f).roundToInt()
    val evictionRemSec = (RiftCalibrationState.safeZoneIdleLimitSec - player.safeZoneStayTimer).coerceAtLeast(0f)
@@ -1429,56 +1426,10 @@ fun RiftHudOverlay(
     .padding(bottom = 8.dp).testTag("hud_bottom_console"),
    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-   var buffBarBoostTrigger by remember { mutableIntStateOf(0) }
-   var isBuffBarEnlarged by remember { mutableStateOf(false) }
-   LaunchedEffect(buffBarBoostTrigger) {
-    if (buffBarBoostTrigger > 0) {
-     isBuffBarEnlarged = true
-     delay(1250L)
-     isBuffBarEnlarged = false
-    }
-   }
-   val buffBarTapScale by animateFloatAsState(
-    targetValue = if (isBuffBarEnlarged) 1.48f else 1.0f,
-    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-    label = "buff_bar_tap_enlarge",
-   )
-
    val buffRec = remember(visualRev) { RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_BUFF_STRIP) }
-   val buffStripEffScale = (RiftCalibrationState.buffBarScale * buffRec.pixelScale * buffBarTapScale).coerceIn(0.55f, 2.2f)
-   if (player.overchargeActiveTimerSec > 0f && player.respawnTimer <= 0f) {
-    val ocSec = ceil(player.overchargeActiveTimerSec).toInt().coerceAtLeast(1)
-    Row(
-     modifier =
-      Modifier.zIndex(5f)
-       .padding(bottom = 4.dp)
-       .clip(RoundedCornerShape(10.dp))
-       .background(Color(0xEB221606))
-       .border(1.2.dp, Color(0xFFFACC15), RoundedCornerShape(10.dp))
-       .padding(horizontal = 10.dp, vertical = 4.dp)
-       .testTag("hud_overcharge_active_badge"),
-     verticalAlignment = Alignment.CenterVertically,
-     horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-     Box(
-      modifier =
-       Modifier.size(6.dp)
-        .clip(CircleShape)
-        .background(Color(0xFF00F5D4)),
-     )
-     Text(
-      text = "OVERCHARGE • ${ocSec}s",
-      color = Color(0xFFFDE68A),
-      fontSize = (9.6f * textScale).sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-      maxLines = 1,
-     )
-    }
-   }
+   val buffStripEffScale = (RiftCalibrationState.buffBarScale * buffRec.pixelScale).coerceIn(0.55f, 2.2f)
    Box(
-    modifier = Modifier.zIndex(if (isBuffBarEnlarged || buffBarTapScale > 1.02f) 18f else 4f)
+    modifier = Modifier.zIndex(4f)
      .offset { IntOffset(RiftCalibrationState.buffBarOffset.x.roundToInt(), RiftCalibrationState.buffBarOffset.y.roundToInt()) }
      .then(
       if (uiUnlocked) {
@@ -1489,7 +1440,7 @@ fun RiftHudOverlay(
         ) { change, dragAmount -> change.consume(); RiftCalibrationState.buffBarOffset += dragAmount }
        }
       } else {
-       Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { buffBarBoostTrigger++ }
+       Modifier
       }
      )
      .graphicsLayer {
@@ -1500,7 +1451,21 @@ fun RiftHudOverlay(
      .padding(bottom = 4.dp).testTag("hud_active_powerups_dock"),
     contentAlignment = Alignment.Center,
    ) {
-    ActivePowerupsDock(player, engine.buffVersion, tickRead, textScale, uiUnlocked, buffRec)
+    ActivePowerupsDock(
+     multiShotActive = player.multiShotCharges > 0,
+     hasBounce = player.hasBouncingBulletsUpgrade,
+     speedStacks = player.speedOverchargeStacks,
+     aegisStacks = player.damageShieldStacks,
+     magnetStacks = player.pickupMagnetStacks,
+     thrustStacks = player.thrustOverchargeStacks,
+     turnStacks = player.turnOverchargeStacks,
+     maxFluxStacks = player.maxFluxOverchargeStacks,
+     rechargeStacks = player.rechargeOverchargeStacks,
+     isEmpLocked = player.empTimer > 0f,
+     textScale = textScale,
+     uiUnlocked = uiUnlocked,
+     buffRec = buffRec,
+    )
    }
 
    val showBottomFluxBarNow = RiftCalibrationState.showBottomFluxBar || uiUnlocked
@@ -1593,7 +1558,7 @@ fun RiftHudOverlay(
    val passEffScale = (RiftCalibrationState.combatArcScale.coerceIn(0.70f, 1.40f) * multiRec.pixelScale).coerceIn(0.55f, 2.0f)
    var isAimingCorePass by remember { mutableStateOf(false) }
    var corePassAimDrag by remember { mutableStateOf(Offset.Zero) }
-   val corePassPulse = 0.5f + 0.5f * sin(((System.currentTimeMillis() % 900L) / 900f) * 6.28318f)
+   val corePassPulse = 0.5f + 0.5f * sin((tickRead and 0x7FFF) * 0.22f)
 
    Box(
     modifier = Modifier.align(Alignment.BottomCenter)
@@ -1666,7 +1631,7 @@ fun RiftHudOverlay(
 
      val iconCy = cy - r * 0.12f
      val coreRingR = r * 0.44f
-     val spinDeg = ((System.currentTimeMillis() % 2400L) / 2400f) * 360f
+     val spinDeg = ((tickRead and 0x7FFF) * 4.5f) % 360f
      for (seg in 0 until 3) {
       drawArc(
        color = Color(0xFF00F5D4),
@@ -2093,7 +2058,7 @@ private fun ScreenEdgeFluxGlowOverlay(
   val fluxPct = (player.flux / player.maxFlux.coerceAtLeast(1f)).coerceIn(0f, 1f)
   val critPulse =
    if (player.isIdleDraining || fluxPct < 0.22f) {
-    0.58f + 0.42f * (0.5f + 0.5f * sin(((System.currentTimeMillis() % 480L) / 480f) * 6.283185f))
+    0.58f + 0.42f * (0.5f + 0.5f * sin((frameTick and 0x7FFF) * 0.38f))
    } else 1.0f
   val baseIntensity = (0.55f + (1f - fluxPct) * 0.45f) * critPulse
 
@@ -2994,9 +2959,9 @@ private fun FloatingBottomCenterMinimap(
    )
 
    val p = engine.localPlayer
-   val nowMs = System.currentTimeMillis()
-   val pulsePhase = (nowMs % 1200L) / 1200f
-   val goldPulse = 0.5f + 0.5f * sin(((nowMs % 640L) / 640f) * 6.28318f)
+   val radarTick = frameTick and 0x7FFF
+   val pulsePhase = (radarTick * 0.025f) % 1.0f
+   val goldPulse = 0.5f + 0.5f * sin(radarTick * 0.29f)
    val arenaCenterX = engine.arenaCenterX
    val arenaCenterY = engine.arenaCenterY
    val radarScale = arenaProjR / engine.arenaRadius.coerceAtLeast(1000f)
@@ -4339,50 +4304,68 @@ data class PermanentUpgradeSlot(
 
 @Composable
 private fun ActivePowerupsDock(
- player: ShipEntity,
- buffVersion: Int,
- frameTick: Int,
+ multiShotActive: Boolean,
+ hasBounce: Boolean,
+ speedStacks: Int,
+ aegisStacks: Int,
+ magnetStacks: Int,
+ thrustStacks: Int,
+ turnStacks: Int,
+ maxFluxStacks: Int,
+ rechargeStacks: Int,
+ isEmpLocked: Boolean,
  textScale: Float,
  uiUnlocked: Boolean,
  buffRec: VisualElementRecipe = RiftVisualForgeState.getRecipe(ForgeElementTarget.HUD_BUFF_STRIP),
 ) {
- val liveReadTick = frameTick + buffVersion
- if (liveReadTick < Int.MIN_VALUE) return
-
  // Collect ONLY static/persistent ship buffs & enhancers (strictly omitting ephemeral attack abilities and Surge)
- val slots = buildList {
-  if (player.multiShotCharges > 0) {
-   add(PermanentUpgradeSlot(10, "MULTI", "x${player.multiShotCharges}", true, Color(0xFFFACC15)))
+ val slots =
+  remember(
+   multiShotActive,
+   hasBounce,
+   speedStacks,
+   aegisStacks,
+   magnetStacks,
+   thrustStacks,
+   turnStacks,
+   maxFluxStacks,
+   rechargeStacks,
+   isEmpLocked,
+  ) {
+   buildList {
+    if (multiShotActive) {
+     add(PermanentUpgradeSlot(10, "MULTI", "", true, Color(0xFFFACC15)))
+    }
+    if (hasBounce) {
+     add(PermanentUpgradeSlot(9, "BOUNCE", "+1", true, Color(0xFFA855F7)))
+    }
+    if (speedStacks > 0) {
+     add(PermanentUpgradeSlot(-10, "OVERCLOCK", "x$speedStacks", true, Color(0xFF38BDF8)))
+    }
+    if (aegisStacks > 0) {
+     add(PermanentUpgradeSlot(19, "AEGIS", "x$aegisStacks", true, Color(0xFFFACC15)))
+    }
+    if (magnetStacks > 0) {
+     add(PermanentUpgradeSlot(18, "MAGNET", "x$magnetStacks", true, Color(0xFF38BDF8)))
+    }
+    if (thrustStacks > 0) {
+     add(PermanentUpgradeSlot(-11, "THRUST", "x$thrustStacks", true, Color(0xFFF59E0B)))
+    }
+    if (turnStacks > 0) {
+     add(PermanentUpgradeSlot(-13, "AGILITY", "x$turnStacks", true, Color(0xFFEC4899)))
+    }
+    if (maxFluxStacks > 0) {
+     add(PermanentUpgradeSlot(-14, "MAX FLUX", "x$maxFluxStacks", true, Color(0xFF00F5D4)))
+    }
+    if (rechargeStacks > 0) {
+     add(PermanentUpgradeSlot(-12, "RECHARGE", "x$rechargeStacks", true, Color(0xFF10B981)))
+    }
+    if (isEmpLocked) {
+     val empIcon = RiftCodex.BUFF_REGISTRY["EMP_PULSE"]?.buffTypeIndex ?: 11
+     add(PermanentUpgradeSlot(empIcon, "EMP LOCK", "", true, Color(0xFFC084FC)))
+    }
+   }
   }
-  if (player.hasBouncingBulletsUpgrade) {
-   add(PermanentUpgradeSlot(9, "BOUNCE", "+1", true, Color(0xFFA855F7)))
-  }
-  if (player.speedOverchargeStacks > 0) {
-   add(PermanentUpgradeSlot(-10, "OVERCLOCK", "x${player.speedOverchargeStacks}", true, Color(0xFF38BDF8)))
-  }
-  if (player.damageShieldStacks > 0) {
-   add(PermanentUpgradeSlot(19, "AEGIS", "x${player.damageShieldStacks}", true, Color(0xFFFACC15)))
-  }
-  if (player.pickupMagnetStacks > 0) {
-   add(PermanentUpgradeSlot(18, "MAGNET", "x${player.pickupMagnetStacks}", true, Color(0xFF38BDF8)))
-  }
-  if (player.thrustOverchargeStacks > 0) {
-   add(PermanentUpgradeSlot(-11, "THRUST", "x${player.thrustOverchargeStacks}", true, Color(0xFFF59E0B)))
-  }
-  if (player.turnOverchargeStacks > 0) {
-   add(PermanentUpgradeSlot(-13, "AGILITY", "x${player.turnOverchargeStacks}", true, Color(0xFFEC4899)))
-  }
-  if (player.maxFluxOverchargeStacks > 0) {
-   add(PermanentUpgradeSlot(-14, "MAX FLUX", "x${player.maxFluxOverchargeStacks}", true, Color(0xFF00F5D4)))
-  }
-  if (player.rechargeOverchargeStacks > 0) {
-   add(PermanentUpgradeSlot(-12, "RECHARGE", "x${player.rechargeOverchargeStacks}", true, Color(0xFF10B981)))
-  }
-  if (player.empTimer > 0f) {
-   val empIcon = RiftCodex.BUFF_REGISTRY["EMP_PULSE"]?.buffTypeIndex ?: 11
-   add(PermanentUpgradeSlot(empIcon, "EMP LOCK", "", true, Color(0xFFC084FC)))
-  }
- }
 
  if (slots.isEmpty()) return
 
@@ -4432,13 +4415,17 @@ private fun PermanentUpgradeBadge(
   verticalAlignment = Alignment.CenterVertically,
   horizontalArrangement = Arrangement.spacedBy(4.dp),
  ) {
-  Box(modifier = Modifier.size(15.dp), contentAlignment = Alignment.Center) {
+  Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
    if (slot.iconType == -14) {
-    FluxEmblem(sizeDp = 13.dp)
+    FluxEmblem(sizeDp = 14.dp)
    } else {
-    Canvas(modifier = Modifier.size(15.dp)) {
-     drawImage(bmp, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), alpha = 1.0f)
-    }
+    Image(
+     bitmap = bmp,
+     contentDescription = slot.label,
+     filterQuality = FilterQuality.High,
+     contentScale = ContentScale.Fit,
+     modifier = Modifier.size(16.dp),
+    )
    }
   }
   Text(
@@ -4481,14 +4468,14 @@ private fun UnifiedBottomFluxBar(
  val fluxPct = (flux / safeMax).coerceIn(0f, 1f)
  val fluxInt = flux.roundToInt().coerceAtLeast(0)
  val maxFluxInt = safeMax.roundToInt().coerceAtLeast(1)
- val nowMs = System.currentTimeMillis()
+ val barTick = frameTick and 0x7FFF
  val isCritical = isIdleDraining || fluxPct < 0.20f
  val critPulse =
-  if (isCritical) 0.48f + 0.52f * (0.5f + 0.5f * sin((nowMs % 320L) / 320f * 6.283185f))
+  if (isCritical) 0.48f + 0.52f * (0.5f + 0.5f * sin(barTick * 0.58f))
   else 1.0f
  val rechargePulse =
   if (isEmpLocked || isUnderFire || isFiring) {
-   0.46f + 0.54f * (0.5f + 0.5f * sin((nowMs % 420L) / 420f * 6.283185f))
+   0.46f + 0.54f * (0.5f + 0.5f * sin(barTick * 0.44f))
   } else {
    1.0f
   }

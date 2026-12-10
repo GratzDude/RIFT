@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 271
+const val CURRENT_RIFT_BUILD_VERSION = 272
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 272,
+      versionTag = "v1.0.272 // BUILD #272",
+      releaseDate = "Dec 9, 2026",
+      headline = "Buff Bar Icon Parity, Clean Multi-Shot Readout, Overcharge Timer Removal & HUD Frame-Pacing Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "1:1 Buff Bar Icon Parity & Clean Multi-Shot Readout: Upgraded the static buff pill to render baked buff artwork directly at crisp 16dp with high-quality filtering so every badge matches its pickup icon 1:1, dropped the noisy shot-count suffix from MULTI, and kept the pill completely hidden when no persistent buffs are active.",
+          "Removed Redundant Overcharge Countdown Pill: Cleared the extra floating Overcharge timer badge above the buff bar so the bottom HUD stays clean and unobstructed during combat.",
+          "Smoother HUD Frame Pacing: Removed tap-enlarge spring animation churn from the buff bar, switched static buff badges to skip unnecessary combat-frame recompositions, and replaced wall-clock lookups across HUD pulse effects with deterministic tick-driven phasing.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 271,
       versionTag = "v1.0.271 // BUILD #271",
       releaseDate = "Dec 9, 2026",
       headline = "0.8x Default Playfield Zoom & Compact Left-Joystick-Safe Squadron Stack",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "0.8X ZOOM & STACK",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "0.8x Default Playfield Zoom: Changed the default arena camera zoom from 1.0x to 0.8x for wider tactical situational awareness right out of the hangar, preserving your custom zoom adjustments (0.35x to 2.20x) across sessions and cleanly restoring 0.8x on layout or full calibration resets.",

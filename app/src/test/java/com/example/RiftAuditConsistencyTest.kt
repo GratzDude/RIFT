@@ -7011,6 +7011,52 @@ class RiftAuditConsistencyTest {
       com.example.ui.SQUADRON_STACK_TOP_DP + com.example.ui.SQUADRON_STACK_MAX_HEIGHT_DP <= 325f,
     )
   }
+
+  @Test
+  fun build272_buffBarIconParity_dropMultiCountAndOverchargeTimer_andFramePacing() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 272", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 272)
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #271 badgeLabel must be updated to 0.8X ZOOM & STACK",
+      "0.8X ZOOM & STACK",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 271 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // Verify baked buff icon bitmaps for MULTI (10), AEGIS (19), and all static buff icon types are valid and non-empty
+    val multiIcon = RiftSpriteBaker.getBuffIconBitmap(10)
+    assertFalse("MULTI (10) buff icon bitmap must not be recycled", multiIcon.isRecycled)
+    assertTrue("MULTI (10) buff icon bitmap must have positive dimensions", multiIcon.width > 0 && multiIcon.height > 0)
+
+    val aegisIcon = RiftSpriteBaker.getBuffIconBitmap(19)
+    assertFalse("AEGIS (19) buff icon bitmap must not be recycled", aegisIcon.isRecycled)
+    assertTrue("AEGIS (19) buff icon bitmap must have positive dimensions", aegisIcon.width > 0 && aegisIcon.height > 0)
+
+    for (iconId in listOf(9, -10, 18, -11, -13, -12, 11)) {
+      val bmp = RiftSpriteBaker.getBuffIconBitmap(iconId)
+      assertFalse("Static buff icon $iconId bitmap must not be recycled", bmp.isRecycled)
+      assertTrue("Static buff icon $iconId bitmap must have positive dimensions", bmp.width > 0 && bmp.height > 0)
+    }
+  }
 }
 
 
