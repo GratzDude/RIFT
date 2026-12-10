@@ -7165,7 +7165,7 @@ internal fun RankedModeDistinctEmblem(
   }
 }
 
-private data class CodexCardDescriptor(
+internal data class CodexCardDescriptor(
   val heading: String,
   val badge: String,
   val shortSubtitle: String,
@@ -7174,6 +7174,149 @@ private data class CodexCardDescriptor(
   val accentColor: Color,
   val accentHex: Long,
 )
+
+internal val TACTICAL_CODEX_BASICS_CARDS: List<CodexCardDescriptor> =
+  listOf(
+    CodexCardDescriptor(
+      heading = "FLIGHT, DRAG-AIM & 3-TIER FLUX",
+      badge = "FLIGHT",
+      shortSubtitle = "Universal drag-aim & 3-tier Flux regen",
+      fullSummary = "Left stick drives zero-gravity drift thrust (tap Retro-Brake to stop) while every Secondary button supports Universal Drag-to-Aim, including live 360-degree Lance Beam and Tractor Web steering. Your shared Flux core regenerates at 100% idle or inside Sanctuary, 50% while firing Primary weapons, and 25% while taking fire.",
+      tacticalNote = "Pause primary fire or duck behind cover to climb back into 100% Flux recovery before counter-striking.",
+      accentColor = Color(0xFF00F5D4),
+      accentHex = 0xFF00F5D4L,
+    ),
+    CodexCardDescriptor(
+      heading = "8-HULL 100-PT & HONEST BOT PARITY",
+      badge = "PARITY",
+      shortSubtitle = "Pulsar to Rift Frame • Equal 100-pt hulls & bots",
+      fullSummary = "All 8 cosmic hulls (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) share an exact 100-Point stat and weapon budget from 0 Resonance with zero combat advantages sold. AI pilots fly the same 100-point hulls under honest parity with 0.20s 6-sector peripheral scanning and smooth focus-lock windows. Freshly warped ships receive a Hex Emergence Shield lasting 5.0 seconds for pilots and 2.5 seconds for AI bots.",
+      tacticalNote = "Your highest-Resonance ship is highlighted in Solar Gold across Hangar and Pilot Dossier.",
+      accentColor = Color(0xFFFFD700),
+      accentHex = 0xFFFFD700L,
+    ),
+    CodexCardDescriptor(
+      heading = "5X RIFT STATION SANCTUARY",
+      badge = "STATION",
+      shortSubtitle = "Central disarm recharge sanctuary",
+      fullSummary = "Convergence and Flux Core anchor the sector with a 5x ship-scale Rift Station Sanctuary. Weapons disarm inside while Flux rapidly recharges at full speed; lingering past 15 seconds triggers an automatic sector eviction lockout.",
+      tacticalNote = "Objective team modes disable the central Sanctuary to enforce continuous territory control.",
+      accentColor = Color(0xFF38BDF8),
+      accentHex = 0xFF38BDF8L,
+    ),
+    CodexCardDescriptor(
+      heading = "CLOSED 2X SUPPLY CRATE ECONOMY",
+      badge = "SUPPLIES",
+      shortSubtitle = "Conserved 2x pool & visible drops",
+      fullSummary = "Each sector conserves a closed Supply Crate pool scaled to 2x active ships (minimum 12 crates in Practice Rift). Eliminating a buffed ship or shattering a Crystal Asteroid visibly drops Supply Pods back onto the playfield.",
+      tacticalNote = "Hunt high-stack pilots and intact Crystal Asteroids to strip enemy buffs and claim fresh ordnance.",
+      accentColor = Color(0xFF34D399),
+      accentHex = 0xFF34D399L,
+    ),
+    CodexCardDescriptor(
+      heading = "MATCH FLOW, KUDOS & LEAVE RIFT",
+      badge = "MATCHES",
+      shortSubtitle = "Objective splash, Kudos, Play Again & clean exit",
+      fullSummary = "Every deployment opens with a non-blocking 3.5-second Pre-Match Objective Splash showing the mode title and win condition. Concluded matches display standout awards, toggleable PILOT STATS with one-tap KUDOS commendations for every other pilot, PLAY AGAIN, and RETURN TO HUB. Tapping LEAVE RIFT from the In-Rift Hub pop-up performs a true match exit back to Rift Hub with an explicit conditional penalty readout (early team abandonment penalty only when leaving an active team ranked match with other real pilots; zero penalty in solo, bot-only, Convergence, or Practice Rift).",
+      tacticalNote = "Tap any Daily Directive card in the Resonance Conduit bay to inspect its live Overwatch mission brief.",
+      accentColor = Color(0xFF38BDF8),
+      accentHex = 0xFF38BDF8L,
+    ),
+    CodexCardDescriptor(
+      heading = "SYNDICATES, SQUADRONS & SHIP SKINS",
+      badge = "SOCIAL",
+      shortSubtitle = "Syndicates, Squadrons, Ship Skins",
+      fullSummary = "Charter or join a real-player Syndicate, form a 5-pilot Squadron with team voice chat, earn Ranked cosmetics via Live Resonance, or unlock Frame B and per-ship hull liveries in Hangar and the Shard Store.",
+      tacticalNote = "Open Subspace Comms anytime for live channels, Squadron LFG invites, and tactical RIFT AI.",
+      accentColor = Color(0xFFC084FC),
+      accentHex = 0xFFC084FCL,
+    ),
+  )
+
+internal val TACTICAL_CODEX_MODE_CARDS: List<CodexCardDescriptor> =
+  listOf(
+    CodexCardDescriptor(
+      heading = "CONVERGENCE",
+      badge = "OPEN 60M",
+      shortSubtitle = "Open Sanctuary arena",
+      fullSummary = "Continuous 60-minute open sector dogfighting anchored by the central 5x Rift Station Sanctuary. Harvest Supply Crates, ride Playfield Rifts, and build Live Resonance.",
+      tacticalNote = "Eliminating the sector Rift Leader awards bonus Resonance and shuts down their streak.",
+      accentColor = Color(0xFF00F5D4),
+      accentHex = 0xFF00F5D4L,
+    ),
+    CodexCardDescriptor(
+      heading = "FLUX CORE",
+      badge = "OBJECTIVE",
+      shortSubtitle = "Hold central Flux Core orb",
+      fullSummary = "Capture and carry the golden Flux Core Singularity Orb at the center of the sector to generate continuous Resonance while fending off rival pilots and squads.",
+      tacticalNote = "Escort your Flux Core carrier with Eclipse Stasis Domes and Repulsor Rifts to extend hold streaks.",
+      accentColor = Color(0xFFFACC15),
+      accentHex = 0xFFFACC15L,
+    ),
+    CodexCardDescriptor(
+      heading = "RIFT SKIRMISH",
+      badge = "2V2-5V5",
+      shortSubtitle = "Matched Squadron team combat",
+      fullSummary = "Coordinated 2v2 through 5v5 Squadron team battles matched against the closest-Resonance opponent squad within a crisp 15-second matchmaking window.",
+      tacticalNote = "Focus fire on low-Flux targets and rotate wingmates to preserve team Resonance.",
+      accentColor = Color(0xFF38BDF8),
+      accentHex = 0xFF38BDF8L,
+    ),
+    CodexCardDescriptor(
+      heading = "RIFT CONTROL",
+      badge = "3 RINGS",
+      shortSubtitle = "Contest Alpha, Center, and Omega rings",
+      fullSummary = "Contest and hold the Alpha, Center, and Omega territory beacons in 3v3, 5v5, or 10v10 brackets to score team dominance points with no central Sanctuary active.",
+      tacticalNote = "Split a fast interceptor wing to pressure the far beacon whenever rivals over-stack one ring.",
+      accentColor = Color(0xFF34D399),
+      accentHex = 0xFF34D399L,
+    ),
+    CodexCardDescriptor(
+      heading = "STASIS BREACH",
+      badge = "RESCUE",
+      shortSubtitle = "Breach rival Stasis Vault",
+      fullSummary = "Eliminated pilots are detained inside the opposing Stasis Vault. Crack the enemy Stasis Vault shield to trigger a full-team breakout or eliminate every opposing pilot to sweep the round.",
+      tacticalNote = "Save heavy piercing ordnance like Lance Beam, Chakram or Siege Warhead to crack the Stasis Vault fast.",
+      accentColor = Color(0xFFC084FC),
+      accentHex = 0xFFC084FCL,
+    ),
+    CodexCardDescriptor(
+      heading = "SYNDICATE WARS",
+      badge = "CHARTERED",
+      shortSubtitle = "Official chartered Syndicate warfare",
+      fullSummary = "Official 3v3, 5v5, and 10v10 chartered Syndicate warfare competing for War Record standings, Syndicate Leaderboard prestige, and sector supremacy.",
+      tacticalNote = "Requires an active player-founded Syndicate charter and matching Squadron bracket formation.",
+      accentColor = Color(0xFFFB7185),
+      accentHex = 0xFFFB7185L,
+    ),
+    CodexCardDescriptor(
+      heading = "FRACTURE",
+      badge = "3V3-10V10",
+      shortSubtitle = "Ruined ring station • Linked Phase Rifts • +35% Flux ring",
+      fullSummary = "Battle across a ruined concentric-ring Rift Station with exploded bulkhead channels between West and East team spawns, linked North and South Phase Rifts that warp ships and fire across the split hull, and a contested center ring granting +35% Flux recharge to the holding team in a race to shatter the rival 25,000 HP Capacitor.",
+      tacticalNote = "Anchor heavy hulls inside the center Flux ring for +35% Flux recharge while flankers warp through the North and South Phase Rifts.",
+      accentColor = Color(0xFF2DD4BF),
+      accentHex = 0xFF2DD4BFL,
+    ),
+    CodexCardDescriptor(
+      heading = "THE CONDUIT & DAILY DIRECTIVES",
+      badge = "10 MISSIONS",
+      shortSubtitle = "Solo PvE floor track & clickable Directives brief",
+      fullSummary = "Complete The Conduit 10-mission solo PvE track with zero PvP risk to raise your Resonance floor up to 100 overall (+10 per mission) and +2 per-ship up to 20 per hull. Veterans above 100 Resonance receive a one-time permission clear with zero farming, and mission replays earn 0 rewards. Clickable Daily Directives in the Resonance Conduit bay open a live Overwatch mission brief.",
+      tacticalNote = "Clear all 3 Daily Directives each day for 8, 10, and 12 Rift Shards plus a 20 Shard sweep bonus.",
+      accentColor = Color(0xFFFFD700),
+      accentHex = 0xFFFFD700L,
+    ),
+    CodexCardDescriptor(
+      heading = "CUSTOM RIFTS & TUTORIAL",
+      badge = "SANDBOX",
+      shortSubtitle = "Custom rules and Practice Rift",
+      fullSummary = "Host public or private 6-character room-code Custom Rifts with Overwatch sliders for damage, Flux cost, speed, and bots, or run the Guided Tutorial inside Practice Rift anytime.",
+      tacticalNote = "Custom Rifts and Practice Rift sessions let you test any 100-Point build risk-free.",
+      accentColor = Color(0xFF00F5D4),
+      accentHex = 0xFF00F5D4L,
+    ),
+  )
 
 private fun cleanCodexBuffHeading(buffTypeIndex: Int, rawTitle: String): String =
   when (buffTypeIndex) {
@@ -7246,141 +7389,8 @@ internal fun HelmRightCodexBay(
     )
   }
 
-  val basicsCards = remember {
-    listOf(
-      CodexCardDescriptor(
-        heading = "FLIGHT, DRAG-AIM & 3-TIER FLUX",
-        badge = "FLIGHT",
-        shortSubtitle = "Universal drag-aim & 3-tier Flux regen",
-        fullSummary = "Left stick drives zero-gravity drift thrust (tap Retro-Brake to stop) while every Secondary button supports Universal Drag-to-Aim, including live 360-degree Lance Beam and Tractor Web steering. Your shared Flux core regenerates at 100% idle or inside Sanctuary, 50% while firing Primary weapons, and 25% while taking fire.",
-        tacticalNote = "Pause primary fire or duck behind cover to climb back into 100% Flux recovery before counter-striking.",
-        accentColor = Color(0xFF00F5D4),
-        accentHex = 0xFF00F5D4L,
-      ),
-      CodexCardDescriptor(
-        heading = "100-PT PARITY & EMERGENCE SHIELD",
-        badge = "PARITY",
-        shortSubtitle = "Equal 100-pt hulls & spawn protection",
-        fullSummary = "All 8 ships share an identical 100-Point stat and weapon budget from 0 Resonance, with zero paid or ranked combat advantages. Freshly warped ships emerge with a Hex Emergence Shield lasting 5.0 seconds for pilots and 2.5 seconds for AI bots.",
-        tacticalNote = "Your highest-Resonance ship is highlighted in Solar Gold across Hangar and Pilot Dossier.",
-        accentColor = Color(0xFFFFD700),
-        accentHex = 0xFFFFD700L,
-      ),
-      CodexCardDescriptor(
-        heading = "5X RIFT STATION SANCTUARY",
-        badge = "STATION",
-        shortSubtitle = "Central disarm recharge sanctuary",
-        fullSummary = "Convergence and Flux Core anchor the sector with a 5x ship-scale Rift Station Sanctuary. Weapons disarm inside while Flux rapidly recharges at full speed; lingering past 15 seconds triggers an automatic sector eviction lockout.",
-        tacticalNote = "Objective team modes disable the central Sanctuary to enforce continuous territory control.",
-        accentColor = Color(0xFF38BDF8),
-        accentHex = 0xFF38BDF8L,
-      ),
-      CodexCardDescriptor(
-        heading = "CLOSED 2X SUPPLY CRATE ECONOMY",
-        badge = "SUPPLIES",
-        shortSubtitle = "Conserved 2x pool & visible drops",
-        fullSummary = "Each sector conserves a closed Supply Crate pool scaled to 2x active ships (minimum 12 crates in Practice Rift). Eliminating a buffed ship or shattering a Crystal Asteroid visibly drops Supply Pods back onto the playfield.",
-        tacticalNote = "Hunt high-stack pilots and intact Crystal Asteroids to strip enemy buffs and claim fresh ordnance.",
-        accentColor = Color(0xFF34D399),
-        accentHex = 0xFF34D399L,
-      ),
-      CodexCardDescriptor(
-        heading = "SYNDICATES, SQUADRONS & SHIP SKINS",
-        badge = "SOCIAL",
-        shortSubtitle = "Syndicates, Squadrons, Ship Skins",
-        fullSummary = "Charter or join a real-player Syndicate, form a 5-pilot Squadron with team voice chat, earn Ranked cosmetics via Live Resonance, or unlock Frame B and per-ship hull liveries in Hangar and the Shard Store.",
-        tacticalNote = "Open Subspace Comms anytime for live channels, Squadron LFG invites, and tactical Rift AI.",
-        accentColor = Color(0xFFC084FC),
-        accentHex = 0xFFC084FCL,
-      ),
-    )
-  }
-
-  val modeCards = remember {
-    listOf(
-      CodexCardDescriptor(
-        heading = "CONVERGENCE",
-        badge = "OPEN 60M",
-        shortSubtitle = "Open Sanctuary arena",
-        fullSummary = "Continuous 60-minute open sector dogfighting anchored by the central 5x Rift Station Sanctuary. Harvest Supply Crates, ride Playfield Rifts, and build Live Resonance.",
-        tacticalNote = "Eliminating the sector Rift Leader awards bonus Resonance and shuts down their streak.",
-        accentColor = Color(0xFF00F5D4),
-        accentHex = 0xFF00F5D4L,
-      ),
-      CodexCardDescriptor(
-        heading = "FLUX CORE",
-        badge = "OBJECTIVE",
-        shortSubtitle = "Hold central Flux Core orb",
-        fullSummary = "Capture and carry the golden Flux Core Singularity Orb at the center of the sector to generate continuous Resonance while fending off rival pilots and squads.",
-        tacticalNote = "Escort your Flux Core carrier with Eclipse Stasis Domes and Repulsor Rifts to extend hold streaks.",
-        accentColor = Color(0xFFFACC15),
-        accentHex = 0xFFFACC15L,
-      ),
-      CodexCardDescriptor(
-        heading = "RIFT SKIRMISH",
-        badge = "2V2-5V5",
-        shortSubtitle = "Matched Squadron team combat",
-        fullSummary = "Coordinated 2v2 through 5v5 Squadron team battles matched against the closest-Resonance opponent squad within a crisp 15-second matchmaking window.",
-        tacticalNote = "Focus fire on low-Flux targets and rotate wingmates to preserve team Resonance.",
-        accentColor = Color(0xFF38BDF8),
-        accentHex = 0xFF38BDF8L,
-      ),
-      CodexCardDescriptor(
-        heading = "RIFT CONTROL",
-        badge = "2 RINGS",
-        shortSubtitle = "Contest Alpha and Omega rings",
-        fullSummary = "Contest and hold the Alpha and Omega territory beacons in 3v3, 5v5, or 10v10 brackets to score team dominance points with no central Sanctuary active.",
-        tacticalNote = "Split a fast interceptor wing to pressure the far beacon whenever rivals over-stack one ring.",
-        accentColor = Color(0xFF34D399),
-        accentHex = 0xFF34D399L,
-      ),
-      CodexCardDescriptor(
-        heading = "STASIS BREACH",
-        badge = "RESCUE",
-        shortSubtitle = "Breach rival Stasis Vault",
-        fullSummary = "Eliminated pilots are detained inside the opposing Stasis Vault. Crack the enemy Stasis Vault shield to trigger a full-team breakout or eliminate every opposing pilot to sweep the round.",
-        tacticalNote = "Save heavy piercing ordnance like Lance Beam, Chakram or Siege Warhead to crack the Stasis Vault fast.",
-        accentColor = Color(0xFFC084FC),
-        accentHex = 0xFFC084FCL,
-      ),
-      CodexCardDescriptor(
-        heading = "SYNDICATE WARS",
-        badge = "CHARTERED",
-        shortSubtitle = "Official chartered Syndicate warfare",
-        fullSummary = "Official 3v3, 5v5, and 10v10 chartered Syndicate warfare competing for War Record standings, Syndicate Leaderboard prestige, and sector supremacy.",
-        tacticalNote = "Requires an active player-founded Syndicate charter and matching Squadron bracket formation.",
-        accentColor = Color(0xFFFB7185),
-        accentHex = 0xFFFB7185L,
-      ),
-      CodexCardDescriptor(
-        heading = "FRACTURE",
-        badge = "3V3-10V10",
-        shortSubtitle = "Ruined ring station • Linked Phase Rifts • +35% Flux ring",
-        fullSummary = "Battle across a ruined concentric-ring Rift Station with exploded bulkhead channels between West and East team spawns, linked North and South Phase Rifts that warp ships and fire across the split hull, and a contested center ring granting +35% Flux recharge to the holding team in a 4-minute race to 1,000 points.",
-        tacticalNote = "Anchor heavy hulls inside the center Flux ring for +35% Flux recharge while flankers warp through the North and South Phase Rifts.",
-        accentColor = Color(0xFF2DD4BF),
-        accentHex = 0xFF2DD4BFL,
-      ),
-      CodexCardDescriptor(
-        heading = "RIFT IGNITION",
-        badge = "BO5 • 90S",
-        shortSubtitle = "Best-of-5 • 90s Alternating Attack/Defense • Counter-Rotating Rings",
-        fullSummary = "Fight a Best-of-5 station core assault in 90-second alternating Attack (Installers) and Defense (Interceptors) rounds. Two counter-rotating concentric ring barriers guard the northern 220px Installation Core Socket. Attackers must physically carry the Flux Core into the top socket to win the round, while carrier elimination resets the Core to the bottom start pad.",
-        tacticalNote = "Drag and release the dedicated CORE PASS HUD button to launch crisp directional hockey passes that bounce off rotating ring walls—uncarried shots deflect off the top socket rim without scoring.",
-        accentColor = Color(0xFFF59E0B),
-        accentHex = 0xFFF59E0BL,
-      ),
-      CodexCardDescriptor(
-        heading = "CUSTOM RIFTS & TUTORIAL",
-        badge = "SANDBOX",
-        shortSubtitle = "Custom rules and Flight Guide",
-        fullSummary = "Host public or private 6-character room-code Custom Rifts with Overwatch sliders for damage, Flux cost, speed, and bots, or run the 2-phase Guided Tutorial anytime.",
-        tacticalNote = "Custom Rifts and Tutorial flight sessions let you test any 100-Point build risk-free.",
-        accentColor = Color(0xFF00F5D4),
-        accentHex = 0xFF00F5D4L,
-      ),
-    )
-  }
+  val basicsCards = TACTICAL_CODEX_BASICS_CARDS
+  val modeCards = TACTICAL_CODEX_MODE_CARDS
 
   val codexScrollState = rememberScrollState()
   LaunchedEffect(selectedCategory) { codexScrollState.scrollTo(0) }

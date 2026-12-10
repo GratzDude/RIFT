@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 275
+const val CURRENT_RIFT_BUILD_VERSION = 277
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 277,
+      versionTag = "v1.0.277 // BUILD #277",
+      releaseDate = "Dec 10, 2026",
+      headline = "Telemetry Error Detail Diagnostics & 5Hz / 6-Sector Bot Peripheral Pacing",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Explicit Telemetry Upload Error Diagnostics: Google Drive telemetry webhook failures now classify and report exact diagnostic error strings (including ERR: UNAUTHORIZED, HTTP 403, HTTP 404, and ERR: QUOTA_PAUSED) instead of generic retry prompts while keeping Live Resonance, leaderboard, and progression sync untouched.",
+          "Zero-Allocation 5Hz / 6-Sector Bot Peripheral Pacing: Added a 6-bit primitive peripheral sector threat mask to the 0.20-second (5 Hz), 60-degree 6-sector bot scanning cadence so AI pilots track peripheral threats smoothly without resetting committed aim or maneuver focus locks.",
+          "Cumulative Audit & Version Lockstep: Verified dynamic version lockstep, full BUILD #1 through BUILD #277 changelog preservation, telemetry response classification, and zero-allocation bot scan cadence across the full test suite.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 276,
+      versionTag = "v1.0.276 // BUILD #276",
+      releaseDate = "Dec 10, 2026",
+      headline = "RIFT AI & Tactical Codex Sync, 0.20s 6-Sector Bot Attention Pacing & Replay/Leave Polish",
+      badgeLabel = "AI & CODEX SYNC",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Zero-GC 0.20s 6-Sector Bot Peripheral Pacing: AI pilots now sweep peripheral threats across six 60-degree sectors on a smooth 0.20-second cadence while maintaining steady focus-lock decision windows, eliminating frame-to-frame micro-jitter while preserving honest 100-point hull parity.",
+          "RIFT AI & Tactical Codex Ground-Truth Sync: Updated #rift-ai knowledge and Tactical Codex cards to accurately document all 8 cosmic hulls at 100-point parity, The Conduit 10-mission solo floor progression, clickable Daily Directives Overwatch mission briefs, true Leave Rift conditional penalty readouts, the 3.5-second Pre-Match Objective Splash, and Post-Match Kudos, Pilot Stats, Play Again, and Return to Hub.",
+          "Clean Exit & Replay State Lockstep: Verified Leave Rift and Play Again transitions keep match membership, objective splash countdowns, post-match summary visibility, and Kudos commendation state synchronized with zero per-frame allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 275,
       versionTag = "v1.0.275 // BUILD #275",
       releaseDate = "Dec 10, 2026",
       headline = "Post-Match Kudos, Complete Video Match Flow & Smooth Remote Sync Deduplication",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "POST-MATCH KUDOS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "One-Tap Post-Match Kudos Commendations: The post-match Pilot Stats table now includes an accessible KUDOS button beside every other pilot so you can commend standout teammates or rivals once per match with immediate confirmation toast, while PLAY AGAIN cleanly resets commendations and restarts the match.",

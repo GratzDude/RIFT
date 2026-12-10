@@ -2268,6 +2268,145 @@ data class RiftTelemetryUploadResult(
 )
 
 object RiftTelemetryUploader {
+  @Volatile var lastUploadDetail: String = ""
+
+  internal fun classifyWebhookResponse(
+    finalCode: Int,
+    responseBody: String,
+  ): RiftTelemetryUploadResult {
+    val parsed = runCatching { JSONObject(responseBody) }.getOrNull()
+    if (parsed != null) {
+      if (parsed.optBoolean("quotaPause", false)) {
+        val err = parsed.optString("error", "").trim()
+        val detail =
+          if (err.isBlank() || err.equals("quota_paused", ignoreCase = true)) {
+            "ERR: QUOTA_PAUSED"
+          } else {
+            "ERR: QUOTA_PAUSED (${err.uppercase(Locale.US).take(26)})"
+          }
+        return RiftTelemetryUploadResult(
+          ok = false,
+          quotaPause = true,
+          detail = detail,
+        )
+      }
+      if (parsed.optBoolean("ok", false)) {
+        val modeLabel = parsed.optString("mode", "saved").trim().ifEmpty { "saved" }.uppercase(Locale.US)
+        return RiftTelemetryUploadResult(
+          ok = true,
+          quotaPause = false,
+          detail = "OK ($modeLabel)",
+        )
+      }
+      val err = parsed.optString("error", "").trim()
+      if (err.isNotEmpty()) {
+        val lowerErr = err.lowercase(Locale.US)
+        val looksQuota =
+          lowerErr.contains("quota") ||
+            lowerErr.contains("rate") ||
+            lowerErr.contains("exceeded")
+        if (looksQuota) {
+          return RiftTelemetryUploadResult(
+            ok = false,
+            quotaPause = true,
+            detail = "ERR: QUOTA_PAUSED",
+          )
+        }
+        val looksUnauthorized =
+          lowerErr.contains("unauthorized") ||
+            lowerErr.contains("invalid_token") ||
+            lowerErr.contains("bad token") ||
+            lowerErr.contains("forbidden")
+        if (looksUnauthorized) {
+          return RiftTelemetryUploadResult(
+            ok = false,
+            quotaPause = false,
+            detail = "ERR: UNAUTHORIZED",
+          )
+        }
+        return RiftTelemetryUploadResult(
+          ok = false,
+          quotaPause = false,
+          detail = "ERR: ${err.uppercase(Locale.US).take(42)}",
+        )
+      }
+      if (finalCode in 200..299) {
+        return RiftTelemetryUploadResult(
+          ok = false,
+          quotaPause = false,
+          detail = "ERR: WEBHOOK_REJECTED (HTTP $finalCode)",
+        )
+      }
+    }
+
+    if (finalCode == 429 || finalCode == 503) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = true,
+        detail = "ERR: QUOTA_PAUSED (HTTP $finalCode)",
+      )
+    }
+    if (finalCode == 401) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = false,
+        detail = "ERR: UNAUTHORIZED",
+      )
+    }
+    if (finalCode == 403) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = false,
+        detail = "HTTP 403",
+      )
+    }
+    if (finalCode == 404) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = false,
+        detail = "HTTP 404",
+      )
+    }
+
+    val lower = responseBody.lowercase(Locale.US)
+    val looksLikeQuota =
+      lower.contains("quota") ||
+        lower.contains("rate limit") ||
+        lower.contains("too many times") ||
+        lower.contains("exceeded")
+    if (looksLikeQuota) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = true,
+        detail = "ERR: QUOTA_PAUSED",
+      )
+    }
+    val looksLikeUnauthorized =
+      lower.contains("unauthorized") ||
+        lower.contains("accounts.google.com") ||
+        lower.contains("servicelogin") ||
+        lower.contains("access denied")
+    if (looksLikeUnauthorized) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = false,
+        detail = "ERR: UNAUTHORIZED",
+      )
+    }
+    if (finalCode in 400..599) {
+      return RiftTelemetryUploadResult(
+        ok = false,
+        quotaPause = false,
+        detail = "HTTP $finalCode",
+      )
+    }
+    return RiftTelemetryUploadResult(
+      ok = false,
+      quotaPause = false,
+      detail = "ERR: NON_JSON_RESPONSE (HTTP $finalCode)",
+    )
+  }
+
   suspend fun uploadSessionToGoogleDriveDetailed(
     uid: String,
     payloadJson: String,
@@ -2279,13 +2418,16 @@ object RiftTelemetryUploader {
       val cleanToken = token.trim()
       val cleanPayload = payloadJson.trim()
       if (cleanUrl.isBlank()) {
-        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "NO WEBHOOK URL")
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "ERR: NO_WEBHOOK_URL")
+          .also { lastUploadDetail = it.detail }
       }
       if (cleanToken.isBlank()) {
-        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "NO SECRET TOKEN")
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "ERR: UNAUTHORIZED")
+          .also { lastUploadDetail = it.detail }
       }
       if (cleanPayload.isBlank()) {
-        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "EMPTY PAYLOAD")
+        return@withContext RiftTelemetryUploadResult(ok = false, quotaPause = false, detail = "ERR: EMPTY_PAYLOAD")
+          .also { lastUploadDetail = it.detail }
       }
       var postConn: HttpURLConnection? = null
       var followConn: HttpURLConnection? = null
@@ -2325,8 +2467,8 @@ object RiftTelemetryUploader {
             return@withContext RiftTelemetryUploadResult(
               ok = false,
               quotaPause = false,
-              detail = "HTTP $initialCode (CHECK SCRIPT ACCESS)",
-            )
+              detail = "HTTP $initialCode (MISSING_REDIRECT)",
+            ).also { lastUploadDetail = it.detail }
           }
           followConn =
             (URL(location).openConnection() as HttpURLConnection).apply {
@@ -2343,59 +2485,7 @@ object RiftTelemetryUploader {
           responseBody = readResponseBodySafe(postConn, initialCode)
         }
 
-        if (finalCode == 429 || finalCode == 503) {
-          return@withContext RiftTelemetryUploadResult(
-            ok = false,
-            quotaPause = true,
-            detail = "HTTP $finalCode DRIVE QUOTA",
-          )
-        }
-        val parsed = runCatching { JSONObject(responseBody) }.getOrNull()
-        if (parsed != null) {
-          if (parsed.optBoolean("quotaPause", false)) {
-            val err = parsed.optString("error", "DRIVE QUOTA").trim().ifEmpty { "DRIVE QUOTA" }
-            return@withContext RiftTelemetryUploadResult(
-              ok = false,
-              quotaPause = true,
-              detail = "ERR: ${err.uppercase(Locale.US).take(42)}",
-            )
-          }
-          if (parsed.optBoolean("ok", false)) {
-            val modeLabel = parsed.optString("mode", "saved").trim().ifEmpty { "saved" }.uppercase(Locale.US)
-            return@withContext RiftTelemetryUploadResult(
-              ok = true,
-              quotaPause = false,
-              detail = "OK ($modeLabel)",
-            )
-          }
-          val err = parsed.optString("error", "").trim()
-          if (err.isNotEmpty()) {
-            val looksQuota = err.lowercase(Locale.US).let { it.contains("quota") || it.contains("rate") || it.contains("exceeded") }
-            return@withContext RiftTelemetryUploadResult(
-              ok = false,
-              quotaPause = looksQuota,
-              detail = "ERR: ${err.uppercase(Locale.US).take(42)}",
-            )
-          }
-        }
-        val lower = responseBody.lowercase(Locale.US)
-        val looksLikeQuota =
-          lower.contains("quota") ||
-            lower.contains("rate limit") ||
-            lower.contains("too many times") ||
-            lower.contains("exceeded")
-        if (looksLikeQuota) {
-          return@withContext RiftTelemetryUploadResult(
-            ok = false,
-            quotaPause = true,
-            detail = "DRIVE QUOTA EXCEEDED",
-          )
-        }
-        RiftTelemetryUploadResult(
-          ok = false,
-          quotaPause = false,
-          detail = "HTTP $finalCode (CHECK SCRIPT ACCESS)",
-        )
+        classifyWebhookResponse(finalCode, responseBody).also { lastUploadDetail = it.detail }
       } catch (e: CancellationException) {
         throw e
       } catch (ex: Throwable) {
@@ -2404,7 +2494,7 @@ object RiftTelemetryUploader {
           ok = false,
           quotaPause = false,
           detail = "NET: $exName",
-        )
+        ).also { lastUploadDetail = it.detail }
       } finally {
         runCatching { postConn?.disconnect() }
         runCatching { followConn?.disconnect() }

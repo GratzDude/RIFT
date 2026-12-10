@@ -412,6 +412,11 @@ data class ShipEntity(
   var naniteSourceIsHuman: Boolean = false,
   var aiFocusTargetId: String = "",
   var aiFocusTimerSec: Float = 0f,
+  var aiScanTimerSec: Float = 0f,
+  var aiPeripheralSectorIdx: Int = 0, // 0..5 (60-degree peripheral attention sectors)
+  var aiPeripheralThreatAngle: Float = Float.NaN,
+  var aiPeripheralScanCount: Int = 0,
+  var aiPeripheralSectorThreatMask: Int = 0, // 6-bit mask for active peripheral threat sectors (0..5)
   var aiStallTimerSec: Float = 0f,
   var aiLastSampleX: Float = x,
   var aiLastSampleY: Float = y,
@@ -832,6 +837,9 @@ class RiftGameEngine(
     const val HVT_BOUNTY_THRESHOLD = 250
     const val OVERCHARGE_DURATION_SEC = 15.0f
     const val OVERCHARGE_COOLDOWN_SEC = 45.0f
+    const val AI_PERIPHERAL_SCAN_INTERVAL_SEC = 0.20f
+    const val AI_PERIPHERAL_SECTOR_COUNT = 6
+    const val AI_PERIPHERAL_SECTOR_ARC_RAD = (Math.PI.toFloat() * 2f) / 6f
 
     private val BOT_CALLSIGNS =
       listOf(
@@ -2084,6 +2092,7 @@ class RiftGameEngine(
     reactiveFilaments.clear()
     killFeed.clear()
     remotePilots.clear()
+    remoteLastAppliedStateHash.clear()
 
     arenaRadius = computeTargetArenaRadius(6)
     val brigOffset = (arenaRadius - 560f).coerceIn(1350f, 2600f)
@@ -4010,6 +4019,13 @@ class RiftGameEngine(
         )
       }
     }
+    if (matchEndSummaryVisible) {
+      dismissMatchEndSummary()
+    } else if (matchEndKudosGivenIds.isNotEmpty()) {
+      matchEndKudosGivenIds.clear()
+    }
+    hasJoinedMatch = true
+    preMatchObjectiveSplashSec = if (isEphemeralPracticeRift && practiceTutorialActive) 0f else 3.5f
   }
 
   /**
@@ -12476,6 +12492,21 @@ class RiftGameEngine(
     if (bot.aiFocusTimerSec > 0f) {
       bot.aiFocusTimerSec = max(0f, bot.aiFocusTimerSec - dt)
     }
+    bot.aiScanTimerSec -= dt
+    val peripheralScanTick = bot.aiScanTimerSec <= 0f
+    if (peripheralScanTick) {
+      bot.aiScanTimerSec =
+        if (bot.aiPeripheralScanCount > 0) {
+          (bot.aiScanTimerSec + AI_PERIPHERAL_SCAN_INTERVAL_SEC)
+            .coerceIn(0.04f, AI_PERIPHERAL_SCAN_INTERVAL_SEC)
+        } else {
+          AI_PERIPHERAL_SCAN_INTERVAL_SEC
+        }
+      bot.aiPeripheralSectorIdx = (bot.aiPeripheralSectorIdx + 1) % AI_PERIPHERAL_SECTOR_COUNT
+      bot.aiPeripheralScanCount++
+    }
+    val peripheralSectorCenterRad = bot.angle + bot.aiPeripheralSectorIdx * AI_PERIPHERAL_SECTOR_ARC_RAD
+    val peripheralSectorHalfArcRad = AI_PERIPHERAL_SECTOR_ARC_RAD * 0.5f
 
     val isFluxCoreMode = isFluxCoreRulesActive()
     val isStasisBreachMode = isStasisBreachRulesActive()
@@ -12656,9 +12687,11 @@ class RiftGameEngine(
       return
     }
 
-    // Scan valid enemy targets across the playfield
+    // Scan valid enemy targets across the playfield (immediate close threats + 6-sector peripheral pacing)
     var nearestEnemy: ShipEntity? = null
     var nearestDist = Float.MAX_VALUE
+    var peripheralSectorEnemy: ShipEntity? = null
+    var peripheralSectorDist = Float.MAX_VALUE
     var lowestFluxSkirmishEnemy: ShipEntity? = null
     var lowestFluxVal = Float.MAX_VALUE
     var lowestFluxDist = Float.MAX_VALUE
@@ -12673,7 +12706,8 @@ class RiftGameEngine(
     val myTeamBrigX = if (bot.freq == 0) westBrigReactorX else eastBrigReactorX
     val myTeamBrigY = if (bot.freq == 0) westBrigReactorY else eastBrigReactorY
 
-    for (other in ships) {
+    for (i in 0 until ships.size) {
+      val other = ships[i]
       if (
         !(isInLobbyStaging && other.isLocalPlayer) &&
           !areAllied(bot, other) &&
@@ -12683,10 +12717,21 @@ class RiftGameEngine(
           !isInsideSafeZone(other.x, other.y) &&
           !isWithinBotBanPerimeter(other.x, other.y)
       ) {
-        val d = hypot(other.x - bot.x, other.y - bot.y)
+        val dxOther = other.x - bot.x
+        val dyOther = other.y - bot.y
+        val d = hypot(dxOther, dyOther)
         if (d < nearestDist) {
           nearestDist = d
           nearestEnemy = other
+        }
+        if (peripheralScanTick && d >= 260f && d <= 1450f) {
+          val bearing = atan2(dyOther, dxOther)
+          if (kotlin.math.abs(normalizeAngleSignedRad(bearing - peripheralSectorCenterRad)) <= peripheralSectorHalfArcRad) {
+            if (d < peripheralSectorDist) {
+              peripheralSectorDist = d
+              peripheralSectorEnemy = other
+            }
+          }
         }
         if (isFluxCoreMode && fluxCoreCarrierEntityId.isNotEmpty() && other.id == fluxCoreCarrierEntityId) {
           fluxCoreCarrierEnemy = other
@@ -12718,10 +12763,21 @@ class RiftGameEngine(
       }
       triggerBotDefensiveRepel(bot, triggerRadius = 380f)
       val defensiveCrate = findNearestSupplyCrateForBot(bot, maxSearchDist = 1750f)
-      val healthiestAlly =
-        ships
-          .filter { it.id != bot.id && areAllied(bot, it) && it.respawnTimer <= 0f && !(isInLobbyStaging && it.isLocalPlayer) }
-          .maxByOrNull { it.flux }
+      var healthiestAlly: ShipEntity? = null
+      var healthiestAllyFlux = -1f
+      for (i in 0 until ships.size) {
+        val ally = ships[i]
+        if (
+          ally.id != bot.id &&
+            areAllied(bot, ally) &&
+            ally.respawnTimer <= 0f &&
+            !(isInLobbyStaging && ally.isLocalPlayer) &&
+            ally.flux > healthiestAllyFlux
+        ) {
+          healthiestAllyFlux = ally.flux
+          healthiestAlly = ally
+        }
+      }
       val retreatAngle =
         steerBotAwayFromVolatileRifts(
           bot,
@@ -12797,34 +12853,72 @@ class RiftGameEngine(
       return
     }
 
-    // Incoming ordnance dodge scan
+    // Incoming ordnance dodge scan (immediate close-range reflex + ~0.20s / 6-sector peripheral sweep)
     var incomingThreatAngle: Float? = null
     var threatMinDist = 380f
-    for (b in bullets) {
+    if (peripheralScanTick) {
+      bot.aiPeripheralThreatAngle = Float.NaN
+    }
+    for (i in 0 until bullets.size) {
+      val b = bullets[i]
       if (b.ownerId != bot.id && !isBulletAlliedWithShip(b, bot)) {
         val dist = hypot(b.x - bot.x, b.y - bot.y)
-        if (dist < threatMinDist) {
+        val inImmediateZone = dist < 240f
+        if (dist < threatMinDist && (inImmediateZone || peripheralScanTick)) {
           val toShipX = bot.x - b.x
           val toShipY = bot.y - b.y
           val bulletSpeed = hypot(b.vx, b.vy).coerceAtLeast(1f)
-          val dot = (b.vx / bulletSpeed) * (toShipX / dist) + (b.vy / bulletSpeed) * (toShipY / dist)
+          val dot = (b.vx / bulletSpeed) * (toShipX / dist.coerceAtLeast(1f)) + (b.vy / bulletSpeed) * (toShipY / dist.coerceAtLeast(1f))
           if (dot > 0.65f) {
-            threatMinDist = dist
-            val dodgeSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
-            incomingThreatAngle = atan2(b.vy, b.vx) + (PI.toFloat() * 0.5f * dodgeSign)
+            val inActiveSector =
+              inImmediateZone ||
+                kotlin.math.abs(normalizeAngleSignedRad(atan2(b.y - bot.y, b.x - bot.x) - peripheralSectorCenterRad)) <= peripheralSectorHalfArcRad
+            if (inActiveSector) {
+              threatMinDist = dist
+              val dodgeSign = if ((bot.aiSeed.toInt() and 1) == 0) 1f else -1f
+              val dodgeAng = atan2(b.vy, b.vx) + (PI.toFloat() * 0.5f * dodgeSign)
+              incomingThreatAngle = dodgeAng
+              if (!inImmediateZone) {
+                bot.aiPeripheralThreatAngle = dodgeAng
+              }
+            }
           }
         }
       }
     }
-    for (bm in bombs) {
+    for (i in 0 until bombs.size) {
+      val bm = bombs[i]
       if (bm.ownerId != bot.id && !isBombAlliedWithShip(bm, bot)) {
         val dist = hypot(bm.x - bot.x, bm.y - bot.y)
         val alertR = if (bm.isInfiniteProxMissile) (bm.proxLockRadius + 80f) else 460f
-        if (dist < alertR) {
-          threatMinDist = dist
-          incomingThreatAngle = atan2(bot.y - bm.y, bot.x - bm.x)
+        val inImmediateZone = dist < 250f
+        if (dist < alertR && (inImmediateZone || peripheralScanTick)) {
+          val inActiveSector =
+            inImmediateZone ||
+              kotlin.math.abs(normalizeAngleSignedRad(atan2(bm.y - bot.y, bm.x - bot.x) - peripheralSectorCenterRad)) <= peripheralSectorHalfArcRad
+          if (inActiveSector) {
+            threatMinDist = dist
+            val dodgeAng = atan2(bot.y - bm.y, bot.x - bm.x)
+            incomingThreatAngle = dodgeAng
+            if (!inImmediateZone) {
+              bot.aiPeripheralThreatAngle = dodgeAng
+            }
+          }
         }
       }
+    }
+    if (peripheralScanTick) {
+      val sectorBit = 1 shl bot.aiPeripheralSectorIdx
+      val sectorHasThreat = peripheralSectorEnemy != null || !bot.aiPeripheralThreatAngle.isNaN()
+      bot.aiPeripheralSectorThreatMask =
+        if (sectorHasThreat) {
+          bot.aiPeripheralSectorThreatMask or sectorBit
+        } else {
+          bot.aiPeripheralSectorThreatMask and sectorBit.inv()
+        }
+    }
+    if (incomingThreatAngle == null && !bot.aiPeripheralThreatAngle.isNaN()) {
+      incomingThreatAngle = bot.aiPeripheralThreatAngle
     }
 
     val candidateTarget: ShipEntity?
@@ -12846,6 +12940,10 @@ class RiftGameEngine(
         candidateTarget = nearestHvtEnemy
         candidateTargetDist = nearestHvtDist
       }
+      peripheralSectorEnemy != null && nearestDist >= 360f -> {
+        candidateTarget = peripheralSectorEnemy
+        candidateTargetDist = peripheralSectorDist
+      }
       else -> {
         candidateTarget = nearestEnemy
         candidateTargetDist = nearestDist
@@ -12856,7 +12954,8 @@ class RiftGameEngine(
     var lockedFocusShip: ShipEntity? = null
     var lockedFocusDist = Float.MAX_VALUE
     if (bot.aiFocusTargetId.isNotEmpty() && bot.aiFocusTimerSec > 0f) {
-      for (other in ships) {
+      for (i in 0 until ships.size) {
+        val other = ships[i]
         if (
           other.id == bot.aiFocusTargetId &&
             !(isInLobbyStaging && other.isLocalPlayer) &&

@@ -7467,6 +7467,205 @@ class RiftAuditConsistencyTest {
     assertFalse("exitActiveMatchToHub() must clear hasJoinedMatch", testEngine.hasJoinedMatch)
     assertTrue("exitActiveMatchToHub() must clear remoteLastAppliedStateHash", testEngine.remoteLastAppliedStateHash.isEmpty())
   }
+
+  @Test
+  fun build276_riftAiCodexSync_botPeripheralPacing_andExitReplayPolish() {
+    // 1. Dynamic version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 276", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 276)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #275 badgeLabel must be updated to POST-MATCH KUDOS",
+      "POST-MATCH KUDOS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 275 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. ~0.20s / 6-sector peripheral bot pacing + smooth focus-lock decision window
+    assertEquals(0.20f, RiftGameEngine.AI_PERIPHERAL_SCAN_INTERVAL_SEC, 0.001f)
+    assertEquals(6, RiftGameEngine.AI_PERIPHERAL_SECTOR_COUNT)
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val bot = testEngine.ships.first { !it.isLocalPlayer && !it.isHuman }
+    bot.respawnTimer = 0f
+    bot.canFire = true
+    bot.aiScanTimerSec = 0f
+    bot.aiPeripheralSectorIdx = 0
+    bot.aiPeripheralScanCount = 0
+
+    val visitedSectors = mutableSetOf<Int>()
+    repeat(26) {
+      testEngine.stepSimulation(0.05f)
+      visitedSectors.add(bot.aiPeripheralSectorIdx)
+    }
+    assertEquals("6-sector peripheral scan must sweep all 6 sectors (0..5)", setOf(0, 1, 2, 3, 4, 5), visitedSectors)
+    assertTrue(
+      "~0.20s scan cadence over 1.30s should trigger 6..8 peripheral sweeps, got ${bot.aiPeripheralScanCount}",
+      bot.aiPeripheralScanCount in 6..8,
+    )
+    assertTrue(
+      "aiScanTimerSec must remain bounded within (0, 0.20s]",
+      bot.aiScanTimerSec in 0f..RiftGameEngine.AI_PERIPHERAL_SCAN_INTERVAL_SEC,
+    )
+
+    // 3. Clean exitActiveMatchToHub() & redeployCurrentMatch() consistency
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    testEngine.fractureEastCapacitorHp = 10f
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, rawDamage = 500f, attacker = testEngine.localPlayer)
+    assertTrue("Match end summary must be visible before replay", testEngine.matchEndSummaryVisible)
+    val rivalPilot = testEngine.matchEndPilotRows.first { !it.isLocalPlayer }
+    assertTrue(testEngine.sendPostMatchKudos(rivalPilot.pilotId))
+    assertTrue(testEngine.matchEndKudosGivenIds.isNotEmpty())
+
+    testEngine.redeployCurrentMatch()
+    assertTrue("redeployCurrentMatch() must keep hasJoinedMatch = true", testEngine.hasJoinedMatch)
+    assertEquals("redeployCurrentMatch() must set 3.5s splash", 3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+    assertFalse("redeployCurrentMatch() must clear matchEndSummaryVisible", testEngine.matchEndSummaryVisible)
+    assertTrue("redeployCurrentMatch() must clear matchEndKudosGivenIds", testEngine.matchEndKudosGivenIds.isEmpty())
+
+    testEngine.exitActiveMatchToHub()
+    assertFalse("exitActiveMatchToHub() must set hasJoinedMatch = false", testEngine.hasJoinedMatch)
+    assertEquals("exitActiveMatchToHub() must clear preMatchObjectiveSplashSec", 0f, testEngine.preMatchObjectiveSplashSec, 0.001f)
+    assertFalse("exitActiveMatchToHub() must clear matchEndSummaryVisible", testEngine.matchEndSummaryVisible)
+    assertTrue("exitActiveMatchToHub() must clear matchEndKudosGivenIds", testEngine.matchEndKudosGivenIds.isEmpty())
+
+    // 4. RIFT AI Knowledge & Tactical Codex ground-truth sync
+    val knowledge = RiftNexusKnowledge.NEXUS_SYSTEM_INSTRUCTION
+    val requiredHulls = listOf("Pulsar", "Quasar", "Orion", "Umbra", "Solaris", "Manta", "Eclipse", "Rift Frame")
+    for (hull in requiredHulls) {
+      assertTrue("RIFT AI knowledge must mention hull $hull", knowledge.contains(hull))
+    }
+    assertTrue("RIFT AI knowledge must document honest bot parity & 0.20s / 6-sector pacing", knowledge.contains("honest bot parity") && knowledge.contains("0.20s"))
+    assertTrue("RIFT AI knowledge must document The Conduit 10-mission floor up to 100 / +2 per-ship up to 20", knowledge.contains("The Conduit") && knowledge.contains("up to 100") && knowledge.contains("+2 per mission up to 20"))
+    assertTrue("RIFT AI knowledge must document clickable Daily Directives Overwatch brief", knowledge.contains("clickable Daily Directives") && knowledge.contains("Overwatch mission brief"))
+    assertTrue("RIFT AI knowledge must document Leave Rift, Pre-Match Objective Splash, KUDOS, PILOT STATS, PLAY AGAIN, RETURN TO HUB", knowledge.contains("LEAVE RIFT") && knowledge.contains("Pre-Match Objective Splash") && knowledge.contains("KUDOS") && knowledge.contains("PILOT STATS") && knowledge.contains("PLAY AGAIN") && knowledge.contains("RETURN TO HUB"))
+
+    val codexCombined =
+      (com.example.ui.TACTICAL_CODEX_BASICS_CARDS + com.example.ui.TACTICAL_CODEX_MODE_CARDS)
+        .joinToString("\n") { "${it.heading} ${it.shortSubtitle} ${it.fullSummary} ${it.tacticalNote}" }
+    for (hull in requiredHulls) {
+      assertTrue("Tactical Codex must mention hull $hull", codexCombined.contains(hull))
+    }
+    assertTrue("Tactical Codex must mention honest parity & 0.20s 6-sector pacing", codexCombined.contains("honest parity") && codexCombined.contains("0.20s 6-sector"))
+    assertTrue("Tactical Codex must mention The Conduit 10-mission track & clickable Daily Directives", codexCombined.contains("The Conduit") && codexCombined.contains("100 overall") && codexCombined.contains("20 per hull") && codexCombined.contains("Overwatch mission brief"))
+    assertTrue("Tactical Codex must mention Pre-Match Objective Splash, KUDOS, PILOT STATS, PLAY AGAIN, RETURN TO HUB & LEAVE RIFT", codexCombined.contains("Pre-Match Objective Splash") && codexCombined.contains("KUDOS") && codexCombined.contains("PILOT STATS") && codexCombined.contains("PLAY AGAIN") && codexCombined.contains("RETURN TO HUB") && codexCombined.contains("LEAVE RIFT"))
+
+    val forbiddenTerms = listOf("NEXUS HUB", "NEXUS AI", "SAFE HARBOR", "STAR FORGE", "DYSON", "CLANS", "DOOMSDAY", "HOW TO?", "STRIKE WING", "PILOT LEVEL", " XP ", "HVT", "BOUNTY")
+    for (term in forbiddenTerms) {
+      assertFalse("RIFT AI knowledge must not contain banned term $term", knowledge.contains(term, ignoreCase = true))
+      assertFalse("Tactical Codex must not contain banned term $term", codexCombined.contains(term, ignoreCase = true))
+    }
+  }
+
+  @Test
+  fun build277_telemetryErrorDiagnostics_andBot5Hz6SectorPeripheralPacing() {
+    // 1. Dynamic version lockstep (>= 276 & == BuildConfig.VERSION_CODE) + cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 276", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 276)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 277", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 277)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #276 badgeLabel must be updated to AI & CODEX SYNC",
+      "AI & CODEX SYNC",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 276 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Explicit telemetry upload error diagnostics (RiftTelemetryUploader.classifyWebhookResponse)
+    val unauth401 = com.example.data.RiftTelemetryUploader.classifyWebhookResponse(401, "")
+    assertFalse(unauth401.ok)
+    assertFalse(unauth401.quotaPause)
+    assertEquals("ERR: UNAUTHORIZED", unauth401.detail)
+
+    val unauthJson =
+      com.example.data.RiftTelemetryUploader.classifyWebhookResponse(200, """{"ok":false,"error":"unauthorized"}""")
+    assertFalse(unauthJson.ok)
+    assertEquals("ERR: UNAUTHORIZED", unauthJson.detail)
+
+    val forbidden403 = com.example.data.RiftTelemetryUploader.classifyWebhookResponse(403, "Forbidden")
+    assertFalse(forbidden403.ok)
+    assertEquals("HTTP 403", forbidden403.detail)
+
+    val notFound404 = com.example.data.RiftTelemetryUploader.classifyWebhookResponse(404, "Not Found")
+    assertFalse(notFound404.ok)
+    assertEquals("HTTP 404", notFound404.detail)
+
+    val quotaJson =
+      com.example.data.RiftTelemetryUploader.classifyWebhookResponse(200, """{"ok":false,"quotaPause":true}""")
+    assertFalse(quotaJson.ok)
+    assertTrue(quotaJson.quotaPause)
+    assertEquals("ERR: QUOTA_PAUSED", quotaJson.detail)
+
+    val quota429 = com.example.data.RiftTelemetryUploader.classifyWebhookResponse(429, "Rate limit exceeded")
+    assertFalse(quota429.ok)
+    assertTrue(quota429.quotaPause)
+    assertTrue("429 detail must surface ERR: QUOTA_PAUSED", quota429.detail.startsWith("ERR: QUOTA_PAUSED"))
+
+    val successRes =
+      com.example.data.RiftTelemetryUploader.classifyWebhookResponse(200, """{"ok":true,"mode":"append"}""")
+    assertTrue(successRes.ok)
+    assertFalse(successRes.quotaPause)
+    assertEquals("OK (APPEND)", successRes.detail)
+
+    // 3. ~5Hz (~0.20s) / 6-sector bot peripheral pacing preserves committed focus lock without resetting
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val bot = testEngine.ships.first { !it.isLocalPlayer && !it.isHuman }
+    val target = testEngine.ships.first { it.id != bot.id && !it.isLocalPlayer }
+    bot.respawnTimer = 0f
+    bot.canFire = true
+    bot.x = testEngine.arenaCenterX + 1200f
+    bot.y = testEngine.arenaCenterY
+    target.respawnTimer = 0f
+    target.x = bot.x + 520f
+    target.y = bot.y
+    bot.aiFocusTargetId = target.id
+    bot.aiFocusTimerSec = 0.90f
+    bot.aiScanTimerSec = 0f
+    bot.aiPeripheralSectorIdx = 0
+    bot.aiPeripheralScanCount = 0
+    bot.aiPeripheralSectorThreatMask = 0
+
+    // Run 0.50s (10 steps x 0.05s): should advance multiple 0.20s peripheral sectors while keeping focus lock intact
+    repeat(10) {
+      testEngine.stepSimulation(0.05f)
+    }
+    assertTrue("Peripheral scan count should advance >= 2 ticks in 0.50s", bot.aiPeripheralScanCount >= 2)
+    assertEquals("Committed focus target must not reset during peripheral sector ticks", target.id, bot.aiFocusTargetId)
+    assertTrue("Committed focus timer must remain active (> 0.25s remaining)", bot.aiFocusTimerSec > 0.25f)
+  }
 }
 
 
