@@ -5259,6 +5259,9 @@ private fun OrbitalHubSpatialStage(
                 onClaimDirective = onClaimDailyDirectiveSlot,
                 onRerollDirective = onRerollDailyDirectiveSlot,
                 onClaimSweep = onClaimDailySweepBonus,
+                onInspectDirective = { dir ->
+                  onChangeOverwatchPrompt(buildDailyDirectiveOverwatchPrompt(dir))
+                },
               )
             }
             RiftHubSideBayMode.SHARD_STORE_BAY -> {
@@ -15046,6 +15049,7 @@ private fun ConduitLeftDirectivesBay(
   onClaimDirective: (Int) -> Unit,
   onRerollDirective: (Int) -> Unit,
   onClaimSweep: () -> Unit,
+  onInspectDirective: (DailyConduitDirective) -> Unit = {},
 ) {
   val nextMilestone = remember(liveResonance) { RiftProgressionCatalog.getNextConduitTierThreshold(liveResonance) }
   val tierProgress = remember(liveResonance) { RiftProgressionCatalog.getConduitProgressFraction(liveResonance) }
@@ -15135,22 +15139,42 @@ private fun ConduitLeftDirectivesBay(
         Column(
           modifier =
             Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .heightIn(min = 48.dp)
               .chamferedSciFiPodSurface(
                 isRightSide = false,
                 primaryBorder = if (dir.isComplete && !dir.claimed) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                 secondaryBorder = Color(0xFF091528),
               )
-              .padding(horizontal = 8.dp, vertical = 6.dp),
+              .clickable { onInspectDirective(dir) }
+              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .testTag("conduit_directive_card_${dir.slotIndex}"),
           verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          Text(
-            text = dir.title.uppercase(Locale.US),
-            color = Color.White,
-            fontSize = 10.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = dir.title.uppercase(Locale.US),
+              color = Color.White,
+              fontSize = 10.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f).padding(end = 6.dp),
+            )
+            Text(
+              text = "BRIEF >",
+              color = Color(0xFF38BDF8),
+              fontSize = 8.2.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+            )
+          }
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
               text = "${dir.progressValue}/${dir.targetValue} •",
@@ -15195,7 +15219,13 @@ private fun ConduitLeftDirectivesBay(
                     drawCornerTicks = canClaim,
                     featherAlpha = if (canClaim) 0.48f else 0.16f,
                   )
-                  .clickable(enabled = canClaim) { onClaimDirective(dir.slotIndex) }
+                  .then(
+                    if (canClaim) {
+                      Modifier.clickable { onClaimDirective(dir.slotIndex) }
+                    } else {
+                      Modifier
+                    }
+                  )
                   .padding(horizontal = 10.dp)
                   .testTag("conduit_claim_slot_${dir.slotIndex}"),
               contentAlignment = Alignment.CenterStart,

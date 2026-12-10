@@ -7057,6 +7057,133 @@ class RiftAuditConsistencyTest {
       assertTrue("Static buff icon $iconId bitmap must have positive dimensions", bmp.width > 0 && bmp.height > 0)
     }
   }
+
+  @Test
+  fun build273_theConduit_clickableDailyDirectivesOverwatchBrief_dossierAndHudPolish() {
+    // 1. Dynamic version lockstep & cumulative changelog verification
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 273", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 273)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #272 badgeLabel must be updated to BUFF BAR & PACING",
+      "BUFF BAR & PACING",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 272 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Clickable Daily Directives Overwatch brief builder covers all 6 metrics with exact copy & zero banned jargon
+    val bannedTerms =
+      listOf("HVT", "BOUNTY", "NEXUS HUB", "NEXUS AI", "SAFE HARBOR", "DYSON", "CLANS", "PILOT LEVEL", " XP ")
+    val allMetrics = com.example.engine.DailyDirectiveMetric.values()
+    allMetrics.forEachIndexed { idx, metric ->
+      val slot = idx % 3
+      val directive =
+        com.example.engine.DailyConduitDirective(
+          slotIndex = slot,
+          directiveId = "test_${metric.name.lowercase(java.util.Locale.US)}",
+          title = "DIRECTIVE ${idx + 1}",
+          subtitle = "",
+          metric = metric,
+          targetValue = if (metric == com.example.engine.DailyDirectiveMetric.DAMAGE_DEALT) 7500 else 5,
+          progressValue = 2,
+          shardReward = 150L,
+          resonanceReward = 25,
+          claimed = false,
+        )
+      val prompt = com.example.ui.buildDailyDirectiveOverwatchPrompt(directive)
+      assertEquals("DAILY DIRECTIVE • SLOT ${slot + 1}", prompt.kicker)
+      assertEquals(directive.title, prompt.title)
+      assertEquals("2/${directive.targetValue} • +150 SHARDS", prompt.badge)
+      assertTrue("Directive summary must explain the mission for $metric", prompt.summary.isNotBlank())
+      assertTrue("Directive tacticalNote must explain how to complete $metric", prompt.tacticalNote.isNotBlank())
+      assertTrue("Directive prompt must display Resonance crest", prompt.showResonanceCrest)
+      val combinedUpper =
+        "${prompt.kicker} ${prompt.title} ${prompt.badge} ${prompt.summary} ${prompt.tacticalNote}"
+          .uppercase(java.util.Locale.US)
+      bannedTerms.forEach { term ->
+        assertFalse("Directive brief for $metric must not contain banned term '$term'", combinedUpper.contains(term))
+      }
+    }
+
+    // Verify completed-unclaimed and claimed prompt states
+    val readyDirective =
+      com.example.engine.DailyConduitDirective(
+        slotIndex = 0,
+        directiveId = "ready_test",
+        title = "SECTOR SWEEP",
+        subtitle = "Eliminate 5 hostile hulls in any Arena sector.",
+        metric = com.example.engine.DailyDirectiveMetric.KILLS_EARNED,
+        targetValue = 5,
+        progressValue = 5,
+        shardReward = 200L,
+        resonanceReward = 35,
+        claimed = false,
+      )
+    val readyPrompt = com.example.ui.buildDailyDirectiveOverwatchPrompt(readyDirective)
+    assertEquals(0xFF00F5D4L, readyPrompt.accentHex)
+    assertTrue("Completed directive summary must prompt pilot to CLAIM", readyPrompt.summary.contains("CLAIM"))
+
+    val claimedPrompt = com.example.ui.buildDailyDirectiveOverwatchPrompt(readyDirective.copy(claimed = true))
+    assertEquals(0xFF34D399L, claimedPrompt.accentHex)
+    assertTrue("Claimed directive summary must confirm rewards claimed", claimedPrompt.summary.contains("claimed", ignoreCase = true))
+
+    // 3. The Conduit floor caps & veteran/rookie/uncompleted progression guardrails
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = com.example.data.LocalPilotPrefs(ctx)
+    val uidUnfinished = "b273_conduit_unfinished_${System.nanoTime()}"
+    val uidRookie = "b273_conduit_rookie_${System.nanoTime()}"
+    val uidVeteran = "b273_conduit_veteran_${System.nanoTime()}"
+
+    prefs.setLiveResonance(45, uidUnfinished)
+    prefs.applyResonanceDelta(-90, uidUnfinished)
+    assertEquals("Uncompleted pilot drops to 0 floor on loss", 0, prefs.getLiveResonance(uidUnfinished))
+
+    prefs.setLiveResonance(0, uidRookie)
+    for (m in 1..10) {
+      val res = prefs.recordConduitMissionCompletion(m, uidRookie)
+      assertEquals("Rookie mission $m overall floor is ${m * 10}", m * 10, res.overallFloor)
+      assertEquals("Rookie mission $m per-ship floor is ${m * 2}", m * 2, res.shipFloor)
+      assertEquals("Rookie mission $m grants +10 Resonance delta", 10, res.grantedResonanceDelta)
+    }
+    assertEquals("Overall Conduit floor caps at 100", 100, prefs.getConduitOverallResonanceFloor(uidRookie))
+    assertEquals("Per-ship Conduit floor caps at 20", 20, prefs.getConduitShipResonanceFloor(5, uidRookie))
+    prefs.applyResonanceDelta(-250, uidRookie)
+    assertEquals("Completed rookie loss cannot drop below 100 floor", 100, prefs.getLiveResonance(uidRookie))
+    val replayRes = prefs.recordConduitMissionCompletion(1, uidRookie)
+    assertFalse("Replay is not a first-time completion", replayRes.isFirstTimeCompletion)
+    assertEquals("Replay awards 0 Resonance", 0, replayRes.grantedResonanceDelta)
+
+    prefs.setLiveResonance(260, uidVeteran)
+    for (m in 1..10) {
+      val vetRes = prefs.recordConduitMissionCompletion(m, uidVeteran)
+      assertEquals("Veteran (>100) mission $m grants 0 farmed Resonance", 0, vetRes.grantedResonanceDelta)
+    }
+    assertTrue("Veteran full track clear unlocks Resonance permission flag once", prefs.isConduitResonancePermissionCompleted(uidVeteran))
+    prefs.applyResonanceDelta(-500, uidVeteran)
+    assertEquals("Veteran with Conduit floor locked cannot drop below 100", 100, prefs.getLiveResonance(uidVeteran))
+
+    // 4. Preserve Build #270-#272 HUD constants & buff icon parity
+    assertEquals("Floating minimap diameter remains 106dp", 106f, com.example.ui.FLOATING_MINIMAP_DIAMETER_DP, 0.01f)
+    assertEquals("Squadron stack width remains 118dp", 118f, com.example.ui.SQUADRON_STACK_WIDTH_DP, 0.01f)
+    assertEquals("Default camera zoom remains 0.8f", 0.8f, com.example.engine.RiftCalibrationState.DEFAULT_CAMERA_ZOOM_SCALE, 0.001f)
+    assertTrue("MULTI (10) buff bitmap remains valid", RiftSpriteBaker.getBuffIconBitmap(10).width > 0)
+    assertTrue("AEGIS (19) buff bitmap remains valid", RiftSpriteBaker.getBuffIconBitmap(19).width > 0)
+  }
 }
 
 

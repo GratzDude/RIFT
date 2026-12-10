@@ -94,6 +94,8 @@ import com.example.data.UgcModeration
 import com.example.data.formatSurvivalDurationSec
 import com.example.data.snapCustomFivePercentScale
 import com.example.engine.CustomGameConfig
+import com.example.engine.DailyConduitDirective
+import com.example.engine.DailyDirectiveMetric
 import com.example.engine.MusicSynthArchetype
 import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
@@ -1167,7 +1169,7 @@ internal fun DossierRightCareerBay(
                     Text(
                       text = "${entry.role.uppercase(Locale.US)} • ${entry.formatTenure()}",
                       color = Color(0xFF94A3B8),
-                      fontSize = 8.8.sp,
+                      fontSize = 9.0.sp,
                       fontWeight = FontWeight.Bold,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -1548,8 +1550,8 @@ internal fun DossierRightCareerBay(
               Text(
                 text = subtitleText,
                 color = Color(0xFFCBD5E1),
-                fontSize = 8.8.sp,
-                lineHeight = 11.8.sp,
+                fontSize = 9.0.sp,
+                lineHeight = 12.0.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 2,
@@ -3760,6 +3762,70 @@ internal fun GameModesLeftRankedBay(
       }
     }
   }
+}
+
+internal fun buildDailyDirectiveOverwatchPrompt(
+  directive: DailyConduitDirective
+): OverwatchCircularPrompt.InfoStageInspect {
+  val clampedProgress = directive.progressValue.coerceAtLeast(0)
+  val clampedTarget = directive.targetValue.coerceAtLeast(1)
+  val remaining = (clampedTarget - clampedProgress).coerceAtLeast(0)
+  val cleanObjective =
+    directive.subtitle.trim().ifBlank {
+      when (directive.metric) {
+        DailyDirectiveMetric.KILLS_EARNED ->
+          "Eliminate $clampedTarget hostile hulls in any Arena sector."
+        DailyDirectiveMetric.HVT_SHUTDOWNS ->
+          "Shut down $clampedTarget High-Resonance Target carrying 250+ Resonance."
+        DailyDirectiveMetric.CRATES_COLLECTED ->
+          "Collect $clampedTarget Supply Crates in open sector space."
+        DailyDirectiveMetric.DAMAGE_DEALT ->
+          "Deal ${String.format(Locale.US, "%,d", clampedTarget)} Flux weapon damage to hostile ships."
+        DailyDirectiveMetric.BOUNTY_PEAK_IN_LIFE ->
+          "Reach $clampedTarget+ Resonance in a single Arena sortie."
+        DailyDirectiveMetric.MATCHES_PLAYED ->
+          "Complete $clampedTarget Arena match cycles or Ranked rounds."
+      }
+    }
+  val statusSentence =
+    when {
+      directive.claimed ->
+        "Mission completed and rewards claimed (+${directive.shardReward} Shards, +${directive.resonanceReward} Resonance)."
+      directive.isComplete ->
+        "Objective reached! Tap CLAIM on this directive card to collect +${directive.shardReward} Shards and +${directive.resonanceReward} Resonance."
+      else ->
+        "$remaining remaining to earn +${directive.shardReward} Shards and +${directive.resonanceReward} Resonance."
+    }
+  val howToComplete =
+    when (directive.metric) {
+      DailyDirectiveMetric.KILLS_EARNED ->
+        "Deploy into any Arena sector or Ranked mode and destroy hostile ships. Both primary guns and secondary ordnance count toward your eliminations."
+      DailyDirectiveMetric.HVT_SHUTDOWNS ->
+        "Track a glowing High-Resonance Target carrying 250+ Resonance on your minimap and deliver the final blow to score the shutdown."
+      DailyDirectiveMetric.CRATES_COLLECTED ->
+        "Fly through drifting Supply Crates in open sector space to harvest them. Crates spawn across active sectors and replenish throughout combat."
+      DailyDirectiveMetric.DAMAGE_DEALT ->
+        "Land sustained primary and secondary weapon hits against hostile hulls in any combat mode. Cumulative Flux damage carries across sorties."
+      DailyDirectiveMetric.BOUNTY_PEAK_IN_LIFE ->
+        "Build your Resonance to $clampedTarget+ in a single life without being destroyed by chaining eliminations and harvesting Supply Crates."
+      DailyDirectiveMetric.MATCHES_PLAYED ->
+        "Play through full Arena match cycles or Ranked rounds until the post-match summary triggers to log each completed duty."
+    }
+  val accentHex =
+    when {
+      directive.claimed -> 0xFF34D399L
+      directive.isComplete -> 0xFF00F5D4L
+      else -> 0xFFFFD700L
+    }
+  return OverwatchCircularPrompt.InfoStageInspect(
+    kicker = "DAILY DIRECTIVE • SLOT ${directive.slotIndex + 1}",
+    title = directive.title,
+    badge = "$clampedProgress/$clampedTarget • +${directive.shardReward} SHARDS",
+    summary = "$cleanObjective $statusSentence",
+    tacticalNote = howToComplete,
+    accentHex = accentHex,
+    showResonanceCrest = true,
+  )
 }
 
 @Composable

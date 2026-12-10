@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 272
+const val CURRENT_RIFT_BUILD_VERSION = 273
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 273,
+      versionTag = "v1.0.273 // BUILD #273",
+      releaseDate = "Dec 9, 2026",
+      headline = "The Conduit, Clickable Daily Directives Overwatch Brief, Pilot Dossier & HUD Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clickable Daily Directives Overwatch Brief: Every Daily Directive card in the Resonance Conduit bay now opens a plain-English mission brief right in the center Overwatch display showing the slot progress, Shard reward, objective overview, and in-match tips while keeping CLAIM and REROLL controls independent.",
+          "The Conduit Solo Progression & Floor Lock Verified: Confirmed the 10-mission zero-PvP-risk solo track protects rookies with up to 100 overall Resonance floor (+10 per mission) and 20 per-ship floor (+2 per mission), grants veterans above 100 Resonance a one-time permission clear with zero farming, and keeps replays reward-free.",
+          "Pilot Dossier Readability & Combat HUD Polish: Standardized remaining Dossier service-record and telemetry sub-labels to 9.0sp+ for crisp phone legibility while preserving the 0.8x default playfield zoom, compact joystick-safe Squadron stack, draggable bottom-center minimap, and 1:1 buff bar icon parity.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 272,
       versionTag = "v1.0.272 // BUILD #272",
       releaseDate = "Dec 9, 2026",
       headline = "Buff Bar Icon Parity, Clean Multi-Shot Readout, Overcharge Timer Removal & HUD Frame-Pacing Polish",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "BUFF BAR & PACING",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "1:1 Buff Bar Icon Parity & Clean Multi-Shot Readout: Upgraded the static buff pill to render baked buff artwork directly at crisp 16dp with high-quality filtering so every badge matches its pickup icon 1:1, dropped the noisy shot-count suffix from MULTI, and kept the pill completely hidden when no persistent buffs are active.",
