@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 273
+const val CURRENT_RIFT_BUILD_VERSION = 275
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 275,
+      versionTag = "v1.0.275 // BUILD #275",
+      releaseDate = "Dec 10, 2026",
+      headline = "Post-Match Kudos, Complete Video Match Flow & Smooth Remote Sync Deduplication",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "One-Tap Post-Match Kudos Commendations: The post-match Pilot Stats table now includes an accessible KUDOS button beside every other pilot so you can commend standout teammates or rivals once per match with immediate confirmation toast, while PLAY AGAIN cleanly resets commendations and restarts the match.",
+          "Smoother Remote Pilot Motion & Ongoing-Sector Rejoin: Unchanged remote kinematic heartbeats now refresh presence without resetting Hermite interpolation progress or snapping ships backward, and ongoing-sector rejoin restores the active arena seed, match clock, bots, Playfield Rifts, and crates seamlessly.",
+          "Complete Match Flow & True Leave-Rift Exit Verified: Preserves the non-blocking 3.5-second Pre-Match Objective Splash across all modes, standout post-match awards (Most Eliminations, Most Damage, Top Resonance), and clean Leave-Rift Hub exit with dynamic team abandonment penalty callouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 274,
+      versionTag = "v1.0.274 // BUILD #274",
+      releaseDate = "Dec 10, 2026",
+      headline = "True Leave-Rift Exit & Penalty Callout, Pre-Match Objective Splash & Post-Match Play Again Summary",
+      badgeLabel = "LEAVE & PLAY AGAIN",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "True Leave-Rift Exit & Clear Penalty Callout: Tapping LEAVE RIFT from the In-Rift Hub pop-up now cleanly exits your active match back into the Rift Hub, syncs your Hub presence immediately, and shows the exact conditional penalty right on the button and exit toast (early team abandonment penalty only when leaving an active team ranked match with other real pilots, or explicit no-penalty exit for solo, free-for-all, and practice).",
+          "Non-Blocking Pre-Match Objective Splash: Deploying into any Ranked Rift, Custom Rift, or Conduit mission now flashes a crisp 3.5-second centered objective card with the mode title, clear 1-line win condition, and live engaging countdown without blocking flight controls.",
+          "Upgraded Post-Match Summary With Pilot Stats & Play Again: Match conclusion now features standout callout pills (Most Eliminations, Most Damage, Top Resonance), a toggleable Pilot Stats table (Pilot, Hull, K/D, Damage, Resonance), and instant PLAY AGAIN or RETURN TO HUB actions.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 273,
       versionTag = "v1.0.273 // BUILD #273",
       releaseDate = "Dec 9, 2026",
       headline = "The Conduit, Clickable Daily Directives Overwatch Brief, Pilot Dossier & HUD Polish",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CONDUIT & DIRECTIVES",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Clickable Daily Directives Overwatch Brief: Every Daily Directive card in the Resonance Conduit bay now opens a plain-English mission brief right in the center Overwatch display showing the slot progress, Shard reward, objective overview, and in-match tips while keeping CLAIM and REROLL controls independent.",

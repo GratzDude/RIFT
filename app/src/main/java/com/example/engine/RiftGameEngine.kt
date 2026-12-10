@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import com.example.data.ArmadaMemberSlot
 import com.example.data.FriendPilotEntry
 import com.example.data.LivePilotState
@@ -214,6 +218,19 @@ data class FluxCoreOrbState(
   var pulsePhase: Float = 0f,
 )
 
+data class MatchEndPilotRow(
+  val pilotId: String,
+  val callsign: String,
+  val syndicateTag: String,
+  val hullName: String,
+  val kills: Int,
+  val deaths: Int,
+  val damageDealt: Int,
+  val resonance: Int,
+  val isLocalPlayer: Boolean,
+  val teamFreq: Int,
+)
+
 data class ShipEntity(
   val id: String,
   var callsign: String,
@@ -360,6 +377,7 @@ data class ShipEntity(
   var currentLifeAliveSec: Float = 0f,
   var currentLifeKills: Int = 0,
   var currentLifeDamageDealt: Float = 0f,
+  var matchDamageDealt: Float = 0f,
   var currentLifeDamageTaken: Float = 0f,
   var primaryAttackRegenTimer: Float = 0f,
   var damagedRegenTimer: Float = 0f,
@@ -1020,6 +1038,7 @@ class RiftGameEngine(
   var roundEndBannerTimerSec: Float = 0f
   var roundEndNextRoundCountdownSec: Float = 0f
   var roundEndNextRoundNumber: Int = 0
+  var preMatchObjectiveSplashSec by mutableFloatStateOf(0f)
   var matchEndSummaryVisible: Boolean = false
   var matchEndWinnerTitle: String = ""
   var matchEndScoreSummary: String = ""
@@ -1027,13 +1046,72 @@ class RiftGameEngine(
   var matchEndLocalWon: Boolean = false
   var matchEndPersonalStats: String = ""
   var matchEndDisplayTimerSec: Float = 0f
+  var matchEndPilotRows: List<MatchEndPilotRow> = emptyList()
+  val matchEndKudosGivenIds = mutableStateListOf<String>()
+  var matchEndMostEliminationsLabel: String = ""
+  var matchEndMostDamageLabel: String = ""
+  var matchEndTopResonanceLabel: String = ""
+  var matchEndPenaltyOrRewardLabel: String = ""
   var spectatingTargetShipId: String = ""
   var rivalSyndicateWarTag: String = "BOT"
   var onSyndicateWarFinished: (won: Boolean, trophyDelta: Int) -> Unit = { _, _ -> }
 
+  fun currentModeObjectiveBanner(): Pair<String, String> {
+    if (isEphemeralPracticeRift) {
+      val uidOrNull = currentAuthenticatedUid.ifBlank { null }
+      val conduitNum = localPrefs?.getActiveConduitMissionNumber(uidOrNull) ?: 0
+      return if (conduitNum in 1..10) {
+        val m = com.example.data.LocalPilotPrefs.getConduitMission(conduitNum)
+        "THE CONDUIT • M${m.missionNumber} ${m.title.uppercase(java.util.Locale.US)}" to
+          "ELIMINATE TARGET DRONES IN ${m.requiredShipName.uppercase(java.util.Locale.US)} TO LOCK FLOOR PROGRESS"
+      } else {
+        "PRACTICE RIFT" to "TEST YOUR HULL, WEAPONS & MANEUVERS WITH ZERO RESONANCE RISK"
+      }
+    }
+    val customPrefix = currentCustomGame?.let { "${it.title.uppercase(java.util.Locale.US)} • " } ?: ""
+    return when (effectiveModeRules()) {
+      RankedGameMode.SECTOR_CONVERGENCE ->
+        "${customPrefix}SECTOR CONVERGENCE" to "BUILD RESONANCE, HARVEST SUPPLY CRATES & CLAIM #1 SECTOR LEADER"
+      RankedGameMode.RIFT_SKIRMISH ->
+        "${customPrefix}RIFT SKIRMISH" to "ELIMINATE THE OPPOSING SQUADRON TO WIN EACH ROUND"
+      RankedGameMode.FLUX_CORE ->
+        "${customPrefix}FLUX CORE" to "HOLD THE FLUX CORE FOR +15 RESONANCE/S & SURVIVE THE HUNT"
+      RankedGameMode.STASIS_BREACH ->
+        "${customPrefix}STASIS BREACH" to "DETAIN HOSTILE HULLS IN THE STASIS VAULT OR SHATTER THE ENEMY CORE"
+      RankedGameMode.RIFT_CONTROL ->
+        "${customPrefix}RIFT CONTROL" to "CAPTURE & LOCK ALPHA, CENTER, AND OMEGA RIFTS TO DOMINATE"
+      RankedGameMode.SYNDICATE_WARS ->
+        "${customPrefix}SYNDICATE WARS" to "OUTSCORE THE RIVAL SYNDICATE TO CLAIM WAR TROPHIES"
+      RankedGameMode.FRACTURE ->
+        "${customPrefix}FRACTURE" to "DESTROY THE ENEMY CAPACITOR TO WIN • HOLD CENTER FOR +35% FLUX"
+      RankedGameMode.RIFT_IGNITION ->
+        "${customPrefix}RIFT IGNITION" to "CARRY THE FLUX CORE INTO THE STATION SOCKET TO SCORE"
+    }
+  }
+
+  fun sendPostMatchKudos(pilotId: String): Boolean {
+    val cleanId = pilotId.trim()
+    if (cleanId.isBlank() || cleanId == localPlayer.id) return false
+    if (cleanId in matchEndKudosGivenIds) return false
+    matchEndKudosGivenIds.add(cleanId)
+    val targetName =
+      matchEndPilotRows.firstOrNull { it.pilotId == cleanId }?.callsign
+        ?: ships.firstOrNull { it.id == cleanId }?.callsign
+        ?: "PILOT"
+    sfx.playMutedClick()
+    onPrizeToast("KUDOS SENT TO ${targetName.uppercase(java.util.Locale.US)}")
+    return true
+  }
+
   fun dismissMatchEndSummary() {
     matchEndSummaryVisible = false
     matchEndDisplayTimerSec = 0f
+    matchEndPilotRows = emptyList()
+    matchEndKudosGivenIds.clear()
+    matchEndMostEliminationsLabel = ""
+    matchEndMostDamageLabel = ""
+    matchEndTopResonanceLabel = ""
+    matchEndPenaltyOrRewardLabel = ""
   }
 
   private fun triggerMatchEndSummary(
@@ -1045,15 +1123,60 @@ class RiftGameEngine(
     personalCaptures: Int? = null,
   ) {
     clearRoundEndSummaryBanner()
+    matchEndKudosGivenIds.clear()
+    preMatchObjectiveSplashSec = 0f
     val shipLabel = formatShipLabel(localPlayer)
     val capturesPart = if (personalCaptures != null) " • CAPTURES $personalCaptures" else ""
+    val rosterForBoard = if (ships.any { it.isLocalPlayer }) ships else (ships + localPlayer)
+    val rows =
+      rosterForBoard
+        .distinctBy { it.id }
+        .map { s ->
+          val dmgVal = max(s.matchDamageDealt, s.currentLifeDamageDealt).roundToInt().coerceAtLeast(0)
+          val resVal =
+            if (s.isLocalPlayer) liveResonance
+            else s.liveResonanceRating.takeIf { it > 0 } ?: s.bounty.coerceAtLeast(0)
+          MatchEndPilotRow(
+            pilotId = s.id,
+            callsign = s.callsign.ifBlank { "PILOT" },
+            syndicateTag = cleanTag(s.syndicateTag),
+            hullName = formatShipLabel(s),
+            kills = s.kills.coerceAtLeast(0),
+            deaths = s.deaths.coerceAtLeast(0),
+            damageDealt = dmgVal,
+            resonance = resVal,
+            isLocalPlayer = s.isLocalPlayer,
+            teamFreq = s.freq,
+          )
+        }
+        .sortedWith(
+          compareByDescending<MatchEndPilotRow> { it.kills }
+            .thenByDescending { it.resonance }
+            .thenByDescending { it.damageDealt }
+        )
+    val topKills = rows.maxByOrNull { it.kills }
+    val topDamage = rows.maxByOrNull { it.damageDealt }
+    val topResonance = rows.maxByOrNull { it.resonance }
+
     matchEndModeTitle = modeTitle
     matchEndWinnerTitle = winnerTitle
     matchEndScoreSummary = scoreSummary
     matchEndLocalWon = localWon
     matchEndPersonalStats =
       "K/D ${localPlayer.kills}/${localPlayer.deaths}$capturesPart • $shipLabel • $rewardNote"
-    matchEndDisplayTimerSec = 8.0f
+    matchEndPilotRows = rows
+    matchEndMostEliminationsLabel =
+      topKills?.let { "${it.callsign.uppercase(java.util.Locale.US)} (${it.kills})" } ?: "NONE"
+    matchEndMostDamageLabel =
+      topDamage?.let {
+        "${it.callsign.uppercase(java.util.Locale.US)} (${String.format(java.util.Locale.US, "%,d", it.damageDealt)})"
+      } ?: "NONE"
+    matchEndTopResonanceLabel =
+      topResonance?.let {
+        "${it.callsign.uppercase(java.util.Locale.US)} (${String.format(java.util.Locale.US, "%,d", it.resonance)})"
+      } ?: "NONE"
+    matchEndPenaltyOrRewardLabel = rewardNote
+    matchEndDisplayTimerSec = 15.0f
     matchEndSummaryVisible = true
   }
 
@@ -1383,6 +1506,7 @@ class RiftGameEngine(
   var highBountyShutdownTimer: Float = 0f
 
   private val remotePilots = mutableMapOf<String, ShipEntity>()
+  val remoteLastAppliedStateHash = mutableMapOf<String, Long>()
   private val onlineRemoteSectorByUid = mutableMapOf<String, String>()
   var currentAuthenticatedUid: String = ""
   var activeSectorInstanceOverride: String? = null
@@ -1998,6 +2122,7 @@ class RiftGameEngine(
     localPlayer.vy = 0f
     localPlayer.kills = 0
     localPlayer.deaths = 0
+    localPlayer.matchDamageDealt = 0f
     localPlayer.bounty = getLocalStartingBounty()
     localPlayer.visualBankRoll = 0f
     localPlayer.barrelRollTimer = 0f
@@ -2035,6 +2160,8 @@ class RiftGameEngine(
     if (!startTutorial) {
       spawnPracticeBot()
     }
+    dismissMatchEndSummary()
+    preMatchObjectiveSplashSec = if (startTutorial) 0f else 3.5f
     sfx.playWarp()
   }
 
@@ -3493,6 +3620,7 @@ class RiftGameEngine(
     for (s in ships) {
       s.maxFlux = s.spec.maxFlux * cfg.healthMult
       s.flux = s.maxFlux
+      s.matchDamageDealt = 0f
     }
     spawnLocalPlayerCleanly()
     reattachRemotePilotsToRoster()
@@ -3502,6 +3630,8 @@ class RiftGameEngine(
     lastWorldSnapshotReceivedElapsedMs = 0L
     applyCachedOngoingSectorWorldIfPresent()
     isShipLockedForMatch = doesModeLockShipSelection()
+    dismissMatchEndSummary()
+    preMatchObjectiveSplashSec = 3.5f
     sfx.playWarp()
     onPrizeToast("JOINED CUSTOM GAME: ${cfg.title.uppercase()} (${cfg.baseMode.title})")
     notifyLocalLifecycleSync()
@@ -3766,6 +3896,123 @@ class RiftGameEngine(
   }
 
   /**
+   * Resets the engine into a clean, unjoined idle Hub preview state with no active match membership.
+   */
+  fun deployToIdleHubPreview() {
+    isHubOverwatchActive = false
+    currentOverwatchKey = ""
+    isEphemeralPracticeRift = false
+    practiceBotsPaused = false
+    practiceTutorialActive = false
+    hasJoinedMatch = false
+    isInLobbyStaging = false
+    isShipLockedForMatch = false
+    currentCustomGame = null
+    activeSectorInstanceOverride = null
+    hasReceivedInitialWorldSnapshotForSector = false
+    activeWorldHostUid = ""
+    lastWorldSnapshotReceivedElapsedMs = 0L
+    sectorJoinedElapsedMs = 0L
+    resetDeathmatchEscalationAndReadyState()
+    clearRoundEndSummaryBanner()
+    dismissMatchEndSummary()
+    preMatchObjectiveSplashSec = 0f
+    spectatingTargetShipId = ""
+    ships.clear()
+    remotePilots.clear()
+    remoteLastAppliedStateHash.clear()
+    bullets.clear()
+    bombs.clear()
+    decoys.clear()
+    swarmDrones.clear()
+    brickWalls.clear()
+    interdictorBubbles.clear()
+    fluxRegenZones.clear()
+    reactivePrecipitates.clear()
+    reactiveFilaments.clear()
+    killFeed.clear()
+    localPlayer.vx = 0f
+    localPlayer.vy = 0f
+    localPlayer.respawnTimer = 0f
+    localPlayer.flux = localPlayer.maxFlux
+    localPlayer.isCloaked = false
+    localPlayer.afterburning = false
+    localPlayer.isInStasisBrig = false
+    clearShipToggleBuffs(localPlayer, clearSlotIfActive = true)
+    localPlayer.visualBankRoll = 0f
+    localPlayer.barrelRollTimer = 0f
+    updateDynamicArenaGeometryForShipCount(20, regenerateObstacles = true)
+    localLifecycleSyncSeq++
+    onLocalLifecycleSyncNeeded()
+    onStatsUpdated()
+  }
+
+  /**
+   * Terminates active match membership, applies dynamic early-leave Live Resonance penalty if
+   * leaving an active team ranked match with at least 1 other real human pilot present, and
+   * returns the engine to idle unjoined Hub preview state.
+   */
+  fun exitActiveMatchToHub(): Int {
+    val deducted = applyEarlyLeavePenaltyIfEligible()
+    if (hasJoinedMatch && !isHubOverwatchActive && !isInLobbyStaging && !isEphemeralPracticeRift) {
+      for (s in ships) {
+        if (s.respawnTimer <= 0f) {
+          recordAndResetShipLife(s, endReason = "LEFT_MATCH", minDurationSec = 1.0f)
+        } else {
+          resetShipLifeTelemetryCounters(s)
+        }
+      }
+    }
+    resetShipLifeTelemetryCounters(localPlayer)
+    deployToIdleHubPreview()
+    sfx.playMutedClick()
+    return deducted
+  }
+
+  /**
+   * Instantly re-deploys the pilot into the current ranked mode, custom room, or Conduit solo mission
+   * for seamless PLAY AGAIN from the post-match summary screen.
+   */
+  fun redeployCurrentMatch() {
+    dismissMatchEndSummary()
+    clearRoundEndSummaryBanner()
+    localPlayer.kills = 0
+    localPlayer.deaths = 0
+    localPlayer.matchDamageDealt = 0f
+    val customCfg = currentCustomGame
+    when {
+      isEphemeralPracticeRift -> {
+        val uidOrNull = currentAuthenticatedUid.ifBlank { null }
+        val activeConduit = localPrefs?.getActiveConduitMissionNumber(uidOrNull) ?: 0
+        if (activeConduit in 1..10) {
+          val mission = com.example.data.LocalPilotPrefs.getConduitMission(activeConduit)
+          switchLocalPlayerShip(mission.requiredShipId, forceFromHangar = true)
+          enterEphemeralPracticeRift(startTutorial = false)
+          isShipLockedForMatch = true
+          val targetCount = mission.targetBotCount.coerceIn(1, 5)
+          repeat(targetCount) { spawnPracticeBot() }
+        } else {
+          enterEphemeralPracticeRift(startTutorial = practiceTutorialActive)
+        }
+      }
+      customCfg != null -> {
+        if (activeCustomGames.any { it.instanceId.equals(customCfg.instanceId, ignoreCase = true) }) {
+          joinCustomGame(customCfg.instanceId)
+        } else {
+          createAndJoinCustomGame(customCfg)
+        }
+      }
+      else -> {
+        deployToRankedMode(
+          mode = activeRankedMode,
+          teamSizeBracket = activeTeamSizeBracket,
+          sectorInstanceOverride = activeSectorInstanceOverride,
+        )
+      }
+    }
+  }
+
+  /**
    * Seamless Bot-Replacement Scaling: when a human pilot joins a 20-ship instance,
    * replaces 1 AI bot (!it.isHuman) so total instance ships never exceed capacity.
    */
@@ -3945,6 +4192,12 @@ class RiftGameEngine(
       applyCachedOngoingSectorWorldIfPresent()
     }
     isShipLockedForMatch = doesModeLockShipSelection()
+    for (s in ships) {
+      s.matchDamageDealt = 0f
+    }
+    localPlayer.matchDamageDealt = 0f
+    dismissMatchEndSummary()
+    preMatchObjectiveSplashSec = 3.5f
     sfx.playWarp()
     val humanCount = getHumanPilotCountForMode(mode)
     val botCount = (ships.size - humanCount).coerceAtLeast(0)
@@ -5694,6 +5947,7 @@ class RiftGameEngine(
             hasNetTarget = true,
           )
         remotePilots[uid] = created
+        remoteLastAppliedStateHash[uid] = kinHash
         currentLifeHadPvp = true
         if (!needsInitialRosterBuild) {
           replaceBotWithHuman(created)
@@ -5714,9 +5968,7 @@ class RiftGameEngine(
         }
         currentLifeHadPvp = true
         val prevNetUpdateMs = existing.lastNetUpdateElapsedMs
-        val kinematicsChanged =
-          (kinHash != existing.lastRemoteKinematicsHash) ||
-            (serverMs > existing.lastRemoteServerMs && existing.lastRemoteServerMs > 0L)
+        val kinematicsChanged = kinHash != existing.lastRemoteKinematicsHash
         if (!incomingCallsignIsGuestOrBlank || existing.callsign.isBlank() || existing.callsign.equals("GUEST", ignoreCase = true)) {
           existing.callsign = if (!incomingCallsignIsGuestOrBlank) incomingCallsign else "PILOT"
         }
@@ -5798,62 +6050,71 @@ class RiftGameEngine(
             justFinishedRespawn ||
             st.isRespawning ||
             jumpDist > 650f
-        if (!staleWhileLocallyKilled && (kinematicsChanged || shouldSnapImmediately)) {
-          existing.lastNetUpdateElapsedMs = nowElapsedMs
-          existing.lastRemoteKinematicsHash = kinHash
+        if (!staleWhileLocallyKilled) {
           if (serverMs > existing.lastRemoteServerMs) {
             existing.lastRemoteServerMs = serverMs
           }
-          if (shouldSnapImmediately) {
-            existing.x = targetX
-            existing.y = targetY
-            existing.vx = targetVx
-            existing.vy = targetVy
-            existing.angle = targetAngle
-            existing.weaponAngle = targetWeaponAngle
-            existing.prevHeadingForBank = targetAngle
-            existing.netPrevX = targetX
-            existing.netPrevY = targetY
-            existing.netPrevVx = targetVx
-            existing.netPrevVy = targetVy
-            existing.netPrevAngle = targetAngle
-            existing.netPrevWeaponAngle = targetWeaponAngle
-            existing.netInterpDurationSec = 0.11f
-            existing.netInterpElapsedSec = 0.11f
-            existing.netSmoothOffsetX = 0f
-            existing.netSmoothOffsetY = 0f
-            existing.netSmoothVelX = 0f
-            existing.netSmoothVelY = 0f
+          if (kinematicsChanged || shouldSnapImmediately) {
+            existing.lastNetUpdateElapsedMs = nowElapsedMs
+            existing.lastRemoteKinematicsHash = kinHash
+            remoteLastAppliedStateHash[uid] = kinHash
+            if (shouldSnapImmediately) {
+              existing.x = targetX
+              existing.y = targetY
+              existing.vx = targetVx
+              existing.vy = targetVy
+              existing.angle = targetAngle
+              existing.weaponAngle = targetWeaponAngle
+              existing.prevHeadingForBank = targetAngle
+              existing.netPrevX = targetX
+              existing.netPrevY = targetY
+              existing.netPrevVx = targetVx
+              existing.netPrevVy = targetVy
+              existing.netPrevAngle = targetAngle
+              existing.netPrevWeaponAngle = targetWeaponAngle
+              existing.netInterpDurationSec = 0.11f
+              existing.netInterpElapsedSec = 0.11f
+              existing.netSmoothOffsetX = 0f
+              existing.netSmoothOffsetY = 0f
+              existing.netSmoothVelX = 0f
+              existing.netSmoothVelY = 0f
+            } else {
+              val arrivalGapSec =
+                if (prevNetUpdateMs > 0L && nowElapsedMs > prevNetUpdateMs) {
+                  ((nowElapsedMs - prevNetUpdateMs).coerceIn(55L, 260L) / 1000f)
+                } else {
+                  0.105f
+                }
+              existing.netInterpDurationSec =
+                (existing.netInterpDurationSec * 0.65f + (arrivalGapSec * 1.12f) * 0.35f)
+                  .coerceIn(0.085f, 0.24f)
+              existing.netPrevX = existing.x
+              existing.netPrevY = existing.y
+              existing.netPrevVx = existing.vx
+              existing.netPrevVy = existing.vy
+              existing.netPrevAngle = existing.angle
+              existing.netPrevWeaponAngle = existing.weaponAngle
+              existing.netInterpElapsedSec = 0f
+              existing.netSmoothOffsetX = 0f
+              existing.netSmoothOffsetY = 0f
+              existing.netSmoothVelX = 0f
+              existing.netSmoothVelY = 0f
+            }
+            existing.netTargetX = targetX
+            existing.netTargetY = targetY
+            existing.netTargetVx = targetVx
+            existing.netTargetVy = targetVy
+            existing.netTargetAngle = targetAngle
+            existing.netTargetWeaponAngle = targetWeaponAngle
+            existing.netPacketAgeSec = 0f
+            existing.hasNetTarget = true
           } else {
-            val arrivalGapSec =
-              if (prevNetUpdateMs > 0L && nowElapsedMs > prevNetUpdateMs) {
-                ((nowElapsedMs - prevNetUpdateMs).coerceIn(55L, 260L) / 1000f)
-              } else {
-                0.105f
-              }
-            existing.netInterpDurationSec =
-              (existing.netInterpDurationSec * 0.65f + (arrivalGapSec * 1.12f) * 0.35f)
-                .coerceIn(0.085f, 0.24f)
-            existing.netPrevX = existing.x
-            existing.netPrevY = existing.y
-            existing.netPrevVx = existing.vx
-            existing.netPrevVy = existing.vy
-            existing.netPrevAngle = existing.angle
-            existing.netPrevWeaponAngle = existing.weaponAngle
-            existing.netInterpElapsedSec = 0f
-            existing.netSmoothOffsetX = 0f
-            existing.netSmoothOffsetY = 0f
-            existing.netSmoothVelX = 0f
-            existing.netSmoothVelY = 0f
+            // Unchanged kinematic snapshot (e.g. heartbeat-only Firestore re-emit): refresh
+            // liveness without resetting Hermite interpolation progress or snapping backward.
+            existing.lastNetUpdateElapsedMs = nowElapsedMs
+            existing.netPacketAgeSec = 0f
+            remoteLastAppliedStateHash[uid] = kinHash
           }
-          existing.netTargetX = targetX
-          existing.netTargetY = targetY
-          existing.netTargetVx = targetVx
-          existing.netTargetVy = targetVy
-          existing.netTargetAngle = targetAngle
-          existing.netTargetWeaponAngle = targetWeaponAngle
-          existing.netPacketAgeSec = 0f
-          existing.hasNetTarget = true
         }
 
         if (!needsInitialRosterBuild && ships.none { it.id == existing.id }) {
@@ -5911,6 +6172,7 @@ class RiftGameEngine(
         }
       for (stale in staleUids) {
         val removedRemote = remotePilots.remove(stale)
+        remoteLastAppliedStateHash.remove(stale)
         ships.removeAll { it.id == "remote_$stale" }
         if (!needsInitialRosterBuild && botsAllowed && ships.size < cap) {
           val backfillIdx = ships.size + (stale.hashCode() and 0x7FFF)
@@ -6393,6 +6655,38 @@ class RiftGameEngine(
       greens.clear()
       greens.addAll(reconciledCrates)
     }
+  }
+
+  /**
+   * Restores an ongoing sector snapshot (arenaSeed, match elapsed clock, active bots, Playfield
+   * Rifts, and crates) when rejoining an active sector so bots and world state continue smoothly.
+   */
+  fun applyOngoingSectorWorldSnapshot(
+    rawJson: String?,
+    currentUid: String = currentAuthenticatedUid,
+    allowSelfRejoinRestore: Boolean = true,
+  ): Boolean {
+    if (rawJson.isNullOrBlank()) return false
+    val root = runCatching { org.json.JSONObject(rawJson) }.getOrNull() ?: return false
+    val sectorId = root.optString("sectorId", "").trim()
+    if (sectorId.isNotBlank()) {
+      cachedSectorWorldJsonBySector[canonicalSectorWorldCacheKey(sectorId)] = rawJson
+    }
+    if (!hasJoinedMatch || isEphemeralPracticeRift) return false
+    if (!matchesCurrentInstanceSector(sectorId)) return false
+    val prevSeed = currentArenaSeed
+    val prevDuration = publicMatchDurationSec
+    val prevBotIds = ships.filter { !it.isHuman && !it.isLocalPlayer }.map { it.id }.toSet()
+    applyRemoteSectorWorldStateJson(
+      rawJson = rawJson,
+      currentUid = currentUid,
+      allowSelfRejoinRestore = allowSelfRejoinRestore,
+    )
+    val newBotIds = ships.filter { !it.isHuman && !it.isLocalPlayer }.map { it.id }.toSet()
+    return hasReceivedInitialWorldSnapshotForSector ||
+      currentArenaSeed != prevSeed ||
+      publicMatchDurationSec != prevDuration ||
+      newBotIds != prevBotIds
   }
 
   fun exportSectorInstanceState(currentUid: String): com.example.data.SectorInstanceState {
@@ -10403,6 +10697,7 @@ class RiftGameEngine(
     val attackerEntityForLife = ships.firstOrNull { it.id == attackerId }
     if (attackerEntityForLife != null && attackerEntityForLife.id != target.id) {
       attackerEntityForLife.currentLifeDamageDealt += effectiveDamage
+      attackerEntityForLife.matchDamageDealt += effectiveDamage
       attackerEntityForLife.lifeShotsHit++
       if (isBankShot) {
         attackerEntityForLife.lifeBankShotHits++
@@ -11466,6 +11761,7 @@ class RiftGameEngine(
       eastBrigGeneratorHp = max(0f, eastBrigGeneratorHp - effectiveDmg)
     }
 
+    attacker.matchDamageDealt += effectiveDmg
     if (attacker.isLocalPlayer) {
       currentLifeStats.shotsHit++
       currentLifeStats.damageDealt += effectiveDmg
@@ -13858,6 +14154,9 @@ class RiftGameEngine(
       if (roundEndBannerTimerSec <= 0f) {
         clearRoundEndSummaryBanner()
       }
+    }
+    if (preMatchObjectiveSplashSec > 0f) {
+      preMatchObjectiveSplashSec = max(0f, preMatchObjectiveSplashSec - rawDt)
     }
     if (matchEndSummaryVisible && matchEndDisplayTimerSec > 0f) {
       matchEndDisplayTimerSec = max(0f, matchEndDisplayTimerSec - rawDt)

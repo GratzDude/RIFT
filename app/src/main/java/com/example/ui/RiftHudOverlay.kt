@@ -259,6 +259,10 @@ fun RiftHudOverlay(
  @Suppress("UNUSED_PARAMETER") isNexusStreaming: Boolean = false,
  isModalOpen: Boolean = false,
  onOpenNexus: () -> Unit = {},
+ onLeaveRiftToHub: () -> Unit = {
+  engine.exitActiveMatchToHub()
+  onOpenNexus()
+ },
  onRequestExitTutorial: () -> Unit = onOpenNexus,
  @Suppress("UNUSED_PARAMETER") onOpenModes: () -> Unit = onOpenNexus,
  onEngageBrake: () -> Unit,
@@ -1128,6 +1132,24 @@ fun RiftHudOverlay(
    }
   }
 
+  // Non-blocking centered 3.5s Pre-Match Objective & Lineup Splash
+  val preMatchSplashSec = engine.preMatchObjectiveSplashSec
+  if (
+   preMatchSplashSec > 0f &&
+    !engine.matchEndSummaryVisible &&
+    engine.roundEndBannerTimerSec <= 0f &&
+    !uiUnlocked
+  ) {
+   val (splashModeTitle, splashObjectiveLine) = engine.currentModeObjectiveBanner()
+   PreMatchObjectiveSplashCard(
+    modeTitle = splashModeTitle,
+    objectiveLine = splashObjectiveLine,
+    remainingSec = preMatchSplashSec,
+    textScale = textScale,
+    modifier = Modifier.align(Alignment.Center).zIndex(23f),
+   )
+  }
+
   // Enlarged centered ~1/2-screen Between-Round Announcement Card (Skirmish, Syndicate Wars, Rift Ignition)
   if (
    engine.roundEndBannerTimerSec > 0f &&
@@ -1154,17 +1176,21 @@ fun RiftHudOverlay(
     scoreSummary = engine.matchEndScoreSummary,
     localWon = engine.matchEndLocalWon,
     personalStats = engine.matchEndPersonalStats,
+    rewardLabel = engine.matchEndPenaltyOrRewardLabel,
+    mostEliminationsLabel = engine.matchEndMostEliminationsLabel,
+    mostDamageLabel = engine.matchEndMostDamageLabel,
+    topResonanceLabel = engine.matchEndTopResonanceLabel,
+    pilotRows = engine.matchEndPilotRows,
+    kudosGivenIds = engine.matchEndKudosGivenIds,
     kills = player.kills,
     deaths = player.deaths,
     shipName = player.spec.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US),
     liveResonance = engine.liveResonance,
     remainingSec = engine.matchEndDisplayTimerSec,
     textScale = textScale,
-    onContinue = { engine.dismissMatchEndSummary() },
-    onOpenHub = {
-     engine.dismissMatchEndSummary()
-     onOpenNexus()
-    },
+    onSendKudos = { pilotId -> engine.sendPostMatchKudos(pilotId) },
+    onPlayAgain = { engine.redeployCurrentMatch() },
+    onReturnToHub = { onLeaveRiftToHub() },
     modifier = Modifier.align(Alignment.Center).zIndex(26f),
    )
   }
@@ -1729,7 +1755,7 @@ fun RiftHudOverlay(
     engine = engine,
     textScale = textScale,
     onDismiss = { showInRiftHubPopup = false },
-    onLeaveToHub = onOpenNexus,
+    onLeaveToHub = onLeaveRiftToHub,
    )
   }
  }
@@ -2185,74 +2211,161 @@ private fun RoundEndSummaryToast(
 }
 
 @Composable
+private fun PreMatchObjectiveSplashCard(
+ modeTitle: String,
+ objectiveLine: String,
+ remainingSec: Float,
+ textScale: Float,
+ modifier: Modifier = Modifier,
+) {
+ val drainFrac = (remainingSec / 3.5f).coerceIn(0f, 1f)
+ val countdownLabel = String.format(Locale.US, "ENGAGING IN %.1fs", remainingSec.coerceAtLeast(0f))
+ Column(
+  modifier =
+   modifier
+    .widthIn(min = 320.dp, max = 540.dp)
+    .clip(RoundedCornerShape(16.dp))
+    .background(Brush.verticalGradient(listOf(Color(0xD8040B18), Color(0xE00A1C34), Color(0xD8040B18))))
+    .border(1.5.dp, Color(0xCC00F5D4), RoundedCornerShape(16.dp))
+    .padding(horizontal = 20.dp, vertical = 12.dp)
+    .testTag("hud_pre_match_objective_splash"),
+  horizontalAlignment = Alignment.CenterHorizontally,
+  verticalArrangement = Arrangement.spacedBy(6.dp),
+ ) {
+  Row(
+   verticalAlignment = Alignment.CenterVertically,
+   horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+   ResonanceCrestIcon(sizeDp = 16.dp)
+   Text(
+    text = modeTitle.ifBlank { "ACTIVE RIFT" },
+    color = Color(0xFFFFD700),
+    fontSize = (13.0f * textScale).coerceIn(11.5f, 15.5f).sp,
+    fontWeight = FontWeight.Black,
+    fontFamily = FontFamily.Monospace,
+    letterSpacing = 1.4.sp,
+    style = WingTelemetryTextStyle,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+   )
+   ResonanceCrestIcon(sizeDp = 16.dp)
+  }
+  Text(
+   text = objectiveLine,
+   color = Color.White,
+   fontSize = (10.6f * textScale).coerceIn(9.5f, 12.5f).sp,
+   fontWeight = FontWeight.ExtraBold,
+   fontFamily = FontFamily.Monospace,
+   textAlign = TextAlign.Center,
+   style = WingTelemetryTextStyle,
+   maxLines = 2,
+   overflow = TextOverflow.Ellipsis,
+  )
+  Text(
+   text = countdownLabel,
+   color = Color(0xFF00F5D4),
+   fontSize = (10.0f * textScale).coerceIn(9.0f, 11.8f).sp,
+   fontWeight = FontWeight.Black,
+   fontFamily = FontFamily.Monospace,
+   letterSpacing = 1.0.sp,
+   style = WingTelemetryTextStyle,
+   maxLines = 1,
+  )
+  Box(
+   modifier =
+    Modifier.fillMaxWidth(0.76f)
+     .height(3.5.dp)
+     .clip(RoundedCornerShape(2.dp))
+     .background(Color(0xFF0F1E36)),
+  ) {
+   Box(
+    modifier =
+     Modifier.fillMaxWidth(drainFrac)
+      .height(3.5.dp)
+      .background(Color(0xFF00F5D4), RoundedCornerShape(2.dp)),
+   )
+  }
+ }
+}
+
+@Composable
 private fun MatchEndSummaryOverlay(
  modeTitle: String,
  winnerTitle: String,
  scoreSummary: String,
  localWon: Boolean,
  personalStats: String,
+ rewardLabel: String,
+ mostEliminationsLabel: String,
+ mostDamageLabel: String,
+ topResonanceLabel: String,
+ pilotRows: List<MatchEndPilotRow>,
+ kudosGivenIds: List<String> = emptyList(),
  kills: Int,
  deaths: Int,
  shipName: String,
  liveResonance: Int,
  remainingSec: Float,
  textScale: Float,
- onContinue: () -> Unit,
- onOpenHub: () -> Unit,
+ onSendKudos: (String) -> Unit = {},
+ onPlayAgain: () -> Unit,
+ onReturnToHub: () -> Unit,
  modifier: Modifier = Modifier,
 ) {
  val accentColor = if (localWon) Color(0xFFFFD700) else Color(0xFF38BDF8)
  val headerTitle = if (localWon) "VICTORY" else "MATCH CONCLUDED"
- val drainFrac = (remainingSec / 8.0f).coerceIn(0f, 1f)
+ val drainFrac = (remainingSec / 15.0f).coerceIn(0f, 1f)
+ var showPilotStats by remember { mutableStateOf(false) }
 
  Column(
   modifier =
    modifier
-    .fillMaxWidth(0.68f)
-    .fillMaxHeight(0.62f)
+    .fillMaxWidth(0.78f)
+    .fillMaxHeight(0.78f)
     .clip(RoundedCornerShape(20.dp))
-    .background(Brush.verticalGradient(listOf(Color(0xF2040B18), Color(0xF60A1C34), Color(0xF2040B18))))
+    .background(Brush.verticalGradient(listOf(Color(0xF5040B18), Color(0xF80A1C34), Color(0xF5040B18))))
     .border(2.dp, accentColor.copy(alpha = 0.94f), RoundedCornerShape(20.dp))
-    .padding(horizontal = 24.dp, vertical = 16.dp)
+    .padding(horizontal = 20.dp, vertical = 14.dp)
     .testTag("hud_match_end_overlay"),
   horizontalAlignment = Alignment.CenterHorizontally,
   verticalArrangement = Arrangement.SpaceBetween,
  ) {
+  // Header: Mode + VICTORY / MATCH CONCLUDED + Final Scoreline + Reward/Delta
   Column(
    horizontalAlignment = Alignment.CenterHorizontally,
-   verticalArrangement = Arrangement.spacedBy(5.dp),
+   verticalArrangement = Arrangement.spacedBy(3.dp),
   ) {
    Text(
     text = modeTitle.ifBlank { "RIFT MATCH" },
     color = Color(0xFF94A3B8),
-    fontSize = (10.5f * textScale).coerceIn(9.5f, 12.5f).sp,
+    fontSize = (10.0f * textScale).coerceIn(9.2f, 12.0f).sp,
     fontWeight = FontWeight.Black,
     fontFamily = FontFamily.Monospace,
-    letterSpacing = 2.sp,
+    letterSpacing = 1.8.sp,
     style = WingTelemetryTextStyle,
     maxLines = 1,
    )
    Row(
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
    ) {
-    ResonanceCrestIcon(sizeDp = 24.dp)
+    ResonanceCrestIcon(sizeDp = 20.dp)
     Text(
      text = headerTitle,
      color = accentColor,
-     fontSize = (26.0f * textScale).coerceIn(22.0f, 30.0f).sp,
+     fontSize = (22.0f * textScale).coerceIn(19.0f, 26.0f).sp,
      fontWeight = FontWeight.Black,
      fontFamily = FontFamily.Monospace,
-     letterSpacing = 1.6.sp,
+     letterSpacing = 1.4.sp,
      style = WingTelemetryTextStyle,
      maxLines = 1,
     )
-    ResonanceCrestIcon(sizeDp = 24.dp)
+    ResonanceCrestIcon(sizeDp = 20.dp)
    }
    Text(
     text = winnerTitle.ifBlank { "MATCH COMPLETE" },
     color = Color.White,
-    fontSize = (16.0f * textScale).coerceIn(14.0f, 19.0f).sp,
+    fontSize = (13.5f * textScale).coerceIn(12.0f, 16.5f).sp,
     fontWeight = FontWeight.Black,
     fontFamily = FontFamily.Monospace,
     style = WingTelemetryTextStyle,
@@ -2260,104 +2373,13 @@ private fun MatchEndSummaryOverlay(
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
    )
-   if (scoreSummary.isNotBlank()) {
+   if (scoreSummary.isNotBlank() || rewardLabel.isNotBlank()) {
+    val lineText =
+     listOf(scoreSummary, rewardLabel).filter { it.isNotBlank() }.joinToString(" • ")
     Text(
-     text = scoreSummary,
-     color = Color(0xFFE0F2FE),
-     fontSize = (13.0f * textScale).coerceIn(11.5f, 15.5f).sp,
-     fontWeight = FontWeight.Bold,
-     fontFamily = FontFamily.Monospace,
-     style = WingTelemetryTextStyle,
-     textAlign = TextAlign.Center,
-     maxLines = 2,
-     overflow = TextOverflow.Ellipsis,
-    )
-   }
-  }
-
-  Column(
-   modifier =
-    Modifier.fillMaxWidth()
-     .clip(RoundedCornerShape(12.dp))
-     .background(Color(0x99061122))
-     .border(1.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
-     .padding(horizontal = 14.dp, vertical = 10.dp),
-   horizontalAlignment = Alignment.CenterHorizontally,
-   verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-   Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.SpaceEvenly,
-    verticalAlignment = Alignment.CenterVertically,
-   ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-     Text(
-      text = "K / D",
-      color = Color(0xFF94A3B8),
-      fontSize = (9.0f * textScale).sp,
-      fontWeight = FontWeight.Bold,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-     )
-     Text(
-      text = "$kills / $deaths",
-      color = Color(0xFFFFD700),
-      fontSize = (14.5f * textScale).sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-     )
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-     Text(
-      text = "SHIP FLOWN",
-      color = Color(0xFF94A3B8),
-      fontSize = (9.0f * textScale).sp,
-      fontWeight = FontWeight.Bold,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-     )
-     Text(
-      text = shipName.ifBlank { "PULSAR" },
-      color = Color(0xFF00F5D4),
-      fontSize = (14.0f * textScale).sp,
-      fontWeight = FontWeight.Black,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-     )
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-     Text(
-      text = "RESONANCE",
-      color = Color(0xFF94A3B8),
-      fontSize = (9.0f * textScale).sp,
-      fontWeight = FontWeight.Bold,
-      fontFamily = FontFamily.Monospace,
-      style = WingTelemetryTextStyle,
-     )
-     Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-     ) {
-      ResonanceCrestIcon(sizeDp = 13.dp)
-      Text(
-       text = "$liveResonance",
-       color = Color(0xFFFFD700),
-       fontSize = (14.5f * textScale).sp,
-       fontWeight = FontWeight.Black,
-       fontFamily = FontFamily.Monospace,
-       style = WingTelemetryTextStyle,
-      )
-     }
-    }
-   }
-   if (personalStats.isNotBlank()) {
-    Text(
-     text = personalStats,
-     color = Color(0xFFCBD5E1),
-     fontSize = (10.0f * textScale).sp,
+     text = lineText,
+     color = Color(0xFF00F5D4),
+     fontSize = (10.8f * textScale).coerceIn(9.8f, 13.0f).sp,
      fontWeight = FontWeight.Bold,
      fontFamily = FontFamily.Monospace,
      style = WingTelemetryTextStyle,
@@ -2368,10 +2390,358 @@ private fun MatchEndSummaryOverlay(
    }
   }
 
+  // Standout Callout Pills (MOST ELIMINATIONS, MOST DAMAGE, TOP RESONANCE)
+  Row(
+   modifier = Modifier.fillMaxWidth(),
+   horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+   MatchEndStandoutPill(
+    modifier = Modifier.weight(1f),
+    kicker = "MOST ELIMINATIONS",
+    value = mostEliminationsLabel.ifBlank { "$kills" },
+    accent = Color(0xFFFFD700),
+    textScale = textScale,
+   )
+   MatchEndStandoutPill(
+    modifier = Modifier.weight(1f),
+    kicker = "MOST DAMAGE",
+    value = mostDamageLabel.ifBlank { "0" },
+    accent = Color(0xFF38BDF8),
+    textScale = textScale,
+   )
+   MatchEndStandoutPill(
+    modifier = Modifier.weight(1f),
+    kicker = "TOP RESONANCE",
+    value = topResonanceLabel.ifBlank { "$liveResonance" },
+    accent = Color(0xFF00F5D4),
+    textScale = textScale,
+   )
+  }
+
+  // Center Panel: Toggleable Summary Card vs Scrollable PILOT STATS Breakdown Table
+  Column(
+   modifier =
+    Modifier.fillMaxWidth()
+     .weight(1f)
+     .padding(vertical = 6.dp)
+     .clip(RoundedCornerShape(12.dp))
+     .background(Color(0x99061122))
+     .border(1.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+     .padding(horizontal = 12.dp, vertical = 8.dp),
+   verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+   Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+   ) {
+    Text(
+     text = if (showPilotStats) "PILOT STATS (${pilotRows.size})" else "YOUR MATCH SUMMARY",
+     color = Color(0xFFE0F2FE),
+     fontSize = (9.6f * textScale).coerceIn(9.0f, 11.5f).sp,
+     fontWeight = FontWeight.Black,
+     fontFamily = FontFamily.Monospace,
+     style = WingTelemetryTextStyle,
+     maxLines = 1,
+    )
+    Box(
+     modifier =
+      Modifier.minimumInteractiveComponentSize()
+       .heightIn(min = 48.dp)
+       .clip(RoundedCornerShape(8.dp))
+       .background(if (showPilotStats) Color(0xD90E2B44) else Color(0xCC07182B))
+       .border(1.dp, if (showPilotStats) Color(0xFF00F5D4) else Color(0x8838BDF8), RoundedCornerShape(8.dp))
+       .clickable { showPilotStats = !showPilotStats }
+       .padding(horizontal = 12.dp)
+       .testTag("hud_match_end_stats_toggle_btn"),
+     contentAlignment = Alignment.Center,
+    ) {
+     Text(
+      text = if (showPilotStats) "HIDE STATS" else "PILOT STATS",
+      color = if (showPilotStats) Color(0xFF00F5D4) else Color(0xFFE0F2FE),
+      fontSize = (9.6f * textScale).coerceIn(9.0f, 11.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      maxLines = 1,
+     )
+    }
+   }
+
+   if (!showPilotStats) {
+    Row(
+     modifier = Modifier.fillMaxWidth().weight(1f),
+     horizontalArrangement = Arrangement.SpaceEvenly,
+     verticalAlignment = Alignment.CenterVertically,
+    ) {
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+       text = "K / D",
+       color = Color(0xFF94A3B8),
+       fontSize = (9.0f * textScale).sp,
+       fontWeight = FontWeight.Bold,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+      )
+      Text(
+       text = "$kills / $deaths",
+       color = Color(0xFFFFD700),
+       fontSize = (14.5f * textScale).sp,
+       fontWeight = FontWeight.Black,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+      )
+     }
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+       text = "HULL",
+       color = Color(0xFF94A3B8),
+       fontSize = (9.0f * textScale).sp,
+       fontWeight = FontWeight.Bold,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+      )
+      Text(
+       text = shipName.ifBlank { "PULSAR" },
+       color = Color(0xFF00F5D4),
+       fontSize = (14.0f * textScale).sp,
+       fontWeight = FontWeight.Black,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+       maxLines = 1,
+       overflow = TextOverflow.Ellipsis,
+      )
+     }
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+       text = "RESONANCE",
+       color = Color(0xFF94A3B8),
+       fontSize = (9.0f * textScale).sp,
+       fontWeight = FontWeight.Bold,
+       fontFamily = FontFamily.Monospace,
+       style = WingTelemetryTextStyle,
+      )
+      Row(
+       verticalAlignment = Alignment.CenterVertically,
+       horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+       ResonanceCrestIcon(sizeDp = 13.dp)
+       Text(
+        text = "$liveResonance",
+        color = Color(0xFFFFD700),
+        fontSize = (14.5f * textScale).sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        style = WingTelemetryTextStyle,
+       )
+      }
+     }
+    }
+    if (personalStats.isNotBlank()) {
+     Text(
+      text = personalStats,
+      color = Color(0xFFCBD5E1),
+      fontSize = (9.5f * textScale).coerceIn(9.0f, 11.5f).sp,
+      fontWeight = FontWeight.Bold,
+      fontFamily = FontFamily.Monospace,
+      style = WingTelemetryTextStyle,
+      textAlign = TextAlign.Center,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.fillMaxWidth(),
+     )
+    }
+   } else {
+    // Table Header: PILOT | HULL | K/D | DAMAGE | RESONANCE | KUDOS
+    Row(
+     modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+     verticalAlignment = Alignment.CenterVertically,
+    ) {
+     Text(
+      text = "PILOT",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      modifier = Modifier.weight(1.35f),
+      maxLines = 1,
+     )
+     Text(
+      text = "HULL",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      modifier = Modifier.weight(0.95f),
+      maxLines = 1,
+     )
+     Text(
+      text = "K/D",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      textAlign = TextAlign.End,
+      modifier = Modifier.weight(0.65f),
+      maxLines = 1,
+     )
+     Text(
+      text = "DAMAGE",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      textAlign = TextAlign.End,
+      modifier = Modifier.weight(0.85f),
+      maxLines = 1,
+     )
+     Text(
+      text = "RESONANCE",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      textAlign = TextAlign.End,
+      modifier = Modifier.weight(0.85f),
+      maxLines = 1,
+     )
+     Text(
+      text = "KUDOS",
+      color = Color(0xFF94A3B8),
+      fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+      fontWeight = FontWeight.Black,
+      fontFamily = FontFamily.Monospace,
+      textAlign = TextAlign.Center,
+      modifier = Modifier.weight(0.95f),
+      maxLines = 1,
+     )
+    }
+    Column(
+     modifier =
+      Modifier.fillMaxWidth()
+       .weight(1f)
+       .verticalScroll(rememberScrollState())
+       .testTag("hud_match_end_pilot_stats_table"),
+     verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+     pilotRows.forEach { row ->
+      val rowBg = if (row.isLocalPlayer) Color(0x4400F5D4) else Color(0x220F1E36)
+      val nameColor = if (row.isLocalPlayer) Color(0xFFFFD700) else Color.White
+      val kudosSent = row.pilotId in kudosGivenIds
+      Row(
+       modifier =
+        Modifier.fillMaxWidth()
+         .clip(RoundedCornerShape(6.dp))
+         .background(rowBg)
+         .padding(horizontal = 6.dp, vertical = 2.dp),
+       verticalAlignment = Alignment.CenterVertically,
+      ) {
+       Text(
+        text = if (row.syndicateTag.isNotBlank()) "[${row.syndicateTag}] ${row.callsign}" else row.callsign,
+        color = nameColor,
+        fontSize = (9.2f * textScale).coerceIn(9.0f, 11.0f).sp,
+        fontWeight = if (row.isLocalPlayer) FontWeight.Black else FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.weight(1.35f).padding(end = 4.dp),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+       )
+       Text(
+        text = row.hullName,
+        color = Color(0xFF00F5D4),
+        fontSize = (9.0f * textScale).coerceIn(8.8f, 10.8f).sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.weight(0.95f).padding(end = 4.dp),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+       )
+       Text(
+        text = "${row.kills}/${row.deaths}",
+        color = Color(0xFFFFD700),
+        fontSize = (9.2f * textScale).coerceIn(9.0f, 11.0f).sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(0.65f),
+        maxLines = 1,
+       )
+       Text(
+        text = String.format(Locale.US, "%,d", row.damageDealt),
+        color = Color(0xFF38BDF8),
+        fontSize = (9.2f * textScale).coerceIn(9.0f, 11.0f).sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(0.85f),
+        maxLines = 1,
+       )
+       Text(
+        text = String.format(Locale.US, "%,d", row.resonance),
+        color = Color(0xFFFFD700),
+        fontSize = (9.2f * textScale).coerceIn(9.0f, 11.0f).sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(0.85f),
+        maxLines = 1,
+       )
+       Box(
+        modifier = Modifier.weight(0.95f),
+        contentAlignment = Alignment.Center,
+       ) {
+        if (row.isLocalPlayer) {
+         Text(
+          text = "YOU",
+          color = Color(0xFF94A3B8),
+          fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+          fontWeight = FontWeight.Bold,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+         )
+        } else {
+         Box(
+          modifier =
+           Modifier.defaultMinSize(minWidth = 54.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = !kudosSent) { onSendKudos(row.pilotId) }
+            .testTag("hud_match_end_kudos_btn_${row.pilotId}"),
+          contentAlignment = Alignment.Center,
+         ) {
+          Box(
+           modifier =
+            Modifier.clip(RoundedCornerShape(8.dp))
+             .background(if (kudosSent) Color(0x33FFD700) else Color(0x3300F5D4))
+             .border(
+              width = 1.dp,
+              color = if (kudosSent) Color(0xAAFFD700) else Color(0xCC00F5D4),
+              shape = RoundedCornerShape(8.dp),
+             )
+             .padding(horizontal = 8.dp, vertical = 4.dp),
+           contentAlignment = Alignment.Center,
+          ) {
+           Text(
+            text = if (kudosSent) "SENT" else "KUDOS",
+            color = if (kudosSent) Color(0xFFFFD700) else Color(0xFF00F5D4),
+            fontSize = (9.0f * textScale).coerceIn(8.8f, 10.5f).sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+           )
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+
+  // Bottom Countdown Bar + PLAY AGAIN / RETURN TO HUB (>= 48dp touch targets)
   Column(
    modifier = Modifier.fillMaxWidth(),
    horizontalAlignment = Alignment.CenterHorizontally,
-   verticalArrangement = Arrangement.spacedBy(8.dp),
+   verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
    Box(
     modifier =
@@ -2388,26 +2758,26 @@ private fun MatchEndSummaryOverlay(
     )
    }
    Row(
-    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
    ) {
     Box(
      modifier =
       Modifier.minimumInteractiveComponentSize()
        .heightIn(min = 48.dp)
-       .widthIn(min = 136.dp)
+       .widthIn(min = 148.dp)
        .clip(RoundedCornerShape(12.dp))
        .background(Color(0xEE0B243B))
        .border(1.4.dp, Color(0xFF00F5D4), RoundedCornerShape(12.dp))
-       .clickable { onContinue() }
+       .clickable { onPlayAgain() }
        .padding(horizontal = 20.dp, vertical = 10.dp)
-       .testTag("hud_match_end_continue_btn"),
+       .testTag("hud_match_end_play_again_btn"),
      contentAlignment = Alignment.Center,
     ) {
      Text(
-      text = "CONTINUE",
+      text = "PLAY AGAIN",
       color = Color(0xFF00F5D4),
-      fontSize = (12.5f * textScale).sp,
+      fontSize = (12.0f * textScale).coerceIn(11.0f, 14.0f).sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       letterSpacing = 1.sp,
@@ -2419,19 +2789,19 @@ private fun MatchEndSummaryOverlay(
      modifier =
       Modifier.minimumInteractiveComponentSize()
        .heightIn(min = 48.dp)
-       .widthIn(min = 136.dp)
+       .widthIn(min = 148.dp)
        .clip(RoundedCornerShape(12.dp))
        .background(Color(0xEE0A192F))
        .border(1.4.dp, accentColor, RoundedCornerShape(12.dp))
-       .clickable { onOpenHub() }
+       .clickable { onReturnToHub() }
        .padding(horizontal = 20.dp, vertical = 10.dp)
        .testTag("hud_match_end_hub_btn"),
      contentAlignment = Alignment.Center,
     ) {
      Text(
-      text = "RIFT HUB",
+      text = "RETURN TO HUB",
       color = accentColor,
-      fontSize = (12.5f * textScale).sp,
+      fontSize = (12.0f * textScale).coerceIn(11.0f, 14.0f).sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       letterSpacing = 1.sp,
@@ -2441,6 +2811,45 @@ private fun MatchEndSummaryOverlay(
     }
    }
   }
+ }
+}
+
+@Composable
+private fun MatchEndStandoutPill(
+ kicker: String,
+ value: String,
+ accent: Color,
+ textScale: Float,
+ modifier: Modifier = Modifier,
+) {
+ Column(
+  modifier =
+   modifier
+    .clip(RoundedCornerShape(10.dp))
+    .background(Color(0xB3071526))
+    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+    .padding(horizontal = 8.dp, vertical = 5.dp),
+  horizontalAlignment = Alignment.CenterHorizontally,
+  verticalArrangement = Arrangement.spacedBy(2.dp),
+ ) {
+  Text(
+   text = kicker,
+   color = Color(0xFF94A3B8),
+   fontSize = (8.2f * textScale).coerceIn(8.0f, 9.6f).sp,
+   fontWeight = FontWeight.Black,
+   fontFamily = FontFamily.Monospace,
+   maxLines = 1,
+   overflow = TextOverflow.Ellipsis,
+  )
+  Text(
+   text = value,
+   color = accent,
+   fontSize = (10.0f * textScale).coerceIn(9.2f, 12.0f).sp,
+   fontWeight = FontWeight.Black,
+   fontFamily = FontFamily.Monospace,
+   maxLines = 1,
+   overflow = TextOverflow.Ellipsis,
+  )
  }
 }
 
@@ -2662,12 +3071,15 @@ private fun InRiftHubPopupOverlay(
     }
    }
 
-   // Top Action: LEAVE RIFT Button with dynamic conditional Live Resonance warning
+   // Top Action: LEAVE RIFT Button with dynamic conditional Live Resonance warning & true exit
    val hasLeavePenalty = leavePenalty > 0
    val leaveLabel =
     if (hasLeavePenalty) "LEAVE RIFT (-$leavePenalty LIVE RESONANCE)"
-    else "LEAVE RIFT"
-   Box(
+    else "LEAVE RIFT (NO PENALTY)"
+   val leaveSubline =
+    if (hasLeavePenalty) "EARLY TEAM ABANDONMENT PENALTY APPLIES"
+    else "SOLO / FFA / PRACTICE EXIT — 0 RESONANCE PENALTY"
+   Column(
     modifier =
      Modifier.fillMaxWidth()
       .minimumInteractiveComponentSize()
@@ -2680,19 +3092,29 @@ private fun InRiftHubPopupOverlay(
        shape = RoundedCornerShape(12.dp),
       )
       .clickable {
-       engine.applyEarlyLeavePenaltyIfEligible()
        onDismiss()
        onLeaveToHub()
       }
-      .padding(horizontal = 12.dp, vertical = 10.dp)
+      .padding(horizontal = 12.dp, vertical = 9.dp)
       .testTag("hud_popup_leave_rift_btn"),
-    contentAlignment = Alignment.Center,
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
    ) {
     Text(
      text = leaveLabel,
      color = if (hasLeavePenalty) Color(0xFFFEF08A) else Color(0xFF00F5D4),
      fontSize = (10.8f * textScale).coerceIn(10f, 12.8f).sp,
      fontWeight = FontWeight.Black,
+     fontFamily = FontFamily.Monospace,
+     textAlign = TextAlign.Center,
+     maxLines = 1,
+     overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+     text = leaveSubline,
+     color = if (hasLeavePenalty) Color(0xFFFCA5A5) else Color(0xFF94A3B8),
+     fontSize = (8.4f * textScale).coerceIn(8.0f, 10.0f).sp,
+     fontWeight = FontWeight.Bold,
      fontFamily = FontFamily.Monospace,
      textAlign = TextAlign.Center,
      maxLines = 1,

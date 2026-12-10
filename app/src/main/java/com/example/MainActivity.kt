@@ -2176,7 +2176,7 @@ fun RiftArenaScreen(
 
   var lastBroadcastSectorSent by remember { mutableStateOf("") }
 
-  fun pushLivePilotHeartbeatNow() {
+  fun pushLivePilotHeartbeatNow(sectorOverride: String? = null) {
     if (!isGoogleAuthenticated || !isDeviceOnline) return
     val suspended = suspendedActiveMatch
     if (suspended != null) {
@@ -2207,13 +2207,14 @@ fun RiftArenaScreen(
       }
     val rawBroadcastSector =
       when {
+        !sectorOverride.isNullOrBlank() -> sectorOverride
         !queueTargetSector.isNullOrBlank() -> queueTargetSector
         suspended != null -> suspended.sectorTag
         else -> engine.activeMatchSectorTag()
       }
     val broadcastSector =
-      if (rawBroadcastSector.equals("NEXUS_LOBBY", ignoreCase = true)) {
-        "NEXUS_LOBBY"
+      if (rawBroadcastSector.equals("NEXUS_LOBBY", ignoreCase = true) || rawBroadcastSector.equals("HUB", ignoreCase = true)) {
+        rawBroadcastSector.uppercase(Locale.US)
       } else {
         engine.normalizeConvergenceSectorKey(rawBroadcastSector)
       }
@@ -3156,6 +3157,24 @@ fun RiftArenaScreen(
         onOpenNexus = {
           nexusInitialLayoutMode = NexusHubLayoutMode.SPLIT_COMMAND
           openNexusNode(NexusCoreNode.ORBITAL_HUB)
+        },
+        onLeaveRiftToHub = {
+          drainArenaRsiPerfSnapshotNow()
+          pendingStagedLaunch = null
+          suspendedActiveMatch = null
+          val penalty = engine.exitActiveMatchToHub()
+          if (penalty > 0) {
+            localPrefs.setLiveResonance(engine.liveResonance, currentUserId)
+          }
+          nexusInitialLayoutMode = NexusHubLayoutMode.SPLIT_COMMAND
+          openNexusNode(NexusCoreNode.ORBITAL_HUB)
+          viewModel.setActiveSector("HUB")
+          pushLivePilotHeartbeatNow(sectorOverride = "HUB")
+          toastMessage =
+            if (penalty > 0) "EXITED RIFT (-$penalty LIVE RESONANCE)"
+            else "EXITED RIFT • NO PENALTY"
+          toastVersion++
+          frameTick++
         },
         onRequestExitTutorial = {
           showExitTutorialConfirmModal = true

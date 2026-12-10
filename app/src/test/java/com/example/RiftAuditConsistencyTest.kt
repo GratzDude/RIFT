@@ -7184,6 +7184,289 @@ class RiftAuditConsistencyTest {
     assertTrue("MULTI (10) buff bitmap remains valid", RiftSpriteBaker.getBuffIconBitmap(10).width > 0)
     assertTrue("AEGIS (19) buff bitmap remains valid", RiftSpriteBaker.getBuffIconBitmap(19).width > 0)
   }
+
+  @Test
+  fun build274_trueLeaveRiftExit_preMatchSplash_andPostMatchPlayAgain() {
+    // 1. Dynamic version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 274", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 274)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #273 badgeLabel must be updated to CONDUIT & DIRECTIVES",
+      "CONDUIT & DIRECTIVES",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 273 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. exitActiveMatchToHub() in team ranked match WITH another real human pilot -> deducts penalty & truly exits
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.liveResonance = 250
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    assertTrue("Deploy must join match", testEngine.hasJoinedMatch)
+    assertEquals("Deploy must initialize 3.5s pre-match objective splash", 3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+    testEngine.ships.add(
+      com.example.engine.ShipEntity(
+        id = "remote_human_ally_b274",
+        callsign = "NOVA",
+        syndicateTag = "SOL",
+        shipId = 5,
+        spec = RiftCodex.getShipById(5),
+        freq = 0,
+        isHuman = true,
+        isLocalPlayer = false,
+        x = testEngine.arenaCenterX - 200f,
+        y = testEngine.arenaCenterY,
+      )
+    )
+    testEngine.spectatingTargetShipId = "remote_human_ally_b274"
+    val expectedPenalty = testEngine.computeEarlyLeaveResonancePenalty()
+    assertTrue("Team ranked match with real human pilot must incur positive early-leave penalty", expectedPenalty > 0)
+
+    val deductedTeam = testEngine.exitActiveMatchToHub()
+    assertEquals("exitActiveMatchToHub() must deduct exact dynamic penalty", expectedPenalty, deductedTeam)
+    assertEquals("Live Resonance must reflect deducted penalty", 250 - expectedPenalty, testEngine.liveResonance)
+    assertFalse("exitActiveMatchToHub() must clear hasJoinedMatch", testEngine.hasJoinedMatch)
+    assertFalse("exitActiveMatchToHub() must clear isInLobbyStaging", testEngine.isInLobbyStaging)
+    assertFalse("exitActiveMatchToHub() must clear isEphemeralPracticeRift", testEngine.isEphemeralPracticeRift)
+    assertFalse("exitActiveMatchToHub() must clear matchEndSummaryVisible", testEngine.matchEndSummaryVisible)
+    assertEquals("exitActiveMatchToHub() must reset preMatchObjectiveSplashSec to 0f", 0f, testEngine.preMatchObjectiveSplashSec, 0.001f)
+    assertEquals("exitActiveMatchToHub() must clear spectatingTargetShipId", "", testEngine.spectatingTargetShipId)
+
+    // 3. exitActiveMatchToHub() in solo/bot-only team ranked match -> 0 penalty
+    testEngine.liveResonance = 250
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_SKIRMISH, teamSizeBracket = 3)
+    val deductedSoloTeam = testEngine.exitActiveMatchToHub()
+    assertEquals("Solo/bot-only team match exit must deduct 0 Live Resonance", 0, deductedSoloTeam)
+    assertEquals("Live Resonance must remain untouched on bot-only exit", 250, testEngine.liveResonance)
+    assertFalse("hasJoinedMatch must be false after bot-only exit", testEngine.hasJoinedMatch)
+
+    // 4. exitActiveMatchToHub() in SECTOR_CONVERGENCE (FFA) even with another human -> 0 penalty
+    testEngine.liveResonance = 250
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.ships.add(
+      com.example.engine.ShipEntity(
+        id = "remote_human_ffa_b274",
+        callsign = "VEGA",
+        syndicateTag = "ARC",
+        shipId = 1,
+        spec = RiftCodex.getShipById(1),
+        freq = 1,
+        isHuman = true,
+        isLocalPlayer = false,
+        x = testEngine.arenaCenterX + 220f,
+        y = testEngine.arenaCenterY,
+      )
+    )
+    val deductedFfa = testEngine.exitActiveMatchToHub()
+    assertEquals("SECTOR_CONVERGENCE exit must deduct 0 Live Resonance", 0, deductedFfa)
+    assertEquals("Live Resonance must remain untouched on FFA exit", 250, testEngine.liveResonance)
+    assertFalse("hasJoinedMatch must be false after FFA exit", testEngine.hasJoinedMatch)
+
+    // 5. Pre-match objective splash countdown, mode banners, post-match stats enrichment, and redeployCurrentMatch()
+    testEngine.deployToRankedMode(RankedGameMode.FLUX_CORE)
+    assertEquals(3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+    testEngine.stepSimulation(0.5f)
+    assertTrue("preMatchObjectiveSplashSec must tick down during simulation", testEngine.preMatchObjectiveSplashSec in 2.8f..3.1f)
+
+    val bannedTerms = listOf("HVT", "BOUNTY", "NEXUS HUB", "NEXUS AI", "SAFE HARBOR", "DYSON", "CLANS", "PILOT LEVEL", " XP ")
+    RankedGameMode.values().forEach { rankedMode ->
+      testEngine.activeRankedMode = rankedMode
+      testEngine.isEphemeralPracticeRift = false
+      testEngine.currentCustomGame = null
+      val (modeHeader, objectiveLine) = testEngine.currentModeObjectiveBanner()
+      assertTrue("Mode banner header must be non-blank for $rankedMode", modeHeader.isNotBlank())
+      assertTrue("Mode objective win condition must be non-blank for $rankedMode", objectiveLine.isNotBlank())
+      val combined = "$modeHeader $objectiveLine".uppercase(java.util.Locale.US)
+      bannedTerms.forEach { term ->
+        assertFalse("Mode objective splash for $rankedMode must not contain banned term '$term'", combined.contains(term))
+      }
+    }
+
+    // Trigger post-match summary via Fracture capacitor destruction and verify enriched rows + PLAY AGAIN redeploy
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    testEngine.localPlayer.kills = 4
+    testEngine.localPlayer.deaths = 1
+    testEngine.localPlayer.matchDamageDealt = 4850f
+    testEngine.fractureEastCapacitorHp = 10f
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, rawDamage = 500f, attacker = testEngine.localPlayer)
+    assertTrue("Match end summary must appear when Fracture capacitor is destroyed", testEngine.matchEndSummaryVisible)
+    assertTrue("matchEndPilotRows must be populated for PILOT STATS table", testEngine.matchEndPilotRows.isNotEmpty())
+    assertTrue("matchEndMostEliminationsLabel must be populated", testEngine.matchEndMostEliminationsLabel.isNotBlank())
+    assertTrue("matchEndMostDamageLabel must be populated", testEngine.matchEndMostDamageLabel.isNotBlank())
+    assertTrue("matchEndTopResonanceLabel must be populated", testEngine.matchEndTopResonanceLabel.isNotBlank())
+    assertTrue("matchEndPenaltyOrRewardLabel must be populated", testEngine.matchEndPenaltyOrRewardLabel.isNotBlank())
+
+    testEngine.redeployCurrentMatch()
+    assertTrue("redeployCurrentMatch() must keep pilot joined in fresh match", testEngine.hasJoinedMatch)
+    assertFalse("redeployCurrentMatch() must dismiss post-match summary", testEngine.matchEndSummaryVisible)
+    assertEquals("redeployCurrentMatch() must preserve active ranked mode", RankedGameMode.FRACTURE, testEngine.activeRankedMode)
+    assertEquals("redeployCurrentMatch() must restart 3.5s pre-match objective splash", 3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+    assertEquals("redeployCurrentMatch() must reset local kills", 0, testEngine.localPlayer.kills)
+  }
+
+  @Test
+  fun build275_videoMatchFlow_kudos_remoteSyncDedup_ongoingRejoin_andTrueLeaveExit() {
+    // 1. Dynamic version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 275", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 275)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #274 badgeLabel must be updated to LEAVE & PLAY AGAIN",
+      "LEAVE & PLAY AGAIN",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 274 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+
+    // 2. Remote snapshot deduplication: identical kinematics with newer Firestore heartbeat timestamp
+    //    must preserve netInterpElapsedSec & remoteLastAppliedStateHash without snapping backward
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val t1 = com.google.firebase.Timestamp(java.util.Date(1_760_000_000_000L))
+    val t2 = com.google.firebase.Timestamp(java.util.Date(1_760_000_000_500L))
+    val initialRemote =
+      com.example.data.LivePilotState(
+        id = "remote_b275",
+        userId = "remote_b275",
+        callsign = "VANGUARD",
+        shipId = 2L,
+        sectorId = testEngine.activeMatchSectorTag(),
+        x = 4300.0,
+        y = 4000.0,
+        vx = 180.0,
+        vy = 20.0,
+        angle = 0.25,
+        weaponAngle = 0.25,
+        updatedAt = t1,
+      )
+    testEngine.updateRemotePilots(listOf(initialRemote), currentUid = "local_b275")
+    val movedRemote = initialRemote.copy(x = 4380.0, y = 4025.0, vx = 195.0, vy = 25.0, updatedAt = t1)
+    testEngine.updateRemotePilots(listOf(movedRemote), currentUid = "local_b275")
+    val trackedShip = testEngine.ships.first { it.id == "remote_remote_b275" }
+    val hashAfterMove = testEngine.remoteLastAppliedStateHash["remote_b275"]
+    assertNotNull("remoteLastAppliedStateHash must record applied hash", hashAfterMove)
+    assertEquals(trackedShip.lastRemoteKinematicsHash, hashAfterMove)
+    testEngine.stepSimulation(0.04f)
+    val elapsedMid = trackedShip.netInterpElapsedSec
+    val posXMid = trackedShip.x
+    // Re-emit unchanged kinematic snapshot with a newer heartbeat timestamp (t2 > t1)
+    testEngine.updateRemotePilots(listOf(movedRemote.copy(updatedAt = t2)), currentUid = "local_b275")
+    assertEquals(
+      "Duplicate kinematic heartbeat must not reset Hermite interpolation elapsed time",
+      elapsedMid,
+      trackedShip.netInterpElapsedSec,
+      0.0001f,
+    )
+    assertEquals(
+      "Duplicate kinematic heartbeat must not snap ship X backward",
+      posXMid,
+      trackedShip.x,
+      0.001f,
+    )
+    assertEquals(hashAfterMove, testEngine.remoteLastAppliedStateHash["remote_b275"])
+
+    // 3. Ongoing-sector rejoin via applyOngoingSectorWorldSnapshot preserves arenaSeed, clock & active bots
+    testEngine.publicMatchDurationSec = 67.5f
+    val ongoingSeed = testEngine.currentArenaSeed
+    val ongoingBotIds = testEngine.ships.filter { !it.isHuman && !it.isLocalPlayer }.map { it.id }.toSet()
+    val ongoingJson = testEngine.exportSectorWorldStateJson(currentUid = "host_b275")
+
+    val rejoinEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    rejoinEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val restored =
+      rejoinEngine.applyOngoingSectorWorldSnapshot(
+        rawJson = ongoingJson,
+        currentUid = "host_b275",
+        allowSelfRejoinRestore = true,
+      )
+    assertTrue("applyOngoingSectorWorldSnapshot must restore ongoing snapshot", restored)
+    assertEquals("Rejoin must preserve arenaSeed", ongoingSeed, rejoinEngine.currentArenaSeed)
+    assertEquals("Rejoin must preserve publicMatchDurationSec", 67.5f, rejoinEngine.publicMatchDurationSec, 0.25f)
+    val rejoinedBotIds = rejoinEngine.ships.filter { !it.isHuman && !it.isLocalPlayer }.map { it.id }.toSet()
+    assertEquals("Rejoin must preserve active bots without respawning fresh Sanctuary bots", ongoingBotIds, rejoinedBotIds)
+
+    // 4. Pre-match objective splash, Post-Match Kudos (one-tap per non-local pilot), PLAY AGAIN reset & true leave exit
+    testEngine.liveResonance = 260
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    assertEquals("Deploy must initialize 3.5s pre-match objective splash", 3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+    testEngine.fractureEastCapacitorHp = 10f
+    testEngine.damageFractureCapacitor(targetTeamFreq = 1, rawDamage = 500f, attacker = testEngine.localPlayer)
+    assertTrue("Match end summary must be visible", testEngine.matchEndSummaryVisible)
+    val otherPilot = testEngine.matchEndPilotRows.first { !it.isLocalPlayer }
+    val kudosToasts = mutableListOf<String>()
+    testEngine.onPrizeToast = { kudosToasts.add(it) }
+    assertFalse(
+      "Sending Kudos to local player must be rejected",
+      testEngine.sendPostMatchKudos(testEngine.localPlayer.id),
+    )
+    assertTrue(
+      "First Kudos to non-local pilot must succeed",
+      testEngine.sendPostMatchKudos(otherPilot.pilotId),
+    )
+    assertTrue("Kudos ID must be recorded", otherPilot.pilotId in testEngine.matchEndKudosGivenIds)
+    assertTrue("Kudos toast must fire", kudosToasts.any { it.startsWith("KUDOS SENT TO ") })
+    assertFalse(
+      "Duplicate Kudos to same pilot must be rejected",
+      testEngine.sendPostMatchKudos(otherPilot.pilotId),
+    )
+
+    testEngine.redeployCurrentMatch()
+    assertTrue("redeployCurrentMatch() must clear matchEndKudosGivenIds", testEngine.matchEndKudosGivenIds.isEmpty())
+    assertTrue("redeployCurrentMatch() must keep pilot joined", testEngine.hasJoinedMatch)
+    assertEquals("redeployCurrentMatch() must reset 3.5s splash", 3.5f, testEngine.preMatchObjectiveSplashSec, 0.01f)
+
+    // True leave-rift exit with another real human in team ranked match -> deducts penalty and clears remote hashes
+    testEngine.ships.add(
+      com.example.engine.ShipEntity(
+        id = "remote_human_ally_b275",
+        callsign = "APEX",
+        syndicateTag = "",
+        shipId = 2,
+        spec = RiftCodex.getShipById(2),
+        freq = testEngine.localPlayer.freq,
+        isHuman = true,
+        isLocalPlayer = false,
+        x = testEngine.arenaCenterX + 180f,
+        y = testEngine.arenaCenterY,
+      )
+    )
+    val deducted = testEngine.exitActiveMatchToHub()
+    assertTrue("Team ranked exit with another human must deduct Live Resonance", deducted > 0)
+    assertFalse("exitActiveMatchToHub() must clear hasJoinedMatch", testEngine.hasJoinedMatch)
+    assertTrue("exitActiveMatchToHub() must clear remoteLastAppliedStateHash", testEngine.remoteLastAppliedStateHash.isEmpty())
+  }
 }
 
 
