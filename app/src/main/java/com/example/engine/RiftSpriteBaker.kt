@@ -630,6 +630,7 @@ object RiftSpriteBaker {
       brawl3dMenuIconCache.clear()
       hub3dAssetCache.clear()
       hubAuthoredDrawablePresent.clear()
+      drawableResIdCache.clear()
       trimmedShipSpriteCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++

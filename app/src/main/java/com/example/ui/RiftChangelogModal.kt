@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 292
+const val CURRENT_RIFT_BUILD_VERSION = 293
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 293,
+      versionTag = "v1.0.293 // BUILD #293",
+      releaseDate = "Dec 11, 2026",
+      headline = "Full Ship Sprite Sync, Multi-Tone Skins, Immelmann FLIP & Nozzle FX",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full 1:1 Ship Sprite Sync & Complete Cache Invalidation: Verified strict 1:1 canonical sprite resolution across all 8 cosmic hulls (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) in High Graphics mode with crisp outlines, 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, complete drawable and relight cache flushing on visual or skin updates, and clean Low Graphics procedural fallback.",
+          "Locked-In Vertical Immelmann FLIP & Retro-Brake Handling: Confirmed classic retro-brake deceleration with instant hull level-out and zero abrupt reverse jumps alongside the 260 Flux (1.0 Flux drain floor) / persistent 15-second cooldown vertical Immelmann climb-and-roll turnaround.",
+          "Zero-Allocation 3D Flip Projection, Clean Rift Core & Aligned Rear Nozzles: Verified pre-allocated 3D climb/pitch foreshortening, roll, and shadow depth during maneuvers without rapid strobing, unobstructed central Rift Cores free of overlay lines or opaque circles, and sleek 1:1 nozzle-aligned rear thruster plumes with smooth Afterburner expansion.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 292,
       versionTag = "v1.0.292 // BUILD #292",
       releaseDate = "Dec 11, 2026",
       headline = "1:1 Ship Sprite Mapping, Multi-Tone Skins, Immelmann FLIP & Exact Nozzle Thrusters",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "1:1 SHIP SYNC",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "1:1 Canonical Ship Sprite Mapping & Multi-Tone Skins: Aligned all 8 starfighters 1:1 to their exact artwork files (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) in High Graphics mode with crisp outlines, 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, instant sprite and relight cache refresh, and clean Low Graphics procedural fallback.",
