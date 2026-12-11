@@ -58,6 +58,9 @@ jobs:
               "buff_",
           )
           ALLOWED_EXTS = (".png", ".webp", ".jpg", ".jpeg")
+          EXPLICIT_ASSET_ALIASES = {
+              "1796947609896": "ship_pulsar_3d",
+          }
           RESERVED_IDENTIFIERS = {
               "in", "is", "as", "do", "if", "for", "val", "var", "fun",
               "class", "object", "return", "package", "default", "interface",
@@ -72,6 +75,8 @@ jobs:
                   return None
               stem = re.sub(r"[^a-z0-9_]+", "_", raw_stem.lower()).strip("_")
               stem = re.sub(r"_+", "_", stem).strip("_")
+              if stem in EXPLICIT_ASSET_ALIASES:
+                  return f"{EXPLICIT_ASSET_ALIASES[stem]}{ext}"
               if not any(stem.startswith(prefix) for prefix in ALLOWED_PREFIXES):
                   return None
               if not stem or stem[0].isdigit() or stem in RESERVED_IDENTIFIERS:

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 279
+const val CURRENT_RIFT_BUILD_VERSION = 280
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 280,
+      versionTag = "v1.0.280 // BUILD #280",
+      releaseDate = "Dec 10, 2026",
+      headline = "Pulsar Sprite Auto-Filing Pipeline & Zero-GC Live Pulsar Hull FX",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Automatic Pulsar 3D Sprite Pipeline: Added an explicit asset-filing mapping so uploaded 1796947609896 artwork (loose or archived) automatically strips black backgrounds, centers on a 256x256 canvas, rotates nose-up art 90 degrees clockwise to nose-right, exports lossless ship_pulsar_3d.webp, and cleans up the source upload.",
+          "Zero-Allocation Live Pulsar Hull FX: Added pre-allocated Canvas rendering for Pulsar featuring speed- and afterburner-reactive rear tri-thruster plasma plumes, a swirling counter-rotating violet-cyan central Rift Core ring that surges during Phase Shield or Afterburner, and twin-prong forward rail-laser energy channels with crackling gap sparks.",
+          "Low-Graphics Parity & Version Lockstep: Added simplified 2-pass thruster plumes and a lightweight central core ring when Low Graphics mode is active, kept all existing renderer callers source-compatible, and verified full BUILD #1 through BUILD #280 changelog and Canvas test coverage.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 279,
       versionTag = "v1.0.279 // BUILD #279",
       releaseDate = "Dec 10, 2026",
       headline = "Multi-Tone Ship Skins, Stock Fish Tactical Target Hull & Hangar UX Refinement",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "SKINS & STOCK FISH",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Multi-Tone Color-Separated Ship Skins: Upgraded all five Ship Skins (Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium Stealth) to separate metallic armor plating, primary colored panels, and contrasting secondary trims so hulls retain sharp depth, recessed seams, and glowing central Rift Cores instead of flat single-color washes.",

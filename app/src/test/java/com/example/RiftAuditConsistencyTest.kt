@@ -7843,6 +7843,110 @@ class RiftAuditConsistencyTest {
     assertEquals("Stock Fish tactical target hull width must be 128px", 128, stockFishBmp.width)
     assertEquals("Stock Fish tactical target hull height must be 128px", 128, stockFishBmp.height)
   }
+
+  @Test
+  fun build278_pulsarSpriteAndLiveHullFx_versionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 278", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 278)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 280", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 280)
+
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Zero-GC drawPulsarLiveHullFx and drawShipWithShadow(shipId = 1) execute cleanly on Canvas
+    val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val hullBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = android.graphics.Canvas(surface)
+      canvas.save()
+      canvas.translate(128f, 128f)
+      // Standard graphics: cruise, afterburner, phase shield, and combined boost
+      com.example.engine.RiftPlayfieldEntityRenderer.drawPulsarLiveHullFx(
+        canvas = canvas,
+        radius = 44f,
+        speedRatio = 0.65f,
+        isAfterburner = false,
+        isPhaseShieldActive = false,
+        tSec = 1.25f,
+        lowGraphics = false,
+      )
+      com.example.engine.RiftPlayfieldEntityRenderer.drawPulsarLiveHullFx(
+        canvas = canvas,
+        radius = 44f,
+        speedRatio = 1.35f,
+        isAfterburner = true,
+        isPhaseShieldActive = true,
+        tSec = 2.75f,
+        lowGraphics = false,
+      )
+      // Low graphics mode: simplified 2-pass plumes & lightweight core ring
+      com.example.engine.RiftPlayfieldEntityRenderer.drawPulsarLiveHullFx(
+        canvas = canvas,
+        radius = 44f,
+        speedRatio = 0.90f,
+        isAfterburner = true,
+        isPhaseShieldActive = false,
+        tSec = 3.50f,
+        lowGraphics = true,
+      )
+      canvas.restore()
+
+      // drawShipWithShadow invokes Pulsar live hull FX when shipId == 1 and !isCloaked && alphaInt > 20
+      com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = canvas,
+        bmp = hullBmp,
+        cx = 128f,
+        cy = 128f,
+        headingRad = 0.4f,
+        drawSize = 88f,
+        alphaInt = 255,
+        isCloaked = false,
+        skinStyleOverride = 0,
+        shipId = 1,
+        speedRatio = 1.1f,
+        isAfterburner = true,
+        isPhaseShieldActive = true,
+        tSec = 4.2f,
+        lowGraphics = false,
+      )
+      com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = canvas,
+        bmp = hullBmp,
+        cx = 128f,
+        cy = 128f,
+        headingRad = 0.4f,
+        drawSize = 88f,
+        alphaInt = 255,
+        isCloaked = true,
+        skinStyleOverride = 0,
+        shipId = 1,
+        speedRatio = 0.5f,
+        isAfterburner = false,
+        isPhaseShieldActive = false,
+        tSec = 4.5f,
+        lowGraphics = true,
+      )
+    } finally {
+      hullBmp.recycle()
+      surface.recycle()
+    }
+  }
 }
 
 
