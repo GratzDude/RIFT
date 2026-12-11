@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 294
+const val CURRENT_RIFT_BUILD_VERSION = 295
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 295,
+      versionTag = "v1.0.295 // BUILD #295",
+      releaseDate = "Dec 11, 2026",
+      headline = "Ship Sprite Sync Verification, Multi-Tone Skins, Immelmann FLIP & Exact Nozzle FX",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Re-Anchored Rear Nozzle Thrusters for All 8 Updated Starfighter Sprites: Aligned every ship's live exhaust plumes and hull-native flame colors directly to the exact rear engine nozzles of the newly replaced 8-ship artwork (4-nozzle twin inner and outboard wing-pod thrusters on Pulsar, and custom-measured tri-thruster arrays on Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) with sleek cruise sizing, smooth Afterburner expansion, calm seizure-safe breathing, and zero per-frame allocations.",
+          "Verified 1:1 Ship Sprite Sync, Multi-Tone Skins & Clean Rift Core: Confirmed strict 1:1 decoding of all 8 canonical starfighter sprites in High Graphics mode with 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, complete sprite and relight cache flushing on visual or skin updates, unobstructed Rift Cores with zero overlay lines or opaque circles, and clean Low Graphics procedural fallback.",
+          "Locked-In Vertical Immelmann FLIP & Classic Retro-Brake: Confirmed smooth retro-brake deceleration without abrupt reverse jumps alongside the 260 Flux (1.0 Flux drain floor) and persistent 15-second cooldown vertical Immelmann climb-and-roll turnaround with pre-allocated 3D foreshortening and shadow depth.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 294,
       versionTag = "v1.0.294 // BUILD #294",
       releaseDate = "Dec 11, 2026",
       headline = "Purge Old Ship Sprites & Lock New Authored 8-Ship Set",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "PURGE OLD SHIPS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Strict Authored Ship Allowlist & Old Sprite Purge in CI: Updated the build asset pipeline to keep only the 8 canonical starfighter sprites (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame, plus ship_10_3d fallback) in drawable-nodpi while automatically purging any legacy or duplicate ship_* files across drawable-nodpi, drawable, and all density buckets.",
