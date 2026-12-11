@@ -925,6 +925,9 @@ class RiftArenaView(
   private var overchargeBtnX = 0f
   private var overchargeBtnY = 0f
   private var overchargeBtnR = 0f
+  private var flipBtnX = 0f
+  private var flipBtnY = 0f
+  private var flipBtnR = 0f
   private val overchargeCountdownRect = RectF()
 
   // UI Unlock drag state for canvas controls
@@ -1138,6 +1141,17 @@ class RiftArenaView(
     overchargeBtnY =
       if (height > 0) rawOcY.coerceIn(overchargeBtnR + 8f * dpDensity, height.toFloat() - overchargeBtnR - 10f * dpDensity)
       else rawOcY
+
+    // Slot 4 (Dedicated 180-Degree FLIP Maneuver Ring alongside OVERCHARGE, >= 48dp target, zero overlap)
+    flipBtnR = max(scaledR, 24f * dpDensity)
+    val rawFlipX = overchargeBtnX + (if (swapped) 1f else -1f) * (flipBtnR * 2.38f)
+    val rawFlipY = overchargeBtnY
+    flipBtnX =
+      if (width > 0) rawFlipX.coerceIn(flipBtnR + 8f * dpDensity, width.toFloat() - flipBtnR - 8f * dpDensity)
+      else rawFlipX
+    flipBtnY =
+      if (height > 0) rawFlipY.coerceIn(flipBtnR + 8f * dpDensity, height.toFloat() - flipBtnR - 10f * dpDensity)
+      else rawFlipY
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -2745,23 +2759,27 @@ class RiftArenaView(
           rollSkewY = rollSkewY,
           colorFilter = if (cosRoll < 0f) shipBellyTintPaint.colorFilter else null,
         )
-        if (s.shipId == 1 && !s.isInStasisBrig) {
-          val pulsarSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
-          val pulsarAfterburner = s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f
-          val pulsarPhaseShield = s.phaseShieldTimer > 0f
-          val pulsarAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceIn(0.45f, 1.0f) else 1.0f
+        if (s.shipId in 1..10 && !s.isInStasisBrig) {
+          val liveSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
+          val liveAfterburner =
+            s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f || s.flipActiveTimerSec > 0f
+          val livePhaseShield = s.phaseShieldTimer > 0f || s.flipActiveTimerSec > 0f
+          val liveAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceIn(0.45f, 1.0f) else 1.0f
           canvas.save()
           canvas.translate(s.x, s.y)
           canvas.rotate(renderHeadingDeg)
-          RiftPlayfieldEntityRenderer.drawPulsarLiveHullFx(
+          canvas.scale(1f, kotlin.math.abs(cosRoll).coerceAtLeast(0.28f))
+          RiftPlayfieldEntityRenderer.drawShipLiveHullFx(
             canvas = canvas,
+            shipId = s.shipId,
             radius = 44f * shipVisualScale,
-            speedRatio = pulsarSpeedRatio,
-            isAfterburner = pulsarAfterburner,
-            isPhaseShieldActive = pulsarPhaseShield,
+            speedRatio = liveSpeedRatio,
+            isAfterburner = liveAfterburner,
+            isPhaseShieldActive = livePhaseShield,
+            skinStyle = resolvedSkin,
             tSec = tSec,
             lowGraphics = RiftSpriteBaker.lowGraphicsMode,
-            alphaScale = pulsarAlphaScale,
+            alphaScale = liveAlphaScale,
           )
           canvas.restore()
         }
@@ -6257,6 +6275,17 @@ class RiftArenaView(
         unlocked = unlocked,
       )
     }
+    if (flipBtnR > 1f) {
+      drawFlipButton(
+        canvas = canvas,
+        p = p,
+        cx = flipBtnX,
+        cy = flipBtnY,
+        r = flipBtnR,
+        arcScale = arcScale,
+        unlocked = unlocked,
+      )
+    }
   }
 
   private fun drawOverchargeButton(
@@ -6377,6 +6406,147 @@ class RiftArenaView(
         else -> Color.argb(150, 148, 163, 184)
       }
     canvas.drawText("OVERCHARGE", cx, pillTop + pillH * 0.74f, hudLabelPaint)
+
+    if (unlocked) {
+      canvas.drawCircle(cx, cy, r, unlockDashPaint)
+      drawUnlockCornerBadge(canvas, cx + r * 0.707f, cy - r * 0.707f)
+    }
+  }
+
+  private fun drawFlipButton(
+    canvas: Canvas,
+    p: ShipEntity,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    arcScale: Float,
+    unlocked: Boolean,
+  ) {
+    val isActive = p.flipActiveTimerSec > 0f
+    val isCooldown = !isActive && p.flipCooldownSec > 0f
+    val hasFlux = p.flux > RiftGameEngine.FLIP_FLUX_COST + 1f
+    val isReady =
+      !isActive &&
+        !isCooldown &&
+        hasFlux &&
+        p.respawnTimer <= 0f &&
+        !p.isInStasisBrig &&
+        !engine.isInsideSafeZone(p.x, p.y)
+    val alphaVal =
+      when {
+        isActive -> 255
+        isReady -> 248
+        else -> 125
+      }
+
+    // Outer dark-glass bezel housing
+    hudCircleFillPaint.color =
+      when {
+        isActive -> Color.argb(235, 8, 36, 56)
+        isReady -> Color.argb(228, 6, 20, 36)
+        else -> Color.argb(150, 9, 15, 28)
+      }
+    canvas.drawCircle(cx, cy, r * 1.06f, hudCircleFillPaint)
+
+    hudCircleFillPaint.color =
+      when {
+        isActive -> Color.argb(195, 14, 116, 144)
+        isReady -> Color.argb(165, 12, 54, 86)
+        else -> Color.argb(85, 18, 28, 46)
+      }
+    canvas.drawCircle(cx, cy, r * 0.92f, hudCircleFillPaint)
+
+    // Base border ring
+    hudCircleStrokePaint.strokeWidth = 2.4f * dpDensity * arcScale
+    hudCircleStrokePaint.color =
+      when {
+        isActive -> Color.argb(255, 0, 245, 212)
+        isReady -> Color.argb(255, 56, 189, 248)
+        else -> Color.argb(120, 71, 85, 105)
+      }
+    canvas.drawCircle(cx, cy, r, hudCircleStrokePaint)
+
+    // State-specific progress/active arc (zero allocations via pre-allocated RectF & Paint)
+    overchargeCountdownRect.set(cx - r, cy - r, cx + r, cy + r)
+    if (isActive) {
+      val frac = (p.flipActiveTimerSec / RiftGameEngine.FLIP_DURATION_SEC).coerceIn(0f, 1f)
+      shipFluxRingArcPaint.strokeWidth = 3.2f * dpDensity * arcScale
+      shipFluxRingArcPaint.color = Color.argb(255, 0, 245, 212)
+      canvas.drawArc(overchargeCountdownRect, -90f, 360f * frac, false, shipFluxRingArcPaint)
+      hudCircleStrokePaint.strokeWidth = 1.2f * dpDensity * arcScale
+      hudCircleStrokePaint.color = Color.argb(220, 125, 211, 252)
+      canvas.drawCircle(cx, cy, r * 0.84f, hudCircleStrokePaint)
+    } else if (isReady) {
+      hudCircleStrokePaint.strokeWidth = 1.4f * dpDensity * arcScale
+      hudCircleStrokePaint.color = Color.argb(225, 0, 245, 212)
+      canvas.drawCircle(cx, cy, r * 0.84f, hudCircleStrokePaint)
+    } else if (isCooldown) {
+      val progress = (1f - (p.flipCooldownSec / RiftGameEngine.FLIP_COOLDOWN_SEC).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+      shipFluxRingArcPaint.strokeWidth = 2.4f * dpDensity * arcScale
+      shipFluxRingArcPaint.color = Color.argb(180, 56, 189, 248)
+      canvas.drawArc(overchargeCountdownRect, -90f, 360f * progress, false, shipFluxRingArcPaint)
+    }
+    hudCircleStrokePaint.strokeWidth = 2.6f
+
+    // Center telemetry text + Flux prism cost icon when idle
+    if (isActive) {
+      hudLabelPaint.textSize = 10.2f * dpDensity * arcScale
+      hudLabelPaint.color = Color.argb(255, 224, 242, 254)
+      canvas.drawText("180°", cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
+    } else if (isCooldown) {
+      val rem = kotlin.math.ceil(p.flipCooldownSec).toInt().coerceAtLeast(1)
+      hudLabelPaint.textSize = 9.4f * dpDensity * arcScale
+      hudLabelPaint.color = Color.argb(185, 148, 163, 184)
+      canvas.drawText("${rem}s", cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
+    } else {
+      val prismR = 3.6f * dpDensity * arcScale
+      hudLabelPaint.textSize = 8.8f * dpDensity * arcScale
+      hudLabelPaint.color =
+        if (isReady) Color.argb(255, 125, 211, 252) else Color.argb(155, 148, 163, 184)
+      val costText = "260"
+      val textW = hudLabelPaint.measureText(costText)
+      val totalW = prismR * 2f + 2.4f * dpDensity * arcScale + textW
+      val startX = cx - totalW * 0.5f
+      RiftSpriteBaker.drawFluxPrismIcon(
+        canvas,
+        startX + prismR,
+        cy - 2.0f * dpDensity * arcScale,
+        prismR,
+        alpha = alphaVal,
+      )
+      canvas.drawText(
+        costText,
+        startX + prismR * 2f + 2.4f * dpDensity * arcScale + textW * 0.5f,
+        cy + 1.2f * dpDensity * arcScale,
+        hudLabelPaint,
+      )
+    }
+
+    // Bottom FLIP label pill
+    val pillW = r * 1.72f
+    val pillH = 13.5f * dpDensity * arcScale
+    val pillTop = cy + r * 0.36f
+    arcRect.set(cx - pillW * 0.5f, pillTop, cx + pillW * 0.5f, pillTop + pillH)
+    hudCircleFillPaint.color = Color.argb(if (isActive || isReady) 235 else 175, 4, 10, 22)
+    canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleFillPaint)
+    hudCircleStrokePaint.strokeWidth = 1.1f * dpDensity * arcScale
+    hudCircleStrokePaint.color =
+      when {
+        isActive -> Color.argb(255, 0, 245, 212)
+        isReady -> Color.argb(255, 56, 189, 248)
+        else -> Color.argb(120, 71, 85, 105)
+      }
+    canvas.drawRoundRect(arcRect, 6f * dpDensity, 6f * dpDensity, hudCircleStrokePaint)
+    hudCircleStrokePaint.strokeWidth = 2.6f
+
+    hudLabelPaint.textSize = 7.0f * dpDensity * arcScale
+    hudLabelPaint.color =
+      when {
+        isActive -> Color.argb(255, 224, 242, 254)
+        isReady -> Color.argb(alphaVal, 56, 189, 248)
+        else -> Color.argb(150, 148, 163, 184)
+      }
+    canvas.drawText("FLIP", cx, pillTop + pillH * 0.74f, hudLabelPaint)
 
     if (unlocked) {
       canvas.drawCircle(cx, cy, r, unlockDashPaint)
@@ -6795,6 +6965,17 @@ class RiftArenaView(
         if (overchargeBtnR > 1f && hypot(x - overchargeBtnX, y - overchargeBtnY) <= max(overchargeBtnR * 1.18f, 24f * dpDensity)) {
           if (p.overchargeCooldownSec <= 0f && p.overchargeActiveTimerSec <= 0f) {
             if (engine.activateOvercharge(p)) {
+              performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+              invalidate()
+            }
+          }
+          return true
+        }
+
+        // 1c. Check Dedicated 180-Degree FLIP Maneuver Circular Button (260 Flux / 15s cooldown)
+        if (flipBtnR > 1f && hypot(x - flipBtnX, y - flipBtnY) <= max(flipBtnR * 1.18f, 24f * dpDensity)) {
+          if (p.flipCooldownSec <= 0f && p.flipActiveTimerSec <= 0f) {
+            if (engine.activateFlip(p)) {
               performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
               invalidate()
             }

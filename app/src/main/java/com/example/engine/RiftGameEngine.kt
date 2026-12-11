@@ -300,6 +300,10 @@ data class ShipEntity(
   var maxFluxOverchargeStacks: Int = 0, // Stacks up to 3x (+10% Max Flux per stack until death)
   var overchargeActiveTimerSec: Float = 0f, // 15.0s Tactical Overcharge (+15% base stats, -50% passive Flux regen)
   var overchargeCooldownSec: Float = 0f, // Persistent 45.0s cooldown (counts down across death/respawn)
+  var flipActiveTimerSec: Float = 0f, // 0.45s 180-degree FLIP maneuver visual/heading sweep
+  var flipCooldownSec: Float = 0f, // Persistent 15.0s FLIP cooldown (counts down across death/respawn)
+  var flipStartAngle: Float = 0f,
+  var flipTargetAngle: Float = 0f,
   var sniperOverchargeReady: Boolean = false, // Viper / Phase Dash overcharges next rail shot (+35% vel & dmg)
   var isCloaked: Boolean = false, // Disruptor / Cloak+EMP stealth cloak (36 Flux/s drain, hides ship & minimap dot)
   var rocketBoostTimer: Float = 0f, // 3.0s Hyper Surge boost (1.65x max speed at 0 Flux)
@@ -837,6 +841,9 @@ class RiftGameEngine(
     const val HVT_BOUNTY_THRESHOLD = 250
     const val OVERCHARGE_DURATION_SEC = 15.0f
     const val OVERCHARGE_COOLDOWN_SEC = 45.0f
+    const val FLIP_FLUX_COST = 260.0f
+    const val FLIP_DURATION_SEC = 0.45f
+    const val FLIP_COOLDOWN_SEC = 15.0f
     const val AI_PERIPHERAL_SCAN_INTERVAL_SEC = 0.20f
     const val AI_PERIPHERAL_SECTOR_COUNT = 6
     const val AI_PERIPHERAL_SECTOR_ARC_RAD = (Math.PI.toFloat() * 2f) / 6f
@@ -7052,6 +7059,39 @@ class RiftGameEngine(
     return true
   }
 
+  fun activateFlip(ship: ShipEntity = localPlayer): Boolean {
+    if (ship.respawnTimer > 0f || ship.isInStasisBrig) return false
+    if (isInsideSafeZone(ship.x, ship.y)) return false
+    if (ship.flipCooldownSec > 0f || ship.flipActiveTimerSec > 0f) return false
+    if (ship.flux <= FLIP_FLUX_COST + 1f) return false
+    selfDrainFlux(ship, FLIP_FLUX_COST)
+    ship.flipActiveTimerSec = FLIP_DURATION_SEC
+    ship.flipCooldownSec = FLIP_COOLDOWN_SEC
+    ship.flipStartAngle = ship.angle
+    ship.flipTargetAngle = ship.angle + PI.toFloat()
+    if (ship.isLocalPlayer) {
+      autoBraking = false
+    }
+    val curSpeed = hypot(ship.vx, ship.vy)
+    val reverseSpeed = max(curSpeed * 0.85f, effectiveTopSpeed(ship) * 0.78f)
+    ship.vx = cos(ship.flipTargetAngle) * reverseSpeed
+    ship.vy = sin(ship.flipTargetAngle) * reverseSpeed
+    shockwaves.add(ShockwaveEntity(ship.x, ship.y, 14f, 108f, Color.parseColor("#38BDF8")))
+    if (ship.isLocalPlayer) {
+      buffVersion++
+      sfx.playWarp()
+      spawnPooledFct(
+        text = "FLIP 180°",
+        x = ship.x,
+        y = ship.y - 30f,
+        color = Color.parseColor("#38BDF8"),
+        maxLife = 1.05f,
+      )
+      notifyLocalLifecycleSync()
+    }
+    return true
+  }
+
   fun engageManualBrake() {
     if (localPlayer.respawnTimer > 0f) return
     val speed = hypot(localPlayer.vx, localPlayer.vy)
@@ -10879,6 +10919,7 @@ class RiftGameEngine(
       clearNaniteDebuff(target)
       target.isCloaked = false
       target.overchargeActiveTimerSec = 0f
+      target.flipActiveTimerSec = 0f
       target.sniperOverchargeReady = false
       target.rocketBoostTimer = 0f
       target.phaseDashTimer = 0f
@@ -11976,6 +12017,7 @@ class RiftGameEngine(
     target.isIdleDraining = false
     target.isCloaked = false
     target.overchargeActiveTimerSec = 0f
+    target.flipActiveTimerSec = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -12076,6 +12118,7 @@ class RiftGameEngine(
     target.shotgunWavesRemaining = 0
     target.isCloaked = false
     target.overchargeActiveTimerSec = 0f
+    target.flipActiveTimerSec = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -14803,6 +14846,9 @@ class RiftGameEngine(
       if (s.overchargeCooldownSec > 0f) {
         s.overchargeCooldownSec = max(0f, s.overchargeCooldownSec - rawDt)
       }
+      if (s.flipCooldownSec > 0f) {
+        s.flipCooldownSec = max(0f, s.flipCooldownSec - rawDt)
+      }
       if (s.overchargeActiveTimerSec > 0f) {
         s.overchargeActiveTimerSec = max(0f, s.overchargeActiveTimerSec - rawDt)
         if (s.overchargeActiveTimerSec <= 0f) {
@@ -14880,6 +14926,7 @@ class RiftGameEngine(
           s.hasBouncingBulletsUpgrade = false
           s.sniperOverchargeReady = false
           s.overchargeActiveTimerSec = 0f
+          s.flipActiveTimerSec = 0f
           s.isCloaked = false
           s.rocketBoostTimer = 0f
           s.phaseDashTimer = 0f
@@ -15546,6 +15593,14 @@ class RiftGameEngine(
       val targetBank = (angVelBank + stickCrossBank).coerceIn(-1f, 1f)
       val bankLerp = (1f - 0.0008.pow(safeBankDt.toDouble()).toFloat()).coerceIn(0.08f, 0.45f)
       s.visualBankRoll += (targetBank - s.visualBankRoll) * bankLerp
+      if (s.flipActiveTimerSec > 0f) {
+        s.flipActiveTimerSec = max(0f, s.flipActiveTimerSec - rawDt)
+        val flipProg = (1f - s.flipActiveTimerSec / FLIP_DURATION_SEC).coerceIn(0f, 1f)
+        val easedFlip = flipProg * flipProg * (3f - 2f * flipProg)
+        s.angle = s.flipStartAngle + (s.flipTargetAngle - s.flipStartAngle) * easedFlip
+        s.prevHeadingForBank = s.angle
+        s.visualBankRoll = sin(flipProg * PI.toFloat())
+      }
 
       // Collect 89%-Ship-Size Glowing Buff Pickups (Core 20-Crate Pool 0..19 + Custom AI-Forged Buffs 20+)
       val basePickupDist = if (s.isLocalPlayer) s.radius + 60f else s.radius + 20f

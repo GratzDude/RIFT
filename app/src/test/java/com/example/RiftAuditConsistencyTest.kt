@@ -7642,13 +7642,19 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.anomalies.clear()
     val bot = testEngine.ships.first { !it.isLocalPlayer && !it.isHuman }
     val target = testEngine.ships.first { it.id != bot.id && !it.isLocalPlayer }
     bot.respawnTimer = 0f
     bot.canFire = true
+    bot.inSafeZone = false
+    bot.flux = bot.maxFlux
     bot.x = testEngine.arenaCenterX + 1200f
     bot.y = testEngine.arenaCenterY
     target.respawnTimer = 0f
+    target.isCloaked = false
+    target.inSafeZone = false
+    target.flux = target.maxFlux
     target.x = bot.x + 520f
     target.y = bot.y
     bot.aiFocusTargetId = target.id
@@ -8010,6 +8016,122 @@ class RiftAuditConsistencyTest {
       }
     } finally {
       pulsarBmp.recycle()
+      surface.recycle()
+    }
+  }
+
+  @Test
+  fun build282Plus_flipCostAnd15sCooldown_andAllHullFx() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 282", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 282)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 283", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 283)
+
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. FLIP maneuver constants & functional guards/cost/persistent cooldown/180-degree rotation
+    assertEquals("FLIP_FLUX_COST must be 260.0f", 260.0f, RiftGameEngine.FLIP_FLUX_COST, 0.001f)
+    assertEquals("FLIP_COOLDOWN_SEC must be 15.0f", 15.0f, RiftGameEngine.FLIP_COOLDOWN_SEC, 0.001f)
+    assertEquals("FLIP_DURATION_SEC must be 0.45f", 0.45f, RiftGameEngine.FLIP_DURATION_SEC, 0.001f)
+
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.walls.clear()
+    engine.anomalies.clear()
+    val ship = engine.localPlayer
+    ship.respawnTimer = 0f
+    ship.isInStasisBrig = false
+    ship.flipCooldownSec = 0f
+    ship.flipActiveTimerSec = 0f
+
+    // Reject inside Safe Zone
+    ship.x = engine.arenaCenterX
+    ship.y = engine.arenaCenterY
+    ship.flux = ship.maxFlux
+    assertFalse("activateFlip must reject inside Safe Zone", engine.activateFlip(ship))
+
+    // Move outside Safe Zone and verify Flux guard (<= FLIP_FLUX_COST + 1f rejected)
+    ship.x = engine.arenaCenterX + 1800f
+    ship.y = engine.arenaCenterY
+    ship.inSafeZone = false
+    ship.flux = RiftGameEngine.FLIP_FLUX_COST + 0.5f
+    assertFalse("activateFlip must reject when Flux <= FLIP_FLUX_COST + 1f", engine.activateFlip(ship))
+
+    // Valid activation drains 260 Flux, starts 0.45s flip & 15.0s cooldown, reverses heading by PI
+    ship.flux = 600f
+    ship.angle = 0f
+    ship.vx = 240f
+    ship.vy = 0f
+    assertTrue("activateFlip must succeed outside Safe Zone with sufficient Flux", engine.activateFlip(ship))
+    assertEquals("activateFlip must drain 260 Flux", 340f, ship.flux, 0.5f)
+    assertEquals("activateFlip must set 0.45s active timer", RiftGameEngine.FLIP_DURATION_SEC, ship.flipActiveTimerSec, 0.001f)
+    assertEquals("activateFlip must set 15.0s cooldown", RiftGameEngine.FLIP_COOLDOWN_SEC, ship.flipCooldownSec, 0.001f)
+    assertFalse("activateFlip must reject re-trigger during active flip/cooldown", engine.activateFlip(ship))
+
+    // Mid-flip should drive non-zero visualBankRoll and smooth heading interpolation
+    engine.stepSimulation(0.20f)
+    assertTrue("Mid-flip visualBankRoll must be elevated", ship.visualBankRoll > 0.5f)
+    repeat(8) { engine.stepSimulation(0.05f) }
+    assertEquals("Completed flip must finish flipActiveTimerSec", 0f, ship.flipActiveTimerSec, 0.001f)
+    val headingDiffFromPi = kotlin.math.abs(kotlin.math.atan2(kotlin.math.sin(ship.angle - kotlin.math.PI.toFloat()), kotlin.math.cos(ship.angle - kotlin.math.PI.toFloat())))
+    assertTrue("Completed flip heading must point ~180 degrees from start (diff=$headingDiffFromPi)", headingDiffFromPi < 0.25f)
+
+    // Cooldown must persist and tick continuously even while dead/respawning
+    val cdBeforeDeath = ship.flipCooldownSec
+    ship.respawnTimer = 3.0f
+    engine.stepSimulation(0.50f)
+    assertTrue(
+      "flipCooldownSec must keep ticking while ship is respawning (before=$cdBeforeDeath, after=${ship.flipCooldownSec})",
+      ship.flipCooldownSec < cdBeforeDeath - 0.35f,
+    )
+
+    // 3. All 8 playable hulls x all 6 skins (0..5) x high/low graphics live hull FX Canvas verification
+    val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val hullBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = android.graphics.Canvas(surface)
+      val playableShipIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+      for (sid in playableShipIds) {
+        for (skin in 0..5) {
+          for (lowGfx in booleanArrayOf(false, true)) {
+            com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+              canvas = canvas,
+              bmp = hullBmp,
+              cx = 128f,
+              cy = 128f,
+              headingRad = 0.35f * sid,
+              drawSize = 180f,
+              skinStyleOverride = skin,
+              shipId = sid,
+              speedRatio = 0.95f,
+              isAfterburner = (skin % 2 == 0),
+              isPhaseShieldActive = (skin == 3),
+              tSec = 1.4f + skin * 0.2f,
+              lowGraphics = lowGfx,
+              bankRoll = 0.45f,
+            )
+          }
+        }
+      }
+    } finally {
+      hullBmp.recycle()
       surface.recycle()
     }
   }

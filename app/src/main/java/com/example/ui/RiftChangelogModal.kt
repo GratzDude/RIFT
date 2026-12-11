@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 281
+const val CURRENT_RIFT_BUILD_VERSION = 283
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 283,
+      versionTag = "v1.0.283 // BUILD #283",
+      releaseDate = "Dec 10, 2026",
+      headline = "FLIP Maneuver Hardening, All-8-Hull FX Audit & Version Lockstep Verification",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "FLIP Maneuver Safeguards & Death Cleanup: Hardened the 180-degree FLIP maneuver (260 Flux cost, 0.45-second rotation sweep, persistent 15-second cooldown) so active flip timers clear cleanly across all elimination paths while the 15-second cooldown continues ticking uninterrupted through respawn.",
+          "All-8-Ship & All-Skin Live Hull FX Lock-In: Verified zero-allocation reactive thruster plumes, swirling central Rift Core rings, and bespoke hull accents across all eight playable ships (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) and all skins in both standard and Low Graphics modes.",
+          "Automated Build Audit & Changelog Lockstep: Added full automated unit and Canvas rendering tests covering FLIP Flux guards, Safe Zone blocking, 15-second persistent cooldown, 180-degree roll kinematics, all-8-hull live FX rendering, and cumulative BUILD #1 through BUILD #283 changelog integrity.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 282,
+      versionTag = "v1.0.282 // BUILD #282",
+      releaseDate = "Dec 10, 2026",
+      headline = "Live Hull Animations for All 8 Ships Across All Skins & FLIP 180-Degree Maneuver",
+      badgeLabel = "ALL-HULL FX & FLIP",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Live Hull Animations Across All 8 Ships & All Skins: Extended zero-allocation live hull FX to every playable ship (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) across all five Ship Skins in Hangar previews and active Arena combat, with hull-tailored rear thruster plumes, counter-rotating central Rift Core rings, and bespoke prow and wing energy effects.",
+          "New 180-Degree FLIP Combat Maneuver: Added a dedicated FLIP cockpit button beside Overcharge that spends 260 Flux on a persistent 15-second cooldown to execute a rapid 0.45-second 180-degree Immelmann turn with 2.5D roll animation, reverse velocity impulse, and real-time cooldown progress ring.",
+          "2.5D Roll & Low-Graphics Parity: Added lateral foreshortening during banking and FLIP rolls alongside lightweight 2-pass Low Graphics thruster and core rendering with zero per-frame Canvas allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 281,
       versionTag = "v1.0.281 // BUILD #281",
       releaseDate = "Dec 10, 2026",
       headline = "Enlarged Live-Animated Hangar Ship Close-Up & Pulsar Live Hull FX Wiring",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "PULSAR CLOSE-UP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Enlarged Live-Animated Hangar Close-Up: Replaced the compact static Hangar close-up image with a large, zero-allocation live Canvas preview (174dp on phones, 208dp on tablets) animated smoothly at screen refresh rate so Pulsar's tri-thruster plasma plumes, swirling central Rift Core, twin-prong rail-laser prow arcs, and active Resonance Halos animate live right inside the Overwatch lens.",
