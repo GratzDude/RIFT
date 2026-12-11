@@ -304,6 +304,7 @@ data class ShipEntity(
   var flipCooldownSec: Float = 0f, // Persistent 15.0s FLIP cooldown (counts down across death/respawn)
   var flipStartAngle: Float = 0f,
   var flipTargetAngle: Float = 0f,
+  var flipExitSpeed: Float = 0f,
   var sniperOverchargeReady: Boolean = false, // Viper / Phase Dash overcharges next rail shot (+35% vel & dmg)
   var isCloaked: Boolean = false, // Disruptor / Cloak+EMP stealth cloak (36 Flux/s drain, hides ship & minimap dot)
   var rocketBoostTimer: Float = 0f, // 3.0s Hyper Surge boost (1.65x max speed at 0 Flux)
@@ -7072,16 +7073,19 @@ class RiftGameEngine(
     if (ship.isLocalPlayer) {
       autoBraking = false
     }
-    val curSpeed = hypot(ship.vx, ship.vy)
-    val reverseSpeed = max(curSpeed * 0.85f, effectiveTopSpeed(ship) * 0.78f)
-    ship.vx = cos(ship.flipTargetAngle) * reverseSpeed
-    ship.vy = sin(ship.flipTargetAngle) * reverseSpeed
+    val entrySpeed = hypot(ship.vx, ship.vy)
+    val targetExitSpeed = max(entrySpeed * 0.90f, effectiveTopSpeed(ship) * 0.82f)
+    ship.flipExitSpeed = targetExitSpeed
+    // Launch smoothly forward into the 3D Immelmann climb instead of popping instantaneously in reverse
+    val launchSpeed = max(entrySpeed, targetExitSpeed * 0.65f)
+    ship.vx = cos(ship.flipStartAngle) * launchSpeed
+    ship.vy = sin(ship.flipStartAngle) * launchSpeed
     shockwaves.add(ShockwaveEntity(ship.x, ship.y, 14f, 108f, Color.parseColor("#38BDF8")))
     if (ship.isLocalPlayer) {
       buffVersion++
       sfx.playWarp()
       spawnPooledFct(
-        text = "FLIP 180°",
+        text = "IMMELMANN FLIP",
         x = ship.x,
         y = ship.y - 30f,
         color = Color.parseColor("#38BDF8"),
@@ -7095,6 +7099,7 @@ class RiftGameEngine(
   fun engageManualBrake() {
     if (localPlayer.respawnTimer > 0f) return
     val speed = hypot(localPlayer.vx, localPlayer.vy)
+    localPlayer.flipActiveTimerSec = 0f
     localPlayer.vx = 0f
     localPlayer.vy = 0f
     autoBraking = false
@@ -14484,7 +14489,19 @@ class RiftGameEngine(
         (1f + localPlayer.thrustOverchargeStacks * 0.08f) * localOcMult * (currentCustomGame?.speedMult ?: 1.0f)
       val rocketMult = if (localPlayer.rocketBoostTimer > 0f) RiftCalibrationState.hyperSurgeSpeedMult else 1.0f
 
-      if (leftStickActive && leftStickMag > 0.08f) {
+      if (autoBraking) {
+        if (localPlayer.flipActiveTimerSec > 0f) {
+          localPlayer.flipActiveTimerSec = 0f
+        }
+        val brakeDamping = RiftCalibrationState.retroBrakeDamping.toDouble().pow(dt.toDouble()).toFloat()
+        localPlayer.vx *= brakeDamping
+        localPlayer.vy *= brakeDamping
+        if (hypot(localPlayer.vx, localPlayer.vy) < 4f) {
+          localPlayer.vx = 0f
+          localPlayer.vy = 0f
+          autoBraking = false
+        }
+      } else if (leftStickActive && leftStickMag > 0.08f && localPlayer.flipActiveTimerSec <= 0f) {
         autoBraking = false
         val isAfterburner = leftStickMag > 0.80f && localPlayer.flux > 25f && localPlayer.rocketBoostTimer <= 0f
         val accel =
@@ -14500,15 +14517,6 @@ class RiftGameEngine(
           localPlayer.afterburning = true
           val cloakAbMult = if (localPlayer.isCloaked) 0.5f else 1.0f
           selfDrainFlux(localPlayer, RiftCalibrationState.afterburnerDrainPerSec * cloakAbMult * dt)
-        }
-      } else if (autoBraking) {
-        val brakeDamping = RiftCalibrationState.retroBrakeDamping.toDouble().pow(dt.toDouble()).toFloat()
-        localPlayer.vx *= brakeDamping
-        localPlayer.vy *= brakeDamping
-        if (hypot(localPlayer.vx, localPlayer.vy) < 4f) {
-          localPlayer.vx = 0f
-          localPlayer.vy = 0f
-          autoBraking = false
         }
       }
       if (localPlayer.afterburning != wasAfterburning && !isEphemeralPracticeRift) {
@@ -15599,7 +15607,17 @@ class RiftGameEngine(
         val easedFlip = flipProg * flipProg * (3f - 2f * flipProg)
         s.angle = s.flipStartAngle + (s.flipTargetAngle - s.flipStartAngle) * easedFlip
         s.prevHeadingForBank = s.angle
-        s.visualBankRoll = sin(flipProg * PI.toFloat())
+        // Smooth 3D Immelmann half-loop climb-and-roll curve + arcing velocity projection
+        val halfLoopArc = sin(flipProg * PI.toFloat())
+        val rollTwist = sin((flipProg * 1.15f).coerceIn(0f, 1f) * PI.toFloat())
+        s.visualBankRoll = (halfLoopArc * 0.85f + rollTwist * 0.45f).coerceIn(0f, 1.25f)
+        val baseExitSpeed = s.flipExitSpeed.coerceAtLeast(effectiveTopSpeed(s) * 0.78f)
+        val apexDip = 1f - 0.36f * halfLoopArc
+        val arcSpeed = baseExitSpeed * apexDip
+        val latSweep = halfLoopArc * (baseExitSpeed * 0.24f)
+        val perpAngle = s.flipStartAngle + PI.toFloat() * 0.5f
+        s.vx = cos(s.angle) * arcSpeed + cos(perpAngle) * latSweep
+        s.vy = sin(s.angle) * arcSpeed + sin(perpAngle) * latSweep
       }
 
       // Collect 89%-Ship-Size Glowing Buff Pickups (Core 20-Crate Pool 0..19 + Custom AI-Forged Buffs 20+)

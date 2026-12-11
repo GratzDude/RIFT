@@ -8808,7 +8808,8 @@ private fun OverwatchCircularGlassPromptOverlay(
           }
         val isRiftFrameWithActions = ship.id == 10 && !prompt.hideChargeButton
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
-        var isStaticHullCloseup by remember(ship.id) { mutableStateOf(false) }
+        var isStaticHullCloseup by remember(ship.id) { mutableStateOf(true) }
+        var closeupHeadingDeg by remember(ship.id) { mutableFloatStateOf(0f) }
         LaunchedEffect(prompt.previewSkinId, prompt.previewHaloStyleId) {
           if (prompt.previewSkinId != null || prompt.previewHaloStyleId != null) {
             isStaticHullCloseup = true
@@ -8876,42 +8877,54 @@ private fun OverwatchCircularGlassPromptOverlay(
                 }
               }
             }
+            val closeupCanvasSize =
+              (maxHeight * if (isTabletDeck) 0.46f else 0.44f).coerceIn(132.dp, if (isTabletDeck) 198.dp else 168.dp)
             Box(
               modifier =
-                Modifier.fillMaxSize().drawBehind {
-                  val r = size.minDimension * 0.5f
-                  drawCircle(
-                    brush =
-                      Brush.radialGradient(
-                        colors = listOf(Color(0xFF0D1B33), Color(0xFF050B18), Color(0xFF02040A)),
-                        center = Offset(center.x, size.height * 0.28f),
-                        radius = r * 1.05f,
-                      ),
-                    radius = r * 1.05f,
-                    center = center,
-                  )
-                  drawCircle(
-                    brush =
-                      Brush.radialGradient(
-                        colors = listOf(shipAccent.copy(alpha = 0.16f), Color.Transparent),
-                        center = Offset(center.x, size.height * 0.24f),
-                        radius = r * 0.58f,
-                      ),
-                    radius = r * 0.58f,
-                    center = Offset(center.x, size.height * 0.24f),
-                  )
-                },
+                Modifier.fillMaxSize()
+                  .drawBehind {
+                    val r = size.minDimension * 0.5f
+                    drawCircle(
+                      brush =
+                        Brush.radialGradient(
+                          colors = listOf(Color(0xFF0D1B33), Color(0xFF050B18), Color(0xFF02040A)),
+                          center = Offset(center.x, size.height * 0.28f),
+                          radius = r * 1.05f,
+                        ),
+                      radius = r * 1.05f,
+                      center = center,
+                    )
+                    drawCircle(
+                      brush =
+                        Brush.radialGradient(
+                          colors = listOf(shipAccent.copy(alpha = 0.16f), Color.Transparent),
+                          center = Offset(center.x, size.height * 0.24f),
+                          radius = r * 0.58f,
+                        ),
+                      radius = r * 0.58f,
+                      center = Offset(center.x, size.height * 0.24f),
+                    )
+                  }
+                  .pointerInput(ship.id, "closeup_drag_360") {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                      change.consume()
+                      closeupHeadingDeg = (closeupHeadingDeg + dragAmount * 0.65f) % 360f
+                    }
+                  }
+                  .pointerInput(ship.id, "closeup_tap_duel") {
+                    detectTapGestures { isStaticHullCloseup = false }
+                  },
             ) {
               Column(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (isTabletDeck) 30.dp else if (compactCircle) 16.dp else 22.dp),
+                    .padding(top = if (isTabletDeck) 36.dp else if (compactCircle) 30.dp else 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(0.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
                 Canvas(
                   modifier =
-                    Modifier.size(if (isTabletDeck) 208.dp else 174.dp)
+                    Modifier.size(closeupCanvasSize)
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
                   val drawSz = minOf(size.width, size.height) * 0.78f
@@ -8922,7 +8935,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                       bmp = closeupShipBmp,
                       cx = size.width * 0.5f,
                       cy = size.height * 0.5f,
-                      headingRad = 0f,
+                      headingRad = closeupHeadingDeg * (kotlin.math.PI.toFloat() / 180f),
                       drawSize = drawSz,
                       skinStyleOverride = activeSkinId.coerceIn(0, 5),
                       shipId = ship.id,
@@ -8930,6 +8943,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                       isAfterburner = true,
                       isPhaseShieldActive = false,
                       tSec = closeupAnimTimeSec,
+                      bankRoll = kotlin.math.sin(closeupAnimTimeSec * 1.35f) * 0.12f,
                     )
                     if (activeHaloId > 0) {
                       RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
@@ -8973,26 +8987,34 @@ private fun OverwatchCircularGlassPromptOverlay(
             }
           }
 
-          // TRANSPARENT UPPER PREVIEW HITBOX (Tap to toggle Live Duel <-> Static Cosmetic Close-Up)
+          // UPPER PREVIEW MODE TOGGLE (Compact >=48dp pill in Close-Up so 360-deg drag is unobstructed; upper hitbox in Live Duel)
           Box(
             modifier =
-              Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.44f)
-                .clickable { isStaticHullCloseup = !isStaticHullCloseup }
-                .testTag("overwatch_preview_toggle_closeup"),
+              if (isStaticHullCloseup) {
+                Modifier.align(Alignment.TopCenter)
+                  .fillMaxWidth(0.78f)
+                  .heightIn(min = 48.dp)
+                  .clickable { isStaticHullCloseup = false }
+                  .testTag("overwatch_preview_toggle_closeup")
+              } else {
+                Modifier.align(Alignment.TopCenter)
+                  .fillMaxWidth()
+                  .fillMaxHeight(0.44f)
+                  .clickable { isStaticHullCloseup = true }
+                  .testTag("overwatch_preview_toggle_closeup")
+              },
             contentAlignment = Alignment.TopCenter,
           ) {
             Text(
-              text = if (isStaticHullCloseup) "CLOSE-UP • TAP FOR DUEL" else "LIVE DUEL • TAP TO INSPECT",
+              text = if (isStaticHullCloseup) "CLOSE-UP • DRAG 360° • TAP FOR DUEL" else "LIVE DUEL • TAP TO INSPECT",
               color = if (isStaticHullCloseup) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
-              fontSize = 9.2.sp,
+              fontSize = 9.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
               modifier =
-                Modifier.padding(top = 15.dp)
+                Modifier.padding(top = 14.dp)
                   .background(Color(0x99020816), RoundedCornerShape(10.dp))
                   .padding(horizontal = 8.dp, vertical = 2.dp),
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -14078,26 +14100,8 @@ private fun HangarOverwatchLiveMiniRift(
         strokeWidth = 6.5f
       }
     }
-  val stockFishLabelShadowPaint =
-    remember {
-      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xE6020611.toInt()
-        textSize = 26f
-        textAlign = android.graphics.Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-      }
-    }
-  val stockFishLabelPaint =
-    remember {
-      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFACC15.toInt()
-        textSize = 26f
-        textAlign = android.graphics.Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-      }
-    }
 
-  // Immediately fire the selected Kill Finisher burst on the Stock Fish Target when tapped in Cosmetics
+  // Immediately fire the selected Kill Finisher burst on the target hull when tapped in Cosmetics
   LaunchedEffect(previewFinisherTriggerNonce) {
     if (previewFinisherTriggerNonce > 0) {
       simState.triggerPreviewFinisherBurst()
@@ -14382,8 +14386,6 @@ private fun HangarOverwatchLiveMiniRift(
         val tBarW = 72f
         val tBarY = simState.tY - 56f
         val tFrac = (simState.tFlux / simState.tMaxFlux).coerceIn(0f, 1f)
-        nc.drawText("STOCK FISH", simState.tX + 1.8f, tBarY - 10.2f, stockFishLabelShadowPaint)
-        nc.drawText("STOCK FISH", simState.tX, tBarY - 12f, stockFishLabelPaint)
         nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX + tBarW * 0.5f, tBarY, fluxBarBgPaint)
         fluxBarFillPaint.color = 0xFFFB7185.toInt()
         nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX - tBarW * 0.5f + tBarW * tFrac, tBarY, fluxBarFillPaint)

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 283
+const val CURRENT_RIFT_BUILD_VERSION = 284
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 284,
+      versionTag = "v1.0.284 // BUILD #284",
+      releaseDate = "Dec 10, 2026",
+      headline = "Retro Brake Restoration, 3D Immelmann FLIP Arc, Clean Ship Close-Up & Target Label Cleanup",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Classic Retro Brake & True 3D Immelmann FLIP Arc: Restored crisp retro-brake momentum control independent of FLIP, and upgraded the 260 Flux / 15-second cooldown FLIP maneuver into a smooth 3D Immelmann half-loop that climbs, rolls, and arcs gracefully into reverse instead of snapping backwards instantaneously.",
+          "2.5D Immelmann Depth Rendering Across All 8 Hulls: Added zero-allocation altitude scale lift, dynamic ground-shadow separation, and specular wing-ridge roll glints during steep banking and Immelmann loops across all eight ships and all skins while honoring Low Graphics mode.",
+          "Interactive 360-Degree Hangar Close-Up & Clean Target Hull: Fixed Hangar ship inspection to open cleanly into an aperture-fitted live-animated 360-degree draggable Close-Up with effortless toggling to Live Duel, and removed the floating text label above the tactical target hull.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 283,
       versionTag = "v1.0.283 // BUILD #283",
       releaseDate = "Dec 10, 2026",
       headline = "FLIP Maneuver Hardening, All-8-Hull FX Audit & Version Lockstep Verification",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "FLIP & 8-HULL FX",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "FLIP Maneuver Safeguards & Death Cleanup: Hardened the 180-degree FLIP maneuver (260 Flux cost, 0.45-second rotation sweep, persistent 15-second cooldown) so active flip timers clear cleanly across all elimination paths while the 15-second cooldown continues ticking uninterrupted through respawn.",

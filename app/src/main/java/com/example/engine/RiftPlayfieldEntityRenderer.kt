@@ -1306,25 +1306,35 @@ object RiftPlayfieldEntityRenderer {
     tSec: Float = -1f,
     lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
     bankRoll: Float = 0f,
+    climbArc: Float = 0f,
   ) {
     val halfBmp = bmp.width * 0.5f
     if (halfBmp <= 0f) return
     val drawScale = drawSize / bmp.width.toFloat()
     val headingDeg = headingRad * 180f / PI.toFloat()
-    val hasBankRoll = abs(bankRoll) > 0.005f
-    val rollRad = if (hasBankRoll) bankRoll.coerceIn(-1.5f, 1.5f) * 0.72f else 0f
-    val lateralFactor = if (hasBankRoll) abs(cos(rollRad)).coerceAtLeast(0.32f) else 1f
-    val rollSkewY = if (hasBankRoll) sin(rollRad) * 0.16f else 0f
+    val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
+    val hasBankRoll = abs(clampedRoll) > 0.005f
+    val rollRad = if (hasBankRoll) clampedRoll * 0.82f else 0f
+    val cosRoll = if (hasBankRoll) cos(rollRad) else 1f
     val sinRoll = if (hasBankRoll) sin(rollRad) else 0f
+    val lateralFactor = if (hasBankRoll) abs(cosRoll).coerceAtLeast(0.28f) else 1f
+    val rollSkewY = if (hasBankRoll) sinRoll * 0.20f else 0f
+    val effectiveClimb =
+      (climbArc.coerceIn(0f, 1f) + ((abs(clampedRoll) - 0.72f).coerceAtLeast(0f) / 0.55f)).coerceIn(0f, 1f)
+    val altitudeScale = 1f + effectiveClimb * 0.18f
 
     if (!isCloaked) {
+      val shadowScale = (0.96f - effectiveClimb * 0.12f).coerceAtLeast(0.76f)
+      val shadowOffX = 8f + sinRoll * 6f + effectiveClimb * 10f
+      val shadowOffY = 12f + effectiveClimb * 14f
       shadowMatrix.reset()
       shadowMatrix.postTranslate(-halfBmp, -halfBmp)
-      shadowMatrix.postScale(drawScale * 0.96f, drawScale * lateralFactor * 0.94f)
+      shadowMatrix.postScale(drawScale * shadowScale, drawScale * lateralFactor * shadowScale * 0.96f)
       if (hasBankRoll) shadowMatrix.postSkew(0f, rollSkewY)
       shadowMatrix.postRotate(headingDeg)
-      shadowMatrix.postTranslate(cx + 8f + sinRoll * 5f, cy + 12f)
-      shipShadowPaint.alpha = ((alphaInt / 255f) * 255f).roundToInt().coerceIn(0, 255)
+      shadowMatrix.postTranslate(cx + shadowOffX, cy + shadowOffY)
+      val shadowAlphaFactor = (1f - effectiveClimb * 0.30f).coerceIn(0.45f, 1f)
+      shipShadowPaint.alpha = ((alphaInt / 255f) * 255f * shadowAlphaFactor).roundToInt().coerceIn(0, 255)
       canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
     }
 
@@ -1334,7 +1344,7 @@ object RiftPlayfieldEntityRenderer {
         canvas = canvas,
         cx = cx,
         cy = cy,
-        shipRadius = drawSize * 0.46f,
+        shipRadius = drawSize * 0.46f * altitudeScale,
         headingRad = headingRad,
         vx = 0f,
         vy = 0f,
@@ -1346,7 +1356,7 @@ object RiftPlayfieldEntityRenderer {
 
     shipMatrix.reset()
     shipMatrix.postTranslate(-halfBmp, -halfBmp)
-    shipMatrix.postScale(drawScale, drawScale * lateralFactor)
+    shipMatrix.postScale(drawScale * altitudeScale, drawScale * altitudeScale * lateralFactor)
     if (hasBankRoll) shipMatrix.postSkew(0f, rollSkewY)
     shipMatrix.postRotate(headingDeg)
     shipMatrix.postTranslate(cx, cy)
@@ -1367,6 +1377,7 @@ object RiftPlayfieldEntityRenderer {
 
     if (shipId in 1..10 && !isCloaked && alphaInt > 20) {
       val fxTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
+      val fxRadius = drawSize * 0.5f * altitudeScale
       canvas.save()
       canvas.translate(cx, cy)
       canvas.rotate(headingDeg)
@@ -1374,7 +1385,7 @@ object RiftPlayfieldEntityRenderer {
       drawShipLiveHullFx(
         canvas = canvas,
         shipId = shipId,
-        radius = drawSize * 0.5f,
+        radius = fxRadius,
         speedRatio = speedRatio,
         isAfterburner = isAfterburner,
         isPhaseShieldActive = isPhaseShieldActive,
@@ -1383,6 +1394,13 @@ object RiftPlayfieldEntityRenderer {
         lowGraphics = lowGraphics,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
       )
+      if (!lowGraphics && abs(sinRoll) > 0.25f) {
+        val glintAlpha = (((abs(sinRoll) - 0.22f) * 210f) * (alphaInt / 255f)).roundToInt().coerceIn(24, 185)
+        val ridgeY = (if (sinRoll >= 0f) -1f else 1f) * fxRadius * 0.34f
+        pulsarStrokePaint.strokeWidth = (fxRadius * 0.048f).coerceAtLeast(1.4f)
+        pulsarStrokePaint.color = Color.argb(glintAlpha, 224, 242, 254)
+        canvas.drawLine(-fxRadius * 0.42f, ridgeY, fxRadius * 0.54f, ridgeY * 0.72f, pulsarStrokePaint)
+      }
       canvas.restore()
     }
   }
