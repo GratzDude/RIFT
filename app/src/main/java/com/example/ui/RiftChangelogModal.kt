@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 288
+const val CURRENT_RIFT_BUILD_VERSION = 289
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 289,
+      versionTag = "v1.0.289 // BUILD #289",
+      releaseDate = "Dec 11, 2026",
+      headline = "True 3D Perspective Turn & FLIP Motion, Aligned Thruster Plumes & Calm Rift Core",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True 3D Perspective Turn & Immelmann FLIP: Upgraded the 260 Flux / 15-second cooldown FLIP maneuver to a smooth 0.50-second 3D perspective turnaround with real 3D camera roll, pitch foreshortening, altitude lift, and projected shadow separation while keeping classic retro-brake stops intact.",
+          "Aligned Rear Thruster Plumes Across All 8 Hulls: Anchored rear exhaust cones cleanly to each starfighter's engine nozzles with sleek proportional cruise flames that visibly expand in length and bloom during boost and afterburner flight.",
+          "Seizure-Safe Layered Rift Core & Build 289 Lockstep: Kept the central Rift Core crisp and smoothly animated with zero hull line overlays or rapid strobing, locked version 1.0.289 across Gradle and the cumulative changelog, and verified full unit test coverage.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 288,
       versionTag = "v1.0.288 // BUILD #288",
       releaseDate = "Dec 11, 2026",
       headline = "Continuous Live Hangar Close-Up Animation Across Skin & Hull Switches",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "LIVE SKIN CLOCK",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Live Animation Preserved When Switching Ship Skins: Fixed a frame-clock state mismatch in the Hangar ship close-up so tapping any Ship Skin or switching starfighters keeps the ship's central Rift Core, thrusters, and gentle bank sway animating smoothly in place without ever freezing or requiring a toggle to Live Duel.",

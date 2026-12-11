@@ -1,6 +1,7 @@
 package com.example.engine
 
 import android.graphics.Bitmap
+import android.graphics.Camera
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -227,6 +228,8 @@ object RiftPlayfieldEntityRenderer {
   private val scratchRect = RectF()
   private val shipMatrix = Matrix()
   private val shadowMatrix = Matrix()
+  private val ship3dMatrix = Matrix()
+  private val ship3dCamera = Camera().apply { setLocation(0f, 0f, -9.5f) }
 
   // Pre-allocated zero-GC fields for Pulsar live hull FX (tri-thruster plumes, central Rift Core, prow rail arcs)
   private val pulsarFillPaint =
@@ -1317,32 +1320,48 @@ object RiftPlayfieldEntityRenderer {
     val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
     val clampedClimb = climbArc.coerceIn(0f, 1f)
     val hasBankRoll = abs(clampedRoll) > 0.005f
-    val rollRad = if (hasBankRoll) clampedRoll * 0.82f else 0f
+    val rollRad = if (hasBankRoll) clampedRoll * 0.86f else 0f
     val cosRoll = if (hasBankRoll) cos(rollRad) else 1f
     val sinRoll = if (hasBankRoll) sin(rollRad) else 0f
-    val lateralFactor = if (hasBankRoll) abs(cosRoll).coerceAtLeast(0.28f) else 1f
+    val lateralFactor = if (hasBankRoll) abs(cosRoll).coerceAtLeast(0.30f) else 1f
     val effectiveClimb =
-      (clampedClimb + ((abs(clampedRoll) - 0.72f).coerceAtLeast(0f) / 0.55f)).coerceIn(0f, 1f)
+      (clampedClimb + ((abs(clampedRoll) - 0.72f).coerceAtLeast(0f) / 0.58f)).coerceIn(0f, 1f)
     val hasClimbPitch = effectiveClimb > 0.005f
-    val pitchFactor = if (hasClimbPitch) (1f - effectiveClimb * 0.22f).coerceAtLeast(0.74f) else 1f
+    val has3dTilt = hasBankRoll || hasClimbPitch
+    val pitchFactor = if (hasClimbPitch) (1f - effectiveClimb * 0.24f).coerceAtLeast(0.72f) else 1f
     val rollSkewY = if (hasBankRoll) sinRoll * 0.22f else 0f
     val pitchSkewX = if (hasBankRoll && hasClimbPitch) -sinRoll * effectiveClimb * 0.14f else 0f
     val altitudeScale = 1f + effectiveClimb * 0.22f
 
+    // Build true 3D projective perspective matrix (roll around +X flight axis, pitch around lateral Y axis)
+    // using pre-allocated Camera + Matrix with zero per-frame heap allocations
+    val use3dCamera = !lowGraphics && has3dTilt
+    if (use3dCamera) {
+      val rollDeg = (clampedRoll * 44f).coerceIn(-56f, 56f)
+      val pitchDeg = (effectiveClimb * 54f).coerceIn(0f, 58f)
+      val zLift = -effectiveClimb * drawSize * 0.22f
+      ship3dCamera.save()
+      ship3dCamera.translate(0f, 0f, zLift)
+      ship3dCamera.rotateY(-pitchDeg)
+      ship3dCamera.rotateX(rollDeg)
+      ship3dCamera.getMatrix(ship3dMatrix)
+      ship3dCamera.restore()
+    }
+
     if (!isCloaked) {
-      val shadowScale = (0.96f - effectiveClimb * 0.14f).coerceAtLeast(0.74f)
-      val shadowOffX = 8f + sinRoll * 7f + effectiveClimb * 12f
-      val shadowOffY = 12f + effectiveClimb * 16f
+      val shadowScale = (0.96f - effectiveClimb * 0.16f).coerceAtLeast(0.72f)
+      val shadowOffX = 8f + sinRoll * 9f + effectiveClimb * 14f
+      val shadowOffY = 12f + effectiveClimb * 18f
       shadowMatrix.reset()
       shadowMatrix.postTranslate(-halfBmp, -halfBmp)
       shadowMatrix.postScale(
         drawScale * pitchFactor * shadowScale,
         drawScale * lateralFactor * shadowScale * 0.96f,
       )
-      if (hasBankRoll || hasClimbPitch) shadowMatrix.postSkew(pitchSkewX, rollSkewY)
+      if (has3dTilt) shadowMatrix.postSkew(pitchSkewX, rollSkewY)
       shadowMatrix.postRotate(headingDeg)
       shadowMatrix.postTranslate(cx + shadowOffX, cy + shadowOffY)
-      val shadowAlphaFactor = (1f - effectiveClimb * 0.34f).coerceIn(0.42f, 1f)
+      val shadowAlphaFactor = (1f - effectiveClimb * 0.36f).coerceIn(0.40f, 1f)
       shipShadowPaint.alpha = ((alphaInt / 255f) * 255f * shadowAlphaFactor).roundToInt().coerceIn(0, 255)
       canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
     }
@@ -1365,11 +1384,16 @@ object RiftPlayfieldEntityRenderer {
 
     shipMatrix.reset()
     shipMatrix.postTranslate(-halfBmp, -halfBmp)
-    shipMatrix.postScale(
-      drawScale * altitudeScale * pitchFactor,
-      drawScale * altitudeScale * lateralFactor,
-    )
-    if (hasBankRoll || hasClimbPitch) shipMatrix.postSkew(pitchSkewX, rollSkewY)
+    if (use3dCamera) {
+      shipMatrix.postScale(drawScale * altitudeScale, drawScale * altitudeScale)
+      shipMatrix.postConcat(ship3dMatrix)
+    } else {
+      shipMatrix.postScale(
+        drawScale * altitudeScale * pitchFactor,
+        drawScale * altitudeScale * lateralFactor,
+      )
+      if (has3dTilt) shipMatrix.postSkew(pitchSkewX, rollSkewY)
+    }
     shipMatrix.postRotate(headingDeg)
     shipMatrix.postTranslate(cx, cy)
 
@@ -1393,7 +1417,9 @@ object RiftPlayfieldEntityRenderer {
       canvas.save()
       canvas.translate(cx, cy)
       canvas.rotate(headingDeg)
-      if (hasBankRoll || hasClimbPitch) {
+      if (use3dCamera) {
+        canvas.concat(ship3dMatrix)
+      } else if (has3dTilt) {
         canvas.skew(pitchSkewX, rollSkewY)
         canvas.scale(pitchFactor, lateralFactor)
       }
@@ -1543,8 +1569,9 @@ object RiftPlayfieldEntityRenderer {
 
     val speedNorm = speedRatio.coerceIn(0f, 1.35f)
     val speedFrac = speedNorm / 1.35f
-    val boostMult = if (isAfterburner) 1.52f else 1.0f
-    val throttle = (0.30f + 0.70f * speedNorm) * boostMult
+    val cruiseThrottle = 0.22f + 0.78f * speedFrac
+    val boostLenMult = if (isAfterburner) 1.68f else 1.0f
+    val boostWidthMult = if (isAfterburner) 1.24f else 1.0f
 
     // Resolve hull-native & skin-harmonized palette colors (zero allocations)
     val nativeOuterCol =
@@ -1581,19 +1608,20 @@ object RiftPlayfieldEntityRenderer {
     val midG = (effectiveMidCol ushr 8) and 0xFF
     val midB = effectiveMidCol and 0xFF
 
-    // 1. Calm, Steady Rear Thruster Plasma Plumes (-X) with gentle slow breathing (zero high-frequency flicker)
+    // 1. Sleek Aligned Rear Thruster Plasma Plumes (-X) anchored to each hull's rear engine nozzles,
+    //    proportional at cruise and visibly expanding on boost/afterburner (gentle slow breathing only)
     when (shipId) {
       4 -> {
-        // Quasar: Twin broad heavy capital thrusters
+        // Quasar: Twin recessed broad capital dreadnought nozzles
         for (i in 0..1) {
           val side = if (i == 0) -1f else 1f
-          val breath = 0.95f + 0.05f * sin(tSec * 2.8f + side * 1.2f)
+          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.2f)
           drawThrusterPlume(
             canvas = canvas,
-            rootX = -radius * 0.70f,
-            rootY = side * radius * 0.28f,
-            plumeLen = radius * (0.42f + 0.54f * throttle) * breath,
-            baseHalfW = radius * (0.165f + 0.038f * speedFrac),
+            rootX = -radius * 0.60f,
+            rootY = side * radius * 0.24f,
+            plumeLen = radius * (0.20f + 0.28f * cruiseThrottle) * boostLenMult * breath,
+            baseHalfW = radius * (0.115f + 0.025f * speedFrac) * boostWidthMult,
             speedFrac = speedFrac,
             isAfterburner = isAfterburner,
             lowGraphics = lowGraphics,
@@ -1608,17 +1636,17 @@ object RiftPlayfieldEntityRenderer {
         }
       }
       5 -> {
-        // Orion: Quad multi-fan interceptor thrusters (inner + outer pair)
+        // Orion: Quad multi-fan interceptor nozzles (inner main + outer swept-wing pair)
         for (i in 0..3) {
           val isInner = i < 2
           val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.95f + 0.05f * sin(tSec * 3.0f + side * 1.4f + i * 0.7f)
+          val breath = 0.96f + 0.04f * sin(tSec * 2.8f + side * 1.4f + i * 0.7f)
           drawThrusterPlume(
             canvas = canvas,
-            rootX = if (isInner) -radius * 0.68f else -radius * 0.56f,
-            rootY = side * radius * (if (isInner) 0.17f else 0.42f),
-            plumeLen = radius * (if (isInner) (0.38f + 0.48f * throttle) else (0.28f + 0.36f * throttle)) * breath,
-            baseHalfW = radius * (if (isInner) 0.105f else 0.082f) * (1f + 0.22f * speedFrac),
+            rootX = if (isInner) -radius * 0.62f else -radius * 0.50f,
+            rootY = side * radius * (if (isInner) 0.15f else 0.35f),
+            plumeLen = radius * (if (isInner) (0.19f + 0.26f * cruiseThrottle) else (0.14f + 0.19f * cruiseThrottle)) * boostLenMult * breath,
+            baseHalfW = radius * (if (isInner) 0.078f else 0.058f) * (1f + 0.18f * speedFrac) * boostWidthMult,
             speedFrac = speedFrac,
             isAfterburner = isAfterburner,
             lowGraphics = lowGraphics,
@@ -1633,16 +1661,16 @@ object RiftPlayfieldEntityRenderer {
         }
       }
       6 -> {
-        // Umbra: Sleek twin stealth nozzles
+        // Umbra: Sleek close-set twin stealth nozzles
         for (i in 0..1) {
           val side = if (i == 0) -1f else 1f
-          val breath = 0.95f + 0.05f * sin(tSec * 2.9f + side * 1.5f)
+          val breath = 0.96f + 0.04f * sin(tSec * 2.7f + side * 1.5f)
           drawThrusterPlume(
             canvas = canvas,
-            rootX = -radius * 0.70f,
-            rootY = side * radius * 0.22f,
-            plumeLen = radius * (0.38f + 0.50f * throttle) * breath,
-            baseHalfW = radius * (0.112f + 0.030f * speedFrac),
+            rootX = -radius * 0.63f,
+            rootY = side * radius * 0.18f,
+            plumeLen = radius * (0.19f + 0.27f * cruiseThrottle) * boostLenMult * breath,
+            baseHalfW = radius * (0.080f + 0.022f * speedFrac) * boostWidthMult,
             speedFrac = speedFrac,
             isAfterburner = isAfterburner,
             lowGraphics = lowGraphics,
@@ -1657,16 +1685,17 @@ object RiftPlayfieldEntityRenderer {
         }
       }
       8 -> {
-        // Manta: Wide-set swept wing thrusters
-        for (i in 0..1) {
-          val side = if (i == 0) -1f else 1f
-          val breath = 0.95f + 0.05f * sin(tSec * 2.7f + side * 1.3f)
+        // Manta: Swept-wing twin thrusters + compact central tail exhaust
+        for (nozzleIdx in 0..2) {
+          val isCenter = nozzleIdx == 0
+          val side = if (nozzleIdx == 1) -1f else if (nozzleIdx == 2) 1f else 0f
+          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.3f)
           drawThrusterPlume(
             canvas = canvas,
-            rootX = -radius * 0.60f,
-            rootY = side * radius * 0.38f,
-            plumeLen = radius * (0.36f + 0.48f * throttle) * breath,
-            baseHalfW = radius * (0.118f + 0.032f * speedFrac),
+            rootX = if (isCenter) -radius * 0.58f else -radius * 0.52f,
+            rootY = side * radius * 0.31f,
+            plumeLen = radius * (if (isCenter) (0.15f + 0.20f * cruiseThrottle) else (0.18f + 0.25f * cruiseThrottle)) * boostLenMult * breath,
+            baseHalfW = radius * (if (isCenter) 0.068f else 0.084f) * (1f + 0.18f * speedFrac) * boostWidthMult,
             speedFrac = speedFrac,
             isAfterburner = isAfterburner,
             lowGraphics = lowGraphics,
@@ -1681,21 +1710,38 @@ object RiftPlayfieldEntityRenderer {
         }
       }
       else -> {
-        // Pulsar (1), Solaris (7), Eclipse (9), Rift Frame (10): Center main + upper/lower twin nozzles
+        // Pulsar (1), Solaris (7), Eclipse (9), Rift Frame (10): Aligned center main + twin flanking nozzles
+        val centerRootX = -radius * 0.62f
+        val wingRootX =
+          when (shipId) {
+            7 -> -radius * 0.54f
+            9 -> -radius * 0.58f
+            10 -> -radius * 0.55f
+            else -> -radius * 0.56f
+          }
+        val wingRootY =
+          when (shipId) {
+            7 -> 0.28f
+            9 -> 0.24f
+            10 -> 0.27f
+            else -> 0.26f
+          }
         for (nozzleIdx in 0..2) {
           val isCenter = nozzleIdx == 0
           val sideSign = if (nozzleIdx == 1) -1f else if (nozzleIdx == 2) 1f else 0f
-          val rootX = if (isCenter) -radius * 0.72f else -radius * 0.64f
-          val rootY = sideSign * radius * (if (shipId == 9) 0.32f else 0.35f)
           val breath =
-            if (isCenter) 0.95f + 0.05f * sin(tSec * 2.8f)
-            else 0.95f + 0.05f * sin(tSec * 3.0f + sideSign * 1.4f)
-          val baseLen = if (isCenter) radius * (0.44f + 0.56f * throttle) else radius * (0.30f + 0.42f * throttle)
-          val baseHalfW = if (isCenter) radius * (0.145f + 0.035f * speedFrac) else radius * (0.095f + 0.025f * speedFrac)
+            if (isCenter) 0.96f + 0.04f * sin(tSec * 2.6f)
+            else 0.96f + 0.04f * sin(tSec * 2.8f + sideSign * 1.4f)
+          val baseLen =
+            if (isCenter) radius * (0.21f + 0.29f * cruiseThrottle) * boostLenMult
+            else radius * (0.14f + 0.20f * cruiseThrottle) * boostLenMult
+          val baseHalfW =
+            if (isCenter) radius * (0.102f + 0.024f * speedFrac) * boostWidthMult
+            else radius * (0.066f + 0.018f * speedFrac) * boostWidthMult
           drawThrusterPlume(
             canvas = canvas,
-            rootX = rootX,
-            rootY = rootY,
+            rootX = if (isCenter) centerRootX else wingRootX,
+            rootY = sideSign * radius * wingRootY,
             plumeLen = baseLen * breath,
             baseHalfW = baseHalfW,
             speedFrac = speedFrac,

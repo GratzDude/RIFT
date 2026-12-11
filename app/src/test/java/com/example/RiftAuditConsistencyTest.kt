@@ -8048,7 +8048,7 @@ class RiftAuditConsistencyTest {
     // 2. FLIP maneuver constants & functional guards/cost/persistent cooldown/180-degree rotation
     assertEquals("FLIP_FLUX_COST must be 260.0f", 260.0f, RiftGameEngine.FLIP_FLUX_COST, 0.001f)
     assertEquals("FLIP_COOLDOWN_SEC must be 15.0f", 15.0f, RiftGameEngine.FLIP_COOLDOWN_SEC, 0.001f)
-    assertEquals("FLIP_DURATION_SEC must be 0.45f", 0.45f, RiftGameEngine.FLIP_DURATION_SEC, 0.001f)
+    assertTrue("FLIP_DURATION_SEC must be in 0.45f..0.55f", RiftGameEngine.FLIP_DURATION_SEC in 0.45f..0.55f)
 
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
@@ -8273,6 +8273,105 @@ class RiftAuditConsistencyTest {
     assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
     for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
       assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+  }
+
+  @Test
+  fun build289_true3dFlipPerspective_alignedThrusters_andVersionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 289",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 289,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. FLIP 0.50s 3D perspective turnaround constants, climb arc, and retro-brake separation
+    assertEquals("FLIP_FLUX_COST must be 260.0f", 260.0f, RiftGameEngine.FLIP_FLUX_COST, 0.001f)
+    assertEquals("FLIP_COOLDOWN_SEC must be 15.0f", 15.0f, RiftGameEngine.FLIP_COOLDOWN_SEC, 0.001f)
+    assertEquals("FLIP_DURATION_SEC must be 0.50f", 0.50f, RiftGameEngine.FLIP_DURATION_SEC, 0.001f)
+
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.walls.clear()
+    engine.anomalies.clear()
+    val ship = engine.localPlayer
+    ship.respawnTimer = 0f
+    ship.isInStasisBrig = false
+    ship.x = engine.arenaCenterX + 1800f
+    ship.y = engine.arenaCenterY
+    ship.inSafeZone = false
+    ship.flux = 600f
+    ship.flipCooldownSec = 0f
+    ship.flipActiveTimerSec = 0f
+    ship.angle = 0f
+    ship.vx = 280f
+    ship.vy = 0f
+
+    assertTrue("activateFlip must succeed outside Safe Zone", engine.activateFlip(ship))
+    engine.stepSimulation(0.25f) // Mid-apex of 0.50s 3D flip
+    assertTrue("Mid-flip flipClimbArc must peak cleanly near 1.0f", ship.flipClimbArc > 0.85f)
+    assertTrue("Mid-flip visualBankRoll must be elevated for 3D roll", ship.visualBankRoll > 0.85f)
+    repeat(6) { engine.stepSimulation(0.05f) }
+    assertEquals("Completed flip must reset flipClimbArc to 0", 0f, ship.flipClimbArc, 0.001f)
+    assertEquals("Completed flip must finish flipActiveTimerSec", 0f, ship.flipActiveTimerSec, 0.001f)
+
+    // Classic retro-brake stops cleanly without triggering a reverse jump
+    ship.vx = 240f
+    ship.vy = 0f
+    engine.engageManualBrake()
+    assertEquals("Retro-brake must halt vx cleanly", 0f, ship.vx, 0.001f)
+    assertEquals("Retro-brake must halt vy cleanly", 0f, ship.vy, 0.001f)
+
+    // 3. Zero-allocation true 3D tilt/roll/climb & aligned thruster rendering across all 8 ships on test Canvas
+    val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val hullBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = android.graphics.Canvas(surface)
+      val playableShipIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+      for (sid in playableShipIds) {
+        for (afterburner in booleanArrayOf(false, true)) {
+          for (lowGfx in booleanArrayOf(false, true)) {
+            com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+              canvas = canvas,
+              bmp = hullBmp,
+              cx = 128f,
+              cy = 128f,
+              headingRad = 0.30f * sid,
+              drawSize = 180f,
+              skinStyleOverride = sid % 6,
+              shipId = sid,
+              speedRatio = if (afterburner) 1.25f else 0.55f,
+              isAfterburner = afterburner,
+              isPhaseShieldActive = (sid == 9),
+              tSec = 1.8f + sid * 0.15f,
+              lowGraphics = lowGfx,
+              bankRoll = 1.05f,
+              climbArc = 0.92f,
+            )
+          }
+        }
+      }
+    } finally {
+      hullBmp.recycle()
+      surface.recycle()
     }
   }
 }

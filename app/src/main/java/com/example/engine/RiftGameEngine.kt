@@ -844,7 +844,7 @@ class RiftGameEngine(
     const val OVERCHARGE_DURATION_SEC = 15.0f
     const val OVERCHARGE_COOLDOWN_SEC = 45.0f
     const val FLIP_FLUX_COST = 260.0f
-    const val FLIP_DURATION_SEC = 0.45f
+    const val FLIP_DURATION_SEC = 0.50f
     const val FLIP_COOLDOWN_SEC = 15.0f
     const val AI_PERIPHERAL_SCAN_INTERVAL_SEC = 0.20f
     const val AI_PERIPHERAL_SECTOR_COUNT = 6
@@ -15612,18 +15612,20 @@ class RiftGameEngine(
       if (s.flipActiveTimerSec > 0f) {
         s.flipActiveTimerSec = max(0f, s.flipActiveTimerSec - rawDt)
         val flipProg = (1f - s.flipActiveTimerSec / FLIP_DURATION_SEC).coerceIn(0f, 1f)
-        val easedFlip = flipProg * flipProg * (3f - 2f * flipProg)
+        // Quintic S-curve concentrates heading inversion smoothly over the vertical 3D apex
+        // rather than spinning flat like a 2D turntable
+        val easedFlip = flipProg * flipProg * flipProg * (flipProg * (flipProg * 6f - 15f) + 10f)
         s.angle = s.flipStartAngle + (s.flipTargetAngle - s.flipStartAngle) * easedFlip
         s.prevHeadingForBank = s.angle
-        // Smooth 3D Immelmann half-loop climb-and-roll curve + arcing velocity projection
+        // Smooth 3D Immelmann half-loop climb, bank roll, and arcing momentum transfer
         val halfLoopArc = sin(flipProg * PI.toFloat())
-        val rollTwist = sin((flipProg * 1.15f).coerceIn(0f, 1f) * PI.toFloat())
+        val rollTwist = sin((flipProg * 1.12f).coerceIn(0f, 1f) * PI.toFloat())
         s.flipClimbArc = if (s.flipActiveTimerSec > 0f) halfLoopArc else 0f
-        s.visualBankRoll = (halfLoopArc * 0.85f + rollTwist * 0.40f).coerceIn(0f, 1.25f)
+        s.visualBankRoll = (halfLoopArc * 0.92f + rollTwist * 0.44f).coerceIn(0f, 1.35f)
         val baseExitSpeed = s.flipExitSpeed.coerceAtLeast(effectiveTopSpeed(s) * 0.78f)
-        val apexDip = 1f - 0.34f * halfLoopArc
+        val apexDip = 1f - 0.36f * halfLoopArc
         val arcSpeed = baseExitSpeed * apexDip
-        val latSweep = halfLoopArc * (baseExitSpeed * 0.22f)
+        val latSweep = halfLoopArc * (baseExitSpeed * 0.24f)
         val perpAngle = s.flipStartAngle + PI.toFloat() * 0.5f
         s.vx = cos(s.angle) * arcSpeed + cos(perpAngle) * latSweep
         s.vy = sin(s.angle) * arcSpeed + sin(perpAngle) * latSweep
