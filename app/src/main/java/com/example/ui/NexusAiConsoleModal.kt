@@ -30,7 +30,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -8810,6 +8809,7 @@ private fun OverwatchCircularGlassPromptOverlay(
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(true) }
         var closeupHeadingDeg by remember(ship.id) { mutableFloatStateOf(0f) }
+        var closeupPitchDeg by remember(ship.id) { mutableFloatStateOf(0f) }
         val closeupAnimTimeState = remember { mutableFloatStateOf(1.25f) }
         LaunchedEffect(isStaticHullCloseup, isHeadless) {
           if (isStaticHullCloseup && !isHeadless) {
@@ -8909,18 +8909,22 @@ private fun OverwatchCircularGlassPromptOverlay(
                     )
                   }
                   .pointerInput(ship.id, "closeup_drag_360") {
-                    detectHorizontalDragGestures(
+                    detectDragGestures(
                       onDragStart = { closeupDragActive = true },
                       onDragEnd = { closeupDragActive = false },
                       onDragCancel = { closeupDragActive = false },
                     ) { change, dragAmount ->
                       change.consume()
-                      closeupHeadingDeg = (closeupHeadingDeg + dragAmount * 0.65f) % 360f
+                      closeupHeadingDeg = (closeupHeadingDeg + dragAmount.x * 0.65f) % 360f
+                      closeupPitchDeg = (closeupPitchDeg - dragAmount.y * 0.65f) % 360f
                     }
                   }
                   .pointerInput(ship.id, "closeup_tap_duel") {
                     detectTapGestures(
-                      onDoubleTap = { closeupHeadingDeg = 0f },
+                      onDoubleTap = {
+                        closeupHeadingDeg = 0f
+                        closeupPitchDeg = 0f
+                      },
                       onTap = { if (!closeupDragActive) isStaticHullCloseup = false },
                     )
                   },
@@ -8955,6 +8959,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                       isPhaseShieldActive = false,
                       tSec = liveAnimSec,
                       bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.12f,
+                      pitchTiltDeg = closeupPitchDeg,
                     )
                   }
                 }

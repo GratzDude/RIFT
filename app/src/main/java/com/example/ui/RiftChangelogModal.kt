@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 289
+const val CURRENT_RIFT_BUILD_VERSION = 290
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 290,
+      versionTag = "v1.0.290 // BUILD #290",
+      releaseDate = "Dec 11, 2026",
+      headline = "True Vertical Immelmann FLIP, Sprite-Aligned Nozzle Thrusters & 360 Spherical Close-Up",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True Vertical Immelmann FLIP & Crisp Retro-Brake: Reworked the 260 Flux / 15-second cooldown FLIP maneuver into a pure vertical-plane Immelmann half-loop with inverted roll-out, steeper 3D vertical climb foreshortening, higher altitude lift, and deeper shadow separation—eliminating flat 2D turntable spin while keeping classic full-stop retro-brake behavior intact.",
+          "Sprite-Exact Rear Nozzle Thrusters & Clean Nested Rift Core: Re-anchored every starfighter's rear thruster plumes directly onto its real exhaust nozzle bells across all 8 hulls (removing phantom center flames on twin- and quad-nozzle hulls), with sleek cruise flames that expand cleanly on Afterburner and a calm, seizure-safe central Rift Core nested cleanly inside each hull's reactor collar.",
+          "360-Degree Spherical Hangar Close-Up Inspection: Upgraded the Hangar ship close-up to full multi-axis spherical drag rotation (both horizontal turn and vertical 360-degree pitch tilt, double-tap to reset) while keeping live hull animations continuous across Ship Skin switches with zero per-frame allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 289,
       versionTag = "v1.0.289 // BUILD #289",
       releaseDate = "Dec 11, 2026",
       headline = "True 3D Perspective Turn & FLIP Motion, Aligned Thruster Plumes & Calm Rift Core",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "3D PERSPECTIVE FLIP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "True 3D Perspective Turn & Immelmann FLIP: Upgraded the 260 Flux / 15-second cooldown FLIP maneuver to a smooth 0.50-second 3D perspective turnaround with real 3D camera roll, pitch foreshortening, altitude lift, and projected shadow separation while keeping classic retro-brake stops intact.",

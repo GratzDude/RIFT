@@ -15612,23 +15612,33 @@ class RiftGameEngine(
       if (s.flipActiveTimerSec > 0f) {
         s.flipActiveTimerSec = max(0f, s.flipActiveTimerSec - rawDt)
         val flipProg = (1f - s.flipActiveTimerSec / FLIP_DURATION_SEC).coerceIn(0f, 1f)
-        // Quintic S-curve concentrates heading inversion smoothly over the vertical 3D apex
-        // rather than spinning flat like a 2D turntable
-        val easedFlip = flipProg * flipProg * flipProg * (flipProg * (flipProg * 6f - 15f) + 10f)
-        s.angle = s.flipStartAngle + (s.flipTargetAngle - s.flipStartAngle) * easedFlip
+        // True vertical Immelmann half-loop (0..PI pitch arc) + inverted roll-out:
+        // Hold ground-plane heading along flipStartAngle while climbing vertically (0..0.5),
+        // then invert cleanly over the vertical apex (>= 0.5) to flipTargetAngle with zero 2D turntable yaw.
+        val loopTheta = flipProg * PI.toFloat()
+        val halfLoopArc = sin(loopTheta)
+        s.angle = if (flipProg >= 0.5f) s.flipTargetAngle else s.flipStartAngle
         s.prevHeadingForBank = s.angle
-        // Smooth 3D Immelmann half-loop climb, bank roll, and arcing momentum transfer
-        val halfLoopArc = sin(flipProg * PI.toFloat())
-        val rollTwist = sin((flipProg * 1.12f).coerceIn(0f, 1f) * PI.toFloat())
         s.flipClimbArc = if (s.flipActiveTimerSec > 0f) halfLoopArc else 0f
-        s.visualBankRoll = (halfLoopArc * 0.92f + rollTwist * 0.44f).coerceIn(0f, 1.35f)
+        // Immelmann half-roll builds into the vertical apex and rolls back upright through exit
+        val rollOutCurve =
+          if (flipProg > 0.32f) {
+            sin(((flipProg - 0.32f) / 0.68f).coerceIn(0f, 1f) * PI.toFloat())
+          } else {
+            0f
+          }
+        s.visualBankRoll =
+          if (s.flipActiveTimerSec > 0f) {
+            (halfLoopArc * 0.95f + rollOutCurve * 0.50f).coerceIn(0f, 1.45f)
+          } else {
+            0f
+          }
+        // Pure vertical-plane velocity projection: cos(loopTheta) climbs cleanly to 0 at apex
+        // and accelerates straight out along flipTargetAngle with zero sideways drift
         val baseExitSpeed = s.flipExitSpeed.coerceAtLeast(effectiveTopSpeed(s) * 0.78f)
-        val apexDip = 1f - 0.36f * halfLoopArc
-        val arcSpeed = baseExitSpeed * apexDip
-        val latSweep = halfLoopArc * (baseExitSpeed * 0.24f)
-        val perpAngle = s.flipStartAngle + PI.toFloat() * 0.5f
-        s.vx = cos(s.angle) * arcSpeed + cos(perpAngle) * latSweep
-        s.vy = sin(s.angle) * arcSpeed + sin(perpAngle) * latSweep
+        val groundSignedSpeed = baseExitSpeed * cos(loopTheta)
+        s.vx = cos(s.flipStartAngle) * groundSignedSpeed
+        s.vy = sin(s.flipStartAngle) * groundSignedSpeed
       } else if (s.flipClimbArc > 0f) {
         s.flipClimbArc = 0f
       }
