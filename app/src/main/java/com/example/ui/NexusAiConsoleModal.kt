@@ -8877,6 +8877,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 }
               }
             }
+            var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
               (maxHeight * if (isTabletDeck) 0.46f else 0.44f).coerceIn(132.dp, if (isTabletDeck) 198.dp else 168.dp)
             Box(
@@ -8906,13 +8907,20 @@ private fun OverwatchCircularGlassPromptOverlay(
                     )
                   }
                   .pointerInput(ship.id, "closeup_drag_360") {
-                    detectHorizontalDragGestures { change, dragAmount ->
+                    detectHorizontalDragGestures(
+                      onDragStart = { closeupDragActive = true },
+                      onDragEnd = { closeupDragActive = false },
+                      onDragCancel = { closeupDragActive = false },
+                    ) { change, dragAmount ->
                       change.consume()
                       closeupHeadingDeg = (closeupHeadingDeg + dragAmount * 0.65f) % 360f
                     }
                   }
                   .pointerInput(ship.id, "closeup_tap_duel") {
-                    detectTapGestures { isStaticHullCloseup = false }
+                    detectTapGestures(
+                      onDoubleTap = { closeupHeadingDeg = 0f },
+                      onTap = { if (!closeupDragActive) isStaticHullCloseup = false },
+                    )
                   },
             ) {
               Column(

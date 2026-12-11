@@ -305,6 +305,7 @@ data class ShipEntity(
   var flipStartAngle: Float = 0f,
   var flipTargetAngle: Float = 0f,
   var flipExitSpeed: Float = 0f,
+  var flipClimbArc: Float = 0f,
   var sniperOverchargeReady: Boolean = false, // Viper / Phase Dash overcharges next rail shot (+35% vel & dmg)
   var isCloaked: Boolean = false, // Disruptor / Cloak+EMP stealth cloak (36 Flux/s drain, hides ship & minimap dot)
   var rocketBoostTimer: Float = 0f, // 3.0s Hyper Surge boost (1.65x max speed at 0 Flux)
@@ -7070,6 +7071,7 @@ class RiftGameEngine(
     ship.flipCooldownSec = FLIP_COOLDOWN_SEC
     ship.flipStartAngle = ship.angle
     ship.flipTargetAngle = ship.angle + PI.toFloat()
+    ship.flipClimbArc = 0f
     if (ship.isLocalPlayer) {
       autoBraking = false
     }
@@ -7077,7 +7079,7 @@ class RiftGameEngine(
     val targetExitSpeed = max(entrySpeed * 0.90f, effectiveTopSpeed(ship) * 0.82f)
     ship.flipExitSpeed = targetExitSpeed
     // Launch smoothly forward into the 3D Immelmann climb instead of popping instantaneously in reverse
-    val launchSpeed = max(entrySpeed, targetExitSpeed * 0.65f)
+    val launchSpeed = max(entrySpeed * 0.92f, targetExitSpeed * 0.68f)
     ship.vx = cos(ship.flipStartAngle) * launchSpeed
     ship.vy = sin(ship.flipStartAngle) * launchSpeed
     shockwaves.add(ShockwaveEntity(ship.x, ship.y, 14f, 108f, Color.parseColor("#38BDF8")))
@@ -7100,6 +7102,7 @@ class RiftGameEngine(
     if (localPlayer.respawnTimer > 0f) return
     val speed = hypot(localPlayer.vx, localPlayer.vy)
     localPlayer.flipActiveTimerSec = 0f
+    localPlayer.flipClimbArc = 0f
     localPlayer.vx = 0f
     localPlayer.vy = 0f
     autoBraking = false
@@ -10925,6 +10928,7 @@ class RiftGameEngine(
       target.isCloaked = false
       target.overchargeActiveTimerSec = 0f
       target.flipActiveTimerSec = 0f
+      target.flipClimbArc = 0f
       target.sniperOverchargeReady = false
       target.rocketBoostTimer = 0f
       target.phaseDashTimer = 0f
@@ -12023,6 +12027,7 @@ class RiftGameEngine(
     target.isCloaked = false
     target.overchargeActiveTimerSec = 0f
     target.flipActiveTimerSec = 0f
+    target.flipClimbArc = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -12124,6 +12129,7 @@ class RiftGameEngine(
     target.isCloaked = false
     target.overchargeActiveTimerSec = 0f
     target.flipActiveTimerSec = 0f
+    target.flipClimbArc = 0f
     target.sniperOverchargeReady = false
     target.rocketBoostTimer = 0f
     target.phaseDashTimer = 0f
@@ -14492,6 +14498,7 @@ class RiftGameEngine(
       if (autoBraking) {
         if (localPlayer.flipActiveTimerSec > 0f) {
           localPlayer.flipActiveTimerSec = 0f
+          localPlayer.flipClimbArc = 0f
         }
         val brakeDamping = RiftCalibrationState.retroBrakeDamping.toDouble().pow(dt.toDouble()).toFloat()
         localPlayer.vx *= brakeDamping
@@ -14935,6 +14942,7 @@ class RiftGameEngine(
           s.sniperOverchargeReady = false
           s.overchargeActiveTimerSec = 0f
           s.flipActiveTimerSec = 0f
+          s.flipClimbArc = 0f
           s.isCloaked = false
           s.rocketBoostTimer = 0f
           s.phaseDashTimer = 0f
@@ -15610,14 +15618,17 @@ class RiftGameEngine(
         // Smooth 3D Immelmann half-loop climb-and-roll curve + arcing velocity projection
         val halfLoopArc = sin(flipProg * PI.toFloat())
         val rollTwist = sin((flipProg * 1.15f).coerceIn(0f, 1f) * PI.toFloat())
-        s.visualBankRoll = (halfLoopArc * 0.85f + rollTwist * 0.45f).coerceIn(0f, 1.25f)
+        s.flipClimbArc = if (s.flipActiveTimerSec > 0f) halfLoopArc else 0f
+        s.visualBankRoll = (halfLoopArc * 0.85f + rollTwist * 0.40f).coerceIn(0f, 1.25f)
         val baseExitSpeed = s.flipExitSpeed.coerceAtLeast(effectiveTopSpeed(s) * 0.78f)
-        val apexDip = 1f - 0.36f * halfLoopArc
+        val apexDip = 1f - 0.34f * halfLoopArc
         val arcSpeed = baseExitSpeed * apexDip
-        val latSweep = halfLoopArc * (baseExitSpeed * 0.24f)
+        val latSweep = halfLoopArc * (baseExitSpeed * 0.22f)
         val perpAngle = s.flipStartAngle + PI.toFloat() * 0.5f
         s.vx = cos(s.angle) * arcSpeed + cos(perpAngle) * latSweep
         s.vy = sin(s.angle) * arcSpeed + sin(perpAngle) * latSweep
+      } else if (s.flipClimbArc > 0f) {
+        s.flipClimbArc = 0f
       }
 
       // Collect 89%-Ship-Size Glowing Buff Pickups (Core 20-Crate Pool 0..19 + Custom AI-Forged Buffs 20+)

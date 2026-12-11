@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 284
+const val CURRENT_RIFT_BUILD_VERSION = 285
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 285,
+      versionTag = "v1.0.285 // BUILD #285",
+      releaseDate = "Dec 11, 2026",
+      headline = "Seizure-Safe Calm Ship Hulls, Fluid Core/Accent/Lightning FX, 3D Immelmann FLIP & Close-Up Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Seizure-Safe Calm Hulls & Shield Transitions: Eliminated rapid high-frequency strobing and sharp brightness flickers across all eight ships, thruster plumes, the Hex Emergence Shield fade-out, proximity mines, and wing lightning, keeping hulls calm and steady with only slow gentle breathing.",
+          "Lively Swirling Rift Cores & Fluid Rift/Flux Lightning: Focused live ship motion into smooth counter-rotating central Rift Core rings, steady hull accent channels, and graceful traveling-wave Rift and Flux lightning arcs across all eight playable hulls and all five Ship Skins with zero per-frame allocations.",
+          "3D Immelmann FLIP Elevation, Retro Brake & Drag-Safe 360-Degree Close-Up: Added explicit half-loop climb tracking for the 260 Flux / 15-second cooldown Immelmann FLIP alongside classic retro-brake stops, and guarded Hangar 360-degree ship rotation against accidental taps while keeping the target hull label-free.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 284,
       versionTag = "v1.0.284 // BUILD #284",
       releaseDate = "Dec 10, 2026",
       headline = "Retro Brake Restoration, 3D Immelmann FLIP Arc, Clean Ship Close-Up & Target Label Cleanup",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "IMMELMANN & CLOSE-UP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Classic Retro Brake & True 3D Immelmann FLIP Arc: Restored crisp retro-brake momentum control independent of FLIP, and upgraded the 260 Flux / 15-second cooldown FLIP maneuver into a smooth 3D Immelmann half-loop that climbs, rolls, and arcs gracefully into reverse instead of snapping backwards instantaneously.",
