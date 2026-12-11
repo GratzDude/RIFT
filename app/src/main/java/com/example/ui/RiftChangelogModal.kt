@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 290
+const val CURRENT_RIFT_BUILD_VERSION = 291
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 291,
+      versionTag = "v1.0.291 // BUILD #291",
+      releaseDate = "Dec 11, 2026",
+      headline = "New Colorful Lightning & Rift Core Ship Sprites, Multi-Tone Skins & Zero Core Overlays",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "New Colorful Lightning & Rift Core Ship Sprites: Wired all 8 upgraded high-detail starfighter sprites at full crispness in High Graphics mode without blur halos or single-color washes, while keeping Low Graphics mode falling back cleanly to procedural hulls.",
+          "4-Role Multi-Tone Ship Skin Mapping & Instant Cache Refresh: Upgraded Ship Skins 1 through 5 to preserve each ship's glowing central Rift Core and crisp dark panel seams while remapping gunmetal armor, primary plates, contrasting bevels, and neon lightning arcs into distinct multi-tone palettes and flushing sprite caches on every visual or skin update.",
+          "Unobstructed Rift Core & Aligned Rear Nozzles: Removed opaque dark circles and line overlays from the central Rift Core, nose, and wings—keeping only a subtle, seizure-safe calm breathing core glow paired with rear exhaust plumes anchored cleanly to every new hull's engine nozzles.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 290,
       versionTag = "v1.0.290 // BUILD #290",
       releaseDate = "Dec 11, 2026",
       headline = "True Vertical Immelmann FLIP, Sprite-Aligned Nozzle Thrusters & 360 Spherical Close-Up",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "VERTICAL IMMELMANN",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "True Vertical Immelmann FLIP & Crisp Retro-Brake: Reworked the 260 Flux / 15-second cooldown FLIP maneuver into a pure vertical-plane Immelmann half-loop with inverted roll-out, steeper 3D vertical climb foreshortening, higher altitude lift, and deeper shadow separation—eliminating flat 2D turntable spin while keeping classic full-stop retro-brake behavior intact.",

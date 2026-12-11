@@ -244,7 +244,6 @@ object RiftPlayfieldEntityRenderer {
       strokeJoin = Paint.Join.ROUND
     }
   private val pulsarPlumePath = Path()
-  private val pulsarArcPath = Path()
   private val pulsarRect = RectF()
 
   private val stasisContainmentShaderPool: Array<Any?> =
@@ -1606,28 +1605,28 @@ object RiftPlayfieldEntityRenderer {
     val boostLenMult = if (isAfterburner) 1.85f else 1.0f
     val boostWidthMult = if (isAfterburner) 1.26f else 1.0f
 
-    // Resolve hull-native & skin-harmonized palette colors (zero allocations)
+    // Resolve hull-native & skin-harmonized thruster/core glow colors (zero allocations)
     val nativeOuterCol =
       when (shipId) {
-        4 -> COL_ORANGE_DEEP
-        5 -> COL_ORANGE_DEEP
-        6 -> COL_VIOLET
-        7 -> COL_EMERALD
-        8 -> COL_CYAN
+        4 -> COL_VIOLET
+        5 -> COL_CYAN
+        6 -> COL_ORANGE_DEEP
+        7 -> COL_SKY
+        8 -> COL_SKY
         9 -> COL_VIOLET
         10 -> COL_SKY
-        else -> if (isAfterburner) COL_SKY else 0xFF00C8E8.toInt()
+        else -> if (isAfterburner) COL_SKY else COL_ORANGE_DEEP
       }
     val nativeMidCol =
       when (shipId) {
-        4 -> COL_GOLD
-        5 -> COL_GOLD
-        6 -> COL_MAGENTA
+        4 -> COL_MAGENTA
+        5 -> COL_CYAN
+        6 -> COL_GOLD
         7 -> COL_CYAN
-        8 -> COL_CYAN
+        8 -> COL_GOLD
         9 -> COL_MAGENTA
         10 -> COL_CYAN
-        else -> COL_CYAN
+        else -> COL_GOLD
       }
     val effectiveOuterCol =
       if (skinStyle in 1..5) wingDeepColors[skinStyle - 1] else nativeOuterCol
@@ -1641,186 +1640,23 @@ object RiftPlayfieldEntityRenderer {
     val midG = (effectiveMidCol ushr 8) and 0xFF
     val midB = effectiveMidCol and 0xFF
 
-    // 1. Sprite-Exact Aligned Rear Exhaust Plumes (-X) anchored to each hull's actual exhaust bells
-    //    (matched to RiftSpriteBaker.shipSlugForId sprite geometry; sleek at cruise, expanding cleanly
-    //    on Afterburner, with calm slow breathing only — zero phantom center trails or strobing)
+    // 1. Sprite-Exact Aligned Rear Exhaust Plumes (-X) anchored to each new ship_*_3d.webp sprite's
+    //    actual exhaust nozzles (sleek at cruise, expanding cleanly on Afterburner, calm slow breathing only)
     val mainPlumeBase = radius * (0.16f + 0.24f * cruiseThrottle) * boostLenMult
-    val auxPlumeBase = radius * (0.11f + 0.16f * cruiseThrottle) * boostLenMult
-    when (shipId) {
-      1 -> {
-        // Pulsar (ship_pulsar_3d): Twin rear main nozzles flanking solid center tail spine
-        for (i in 0..1) {
-          val side = if (i == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.5f + side * 1.3f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = -radius * 0.68f,
-            rootY = side * radius * 0.175f,
-            plumeLen = mainPlumeBase * breath,
-            baseHalfW = radius * (0.076f + 0.018f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      4 -> {
-        // Quasar (ship_rift_frame_3d): Quad rear nozzles (twin broad main + twin flanking outer bells)
-        for (i in 0..3) {
-          val isMain = i < 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.5f + side * 1.2f + i * 0.6f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = if (isMain) -radius * 0.75f else -radius * 0.65f,
-            rootY = side * radius * (if (isMain) 0.255f else 0.455f),
-            plumeLen = (if (isMain) mainPlumeBase * 1.04f else auxPlumeBase * 0.86f) * breath,
-            baseHalfW = radius * (if (isMain) 0.088f else 0.050f) * (1f + 0.16f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      5 -> {
-        // Orion (ship_eclipse_3d): Twin primary + twin adjacent auxiliary (+ twin swept-wing tips on high gfx)
-        val count = if (lowGraphics) 4 else 6
-        for (i in 0 until count) {
-          val tier = i / 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.4f + tier * 0.7f)
-          val nx = when (tier) {
-            0 -> -radius * 0.68f
-            1 -> -radius * 0.65f
-            else -> -radius * 0.35f
-          }
-          val ny = side * radius * when (tier) {
-            0 -> 0.155f
-            1 -> 0.248f
-            else -> 0.625f
-          }
-          val len = when (tier) {
-            0 -> mainPlumeBase
-            1 -> auxPlumeBase * 0.85f
-            else -> auxPlumeBase * 0.68f
-          } * breath
-          val halfW = radius * when (tier) {
-            0 -> 0.076f
-            1 -> 0.040f
-            else -> 0.032f
-          } * (1f + 0.16f * speedFrac) * boostWidthMult
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = nx,
-            rootY = ny,
-            plumeLen = len,
-            baseHalfW = halfW,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      6 -> {
-        // Umbra (ship_orion_3d): Twin sleek stealth nozzles flanking armored rear cap
-        for (i in 0..1) {
-          val side = if (i == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.5f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = -radius * 0.67f,
-            rootY = side * radius * 0.168f,
-            plumeLen = mainPlumeBase * breath,
-            baseHalfW = radius * (0.074f + 0.018f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      7 -> {
-        // Solaris (ship_umbra_3d): Clustered emerald nozzles (3 per side; 2 primary pairs on low gfx)
-        val count = if (lowGraphics) 4 else 6
-        for (i in 0 until count) {
-          val tier = i / 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.5f + side * 1.3f + tier * 0.6f)
-          val nx = when (tier) {
-            0 -> -radius * 0.76f
-            1 -> -radius * 0.74f
-            else -> -radius * 0.68f
-          }
-          val ny = side * radius * when (tier) {
-            0 -> 0.238f
-            1 -> 0.148f
-            else -> 0.312f
-          }
-          val len = when (tier) {
-            0 -> mainPlumeBase * 0.94f
-            1 -> auxPlumeBase * 0.96f
-            else -> auxPlumeBase * 0.76f
-          } * breath
-          val halfW = radius * when (tier) {
-            0 -> 0.056f
-            1 -> 0.048f
-            else -> 0.038f
-          } * (1f + 0.16f * speedFrac) * boostWidthMult
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = nx,
-            rootY = ny,
-            plumeLen = len,
-            baseHalfW = halfW,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      8 -> {
-        // Manta (ship_solaris_3d): Recessed center tail exhaust + twin outboard pods (+ inner pair on high gfx)
-        val centerBreath = 0.96f + 0.04f * sin(tSec * 2.5f)
+    val auxPlumeBase = radius * (0.12f + 0.18f * cruiseThrottle) * boostLenMult
+    if (shipId == 1) {
+      // Pulsar (ship_pulsar_3d): 4 rear nozzles — twin inner main + twin outboard wing-pod engines
+      val nozzleCount = if (lowGraphics) 2 else 4
+      for (i in 0 until nozzleCount) {
+        val isInner = i < 2
+        val side = if (i % 2 == 0) -1f else 1f
+        val breath = 0.96f + 0.04f * sin(tSec * 2.4f + side * 1.3f + i * 0.6f)
         drawThrusterPlume(
           canvas = canvas,
-          rootX = -radius * 0.63f,
-          rootY = 0f,
-          plumeLen = auxPlumeBase * 0.92f * centerBreath,
-          baseHalfW = radius * (0.044f + 0.012f * speedFrac) * boostWidthMult,
+          rootX = if (isInner) -radius * 0.68f else -radius * 0.45f,
+          rootY = side * radius * (if (isInner) 0.165f else 0.535f),
+          plumeLen = (if (isInner) mainPlumeBase else auxPlumeBase * 0.94f) * breath,
+          baseHalfW = radius * (if (isInner) 0.068f else 0.062f) * (1f + 0.16f * speedFrac) * boostWidthMult,
           speedFrac = speedFrac,
           isAfterburner = isAfterburner,
           lowGraphics = lowGraphics,
@@ -1832,190 +1668,120 @@ object RiftPlayfieldEntityRenderer {
           midG = midG,
           midB = midB,
         )
-        val wingCount = if (lowGraphics) 2 else 4
-        for (i in 0 until wingCount) {
-          val isPod = i < 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.4f + i * 0.5f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = if (isPod) -radius * 0.48f else -radius * 0.49f,
-            rootY = side * radius * (if (isPod) 0.315f else 0.155f),
-            plumeLen = (if (isPod) mainPlumeBase * 0.92f else auxPlumeBase * 0.78f) * breath,
-            baseHalfW = radius * (if (isPod) 0.064f else 0.044f) * (1f + 0.16f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
+      }
+    } else {
+      // Hulls 4..10 (new colorful lightning + Rift Core sprites): Exact tri-thruster array (center + twin flanking)
+      val centerRootX: Float
+      val sideRootX: Float
+      val sideRootY: Float
+      val centerHalfW: Float
+      val sideHalfW: Float
+      when (shipId) {
+        4 -> { // Quasar (ship_rift_frame_3d): Crescent tri-thruster
+          centerRootX = -radius * 0.82f
+          sideRootX = -radius * 0.74f
+          sideRootY = 0.185f
+          centerHalfW = 0.070f
+          sideHalfW = 0.058f
+        }
+        5 -> { // Orion (ship_eclipse_3d): Swept-wing tri-thruster
+          centerRootX = -radius * 0.62f
+          sideRootX = -radius * 0.62f
+          sideRootY = 0.178f
+          centerHalfW = 0.056f
+          sideHalfW = 0.060f
+        }
+        6 -> { // Umbra (ship_orion_3d): Heavy armored tri-thruster
+          centerRootX = -radius * 0.81f
+          sideRootX = -radius * 0.74f
+          sideRootY = 0.242f
+          centerHalfW = 0.078f
+          sideHalfW = 0.068f
+        }
+        7 -> { // Solaris (ship_umbra_3d): Forward-swept tri-thruster
+          centerRootX = -radius * 0.72f
+          sideRootX = -radius * 0.67f
+          sideRootY = 0.188f
+          centerHalfW = 0.066f
+          sideHalfW = 0.060f
+        }
+        8 -> { // Manta (ship_solaris_3d): Crimson/teal tri-thruster
+          centerRootX = -radius * 0.74f
+          sideRootX = -radius * 0.72f
+          sideRootY = 0.198f
+          centerHalfW = 0.064f
+          sideHalfW = 0.064f
+        }
+        9 -> { // Eclipse (ship_quasar_3d): Violet stealth tri-thruster
+          centerRootX = -radius * 0.69f
+          sideRootX = -radius * 0.72f
+          sideRootY = 0.175f
+          centerHalfW = 0.056f
+          sideHalfW = 0.062f
+        }
+        else -> { // Rift Frame (ship_manta_3d, shipId == 10): Gold/blue interceptor tri-thruster
+          centerRootX = -radius * 0.70f
+          sideRootX = -radius * 0.74f
+          sideRootY = 0.182f
+          centerHalfW = 0.056f
+          sideHalfW = 0.066f
         }
       }
-      9 -> {
-        // Eclipse (ship_quasar_3d): Quad rear gravimetric nozzles (twin primary + twin outboard)
-        for (i in 0..3) {
-          val isMain = i < 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.6f + side * 1.3f + i * 0.5f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = if (isMain) -radius * 0.74f else -radius * 0.70f,
-            rootY = side * radius * (if (isMain) 0.155f else 0.285f),
-            plumeLen = (if (isMain) mainPlumeBase else auxPlumeBase * 0.84f) * breath,
-            baseHalfW = radius * (if (isMain) 0.072f else 0.046f) * (1f + 0.16f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
-      }
-      else -> {
-        // Rift Frame (ship_manta_3d, shipId == 10): Quad rear nozzles (twin primary + twin outer flanking)
-        for (i in 0..3) {
-          val isMain = i < 2
-          val side = if (i % 2 == 0) -1f else 1f
-          val breath = 0.96f + 0.04f * sin(tSec * 2.5f + side * 1.4f + i * 0.5f)
-          drawThrusterPlume(
-            canvas = canvas,
-            rootX = if (isMain) -radius * 0.65f else -radius * 0.57f,
-            rootY = side * radius * (if (isMain) 0.165f else 0.285f),
-            plumeLen = (if (isMain) mainPlumeBase else auxPlumeBase * 0.84f) * breath,
-            baseHalfW = radius * (if (isMain) 0.070f else 0.044f) * (1f + 0.16f * speedFrac) * boostWidthMult,
-            speedFrac = speedFrac,
-            isAfterburner = isAfterburner,
-            lowGraphics = lowGraphics,
-            clampedAlpha = clampedAlpha,
-            outerR = outR,
-            outerG = outG,
-            outerB = outB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-          )
-        }
+      for (nozzleIdx in 0..2) {
+        val isCenter = nozzleIdx == 0
+        val sideSign = if (nozzleIdx == 1) -1f else if (nozzleIdx == 2) 1f else 0f
+        val breath =
+          if (isCenter) 0.96f + 0.04f * sin(tSec * 2.4f)
+          else 0.96f + 0.04f * sin(tSec * 2.6f + sideSign * 1.4f)
+        drawThrusterPlume(
+          canvas = canvas,
+          rootX = if (isCenter) centerRootX else sideRootX,
+          rootY = sideSign * radius * sideRootY,
+          plumeLen = (if (isCenter) mainPlumeBase else auxPlumeBase * 0.96f) * breath,
+          baseHalfW = radius * (if (isCenter) centerHalfW else sideHalfW) * (1f + 0.16f * speedFrac) * boostWidthMult,
+          speedFrac = speedFrac,
+          isAfterburner = isAfterburner,
+          lowGraphics = lowGraphics,
+          clampedAlpha = clampedAlpha,
+          outerR = outR,
+          outerG = outG,
+          outerB = outB,
+          midR = midR,
+          midG = midG,
+          midB = midB,
+        )
       }
     }
 
-    // 2. Clean Layered Animated Central Rift Core at (0f, 0f) — neatly nested inside each hull's
-    //    core collar with deep dark center, smooth counter-rotating vortex bands, and calm breathing
+    // 2. Subtle, Calm Translucent Core Breathing Glow ONLY — zero opaque circles and zero overlay
+    //    lines/crossbars over the central Rift Core, nose, or wings so each ship's painted Rift Core
+    //    and lightning arcs shine through 100% unobstructed (strictly seizure-safe slow breathing)
     val coreBoost =
       when {
-        isPhaseShieldActive && isAfterburner -> 1.36f
-        isPhaseShieldActive -> 1.26f
-        isAfterburner -> 1.16f
+        isPhaseShieldActive && isAfterburner -> 1.28f
+        isPhaseShieldActive -> 1.22f
+        isAfterburner -> 1.12f
         else -> 1.0f
       }
-    val corePulse = 0.94f + 0.06f * sin(tSec * 2.0f + shipId * 0.6f)
-    val coreR = radius * (0.168f + 0.008f * sin(tSec * 1.8f + shipId * 0.4f))
+    val coreBreath = 0.78f + 0.22f * (0.5f + 0.5f * sin(tSec * 1.8f + shipId * 0.55f))
+    val coreR = radius * (0.185f + 0.006f * sin(tSec * 1.6f + shipId * 0.4f))
 
     val rimR = if (isPhaseShieldActive) 192 else midR
     val rimG = if (isPhaseShieldActive) 132 else midG
     val rimB = if (isPhaseShieldActive) 252 else midB
-    val highlightR = ((rimR + 255) / 2).coerceIn(0, 255)
-    val highlightG = ((rimG + 255) / 2).coerceIn(0, 255)
-    val highlightB = ((rimB + 255) / 2).coerceIn(0, 255)
 
-    // Layer A: Recessed deep dark Rift Core center so animated vortex bands read cleanly over any skin
-    pulsarFillPaint.color = Color.argb((226f * clampedAlpha).roundToInt().coerceIn(0, 255), 3, 7, 18)
-    canvas.drawCircle(0f, 0f, coreR * 0.86f, pulsarFillPaint)
-    pulsarFillPaint.color = Color.argb((246f * clampedAlpha).roundToInt().coerceIn(0, 255), 1, 3, 10)
-    canvas.drawCircle(0f, 0f, coreR * 0.54f, pulsarFillPaint)
-
-    if (lowGraphics) {
-      val ringAlpha = (160f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarStrokePaint.strokeWidth = (radius * 0.044f).coerceAtLeast(1.3f)
-      pulsarStrokePaint.color = Color.argb(ringAlpha, rimR, rimG, rimB)
-      canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
-
-      val arcR = coreR * 0.72f
-      pulsarRect.set(-arcR, -arcR, arcR, arcR)
-      val cwDeg = (tSec * 116f + shipId * 37f) % 360f
-      pulsarStrokePaint.strokeWidth = (radius * 0.032f).coerceAtLeast(1.1f)
-      pulsarStrokePaint.color = Color.argb((185f * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255), highlightR, highlightG, highlightB)
-      canvas.drawArc(pulsarRect, cwDeg, 104f, false, pulsarStrokePaint)
-      canvas.drawArc(pulsarRect, cwDeg + 180f, 104f, false, pulsarStrokePaint)
-      return
+    if (!lowGraphics) {
+      // Soft translucent ambient corona hugging the central core rim (never opaque)
+      val outerGlowAlpha = (32f * coreBoost * coreBreath * clampedAlpha).roundToInt().coerceIn(0, 80)
+      pulsarFillPaint.color = Color.argb(outerGlowAlpha, outR, outG, outB)
+      canvas.drawCircle(0f, 0f, coreR * 1.26f, pulsarFillPaint)
     }
 
-    // Layer B: Soft calm breathing ambient corona hugging the central core rim (no heavy hull washout)
-    val haloAlpha = (54f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    pulsarFillPaint.color = Color.argb(haloAlpha, outR, outG, outB)
-    canvas.drawCircle(0f, 0f, coreR * 1.32f, pulsarFillPaint)
-
-    // Layer C: Crisp outer Rift Core containment ring
-    val ringAlpha = (146f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    pulsarStrokePaint.strokeWidth = (radius * 0.038f).coerceAtLeast(1.2f)
-    pulsarStrokePaint.color = Color.argb(ringAlpha, rimR, rimG, rimB)
-    canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
-
-    // Layer D: Smooth counter-rotating outer vortex band (CW)
-    val outerArcR = coreR * 1.08f
-    pulsarRect.set(-outerArcR, -outerArcR, outerArcR, outerArcR)
-    val cwDeg = (tSec * 116f + shipId * 37f) % 360f
-    val outerBandAlpha = (178f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    pulsarStrokePaint.strokeWidth = (radius * 0.044f).coerceAtLeast(1.4f)
-    pulsarStrokePaint.color =
-      if (shipId == 1 && skinStyle == 0 && !isPhaseShieldActive) Color.argb(outerBandAlpha, 192, 132, 252)
-      else Color.argb(outerBandAlpha, outR, outG, outB)
-    canvas.drawArc(pulsarRect, cwDeg, 104f, false, pulsarStrokePaint)
-    canvas.drawArc(pulsarRect, cwDeg + 180f, 104f, false, pulsarStrokePaint)
-
-    val outerHighlightAlpha = (196f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    // Delicate translucent core-collar shimmer ring framing the painted Rift Core aperture
+    val rimGlowAlpha = (62f * coreBoost * coreBreath * clampedAlpha).roundToInt().coerceIn(0, 128)
     pulsarStrokePaint.strokeWidth = (radius * 0.022f).coerceAtLeast(1.0f)
-    pulsarStrokePaint.color = Color.argb(outerHighlightAlpha, rimR, rimG, rimB)
-    canvas.drawArc(pulsarRect, cwDeg + 18f, 62f, false, pulsarStrokePaint)
-    canvas.drawArc(pulsarRect, cwDeg + 198f, 62f, false, pulsarStrokePaint)
-
-    // Layer E: Smooth counter-rotating inner vortex band (CCW) framing the dark center
-    val innerArcR = coreR * 0.72f
-    pulsarRect.set(-innerArcR, -innerArcR, innerArcR, innerArcR)
-    val ccwDeg = (-tSec * 158f - shipId * 29f) % 360f
-    val innerBandAlpha = (204f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    pulsarStrokePaint.strokeWidth = (radius * 0.034f).coerceAtLeast(1.2f)
-    pulsarStrokePaint.color = Color.argb(innerBandAlpha, rimR, rimG, rimB)
-    canvas.drawArc(pulsarRect, ccwDeg, 112f, false, pulsarStrokePaint)
-    canvas.drawArc(pulsarRect, ccwDeg + 180f, 112f, false, pulsarStrokePaint)
-
-    // Layer F: Curved inner vortex filaments hugging the dark core aperture (strictly inside coreR)
-    val vortexPhaseRad = (tSec * 2.1f + shipId * 0.7f)
-    val spiralAlpha = (176f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    pulsarStrokePaint.strokeWidth = (radius * 0.024f).coerceAtLeast(1.0f)
-    pulsarStrokePaint.color = Color.argb(spiralAlpha, highlightR, highlightG, highlightB)
-    for (arm in 0..1) {
-      val baseAngle = vortexPhaseRad + arm * PI.toFloat()
-      val rStart = coreR * 0.34f
-      val rCtrl = coreR * 0.60f
-      val rEnd = coreR * 0.74f
-      pulsarArcPath.reset()
-      pulsarArcPath.moveTo(cos(baseAngle) * rStart, sin(baseAngle) * rStart)
-      pulsarArcPath.quadTo(
-        cos(baseAngle + 0.62f) * rCtrl,
-        sin(baseAngle + 0.62f) * rCtrl,
-        cos(baseAngle + 1.24f) * rEnd,
-        sin(baseAngle + 1.24f) * rEnd,
-      )
-      canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-    }
-
-    // Layer G: Subtle calm singularity rim glint around the deep dark void center
-    val coreSingularityR = coreR * 0.42f
-    pulsarRect.set(-coreSingularityR, -coreSingularityR, coreSingularityR, coreSingularityR)
-    pulsarStrokePaint.strokeWidth = (radius * 0.018f).coerceAtLeast(0.9f)
-    pulsarStrokePaint.color = Color.argb((148f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255), highlightR, highlightG, highlightB)
-    canvas.drawArc(pulsarRect, -ccwDeg * 0.65f, 84f, false, pulsarStrokePaint)
-    canvas.drawArc(pulsarRect, -ccwDeg * 0.65f + 180f, 84f, false, pulsarStrokePaint)
+    pulsarStrokePaint.color = Color.argb(rimGlowAlpha, rimR, rimG, rimB)
+    canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
   }
 
   /**

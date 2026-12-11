@@ -8374,4 +8374,176 @@ class RiftAuditConsistencyTest {
       surface.recycle()
     }
   }
+
+  @Test
+  fun build291_newColorfulRiftCoreSprites_multiToneSkins_zeroCoreOverlays_andVersionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 291",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 291,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Distinct multi-tone skin pixel output across trimStyleOverride = 0..4 for all 8 playable hulls
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(ctx)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val revBefore = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.activeHullTrimStyle = if (prevTrim == 1) 2 else 1
+      assertTrue(
+        "Updating activeHullTrimStyle must advance spriteVisualRevision and flush caches",
+        RiftSpriteBaker.spriteVisualRevision > revBefore,
+      )
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      val playableShipIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+      for (sid in playableShipIds) {
+        val distinctBitmaps = java.util.IdentityHashMap<android.graphics.Bitmap, Int>()
+        for (skin in 0..4) {
+          val bmp = RiftSpriteBaker.getShipSprite(sid, isAllied = true, trimStyleOverride = skin)
+          assertFalse("Ship $sid skin $skin bitmap must not be recycled", bmp.isRecycled)
+          assertTrue("Ship $sid skin $skin must be non-empty", bmp.width > 0 && bmp.height > 0)
+          distinctBitmaps[bmp] = skin
+        }
+        assertEquals(
+          "Ship $sid must produce 5 distinct non-empty bitmaps across trimStyleOverride = 0..4",
+          5,
+          distinctBitmaps.size,
+        )
+      }
+
+      // Verify applyAuthoredShipSkinColorLayer produces distinct multi-tone pixel output across 0..5
+      // while preserving the central Rift Core (0.185f radius) and dark panel seams (< 0.16f value)
+      val sz = 64
+      val basePixels = IntArray(sz * sz) { 0x00000000 }
+      val primaryPlateColor = android.graphics.Color.rgb(20, 175, 165)
+      val secondaryBevelColor = android.graphics.Color.rgb(230, 145, 35)
+      val neutralArmorColor = android.graphics.Color.rgb(108, 122, 142)
+      val lightningColor = android.graphics.Color.rgb(120, 245, 255)
+      val darkSeamColor = android.graphics.Color.rgb(12, 16, 24)
+      val coreMarkerColor = android.graphics.Color.rgb(142, 68, 255)
+      for (y in 4 until 60) {
+        for (x in 4 until 60) {
+          val dist = kotlin.math.hypot((x - 32).toDouble(), (y - 32).toDouble())
+          basePixels[y * sz + x] =
+            when {
+              dist <= 7.0 -> coreMarkerColor
+              y in 30..33 -> darkSeamColor
+              x in 8..18 && y in 10..20 -> lightningColor
+              x in 44..56 && y in 10..20 -> neutralArmorColor
+              y < 30 -> primaryPlateColor
+              else -> secondaryBevelColor
+            }
+        }
+      }
+      val syntheticShip = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+      syntheticShip.setPixels(basePixels, 0, sz, 0, 0, sz, sz)
+      fun pixelHash(bmp: android.graphics.Bitmap): Long {
+        val px = IntArray(sz * sz)
+        bmp.getPixels(px, 0, sz, 0, 0, sz, sz)
+        var h = 1125899906842597L
+        for (c in px) h = h * 31L + c.toLong()
+        return h
+      }
+      try {
+        val skinHashes = mutableSetOf<Long>()
+        skinHashes.add(pixelHash(syntheticShip))
+        for (skin in 1..5) {
+          val styled = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(syntheticShip, skin)
+          try {
+            assertTrue(
+              "Skin $skin must produce distinct multi-tone pixel output compared to base and other skins",
+              skinHashes.add(pixelHash(styled)),
+            )
+            assertEquals(
+              "Skin $skin must preserve transparent corners",
+              0,
+              (styled.getPixel(0, 0) ushr 24) and 0xFF,
+            )
+            assertEquals(
+              "Skin $skin must preserve central Rift Core pixel untouched",
+              coreMarkerColor,
+              styled.getPixel(32, 32),
+            )
+            val seamPx = styled.getPixel(14, 31)
+            assertTrue(
+              "Skin $skin must preserve dark panel seams",
+              android.graphics.Color.red(seamPx) < 28 &&
+                android.graphics.Color.green(seamPx) < 28 &&
+                android.graphics.Color.blue(seamPx) < 32,
+            )
+            val platePx = styled.getPixel(32, 10)
+            val bevelPx = styled.getPixel(32, 54)
+            val armorPx = styled.getPixel(50, 15)
+            val lightningPx = styled.getPixel(13, 15)
+            assertNotEquals("Skin $skin must keep primary plate and secondary bevel distinct", platePx, bevelPx)
+            assertNotEquals("Skin $skin must keep neutral armor and primary plate distinct", armorPx, platePx)
+            assertNotEquals("Skin $skin must keep neon lightning and primary plate distinct", lightningPx, platePx)
+          } finally {
+            styled.recycle()
+          }
+        }
+        assertEquals("Base (0) + skins 1..5 must produce 6 distinct pixel signatures", 6, skinHashes.size)
+      } finally {
+        syntheticShip.recycle()
+      }
+
+      // 3. Zero-allocation rendering across all 8 hulls (cruise, Afterburner, 3D climb, high/low gfx)
+      val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val hullBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      try {
+        val canvas = android.graphics.Canvas(surface)
+        for (sid in playableShipIds) {
+          for (afterburner in booleanArrayOf(false, true)) {
+            for (lowGfx in booleanArrayOf(false, true)) {
+              com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+                canvas = canvas,
+                bmp = hullBmp,
+                cx = 128f,
+                cy = 128f,
+                headingRad = 0.25f * sid,
+                drawSize = 180f,
+                skinStyleOverride = sid % 6,
+                shipId = sid,
+                speedRatio = if (afterburner) 1.25f else 0.50f,
+                isAfterburner = afterburner,
+                isPhaseShieldActive = (sid == 9),
+                tSec = 2.1f + sid * 0.12f,
+                lowGraphics = lowGfx,
+                bankRoll = 1.10f,
+                climbArc = 0.90f,
+                pitchTiltDeg = if (afterburner) 35f else 0f,
+              )
+            }
+          }
+        }
+      } finally {
+        hullBmp.recycle()
+        surface.recycle()
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }

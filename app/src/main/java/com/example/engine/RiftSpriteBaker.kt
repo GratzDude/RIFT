@@ -630,6 +630,8 @@ object RiftSpriteBaker {
       brawl3dMenuIconCache.clear()
       hub3dAssetCache.clear()
       hubAuthoredDrawablePresent.clear()
+      trimmedShipSpriteCache.clear()
+      shipRelightBundleCache.clear()
       spriteVisualRevision++
     }
   }
@@ -3803,44 +3805,50 @@ object RiftSpriteBaker {
 
     val armorShadowHex: Int
     val armorHighlightHex: Int
-    val primaryAccentHex: Int
-    val secondaryTrimFarHex: Int
-    val secondaryTrimNearHex: Int
+    val primaryPlateHex: Int
+    val secondaryBevelHex: Int
+    val tertiaryTrimHex: Int
+    val lightningGlowHex: Int
     when (trimStyle) {
-      1 -> { // Obsidian Ice-Cyan: deep midnight-obsidian armor, electric cyan-teal plating, solar-gold & sky-ice trim
+      1 -> { // Obsidian Ice-Cyan: midnight-obsidian gunmetal, electric cyan-teal plates, solar-gold bevels, cobalt trim, bright ice-cyan lightning
         armorShadowHex = 0x0B1526
-        armorHighlightHex = 0x243B55
-        primaryAccentHex = 0x00F5D4
-        secondaryTrimFarHex = 0xFACC15
-        secondaryTrimNearHex = 0x7DD3FC
+        armorHighlightHex = 0x263D59
+        primaryPlateHex = 0x00D4C8
+        secondaryBevelHex = 0xFACC15
+        tertiaryTrimHex = 0x38BDF8
+        lightningGlowHex = 0x67E8F9
       }
-      2 -> { // Sovereign Solar Gold: royal bronze-obsidian armor, burnished solar-gold plating, electric cyan & crimson-amber trim
-        armorShadowHex = 0x1C140A
-        armorHighlightHex = 0x4A3516
-        primaryAccentHex = 0xFACC15
-        secondaryTrimFarHex = 0x38BDF8
-        secondaryTrimNearHex = 0xF97316
+      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, sapphire-cyan bevels, molten amber trim, radiant gold lightning
+        armorShadowHex = 0x1E1409
+        armorHighlightHex = 0x543B18
+        primaryPlateHex = 0xF59E0B
+        secondaryBevelHex = 0x0EA5E9
+        tertiaryTrimHex = 0xF97316
+        lightningGlowHex = 0xFDE047
       }
-      3 -> { // Rift Singularity Violet: deep void-indigo armor, neon amethyst-magenta plating, mint-cyan & gold trim
+      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, electric mint-cyan bevels, solar-gold trim, neon magenta lightning
         armorShadowHex = 0x140A29
-        armorHighlightHex = 0x331B5E
-        primaryAccentHex = 0xD946EF
-        secondaryTrimFarHex = 0x00F5D4
-        secondaryTrimNearHex = 0xFDE047
+        armorHighlightHex = 0x371E66
+        primaryPlateHex = 0xA855F7
+        secondaryBevelHex = 0x00F5D4
+        tertiaryTrimHex = 0xFACC15
+        lightningGlowHex = 0xF472B6
       }
-      4 -> { // Crimson Forge Anodized: dark gunmetal-garnet armor, molten crimson-coral plating, amber-gold & ice-cyan trim
-        armorShadowHex = 0x1F0910
-        armorHighlightHex = 0x4C1624
-        primaryAccentHex = 0xFB7185
-        secondaryTrimFarHex = 0x38BDF8
-        secondaryTrimNearHex = 0xF59E0B
+      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, molten crimson plates, ice-cyan bevels, forged amber trim, bright ember-rose lightning
+        armorShadowHex = 0x220911
+        armorHighlightHex = 0x521828
+        primaryPlateHex = 0xEF4444
+        secondaryBevelHex = 0x38BDF8
+        tertiaryTrimHex = 0xF59E0B
+        lightningGlowHex = 0xFB7185
       }
-      else -> { // 5 = Cryo-Titanium Stealth: brushed arctic-titanium armor, glacial sky-cyan plating, cobalt & warm gold trim
+      else -> { // 5 = Cryo-Titanium: brushed arctic titanium, glacial sky-blue plates, sovereign-gold bevels, cryo-indigo trim, bright cryo-mint lightning
         armorShadowHex = 0x1E293B
         armorHighlightHex = 0x94A3B8
-        primaryAccentHex = 0x38BDF8
-        secondaryTrimFarHex = 0xFACC15
-        secondaryTrimNearHex = 0x6366F1
+        primaryPlateHex = 0x38BDF8
+        secondaryBevelHex = 0xFACC15
+        tertiaryTrimHex = 0x6366F1
+        lightningGlowHex = 0x5EEAD4
       }
     }
 
@@ -3854,9 +3862,11 @@ object RiftSpriteBaker {
     val primHsv = FloatArray(3)
     val farHsv = FloatArray(3)
     val nearHsv = FloatArray(3)
-    Color.colorToHSV(0xFF000000.toInt() or primaryAccentHex, primHsv)
-    Color.colorToHSV(0xFF000000.toInt() or secondaryTrimFarHex, farHsv)
-    Color.colorToHSV(0xFF000000.toInt() or secondaryTrimNearHex, nearHsv)
+    val glowHsv = FloatArray(3)
+    Color.colorToHSV(0xFF000000.toInt() or primaryPlateHex, primHsv)
+    Color.colorToHSV(0xFF000000.toInt() or secondaryBevelHex, farHsv)
+    Color.colorToHSV(0xFF000000.toInt() or tertiaryTrimHex, nearHsv)
+    Color.colorToHSV(0xFF000000.toInt() or lightningGlowHex, glowHsv)
 
     val pixelCount = w * h
     val pixels = IntArray(pixelCount)
@@ -3867,7 +3877,7 @@ object RiftSpriteBaker {
     val coreRadius = min(w, h) * 0.185f
     val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
 
-    // Pass 1: Find dominant saturated hull hue across opaque non-core pixels (36 buckets x 10 deg)
+    // Pass 1: Find dominant saturated hull plate hue across opaque non-core pixels (36 buckets x 10 deg)
     val hueHist = FloatArray(36)
     var totalHueWeight = 0f
     for (idx in 0 until pixelCount) {
@@ -3919,7 +3929,8 @@ object RiftSpriteBaker {
       dominantHue = bestBucket * 10f + 5f
     }
 
-    // Pass 2: Role-separated multi-tone recolor preserving crisp dark seams, bevel highlights, and central Rift Core
+    // Pass 2: 4-role multi-tone recolor preserving central Rift Core (0.185f radius), dark panel seams,
+    //         metallic bevel highlights, contrasting secondary bevels, and vivid neon lightning arcs
     for (idx in 0 until pixelCount) {
       val argb = pixels[idx]
       val a = (argb ushr 24) and 0xFF
@@ -3940,17 +3951,17 @@ object RiftSpriteBaker {
       val py = (idx / w).toFloat()
       val distNorm = hypot(px - cx, py - cy) * invCoreRadius
 
-      // Preserve crisp central Rift Core (both dark singularity interior and bright core bezel) with smooth edge feather
+      // Preserve central Rift Core completely untouched with smooth outer collar feather
       val coreProtect =
         when {
-          distNorm <= 0.78f -> 1f
-          distNorm < 1.0f -> ((1f - distNorm) / 0.22f).coerceIn(0f, 1f)
+          distNorm <= 0.80f -> 1f
+          distNorm < 1.0f -> ((1f - distNorm) / 0.20f).coerceIn(0f, 1f)
           else -> 0f
         }
       if (coreProtect >= 0.96f) continue
 
       val seamWeight = ((value - 0.16f) / 0.12f).coerceIn(0f, 1f)
-      val specularKeep = if (sat < 0.18f && value > 0.82f) ((value - 0.82f) / 0.18f).coerceIn(0f, 0.80f) else 0f
+      val specularKeep = if (sat < 0.14f && value > 0.88f) ((value - 0.88f) / 0.12f).coerceIn(0f, 0.72f) else 0f
       val guard = (seamWeight * (1f - coreProtect) * (1f - specularKeep)).coerceIn(0f, 1f)
       if (guard <= 0.001f) continue
 
@@ -3959,7 +3970,9 @@ object RiftSpriteBaker {
       val styledB: Float
       val blendStrength: Float
 
-      if (sat < 0.24f) {
+      // Detect bright white-hot neon lightning filaments (elevated minimum RGB floor) separately from saturated hull plates
+      val isLightningFilament = (value >= 0.86f && cMin >= 0.28f && sat >= 0.14f)
+      if (sat < 0.24f && !isLightningFilament) {
         // Role A: Neutral Metallic Armor Plating -> crisp two-tone shaded armor gradient
         val gradT = ((value - 0.16f) / 0.74f).coerceIn(0f, 1f)
         val bevelBoost = if (gradT > 0.70f) (gradT - 0.70f) * 0.42f else 0f
@@ -3968,7 +3981,7 @@ object RiftSpriteBaker {
         styledB = (shB + (hiB - shB) * gradT + bevelBoost).coerceIn(0f, 1f)
         blendStrength = (guard * 0.84f).coerceIn(0f, 0.84f)
       } else {
-        // Role B: Saturated Hull Panels vs. Contrasting Secondary Trim / Accents / Neon Outline
+        // Role B/C/D: Primary Plates vs. Contrasting Secondary Bevels vs. Mid Trim vs. Neon Lightning
         var hue =
           when {
             delta < 0.0001f -> 0f
@@ -3983,14 +3996,25 @@ object RiftSpriteBaker {
 
         val targetHsv =
           when {
+            isLightningFilament && hueDist < 94f -> glowHsv
             hueDist <= 42f -> primHsv
-            hueDist >= 102f -> farHsv
+            hueDist >= 94f -> farHsv
             else -> nearHsv
           }
 
         val targetH = targetHsv[0]
-        val targetS = (targetHsv[1] * (0.72f + 0.28f * sat)).coerceIn(0.34f, 1f)
-        val targetV = (value * (0.90f + 0.14f * targetHsv[2])).coerceIn(0.16f, 1f)
+        val targetS =
+          if (isLightningFilament) {
+            (targetHsv[1] * (0.48f + 0.45f * sat)).coerceIn(0.28f, 0.92f)
+          } else {
+            (targetHsv[1] * (0.72f + 0.28f * sat)).coerceIn(0.36f, 1f)
+          }
+        val targetV =
+          if (isLightningFilament) {
+            (value * 1.05f).coerceIn(0.84f, 1f)
+          } else {
+            (value * (0.90f + 0.14f * targetHsv[2])).coerceIn(0.16f, 1f)
+          }
 
         // Inline HSV -> RGB conversion (zero allocations)
         val c = targetV * targetS
@@ -4035,7 +4059,7 @@ object RiftSpriteBaker {
         styledR = (r1 + m).coerceIn(0f, 1f)
         styledG = (g1 + m).coerceIn(0f, 1f)
         styledB = (b1 + m).coerceIn(0f, 1f)
-        blendStrength = (guard * 0.92f).coerceIn(0f, 0.92f)
+        blendStrength = (guard * (if (isLightningFilament) 0.88f else 0.92f)).coerceIn(0f, 0.92f)
       }
 
       val outR = ((rf + (styledR - rf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
