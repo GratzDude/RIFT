@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 291
+const val CURRENT_RIFT_BUILD_VERSION = 292
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 292,
+      versionTag = "v1.0.292 // BUILD #292",
+      releaseDate = "Dec 11, 2026",
+      headline = "1:1 Ship Sprite Mapping, Multi-Tone Skins, Immelmann FLIP & Exact Nozzle Thrusters",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "1:1 Canonical Ship Sprite Mapping & Multi-Tone Skins: Aligned all 8 starfighters 1:1 to their exact artwork files (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) in High Graphics mode with crisp outlines, 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, instant sprite and relight cache refresh, and clean Low Graphics procedural fallback.",
+          "True Vertical Immelmann FLIP & Crisp Retro-Brake: Preserved classic retro-brake deceleration with instant hull level-out and zero sudden reverse jump, while keeping FLIP locked at 260 Flux (safe 1.0 Flux drain floor) and persistent 15-second cooldown driving a smooth 3D vertical climb-and-roll turnaround.",
+          "1:1 Sprite-Aligned Rear Nozzle Thrusters & Clean Rift Core: Re-anchored every starfighter's rear thruster flames directly onto the new 1:1 sprite exhaust nozzles (twin, tri, quad, and 6-bank arrays) with smooth Afterburner expansion, true 3D climb/roll foreshortening and shadow depth, zero lines or opaque circles across the central Rift Core, nose, or wings, and zero per-frame render allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 291,
       versionTag = "v1.0.291 // BUILD #291",
       releaseDate = "Dec 11, 2026",
       headline = "New Colorful Lightning & Rift Core Ship Sprites, Multi-Tone Skins & Zero Core Overlays",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "NEW CORE SPRITES",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "New Colorful Lightning & Rift Core Ship Sprites: Wired all 8 upgraded high-detail starfighter sprites at full crispness in High Graphics mode without blur halos or single-color washes, while keeping Low Graphics mode falling back cleanly to procedural hulls.",

@@ -300,7 +300,7 @@ data class ShipEntity(
   var maxFluxOverchargeStacks: Int = 0, // Stacks up to 3x (+10% Max Flux per stack until death)
   var overchargeActiveTimerSec: Float = 0f, // 15.0s Tactical Overcharge (+15% base stats, -50% passive Flux regen)
   var overchargeCooldownSec: Float = 0f, // Persistent 45.0s cooldown (counts down across death/respawn)
-  var flipActiveTimerSec: Float = 0f, // 0.45s 180-degree FLIP maneuver visual/heading sweep
+  var flipActiveTimerSec: Float = 0f, // 0.50s 3D vertical Immelmann FLIP maneuver climb-and-roll turnaround
   var flipCooldownSec: Float = 0f, // Persistent 15.0s FLIP cooldown (counts down across death/respawn)
   var flipStartAngle: Float = 0f,
   var flipTargetAngle: Float = 0f,
@@ -7103,6 +7103,7 @@ class RiftGameEngine(
     val speed = hypot(localPlayer.vx, localPlayer.vy)
     localPlayer.flipActiveTimerSec = 0f
     localPlayer.flipClimbArc = 0f
+    localPlayer.visualBankRoll = 0f
     localPlayer.vx = 0f
     localPlayer.vy = 0f
     autoBraking = false
@@ -14499,6 +14500,7 @@ class RiftGameEngine(
         if (localPlayer.flipActiveTimerSec > 0f) {
           localPlayer.flipActiveTimerSec = 0f
           localPlayer.flipClimbArc = 0f
+          localPlayer.visualBankRoll = 0f
         }
         val brakeDamping = RiftCalibrationState.retroBrakeDamping.toDouble().pow(dt.toDouble()).toFloat()
         localPlayer.vx *= brakeDamping

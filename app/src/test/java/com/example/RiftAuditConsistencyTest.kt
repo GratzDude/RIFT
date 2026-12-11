@@ -5496,18 +5496,18 @@ class RiftAuditConsistencyTest {
     val expectedSlugs =
       mapOf(
         1 to "pulsar",
-        4 to "rift_frame",
-        5 to "eclipse",
-        6 to "orion",
-        7 to "umbra",
-        8 to "solaris",
-        9 to "quasar",
-        10 to "manta",
+        4 to "quasar",
+        5 to "orion",
+        6 to "umbra",
+        7 to "solaris",
+        8 to "manta",
+        9 to "eclipse",
+        10 to "rift_frame",
       )
     RiftSpriteBaker.invalidateAllVisualTargets()
     for ((hullId, expectedSlug) in expectedSlugs) {
       assertEquals(
-        "Ship ID $hullId must map to remapped slug $expectedSlug",
+        "Ship ID $hullId must map 1:1 to canonical slug $expectedSlug",
         expectedSlug,
         RiftSpriteBaker.shipSlugForId(hullId),
       )
