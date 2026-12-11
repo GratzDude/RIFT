@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 280
+const val CURRENT_RIFT_BUILD_VERSION = 281
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 281,
+      versionTag = "v1.0.281 // BUILD #281",
+      releaseDate = "Dec 10, 2026",
+      headline = "Enlarged Live-Animated Hangar Ship Close-Up & Pulsar Live Hull FX Wiring",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Enlarged Live-Animated Hangar Close-Up: Replaced the compact static Hangar close-up image with a large, zero-allocation live Canvas preview (174dp on phones, 208dp on tablets) animated smoothly at screen refresh rate so Pulsar's tri-thruster plasma plumes, swirling central Rift Core, twin-prong rail-laser prow arcs, and active Resonance Halos animate live right inside the Overwatch lens.",
+          "Hangar Mini-Rift Pulsar FX Wiring: Connected each inspected hull's live velocity and Phase Dash state into the Hangar mini-Rift duel renderer while keeping the Stock Fish tactical target clean so Pulsar's thruster plumes, Rift Core surge, and rail-laser sparks respond dynamically in real time.",
+          "Live Arena Combat Pulsar FX Integration: Wired real-time flight speed, Afterburner, Hyper Surge, Phase Dash, and Phase Shield state into active arena rendering so Pulsar's tri-thruster exhaust, swirling central core, and forward rail arcs react dynamically during live combat and Hub Overwatch.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 280,
       versionTag = "v1.0.280 // BUILD #280",
       releaseDate = "Dec 10, 2026",
       headline = "Pulsar Sprite Auto-Filing Pipeline & Zero-GC Live Pulsar Hull FX",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "PULSAR HULL FX",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Automatic Pulsar 3D Sprite Pipeline: Added an explicit asset-filing mapping so uploaded 1796947609896 artwork (loose or archived) automatically strips black backgrounds, centers on a 256x256 canvas, rotates nose-up art 90 degrees clockwise to nose-right, exports lossless ship_pulsar_3d.webp, and cleans up the source upload.",

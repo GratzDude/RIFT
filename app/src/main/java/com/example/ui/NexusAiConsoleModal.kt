@@ -8848,7 +8848,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               modifier = Modifier.fillMaxSize(),
             )
           } else {
-            // STATIC NON-SPINNING COSMETIC CLOSE-UP STAGE (0 deg locked orientation)
+            // ENLARGED LIVE-ANIMATED COSMETIC CLOSE-UP STAGE (0 deg locked orientation)
             val closeupShipBmp =
               remember(
                 ship.id,
@@ -8861,10 +8861,21 @@ private fun OverwatchCircularGlassPromptOverlay(
                   shipId = ship.id.coerceIn(1, 10),
                   isAllied = true,
                   isHitFlashing = false,
-                  trimStyleOverride = activeSkinId,
-                ).asImageBitmap()
+                  trimStyleOverride = activeSkinId.coerceIn(0, 5),
+                )
               }
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
+            var closeupAnimTimeSec by remember(ship.id, activeSkinId, activeHaloId, isHeadless) { mutableFloatStateOf(1.25f) }
+            LaunchedEffect(isStaticHullCloseup, isHeadless) {
+              if (isStaticHullCloseup && !isHeadless) {
+                val startNs = System.nanoTime()
+                while (true) {
+                  withFrameNanos { frameNs ->
+                    closeupAnimTimeSec = ((frameNs - startNs) / 1_000_000_000.0).toFloat()
+                  }
+                }
+              }
+            }
             Box(
               modifier =
                 Modifier.fillMaxSize().drawBehind {
@@ -8894,80 +8905,44 @@ private fun OverwatchCircularGlassPromptOverlay(
               Column(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (compactCircle) 26.dp else 30.dp),
+                    .padding(top = if (isTabletDeck) 30.dp else if (compactCircle) 16.dp else 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
               ) {
-                val closeupShipDp = if (compactCircle) 80.dp else 90.dp
-                var closeupWingTimeSec by remember(activeSkinId, isHeadless) { mutableFloatStateOf(1.25f) }
-                LaunchedEffect(activeSkinId, isHeadless) {
-                  if (activeSkinId in 1..5 && !isHeadless && !RiftSpriteBaker.lowGraphicsMode) {
-                    val startNs = System.nanoTime()
-                    while (true) {
-                      withFrameNanos { frameNs ->
-                        closeupWingTimeSec = ((frameNs - startNs) / 1_000_000_000.0).toFloat()
-                      }
-                    }
-                  }
-                }
-                Box(
-                  modifier = Modifier.size(width = if (compactCircle) 148.dp else 164.dp, height = if (compactCircle) 94.dp else 104.dp),
-                  contentAlignment = Alignment.Center,
+                Canvas(
+                  modifier =
+                    Modifier.size(if (isTabletDeck) 208.dp else 174.dp)
+                      .testTag("overwatch_closeup_live_canvas"),
                 ) {
-                  if (activeSkinId in 1..5 && !RiftSpriteBaker.lowGraphicsMode) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                      val wingShipRadius = closeupShipDp.toPx() * 0.44f
-                      drawIntoCanvas { canvas ->
-                        RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
-                          canvas = canvas.nativeCanvas,
-                          cx = size.width * 0.5f,
-                          cy = size.height * 0.5f,
-                          shipRadius = wingShipRadius,
-                          headingRad = 0f,
-                          vx = 0f,
-                          vy = 0f,
-                          skinStyle = activeSkinId,
-                          tSec = closeupWingTimeSec,
-                          alphaScale = 1.0f,
-                        )
-                      }
+                  val drawSz = minOf(size.width, size.height) * 0.78f
+                  drawIntoCanvas { canvas ->
+                    val nc = canvas.nativeCanvas
+                    RiftPlayfieldEntityRenderer.drawShipWithShadow(
+                      canvas = nc,
+                      bmp = closeupShipBmp,
+                      cx = size.width * 0.5f,
+                      cy = size.height * 0.5f,
+                      headingRad = 0f,
+                      drawSize = drawSz,
+                      skinStyleOverride = activeSkinId.coerceIn(0, 5),
+                      shipId = ship.id,
+                      speedRatio = 0.85f,
+                      isAfterburner = true,
+                      isPhaseShieldActive = false,
+                      tSec = closeupAnimTimeSec,
+                    )
+                    if (activeHaloId > 0) {
+                      RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
+                        canvas = nc,
+                        cx = size.width * 0.5f,
+                        cy = size.height * 0.5f,
+                        baseRadius = drawSz * 0.54f,
+                        style = if (activeHaloId == 4) 0 else activeHaloId,
+                        tSec = closeupAnimTimeSec,
+                        alphaScale = 1.0f,
+                      )
                     }
                   }
-                  if (activeHaloId > 0) {
-                    Canvas(modifier = Modifier.size(if (compactCircle) 94.dp else 104.dp)) {
-                      val haloR = size.minDimension * 0.45f
-                      when (activeHaloId) {
-                        1 -> {
-                          drawCircle(Color(0xFFFFD700), haloR, center, style = Stroke(2.4.dp.toPx()))
-                          drawCircle(Color(0xFFFEF08A), haloR * 0.84f, center, style = Stroke(1.4.dp.toPx()))
-                        }
-                        2 -> {
-                          drawCircle(Color(0xFFA855F7).copy(alpha = 0.82f), haloR, center, style = Stroke(2.0.dp.toPx()))
-                          for (n in 0 until 4) {
-                            val a = n * (PI.toFloat() * 0.5f)
-                            drawCircle(Color(0xFFE879F9), 3.4.dp.toPx(), Offset(center.x + cos(a) * haloR, center.y + sin(a) * haloR))
-                          }
-                        }
-                        3 -> {
-                          drawArc(Color(0xFF00F5D4), -35f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-                          drawArc(Color(0xFFF43F5E), 145f, 150f, false, Offset(center.x - haloR, center.y - haloR), Size(haloR * 2f, haloR * 2f), style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-                        }
-                        else -> {
-                          drawCircle(Color(0xFF38BDF8), haloR, center, style = Stroke(2.0.dp.toPx()))
-                          for (n in 0 until 6) {
-                            val a = n * (PI.toFloat() / 3f)
-                            drawLine(Color(0xFF00F5D4), Offset(center.x + cos(a) * haloR * 0.84f, center.y + sin(a) * haloR * 0.84f), Offset(center.x + cos(a) * haloR * 1.08f, center.y + sin(a) * haloR * 1.08f), 2.0.dp.toPx(), StrokeCap.Round)
-                          }
-                        }
-                      }
-                    }
-                  }
-                  Image(
-                    bitmap = closeupShipBmp,
-                    contentDescription = "$cleanName static closeup",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(closeupShipDp),
-                  )
                 }
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
@@ -14391,6 +14366,8 @@ private fun HangarOverwatchLiveMiniRift(
           headingRad = simState.tAng,
           drawSize = 88f,
           skinStyleOverride = 0,
+          shipId = 0,
+          tSec = t,
         )
         if (simState.tHitFlash > 0.04f) {
           RiftPlayfieldEntityRenderer.drawShieldImpactRipple(
@@ -14423,6 +14400,8 @@ private fun HangarOverwatchLiveMiniRift(
           headingRad = simState.phantomAng,
           drawSize = 88f,
           alphaInt = phAlpha,
+          shipId = 0,
+          tSec = t,
         )
       }
       for (e in simState.dashEchoes) {
@@ -14435,11 +14414,13 @@ private fun HangarOverwatchLiveMiniRift(
             headingRad = e.angle,
             drawSize = 88f,
             alphaInt = (e.alpha * 175f).roundToInt(),
+            shipId = 0,
+            tSec = t,
           )
         }
       }
 
-      // 2f. Selected Ship + Drop Shadow + Cloak + Resonance Leader Halo + Hex Emergence Phase Shield + Flux Bar
+      // 2f. Selected Ship + Drop Shadow + Cloak + Pulsar Live Hull FX + Resonance Leader Halo + Hex Emergence Phase Shield + Flux Bar
       RiftPlayfieldEntityRenderer.drawShipWithShadow(
         canvas = nc,
         bmp = shipBmp,
@@ -14449,6 +14430,11 @@ private fun HangarOverwatchLiveMiniRift(
         drawSize = 88f,
         isCloaked = simState.pCloakTimer > 0f,
         skinStyleOverride = skinId.coerceIn(0, 5),
+        shipId = ship.id,
+        speedRatio = (hypot(simState.pVx, simState.pVy) / ship.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f),
+        isAfterburner = simState.pDashTimer > 0f,
+        isPhaseShieldActive = simState.pDashTimer > 0f,
+        tSec = t,
       )
       val haloId = activeHaloStyleId.coerceIn(0, 4)
       if (haloId > 0 && simState.pCloakTimer <= 0f) {

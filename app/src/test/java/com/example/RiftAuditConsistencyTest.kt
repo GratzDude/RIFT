@@ -7947,10 +7947,70 @@ class RiftAuditConsistencyTest {
       surface.recycle()
     }
   }
+
+  @Test
+  fun build281_enlargedAnimatedHangarCloseup_andPulsarLiveFxWiring() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..CURRENT_RIFT_BUILD_VERSION)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 281", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 281)
+
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #280 badgeLabel must be updated to PULSAR HULL FX",
+      "PULSAR HULL FX",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 280 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Enlarged live-animated Hangar close-up Canvas render path executes cleanly for Pulsar + Resonance Halos
+    val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val pulsarBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = android.graphics.Canvas(surface)
+      val drawSz = 256f * 0.78f
+      com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = canvas,
+        bmp = pulsarBmp,
+        cx = 128f,
+        cy = 128f,
+        headingRad = 0f,
+        drawSize = drawSz,
+        skinStyleOverride = 1,
+        shipId = 1,
+        speedRatio = 0.85f,
+        isAfterburner = true,
+        isPhaseShieldActive = false,
+        tSec = 1.25f,
+      )
+      for (haloId in 1..4) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
+          canvas = canvas,
+          cx = 128f,
+          cy = 128f,
+          baseRadius = drawSz * 0.54f,
+          style = if (haloId == 4) 0 else haloId,
+          tSec = 1.25f,
+          alphaScale = 1.0f,
+        )
+      }
+    } finally {
+      pulsarBmp.recycle()
+      surface.recycle()
+    }
+  }
 }
-
-
-
-
-
-

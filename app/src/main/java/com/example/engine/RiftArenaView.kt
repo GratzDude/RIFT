@@ -2745,6 +2745,26 @@ class RiftArenaView(
           rollSkewY = rollSkewY,
           colorFilter = if (cosRoll < 0f) shipBellyTintPaint.colorFilter else null,
         )
+        if (s.shipId == 1 && !s.isInStasisBrig) {
+          val pulsarSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
+          val pulsarAfterburner = s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f
+          val pulsarPhaseShield = s.phaseShieldTimer > 0f
+          val pulsarAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceIn(0.45f, 1.0f) else 1.0f
+          canvas.save()
+          canvas.translate(s.x, s.y)
+          canvas.rotate(renderHeadingDeg)
+          RiftPlayfieldEntityRenderer.drawPulsarLiveHullFx(
+            canvas = canvas,
+            radius = 44f * shipVisualScale,
+            speedRatio = pulsarSpeedRatio,
+            isAfterburner = pulsarAfterburner,
+            isPhaseShieldActive = pulsarPhaseShield,
+            tSec = tSec,
+            lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+            alphaScale = pulsarAlphaScale,
+          )
+          canvas.restore()
+        }
       }
 
       // 10c. Specular Wing-Ridge Glint on Steep Bank/Roll + Swirling 360° Wingtip Vortex Helices on Bounce Barrel Roll
