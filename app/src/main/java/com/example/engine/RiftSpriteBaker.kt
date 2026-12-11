@@ -1460,7 +1460,7 @@ object RiftSpriteBaker {
    * or `224x224` Space Obstacle) with dynamic per-pixel normal-mapped metallic & specular relighting
    * from up to 2 world/canvas-space point lights (`light1`, `light2`).
    *
-   * - Fast path: when `(light1Intensity + light2Intensity) <= 0.02f`, draws `albedoBitmap` directly.
+   * - Fast path: when `(light1Intensity + light2Intensity) <= 0.08f`, draws `albedoBitmap` directly.
    * - API 33+ Hardware Canvas: binds `uAlbedo` + `uNormalSpec` onto a pooled `PBR_RELIGHT_AGSL`
    *   `RuntimeShader` with counter-rotated local light vectors (`-rotationRad`).
    * - API 24–32 / Software Canvas / Pool-overflow fallback: draws `albedoBitmap` followed by up to
@@ -1504,9 +1504,9 @@ object RiftSpriteBaker {
         kotlin.math.abs(rollSkewY) > 0.0005f
 
     // Fast path in Low Graphics mode or when no meaningful dynamic point light reaches this sprite
-    if (lowGraphicsMode || totalLight <= 0.02f) {
-      pbrFallbackBasePaint.alpha = clampedAlpha
-      pbrFallbackBasePaint.colorFilter = colorFilter
+    if (lowGraphicsMode || totalLight <= 0.08f) {
+      if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = clampedAlpha
+      if (colorFilter != null) pbrFallbackBasePaint.colorFilter = colorFilter
       if (!hasSpatialTransform) {
         pbrSpriteDstRect.set(cx - halfDraw, cy - halfDraw, cx + halfDraw, cy + halfDraw)
         canvas.drawBitmap(bundle.albedoBitmap, null, pbrSpriteDstRect, pbrFallbackBasePaint)
@@ -1521,8 +1521,8 @@ object RiftSpriteBaker {
         canvas.drawBitmap(bundle.albedoBitmap, -w * 0.5f, -h * 0.5f, pbrFallbackBasePaint)
         canvas.restore()
       }
-      pbrFallbackBasePaint.colorFilter = null
-      pbrFallbackBasePaint.alpha = 255
+      if (colorFilter != null) pbrFallbackBasePaint.colorFilter = null
+      if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = 255
       return
     }
 
@@ -1569,8 +1569,8 @@ object RiftSpriteBaker {
         shader.setFloatUniform("uRimDepth", rimDepth.coerceIn(0.25f, 2.25f))
 
         pbrRelightShaderPaint.shader = shader
-        pbrRelightShaderPaint.alpha = clampedAlpha
-        pbrRelightShaderPaint.colorFilter = colorFilter
+        if (clampedAlpha != 255) pbrRelightShaderPaint.alpha = clampedAlpha
+        if (colorFilter != null) pbrRelightShaderPaint.colorFilter = colorFilter
 
         canvas.save()
         canvas.translate(cx, cy)
@@ -1584,8 +1584,8 @@ object RiftSpriteBaker {
         canvas.restore()
 
         pbrRelightShaderPaint.shader = null
-        pbrRelightShaderPaint.colorFilter = null
-        pbrRelightShaderPaint.alpha = 255
+        if (colorFilter != null) pbrRelightShaderPaint.colorFilter = null
+        if (clampedAlpha != 255) pbrRelightShaderPaint.alpha = 255
         return
       }
     }
@@ -1599,11 +1599,11 @@ object RiftSpriteBaker {
     canvas.scale(sx, sy)
     if (kotlin.math.abs(rollSkewY) > 0.0005f) canvas.skew(0f, rollSkewY)
 
-    pbrFallbackBasePaint.alpha = clampedAlpha
-    pbrFallbackBasePaint.colorFilter = colorFilter
+    if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = clampedAlpha
+    if (colorFilter != null) pbrFallbackBasePaint.colorFilter = colorFilter
     canvas.drawBitmap(bundle.albedoBitmap, -w * 0.5f, -h * 0.5f, pbrFallbackBasePaint)
-    pbrFallbackBasePaint.colorFilter = null
-    pbrFallbackBasePaint.alpha = 255
+    if (colorFilter != null) pbrFallbackBasePaint.colorFilter = null
+    if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = 255
 
     if (colorFilter == null) {
       val rimClamp = rimDepth.coerceIn(0.4f, 1.85f)
@@ -3801,37 +3801,62 @@ object RiftSpriteBaker {
     val h = source.height
     if (w <= 0 || h <= 0) return source
 
-    val primaryHex: Int
-    val deepHex: Int
+    val armorShadowHex: Int
+    val armorHighlightHex: Int
+    val primaryAccentHex: Int
+    val secondaryTrimFarHex: Int
+    val secondaryTrimNearHex: Int
     when (trimStyle) {
-      1 -> { // Obsidian Ice-Cyan
-        primaryHex = 0x00F5D4
-        deepHex = 0x0B2E3B
+      1 -> { // Obsidian Ice-Cyan: deep midnight-obsidian armor, electric cyan-teal plating, solar-gold & sky-ice trim
+        armorShadowHex = 0x0B1526
+        armorHighlightHex = 0x243B55
+        primaryAccentHex = 0x00F5D4
+        secondaryTrimFarHex = 0xFACC15
+        secondaryTrimNearHex = 0x7DD3FC
       }
-      2 -> { // Sovereign Solar Gold
-        primaryHex = 0xFACC15
-        deepHex = 0x422806
+      2 -> { // Sovereign Solar Gold: royal bronze-obsidian armor, burnished solar-gold plating, electric cyan & crimson-amber trim
+        armorShadowHex = 0x1C140A
+        armorHighlightHex = 0x4A3516
+        primaryAccentHex = 0xFACC15
+        secondaryTrimFarHex = 0x38BDF8
+        secondaryTrimNearHex = 0xF97316
       }
-      3 -> { // Rift Singularity Violet
-        primaryHex = 0xD946EF
-        deepHex = 0x2E1045
+      3 -> { // Rift Singularity Violet: deep void-indigo armor, neon amethyst-magenta plating, mint-cyan & gold trim
+        armorShadowHex = 0x140A29
+        armorHighlightHex = 0x331B5E
+        primaryAccentHex = 0xD946EF
+        secondaryTrimFarHex = 0x00F5D4
+        secondaryTrimNearHex = 0xFDE047
       }
-      4 -> { // Crimson Forge Anodized
-        primaryHex = 0xFB7185
-        deepHex = 0x4A0D1C
+      4 -> { // Crimson Forge Anodized: dark gunmetal-garnet armor, molten crimson-coral plating, amber-gold & ice-cyan trim
+        armorShadowHex = 0x1F0910
+        armorHighlightHex = 0x4C1624
+        primaryAccentHex = 0xFB7185
+        secondaryTrimFarHex = 0x38BDF8
+        secondaryTrimNearHex = 0xF59E0B
       }
-      else -> { // 5 = Cryo-Titanium
-        primaryHex = 0xBAE6FD
-        deepHex = 0x1E3A52
+      else -> { // 5 = Cryo-Titanium Stealth: brushed arctic-titanium armor, glacial sky-cyan plating, cobalt & warm gold trim
+        armorShadowHex = 0x1E293B
+        armorHighlightHex = 0x94A3B8
+        primaryAccentHex = 0x38BDF8
+        secondaryTrimFarHex = 0xFACC15
+        secondaryTrimNearHex = 0x6366F1
       }
     }
 
-    val primR = ((primaryHex ushr 16) and 0xFF) / 255f
-    val primG = ((primaryHex ushr 8) and 0xFF) / 255f
-    val primB = (primaryHex and 0xFF) / 255f
-    val deepR = ((deepHex ushr 16) and 0xFF) / 255f
-    val deepG = ((deepHex ushr 8) and 0xFF) / 255f
-    val deepB = (deepHex and 0xFF) / 255f
+    val shR = ((armorShadowHex ushr 16) and 0xFF) / 255f
+    val shG = ((armorShadowHex ushr 8) and 0xFF) / 255f
+    val shB = (armorShadowHex and 0xFF) / 255f
+    val hiR = ((armorHighlightHex ushr 16) and 0xFF) / 255f
+    val hiG = ((armorHighlightHex ushr 8) and 0xFF) / 255f
+    val hiB = (armorHighlightHex and 0xFF) / 255f
+
+    val primHsv = FloatArray(3)
+    val farHsv = FloatArray(3)
+    val nearHsv = FloatArray(3)
+    Color.colorToHSV(0xFF000000.toInt() or primaryAccentHex, primHsv)
+    Color.colorToHSV(0xFF000000.toInt() or secondaryTrimFarHex, farHsv)
+    Color.colorToHSV(0xFF000000.toInt() or secondaryTrimNearHex, nearHsv)
 
     val pixelCount = w * h
     val pixels = IntArray(pixelCount)
@@ -3842,6 +3867,59 @@ object RiftSpriteBaker {
     val coreRadius = min(w, h) * 0.15f
     val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
 
+    // Pass 1: Find dominant saturated hull hue across opaque non-core pixels (36 buckets x 10 deg)
+    val hueHist = FloatArray(36)
+    var totalHueWeight = 0f
+    for (idx in 0 until pixelCount) {
+      val argb = pixels[idx]
+      val a = (argb ushr 24) and 0xFF
+      if (a == 0) continue
+
+      val rf = ((argb ushr 16) and 0xFF) / 255f
+      val gf = ((argb ushr 8) and 0xFF) / 255f
+      val bf = (argb and 0xFF) / 255f
+      val cMax = max(rf, max(gf, bf))
+      val cMin = min(rf, min(gf, bf))
+      val delta = cMax - cMin
+      val value = cMax
+      if (value < 0.14f) continue
+      val sat = if (value > 0.0001f) delta / value else 0f
+      if (sat < 0.24f) continue
+
+      val px = (idx % w).toFloat()
+      val py = (idx / w).toFloat()
+      val distNorm = hypot(px - cx, py - cy) * invCoreRadius
+      if (distNorm < 1f && value > 0.62f) continue
+
+      var hue =
+        when {
+          delta < 0.0001f -> 0f
+          cMax == rf -> 60f * (((gf - bf) / delta) % 6f)
+          cMax == gf -> 60f * (((bf - rf) / delta) + 2f)
+          else -> 60f * (((rf - gf) / delta) + 4f)
+        }
+      if (hue < 0f) hue += 360f
+      val bucket = (hue / 10f).toInt().coerceIn(0, 35)
+      val weight = sat * value
+      hueHist[bucket] += weight
+      totalHueWeight += weight
+    }
+
+    var dominantHue = 195f
+    if (totalHueWeight > 0.01f) {
+      var bestBucket = 0
+      var bestWeight = -1f
+      for (b in 0 until 36) {
+        val smoothed = hueHist[b] + 0.35f * (hueHist[(b + 35) % 36] + hueHist[(b + 1) % 36])
+        if (smoothed > bestWeight) {
+          bestWeight = smoothed
+          bestBucket = b
+        }
+      }
+      dominantHue = bestBucket * 10f + 5f
+    }
+
+    // Pass 2: Role-separated multi-tone recolor preserving dark seams, panel bevels, and central Rift Core
     for (idx in 0 until pixelCount) {
       val argb = pixels[idx]
       val a = (argb ushr 24) and 0xFF
@@ -3851,42 +3929,114 @@ object RiftSpriteBaker {
       val gf = ((argb ushr 8) and 0xFF) / 255f
       val bf = (argb and 0xFF) / 255f
 
-      val lum = 0.299f * rf + 0.587f * gf + 0.114f * bf
-      // Preserve dark metallic panel seams & deep recesses
-      val seamWeight = ((lum - 0.08f) / 0.18f).coerceIn(0f, 1f)
-      if (seamWeight <= 0.001f) continue
+      val cMax = max(rf, max(gf, bf))
+      val cMin = min(rf, min(gf, bf))
+      val delta = cMax - cMin
+      val value = cMax
+      if (value < 0.14f) continue
+      val sat = if (value > 0.0001f) delta / value else 0f
 
       val px = (idx % w).toFloat()
       val py = (idx / w).toFloat()
-      val dx = px - cx
-      val dy = py - cy
-      val distNorm = hypot(dx, dy) * invCoreRadius
+      val distNorm = hypot(px - cx, py - cy) * invCoreRadius
 
-      // Preserve bright specular glints and the bright central Rift Core highlights
-      val highlightKeep = ((lum - 0.74f) / 0.22f).coerceIn(0f, 1f)
+      // Preserve bright central Rift Core
       val coreProtect =
-        if (distNorm < 1f && lum > 0.60f) {
-          ((1f - distNorm) * ((lum - 0.60f) / 0.24f)).coerceIn(0f, 0.88f)
+        if (distNorm < 1f && value > 0.62f) {
+          ((1f - distNorm) * ((value - 0.62f) / 0.24f)).coerceIn(0f, 0.92f)
         } else {
           0f
         }
-      val brightGuard = (1f - max(highlightKeep * 0.85f, coreProtect)).coerceIn(0f, 1f)
-      if (brightGuard <= 0.001f) continue
+      if (coreProtect >= 0.90f) continue
 
-      val cMax = max(rf, max(gf, bf))
-      val cMin = min(rf, min(gf, bf))
-      val sat = cMax - cMin
-      val blendStrength = (seamWeight * brightGuard * (0.58f + 0.30f * sat)).coerceIn(0f, 0.86f)
+      val seamWeight = ((value - 0.14f) / 0.10f).coerceIn(0f, 1f)
+      val specularKeep = if (sat < 0.14f && value > 0.86f) ((value - 0.86f) / 0.14f).coerceIn(0f, 0.72f) else 0f
+      val guard = (seamWeight * (1f - coreProtect) * (1f - specularKeep)).coerceIn(0f, 1f)
+      if (guard <= 0.001f) continue
 
-      val tintR = deepR + (primR - deepR) * lum
-      val tintG = deepG + (primG - deepG) * lum
-      val tintB = deepB + (primB - deepB) * lum
-      val tintLum = (0.299f * tintR + 0.587f * tintG + 0.114f * tintB).coerceAtLeast(0.06f)
-      val lumScale = (lum * 1.04f) / tintLum
+      val styledR: Float
+      val styledG: Float
+      val styledB: Float
+      val blendStrength: Float
 
-      val styledR = (tintR * lumScale).coerceIn(0f, 1f)
-      val styledG = (tintG * lumScale).coerceIn(0f, 1f)
-      val styledB = (tintB * lumScale).coerceIn(0f, 1f)
+      if (sat < 0.24f) {
+        // Role A: Neutral Metallic Armor Plating -> two-tone shaded armor gradient
+        val gradT = ((value - 0.14f) / 0.76f).coerceIn(0f, 1f)
+        val bevelBoost = if (gradT > 0.72f) (gradT - 0.72f) * 0.45f else 0f
+        styledR = (shR + (hiR - shR) * gradT + bevelBoost).coerceIn(0f, 1f)
+        styledG = (shG + (hiG - shG) * gradT + bevelBoost).coerceIn(0f, 1f)
+        styledB = (shB + (hiB - shB) * gradT + bevelBoost).coerceIn(0f, 1f)
+        blendStrength = (guard * 0.86f).coerceIn(0f, 0.86f)
+      } else {
+        // Role B: Saturated Hull Panels vs. Contrasting Secondary Trim / Accents / Neon Outline
+        var hue =
+          when {
+            delta < 0.0001f -> 0f
+            cMax == rf -> 60f * (((gf - bf) / delta) % 6f)
+            cMax == gf -> 60f * (((bf - rf) / delta) + 2f)
+            else -> 60f * (((rf - gf) / delta) + 4f)
+          }
+        if (hue < 0f) hue += 360f
+
+        val rawDiff = kotlin.math.abs(hue - dominantHue)
+        val hueDist = if (rawDiff > 180f) 360f - rawDiff else rawDiff
+
+        val targetHsv =
+          when {
+            hueDist <= 42f -> primHsv
+            hueDist >= 102f -> farHsv
+            else -> nearHsv
+          }
+
+        val targetH = targetHsv[0]
+        val targetS = (targetHsv[1] * (0.68f + 0.32f * sat)).coerceIn(0.32f, 1f)
+        val targetV = (value * (0.86f + 0.18f * targetHsv[2])).coerceIn(0.14f, 1f)
+
+        // Inline HSV -> RGB conversion (zero allocations)
+        val c = targetV * targetS
+        val hSector = targetH / 60f
+        val x = c * (1f - kotlin.math.abs((hSector % 2f) - 1f))
+        val m = targetV - c
+        val r1: Float
+        val g1: Float
+        val b1: Float
+        when {
+          hSector < 1f -> {
+            r1 = c
+            g1 = x
+            b1 = 0f
+          }
+          hSector < 2f -> {
+            r1 = x
+            g1 = c
+            b1 = 0f
+          }
+          hSector < 3f -> {
+            r1 = 0f
+            g1 = c
+            b1 = x
+          }
+          hSector < 4f -> {
+            r1 = 0f
+            g1 = x
+            b1 = c
+          }
+          hSector < 5f -> {
+            r1 = x
+            g1 = 0f
+            b1 = c
+          }
+          else -> {
+            r1 = c
+            g1 = 0f
+            b1 = x
+          }
+        }
+        styledR = (r1 + m).coerceIn(0f, 1f)
+        styledG = (g1 + m).coerceIn(0f, 1f)
+        styledB = (b1 + m).coerceIn(0f, 1f)
+        blendStrength = (guard * 0.92f).coerceIn(0f, 0.92f)
+      }
 
       val outR = ((rf + (styledR - rf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
       val outG = ((gf + (styledG - gf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)

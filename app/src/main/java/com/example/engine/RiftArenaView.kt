@@ -193,6 +193,10 @@ class RiftArenaView(
   private var fpsSampleCount: Int = 0
   private var minFpsObserved: Int = Int.MAX_VALUE
   private var lowFpsSampleCount: Int = 0
+  private var consecutiveLowFpsWindows: Int = 0
+  private var consecutiveRecoveryFpsWindows: Int = 0
+  private var adaptive60HzFallbackActive: Boolean = false
+  private var lastObservedPreferMaxRefreshRate: Boolean = RiftCalibrationState.preferMaxRefreshRate
 
   // Camera state (stationary on death)
   private var camX: Float = engine.localPlayer.x
@@ -1172,6 +1176,13 @@ class RiftArenaView(
     val dt = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.033f)
     lastFrameNs = nowNs
 
+    if (RiftCalibrationState.preferMaxRefreshRate != lastObservedPreferMaxRefreshRate) {
+      lastObservedPreferMaxRefreshRate = RiftCalibrationState.preferMaxRefreshRate
+      consecutiveLowFpsWindows = 0
+      consecutiveRecoveryFpsWindows = 0
+      adaptive60HzFallbackActive = false
+    }
+
     fpsFrameCount++
     fpsAccumSec += dt
     if (fpsAccumSec >= 0.35f) {
@@ -1181,6 +1192,30 @@ class RiftArenaView(
         fpsSampleCount++
         if (currentFps < minFpsObserved) minFpsObserved = currentFps
         if (currentFps < 50) lowFpsSampleCount++
+        if (RiftCalibrationState.preferMaxRefreshRate) {
+          if (!adaptive60HzFallbackActive) {
+            if (currentFps < 68) {
+              consecutiveLowFpsWindows++
+              if (consecutiveLowFpsWindows >= 3) {
+                adaptive60HzFallbackActive = true
+                consecutiveRecoveryFpsWindows = 0
+              }
+            } else {
+              consecutiveLowFpsWindows = 0
+            }
+          } else {
+            if (currentFps >= 58) {
+              consecutiveRecoveryFpsWindows++
+              if (consecutiveRecoveryFpsWindows >= 3) {
+                adaptive60HzFallbackActive = false
+                consecutiveLowFpsWindows = 0
+                consecutiveRecoveryFpsWindows = 0
+              }
+            } else {
+              consecutiveRecoveryFpsWindows = 0
+            }
+          }
+        }
       }
       fpsFrameCount = 0
       fpsAccumSec = 0f
@@ -2638,7 +2673,13 @@ class RiftArenaView(
       }
 
       // 10a-2. Flowing Nanocore Wings (wispy smoke plumes & branching lightning) beneath active non-cloaked paid-skin hulls
-      if (!s.isCloaked && !s.isInStasisBrig && resolvedSkin in 1..5 && !RiftSpriteBaker.lowGraphicsMode) {
+      if (
+        !s.isCloaked &&
+          !s.isInStasisBrig &&
+          resolvedSkin in 1..5 &&
+          !RiftSpriteBaker.lowGraphicsMode &&
+          (!isHubOverwatchMode || overwatchLabelAlphaFactor >= 0.35f)
+      ) {
         RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
           canvas = canvas,
           cx = s.x,
@@ -3264,9 +3305,10 @@ class RiftArenaView(
       }
     }
 
-    // Schedule next frame only while window is visible and app is foregrounded (60Hz cap vs Max Hz)
+    // Schedule next frame only while window is visible and app is foregrounded (60Hz cap vs Max Hz with adaptive fallback)
     if (isWindowVisibleForRender && RiftSoundSynthesizer.isAppCurrentlyForeground()) {
-      if (RiftCalibrationState.preferMaxRefreshRate) {
+      val useMaxHz = RiftCalibrationState.preferMaxRefreshRate && !adaptive60HzFallbackActive
+      if (useMaxHz) {
         postInvalidateOnAnimation()
       } else {
         val elapsedDrawMs = ((System.nanoTime() - nowNs) / 1_000_000L).coerceAtLeast(0L)
@@ -5225,7 +5267,8 @@ class RiftArenaView(
     color: Int,
   ) {
     val idx = activeSceneLightCount
-    if (idx >= sceneLightX.size || intensity <= 0.01f || range <= 10f) return
+    val maxLights = if (isHubOverwatchMode) min(8, sceneLightX.size) else sceneLightX.size
+    if (idx >= maxLights || intensity <= 0.01f || range <= 10f) return
     sceneLightX[idx] = lx
     sceneLightY[idx] = ly
     sceneLightRange[idx] = range
@@ -5247,6 +5290,7 @@ class RiftArenaView(
     if (!RiftVisualForgeState.pointLightEnabled) return
     val masterGain = RiftVisualForgeState.dynamicLightIntensity.coerceIn(0f, 2.5f)
     if (masterGain <= 0.02f) return
+    val maxLights = if (isHubOverwatchMode) min(8, sceneLightX.size) else sceneLightX.size
 
     // 1. Star Forge Interactive Point-Light Test Orb (when spawned on stage)
     val testOrb = RiftVisualForgeState.pointLightTestOrbWorldPos
@@ -5258,7 +5302,7 @@ class RiftArenaView(
     // 2. Playfield Rifts & Unstable Merged Rifts (fixed canonical palettes)
     val anomalies = engine.anomalies
     for (i in 0 until anomalies.size) {
-      if (activeSceneLightCount >= sceneLightX.size) break
+      if (activeSceneLightCount >= maxLights) break
       val anom = anomalies[i]
       val r = anom.physicalRadius * RiftCalibrationState.anomalyScale
       val reach =
@@ -5290,7 +5334,7 @@ class RiftArenaView(
     }
 
     // 3. Central Safe-Zone Rift Harbor (when active in SECTOR_CONVERGENCE or FLUX_CORE)
-    if (engine.hasActiveSafeZone() && activeSceneLightCount < sceneLightX.size) {
+    if (engine.hasActiveSafeZone() && activeSceneLightCount < maxLights) {
       val szReach = 1080f * RiftCalibrationState.safeZoneScale.coerceIn(0.6f, 1.5f)
       val cx = engine.arenaCenterX
       val cy = engine.arenaCenterY
@@ -5302,7 +5346,7 @@ class RiftArenaView(
     }
 
     // 4. Active Flux Core Singularity Orb (free or carried)
-    if (engine.isFluxCoreRulesActive() && activeSceneLightCount < sceneLightX.size) {
+    if (engine.isFluxCoreRulesActive() && activeSceneLightCount < maxLights) {
       val carrierId = engine.fluxCoreCarrierEntityId
       var ox = engine.fluxCoreOrb.x
       var oy = engine.fluxCoreOrb.y
@@ -5332,10 +5376,10 @@ class RiftArenaView(
     // 5. High-Energy Explosions (shockwaves), Kill Finisher Bursts & Goliath Siege Nuclear Cores
     val shockwaves = engine.shockwaves
     for (i in 0 until shockwaves.size) {
-      if (activeSceneLightCount >= sceneLightX.size) break
+      if (activeSceneLightCount >= maxLights) break
       val sw = shockwaves[i]
       val lifeFrac = (1f - sw.r / sw.maxR.coerceAtLeast(1f)).coerceIn(0f, 1f)
-      if (lifeFrac <= 0.08f) continue
+      if (lifeFrac <= 0.18f) continue
       val swReach = (sw.maxR * 2.5f).coerceIn(260f, 680f)
       if (sw.x + swReach < viewLeft || sw.x - swReach > viewRight || sw.y + swReach < viewTop || sw.y - swReach > viewBottom) {
         continue
@@ -5345,7 +5389,7 @@ class RiftArenaView(
 
     val finishers = engine.finisherBursts
     for (i in 0 until finishers.size) {
-      if (activeSceneLightCount >= sceneLightX.size) break
+      if (activeSceneLightCount >= maxLights) break
       val fb = finishers[i]
       val inv = (1f - fb.ageSec / fb.maxLifeSec.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
       if (inv <= 0.06f) continue
@@ -5366,7 +5410,7 @@ class RiftArenaView(
 
     val bombs = engine.bombs
     for (i in 0 until bombs.size) {
-      if (activeSceneLightCount >= sceneLightX.size) break
+      if (activeSceneLightCount >= maxLights) break
       val bm = bombs[i]
       if (bm.type != "SIEGE") continue
       val siegeReach = 460f
@@ -5568,7 +5612,7 @@ class RiftArenaView(
 
       // Short radial armor sparks bursting outward along the impact normal
       val sparkAlpha = (t * 235f).roundToInt().coerceIn(0, 255)
-      if (sparkAlpha > 16) {
+      if (sparkAlpha > 16 && (!isHubOverwatchMode || overwatchLabelAlphaFactor >= 0.25f)) {
         shieldRipplePaint.strokeWidth = 1.9f
         shieldRipplePaint.color =
           Color.argb(

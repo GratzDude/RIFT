@@ -795,17 +795,34 @@ internal fun HangarLeftRosterBay(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
           ) {
-            Text(
-              text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
-              color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
-              fontSize = 8.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.7.sp,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Text(
+                text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
+                color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+              if (heroIsCharged) {
+                Text(
+                  text = "EQUIPPED • INSPECT >",
+                  color = Color(0xFF00F5D4),
+                  fontSize = 8.8.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+            }
             Text(
               text = heroDisplayName,
               color = Color.White,
@@ -845,7 +862,7 @@ internal fun HangarLeftRosterBay(
                 Text(
                   text = "• BEST",
                   color = Color(0xFFFACC15),
-                  fontSize = 8.6.sp,
+                  fontSize = 9.0.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
@@ -893,10 +910,12 @@ internal fun HangarLeftRosterBay(
                       ship.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
                     }
                   }
+                val isRiftFrameTile = ship.id == 10
                 val accent =
                   when {
                     isInCompare -> Color(0xFFFFD700)
-                    isSelected -> Color(0xFF00F5D4)
+                    isSelected -> if (isRiftFrameTile) Color(0xFFC084FC) else Color(0xFF00F5D4)
+                    isRiftFrameTile -> Color(0xFFC084FC)
                     isCharged -> Color(0xFF38BDF8)
                     isBest -> Color(0xFFFACC15)
                     else -> Color(0xFF64748B)
@@ -909,9 +928,13 @@ internal fun HangarLeftRosterBay(
                       .minimumInteractiveComponentSize()
                       .cockpitReticleSurface(
                         accent = accent,
-                        isSelected = isSelected || isCharged || isInCompare,
-                        drawCornerTicks = isSelected || isInCompare,
-                        featherAlpha = if (isSelected || isInCompare) 0.48f else if (isCharged) 0.30f else 0.16f,
+                        isSelected = isSelected || isCharged || isInCompare || isRiftFrameTile,
+                        drawCornerTicks = isSelected || isInCompare || isRiftFrameTile,
+                        featherAlpha =
+                          if (isSelected || isInCompare) 0.48f
+                          else if (isRiftFrameTile) 0.34f
+                          else if (isCharged) 0.30f
+                          else 0.16f,
                       )
                       .clickable { onTapShip(ship.id) }
                       .padding(horizontal = 3.dp, vertical = 1.dp)
@@ -964,11 +987,23 @@ internal fun HangarLeftRosterBay(
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
                       when {
+                        isRiftFrameTile -> {
+                          Text(
+                            text = "• 100-PT BUILDER",
+                            color = Color(0xFFE9D5FF),
+                            fontSize = 9.0.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                          )
+                        }
                         isCharged -> {
                           Text(
                             text = "• CHG",
                             color = Color(0xFF00F5D4),
-                            fontSize = 8.0.sp,
+                            fontSize = 9.0.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
@@ -980,19 +1015,7 @@ internal fun HangarLeftRosterBay(
                           Text(
                             text = "• BEST",
                             color = Color(0xFFFACC15),
-                            fontSize = 8.0.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                          )
-                        }
-                        ship.id == 10 -> {
-                          Text(
-                            text = "• CUSTOM",
-                            color = Color(0xFFC084FC),
-                            fontSize = 7.8.sp,
+                            fontSize = 9.0.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
@@ -1007,7 +1030,7 @@ internal fun HangarLeftRosterBay(
                     Text(
                       text = "#${compareSlotIdx + 1}",
                       color = if (compareSlotIdx == 0) Color(0xFF00F5D4) else Color(0xFFFFD700),
-                      fontSize = 8.6.sp,
+                      fontSize = 9.0.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -1123,10 +1146,24 @@ internal fun HangarLeftRosterBay(
             softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
+          val isOneTapVsCharged =
+            (compareShipIds.size == 1 && compareShipIds[0] != chargedShipId) ||
+              (compareShipIds.isEmpty() && selectedShipId in 1..10 && selectedShipId != chargedShipId)
           Text(
-            text = if (hasCompareSelection) "${compareShipIds.size}/2 READY" else "SHIPS • WEAPONS",
-            color = if (compareShipIds.size >= 2) Color(0xFFFEF08A) else Color(0xFFCBD5E1),
-            fontSize = 9.8.sp,
+            text =
+              when {
+                compareShipIds.size >= 2 -> "${compareShipIds.size}/2 READY"
+                isOneTapVsCharged -> "1-TAP VS CHARGED"
+                hasCompareSelection -> "${compareShipIds.size}/2 READY"
+                else -> "SHIPS • WEAPONS"
+              },
+            color =
+              when {
+                compareShipIds.size >= 2 -> Color(0xFFFEF08A)
+                isOneTapVsCharged -> Color(0xFF00F5D4)
+                else -> Color(0xFFCBD5E1)
+              },
+            fontSize = 10.0.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,

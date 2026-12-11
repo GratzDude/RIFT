@@ -780,10 +780,10 @@ data class FloatingPopup(
 )
 
 data class TrajectoryPoint(
-  val x: Float,
-  val y: Float,
-  val isBounce: Boolean,
-  val isWarp: Boolean = false,
+  var x: Float,
+  var y: Float,
+  var isBounce: Boolean,
+  var isWarp: Boolean = false,
 )
 
 data class KillFeedEntry(
@@ -9898,13 +9898,91 @@ class RiftGameEngine(
     return null
   }
 
+  private val reusableBounceTrajectoryPoints = ArrayList<TrajectoryPoint>(16)
+  private val reusableBounceTrajectoryPool = ArrayList<TrajectoryPoint>(16)
+  private var rayScratchHasHit: Boolean = false
+  private var rayScratchBestT: Float = 0f
+  private var rayScratchHitX: Float = 0f
+  private var rayScratchHitY: Float = 0f
+  private var rayScratchNx: Float = 0f
+  private var rayScratchNy: Float = 0f
+
+  private fun acquireBounceTrajectoryPoint(
+    x: Float,
+    y: Float,
+    isBounce: Boolean,
+    isWarp: Boolean,
+  ): TrajectoryPoint {
+    val idx = reusableBounceTrajectoryPoints.size
+    if (idx < reusableBounceTrajectoryPool.size) {
+      val tp = reusableBounceTrajectoryPool[idx]
+      tp.x = x
+      tp.y = y
+      tp.isBounce = isBounce
+      tp.isWarp = isWarp
+      return tp
+    }
+    val tp = TrajectoryPoint(x = x, y = y, isBounce = isBounce, isWarp = isWarp)
+    reusableBounceTrajectoryPool.add(tp)
+    return tp
+  }
+
+  private fun testRaySegmentIntoScratch(
+    ox: Float,
+    oy: Float,
+    dx: Float,
+    dy: Float,
+    x1: Float,
+    y1: Float,
+    x2: Float,
+    y2: Float,
+    nx: Float,
+    ny: Float,
+  ) {
+    val sx = x2 - x1
+    val sy = y2 - y1
+    val denom = dx * sy - dy * sx
+    if (kotlin.math.abs(denom) < 0.0001f) return
+    val qx = x1 - ox
+    val qy = y1 - oy
+    val t = (qx * sy - qy * sx) / denom
+    if (t <= 1.5f || t >= rayScratchBestT) return
+    val u = (qx * dy - qy * dx) / denom
+    if (u in 0f..1f) {
+      rayScratchHasHit = true
+      rayScratchBestT = t
+      rayScratchHitX = ox + dx * t
+      rayScratchHitY = oy + dy * t
+      rayScratchNx = nx
+      rayScratchNy = ny
+    }
+  }
+
+  private fun testRectAgainstRayScratch(
+    ox: Float,
+    oy: Float,
+    dx: Float,
+    dy: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+  ) {
+    testRaySegmentIntoScratch(ox, oy, dx, dy, left, top, right, top, 0f, -1f)
+    testRaySegmentIntoScratch(ox, oy, dx, dy, left, bottom, right, bottom, 0f, 1f)
+    testRaySegmentIntoScratch(ox, oy, dx, dy, left, top, left, bottom, -1f, 0f)
+    testRaySegmentIntoScratch(ox, oy, dx, dy, right, top, right, bottom, 1f, 0f)
+  }
+
   fun computeBounceTrajectory(
     ship: ShipEntity,
     angle: Float,
     maxBounces: Int = 2,
     segmentMaxLen: Float = 540f,
   ): List<TrajectoryPoint> {
-    val pts = mutableListOf(TrajectoryPoint(ship.x, ship.y, isBounce = false, isWarp = false))
+    val pts = reusableBounceTrajectoryPoints
+    pts.clear()
+    pts.add(acquireBounceTrajectoryPoint(ship.x, ship.y, isBounce = false, isWarp = false))
     var curX = ship.x + cos(angle) * 24f
     var curY = ship.y + sin(angle) * 24f
     var dirX = cos(angle)
@@ -9915,47 +9993,26 @@ class RiftGameEngine(
     var lastExitedPartnerId = ""
 
     while (wallBouncesUsed <= allowedBounces && warpsUsed <= 2) {
-      var closestHit: RaycastHit? = null
-      var bestT = segmentMaxLen
-
-      fun checkRect(left: Float, top: Float, right: Float, bottom: Float) {
-        intersectRaySegment(curX, curY, dirX, dirY, left, top, right, top, 0f, -1f)?.let {
-          if (it.t < bestT) {
-            bestT = it.t
-            closestHit = it
-          }
-        }
-        intersectRaySegment(curX, curY, dirX, dirY, left, bottom, right, bottom, 0f, 1f)?.let {
-          if (it.t < bestT) {
-            bestT = it.t
-            closestHit = it
-          }
-        }
-        intersectRaySegment(curX, curY, dirX, dirY, left, top, left, bottom, -1f, 0f)?.let {
-          if (it.t < bestT) {
-            bestT = it.t
-            closestHit = it
-          }
-        }
-        intersectRaySegment(curX, curY, dirX, dirY, right, top, right, bottom, 1f, 0f)?.let {
-          if (it.t < bestT) {
-            bestT = it.t
-            closestHit = it
-          }
-        }
-      }
+      rayScratchHasHit = false
+      rayScratchBestT = segmentMaxLen
+      rayScratchHitX = 0f
+      rayScratchHitY = 0f
+      rayScratchNx = 0f
+      rayScratchNy = 0f
 
       val skipFallbackFractureBoxes = isFractureMaskActive()
-      for (w in walls) {
+      for (wIdx in 0 until walls.size) {
+        val w = walls[wIdx]
         if (skipFallbackFractureBoxes && w.style == SpaceObstacleStyle.PERMANENT_BARRIER) continue
-        checkRect(w.x, w.y, w.x + w.w, w.y + w.h)
+        testRectAgainstRayScratch(curX, curY, dirX, dirY, w.x, w.y, w.x + w.w, w.y + w.h)
       }
-      for (bw in brickWalls) {
-        checkRect(bw.x, bw.y, bw.x + bw.w, bw.y + bw.h)
+      for (bwIdx in 0 until brickWalls.size) {
+        val bw = brickWalls[bwIdx]
+        testRectAgainstRayScratch(curX, curY, dirX, dirY, bw.x, bw.y, bw.x + bw.w, bw.y + bw.h)
       }
       if (skipFallbackFractureBoxes) {
         val hullR = fractureOuterHullRadius()
-        val maxStepDist = bestT
+        val maxStepDist = rayScratchBestT
         var dist = 14f
         while (dist < maxStepDist) {
           val px = curX + dirX * dist
@@ -9980,8 +10037,12 @@ class RiftGameEngine(
             val pushLen = hypot(pushX, pushY)
             val nx = if (pushLen > 0.01f) pushX / pushLen else -dirX
             val ny = if (pushLen > 0.01f) pushY / pushLen else -dirY
-            bestT = dist
-            closestHit = RaycastHit(t = dist, hitX = px, hitY = py, normalX = nx, normalY = ny)
+            rayScratchHasHit = true
+            rayScratchBestT = dist
+            rayScratchHitX = px
+            rayScratchHitY = py
+            rayScratchNx = nx
+            rayScratchNy = ny
             break
           }
           dist += 14f
@@ -9997,32 +10058,38 @@ class RiftGameEngine(
         val discPerim = bPerim * bPerim - cPerim
         if (discPerim >= 0f) {
           val tExit = -bPerim + sqrt(discPerim)
-          if (tExit > 1.5f && tExit < bestT) {
+          if (tExit > 1.5f && tExit < rayScratchBestT) {
             val hx = curX + dirX * tExit
             val hy = curY + dirY * tExit
             val invR = 1f / arenaRadius.coerceAtLeast(1f)
-            bestT = tExit
-            closestHit =
-              RaycastHit(
-                t = tExit,
-                hitX = hx,
-                hitY = hy,
-                normalX = (arenaCenterX - hx) * invR,
-                normalY = (arenaCenterY - hy) * invR,
-              )
+            rayScratchHasHit = true
+            rayScratchBestT = tExit
+            rayScratchHitX = hx
+            rayScratchHitY = hy
+            rayScratchNx = (arenaCenterX - hx) * invR
+            rayScratchNy = (arenaCenterY - hy) * invR
           }
         }
       }
 
       // Check linked Phase Rift A ⇄ B portal warps (plus Fracture N ⇄ S linked portals) closer than the closest wall hit
-      var closestPortalT = bestT
+      var closestPortalT = rayScratchBestT
       var closestPortalPartnerX = 0f
       var closestPortalPartnerY = 0f
       var closestPortalPartnerId = ""
-      for (anom in anomalies) {
+      for (aIdx in 0 until anomalies.size) {
+        val anom = anomalies[aIdx]
         if (anom.type != AnomalyType.PHASE_RIFT_A && anom.type != AnomalyType.PHASE_RIFT_B) continue
         if (anom.id == lastExitedPartnerId || anom.partnerId.isEmpty()) continue
-        val partner = anomalies.firstOrNull { it.id == anom.partnerId } ?: continue
+        var partnerIdx = -1
+        for (pIdx in 0 until anomalies.size) {
+          if (anomalies[pIdx].id == anom.partnerId) {
+            partnerIdx = pIdx
+            break
+          }
+        }
+        if (partnerIdx < 0) continue
+        val partner = anomalies[partnerIdx]
         val portalR = anom.physicalRadius * 0.52f
         val fx = curX - anom.x
         val fy = curY - anom.y
@@ -10069,8 +10136,8 @@ class RiftGameEngine(
       if (closestPortalPartnerId.isNotEmpty()) {
         val entryX = curX + dirX * closestPortalT
         val entryY = curY + dirY * closestPortalT
-        pts.add(TrajectoryPoint(entryX, entryY, isBounce = false, isWarp = true))
-        pts.add(TrajectoryPoint(closestPortalPartnerX, closestPortalPartnerY, isBounce = true, isWarp = true))
+        pts.add(acquireBounceTrajectoryPoint(entryX, entryY, isBounce = false, isWarp = true))
+        pts.add(acquireBounceTrajectoryPoint(closestPortalPartnerX, closestPortalPartnerY, isBounce = true, isWarp = true))
         curX = closestPortalPartnerX + dirX * 2f
         curY = closestPortalPartnerY + dirY * 2f
         lastExitedPartnerId = closestPortalPartnerId
@@ -10078,19 +10145,22 @@ class RiftGameEngine(
         continue
       }
 
-      val hit = closestHit
-      if (hit != null) {
-        pts.add(TrajectoryPoint(hit.hitX, hit.hitY, isBounce = true, isWarp = false))
-        val dot = dirX * hit.normalX + dirY * hit.normalY
-        dirX -= 2f * dot * hit.normalX
-        dirY -= 2f * dot * hit.normalY
-        curX = hit.hitX + hit.normalX * 2f
-        curY = hit.hitY + hit.normalY * 2f
+      if (rayScratchHasHit) {
+        val hitX = rayScratchHitX
+        val hitY = rayScratchHitY
+        val hitNx = rayScratchNx
+        val hitNy = rayScratchNy
+        pts.add(acquireBounceTrajectoryPoint(hitX, hitY, isBounce = true, isWarp = false))
+        val dot = dirX * hitNx + dirY * hitNy
+        dirX -= 2f * dot * hitNx
+        dirY -= 2f * dot * hitNy
+        curX = hitX + hitNx * 2f
+        curY = hitY + hitNy * 2f
         lastExitedPartnerId = ""
         wallBouncesUsed++
       } else {
         pts.add(
-          TrajectoryPoint(
+          acquireBounceTrajectoryPoint(
             curX + dirX * segmentMaxLen,
             curY + dirY * segmentMaxLen,
             isBounce = false,
@@ -14136,8 +14206,10 @@ class RiftGameEngine(
         val auraR = 210f + 30f * (stacks - 1)
         val customDmgMult = (currentCustomGame?.damageMult ?: 1.0f) * overchargeStatMult(ship)
         val tickDmg = (220f * 0.25f) * (1f + 0.20f * (stacks - 1)) * customDmgMult
-        val targetsSnapshot = ships.toList()
-        for (cand in targetsSnapshot) {
+        var candIdx = 0
+        while (candIdx < ships.size) {
+          val cand = ships[candIdx]
+          candIdx++
           if (
             cand.id == ship.id ||
               cand.respawnTimer > 0f ||

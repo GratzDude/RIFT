@@ -4532,7 +4532,12 @@ private fun OrbitalHubSpatialStage(
         overwatchPrompt = effectiveOverwatchPrompt,
         chargedShipId = chargedShipId,
         bestShipId = resolvedBestShipId,
-        activeShipId = hangarIndicatedShipId,
+        activeShipId =
+          if (sideBayMode == RiftHubSideBayMode.HANGAR_BAY || sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY) {
+            selectedHangarShipId.coerceIn(1, 10)
+          } else {
+            hangarIndicatedShipId
+          },
         activeCustomSlot = activeCustomSlot,
         activeCustomSlotId = activeCustomSlotId,
         activeCustomSlotName = activeCustomSlot.customName,
@@ -7584,7 +7589,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   @Suppress("UNUSED_PARAMETER") onSelectOverwatchKey: (String) -> Unit,
   @Suppress("UNUSED_PARAMETER") onToggleFavoriteOverwatchKey: (String) -> Unit = {},
   onResetOverwatchCamera: () -> Unit,
-  @Suppress("UNUSED_PARAMETER") onQuickZoneIntoOverwatch: (OverwatchRiftInstance) -> Unit,
+  onQuickZoneIntoOverwatch: (OverwatchRiftInstance) -> Unit,
   onReturnToHub: () -> Unit = {},
   onReturnToActiveRifts: () -> Unit = {},
   onLaunchConduitMission: () -> Unit = {},
@@ -7834,37 +7839,73 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         val isAlreadyCharged = chargedShipId == chargeTargetSid
         val actionFontSp = 10.6.sp
         val fluxExactDp = with(density) { actionFontSp.toDp() }
+        val showHangarEnterRift = sideBayMode == RiftHubSideBayMode.HANGAR_BAY && isAlreadyCharged
         Row(
           modifier =
             Modifier.align(Alignment.Center)
               .offset(y = bottomScoopOffsetY)
-              .zIndex(3f)
-              .minimumInteractiveComponentSize()
-              .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-              .cockpitReticleSurface(
-                accent = if (isAlreadyCharged) Color(0xFF00F5D4) else Color(0xFFFFD700),
-                isSelected = true,
-                drawCornerTicks = true,
-                featherAlpha = 0.56f,
-              )
-              .clickable { onChargeHangarShip(chargeTargetSid) }
-              .padding(horizontal = 16.dp, vertical = 6.dp)
-              .testTag("overwatch_ship_charge_button"),
+              .zIndex(3f),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text(
-            text = if (isAlreadyCharged) "CHARGED" else "CHARGE",
-            color = Color.White,
-            fontSize = actionFontSp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.9.sp,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
-          FluxToroidIcon(sizeDp = fluxExactDp)
+          Row(
+            modifier =
+              Modifier.minimumInteractiveComponentSize()
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .cockpitReticleSurface(
+                  accent = if (isAlreadyCharged) Color(0xFF00F5D4) else Color(0xFFFFD700),
+                  isSelected = true,
+                  drawCornerTicks = true,
+                  featherAlpha = 0.56f,
+                )
+                .clickable { onChargeHangarShip(chargeTargetSid) }
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .testTag("overwatch_ship_charge_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Text(
+              text = if (isAlreadyCharged) "CHARGED" else "CHARGE",
+              color = Color.White,
+              fontSize = actionFontSp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.9.sp,
+              maxLines = 1,
+              softWrap = false,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+            FluxToroidIcon(sizeDp = fluxExactDp)
+          }
+          if (showHangarEnterRift) {
+            Box(
+              modifier =
+                Modifier.minimumInteractiveComponentSize()
+                  .sizeIn(minWidth = 88.dp, minHeight = 48.dp)
+                  .cockpitReticleSurface(
+                    accent = Color(0xFF00F5D4),
+                    isSelected = true,
+                    drawCornerTicks = true,
+                    featherAlpha = 0.62f,
+                  )
+                  .clickable { onQuickZoneIntoOverwatch(activeInstance) }
+                  .padding(horizontal = 16.dp, vertical = 6.dp)
+                  .testTag("overwatch_hangar_enter_rift_btn"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "ENTER RIFT >",
+                color = Color(0xFF00F5D4),
+                fontSize = actionFontSp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.9.sp,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            }
+          }
         }
       }
     } else if (isConduitTrackScoop) {
@@ -8768,6 +8809,11 @@ private fun OverwatchCircularGlassPromptOverlay(
         val isRiftFrameWithActions = ship.id == 10 && !prompt.hideChargeButton
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(false) }
+        LaunchedEffect(prompt.previewSkinId, prompt.previewHaloStyleId) {
+          if (prompt.previewSkinId != null || prompt.previewHaloStyleId != null) {
+            isStaticHullCloseup = true
+          }
+        }
         LaunchedEffect(prompt.previewFinisherTriggerNonce) {
           if (prompt.previewFinisherTriggerNonce > 0) isStaticHullCloseup = false
         }
@@ -8930,7 +8976,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = cleanShipRoleSummary(ship.id),
                     color = Color(0xFFE2E8F0),
-                    fontSize = 8.4.sp,
+                    fontSize = 9.0.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,
                     maxLines = 1,
@@ -8940,7 +8986,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = "100 PTS",
                     color = Color(0xFF00F5D4),
-                    fontSize = 8.2.sp,
+                    fontSize = 9.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -8963,14 +9009,17 @@ private fun OverwatchCircularGlassPromptOverlay(
             contentAlignment = Alignment.TopCenter,
           ) {
             Text(
-              text = if (isStaticHullCloseup) "TAP TO RESUME LIVE DUEL" else "TAP PREVIEW TO INSPECT HULL",
-              color = Color(0xD8CBD5E1),
-              fontSize = 7.4.sp,
-              fontWeight = FontWeight.Bold,
+              text = if (isStaticHullCloseup) "CLOSE-UP • TAP FOR DUEL" else "LIVE DUEL • TAP TO INSPECT",
+              color = if (isStaticHullCloseup) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
+              fontSize = 9.2.sp,
+              fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
-              modifier = Modifier.padding(top = 16.dp),
+              modifier =
+                Modifier.padding(top = 15.dp)
+                  .background(Color(0x99020816), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 8.dp, vertical = 2.dp),
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           }
@@ -9003,6 +9052,22 @@ private fun OverwatchCircularGlassPromptOverlay(
                 softWrap = false,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
+              if (chargedShipId == ship.id) {
+                Text(
+                  text = "CHARGED",
+                  color = Color(0xFF00F5D4),
+                  fontSize = 9.0.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier =
+                    Modifier.background(Color(0x3300F5D4), RoundedCornerShape(4.dp))
+                      .padding(horizontal = 5.dp, vertical = 1.dp)
+                      .testTag("overwatch_ship_charged_badge"),
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
               ResonanceCrestIcon(sizeDp = 11.dp)
               Text(
                 text = formatOverwatchResonance(shipRes),
@@ -9036,7 +9101,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = "CUSTOMIZE >",
                     color = Color(0xFFE9D5FF),
-                    fontSize = 8.8.sp,
+                    fontSize = 9.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -9105,9 +9170,9 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "PRIMARY • ${ship.primaryPts} PTS",
+                    text = "PRIMARY • ${ship.primaryPts} PTS >",
                     color = Color(0xFF38BDF8),
-                    fontSize = 7.6.sp,
+                    fontSize = 9.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -9151,9 +9216,9 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "SECONDARY • ${ship.secondaryPts} PTS",
+                    text = "SECONDARY • ${ship.secondaryPts} PTS >",
                     color = Color(0xFFC084FC),
-                    fontSize = 7.6.sp,
+                    fontSize = 9.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -9259,6 +9324,8 @@ private fun OverwatchCircularGlassPromptOverlay(
       is OverwatchCircularPrompt.CompareWorkbench -> {
         OverwatchCompareWorkbenchView(
           initialTab = prompt.initialTab,
+          chargedShipId = chargedShipId,
+          activeShipId = activeShipId,
           activeCustomSlotName = activeCustomSlotName,
           compareShipIds = compareShipIds,
           comparePrimaryIds = comparePrimaryIds,
@@ -11617,9 +11684,9 @@ private fun HangarStatTileButton(
     verticalArrangement = Arrangement.Center,
   ) {
     Text(
-      text = label,
+      text = "$label >",
       color = Color(0xFF94A3B8),
-      fontSize = 8.8.sp,
+      fontSize = 9.0.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
@@ -11629,7 +11696,7 @@ private fun HangarStatTileButton(
     Text(
       text = value,
       color = accent,
-      fontSize = 10.4.sp,
+      fontSize = 10.6.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
@@ -11641,7 +11708,7 @@ private fun HangarStatTileButton(
       Text(
         text = pointsText,
         color = Color(0xFFCBD5E1),
-        fontSize = 8.6.sp,
+        fontSize = 9.0.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -11683,6 +11750,8 @@ private fun resolveWeaponOwnerHullName(isPrimary: Boolean, weaponId: String): St
 @Composable
 private fun OverwatchCompareWorkbenchView(
   initialTab: Int,
+  chargedShipId: Int,
+  activeShipId: Int,
   activeCustomSlotName: String,
   compareShipIds: List<Int>,
   comparePrimaryIds: List<String>,
@@ -11719,6 +11788,17 @@ private fun OverwatchCompareWorkbenchView(
     } else {
       "SELECT 2 TO COMPARE ($selectedCount/2)"
     }
+  val quickVsTargetShipId =
+    if (compareShipIds.size == 1 && compareShipIds[0] in 1..10 && compareShipIds[0] != chargedShipId) {
+      compareShipIds[0]
+    } else {
+      activeShipId
+    }
+  val showQuickVsCharged =
+    activeTab == 0 &&
+      chargedShipId in 1..10 &&
+      quickVsTargetShipId in 1..10 &&
+      chargedShipId != quickVsTargetShipId
 
   Column(
     modifier =
@@ -11728,43 +11808,78 @@ private fun OverwatchCompareWorkbenchView(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    // 1. Top Compare Launch Button (ABOVE the 3 tabs, >= 48.dp, lights up Solar Gold at 2/2)
-    Box(
-      modifier =
-        Modifier.fillMaxWidth(0.86f)
-          .height(48.dp)
-          .minimumInteractiveComponentSize()
-          .cockpitReticleSurface(
-            accent = if (isReady) Color(0xFFFFD700) else Color(0xFF38BDF8),
-            isSelected = isReady,
-            drawCornerTicks = isReady,
-            featherAlpha = if (isReady) 0.56f else 0.24f,
-          )
-          .clickable(enabled = isReady) {
-            when (activeTab) {
-              0 -> if (compareShipIds.size >= 2) onLaunchShipCompare(compareShipIds[0], compareShipIds[1])
-              1 -> if (comparePrimaryIds.size >= 2) onLaunchWeaponCompare(true, comparePrimaryIds[0], comparePrimaryIds[1])
-              else ->
-                if (compareSecondaryIds.size >= 2) {
-                  onLaunchWeaponCompare(false, compareSecondaryIds[0], compareSecondaryIds[1])
-                }
-            }
-          }
-          .padding(horizontal = 10.dp)
-          .testTag("overwatch_compare_launch_btn"),
-      contentAlignment = Alignment.Center,
+    // 1. Top Compare Launch Bar + 1-Tap VS CHARGED Quick-Compare (ABOVE the 3 tabs, >= 48.dp)
+    Row(
+      modifier = Modifier.fillMaxWidth(0.92f),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        text = launchLabel,
-        color = if (isReady) Color(0xFFFFD700) else Color(0xFF94A3B8),
-        fontSize = 10.0.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.7.sp,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
+      Box(
+        modifier =
+          Modifier.weight(1f)
+            .height(48.dp)
+            .minimumInteractiveComponentSize()
+            .cockpitReticleSurface(
+              accent = if (isReady) Color(0xFFFFD700) else Color(0xFF38BDF8),
+              isSelected = isReady,
+              drawCornerTicks = isReady,
+              featherAlpha = if (isReady) 0.56f else 0.24f,
+            )
+            .clickable(enabled = isReady) {
+              when (activeTab) {
+                0 -> if (compareShipIds.size >= 2) onLaunchShipCompare(compareShipIds[0], compareShipIds[1])
+                1 -> if (comparePrimaryIds.size >= 2) onLaunchWeaponCompare(true, comparePrimaryIds[0], comparePrimaryIds[1])
+                else ->
+                  if (compareSecondaryIds.size >= 2) {
+                    onLaunchWeaponCompare(false, compareSecondaryIds[0], compareSecondaryIds[1])
+                  }
+              }
+            }
+            .padding(horizontal = 8.dp)
+            .testTag("overwatch_compare_launch_btn"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = launchLabel,
+          color = if (isReady) Color(0xFFFFD700) else Color(0xFF94A3B8),
+          fontSize = 9.6.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.5.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+      if (showQuickVsCharged) {
+        Box(
+          modifier =
+            Modifier.height(48.dp)
+              .minimumInteractiveComponentSize()
+              .cockpitReticleSurface(
+                accent = Color(0xFF00F5D4),
+                isSelected = true,
+                drawCornerTicks = true,
+                featherAlpha = 0.56f,
+              )
+              .clickable { onLaunchShipCompare(chargedShipId, quickVsTargetShipId) }
+              .padding(horizontal = 10.dp)
+              .testTag("overwatch_compare_vs_charged_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "VS CHARGED",
+            color = Color(0xFF00F5D4),
+            fontSize = 9.6.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
     }
 
     // 2. 3 Category Tabs (SHIPS / PRIMARY / SECONDARY, >= 48.dp height, 9.4.sp bold monospace)
@@ -12804,7 +12919,7 @@ private fun OverwatchWeaponInspectView(
               " • ${info.pointCost} PTS" +
               (if (isEquippedOnFrame) " • INSTALLED" else ""),
           color = accent,
-          fontSize = 8.4.sp,
+          fontSize = 9.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12863,7 +12978,7 @@ private fun OverwatchWeaponInspectView(
               Text(
                 text = statLabel,
                 color = Color(0xFF94A3B8),
-                fontSize = 8.0.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -12872,7 +12987,7 @@ private fun OverwatchWeaponInspectView(
               Text(
                 text = statVal,
                 color = statCol,
-                fontSize = if (statVal.length > 10) 7.8.sp else 9.8.sp,
+                fontSize = if (statVal.length > 10) 9.2.sp else 10.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -12888,7 +13003,7 @@ private fun OverwatchWeaponInspectView(
       Text(
         text = "SPEC: ${info.specEffectLabel}",
         color = Color(0xFFFFD700),
-        fontSize = 9.0.sp,
+        fontSize = 9.6.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -12900,12 +13015,12 @@ private fun OverwatchWeaponInspectView(
     Text(
       text = info.summary,
       color = Color(0xFFE2E8F0),
-      fontSize = 8.4.sp,
-      lineHeight = 10.6.sp,
+      fontSize = 9.6.sp,
+      lineHeight = 12.6.sp,
       fontWeight = FontWeight.SemiBold,
       fontFamily = FontFamily.Monospace,
       textAlign = TextAlign.Center,
-      maxLines = 4,
+      maxLines = 5,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.fillMaxWidth(0.86f),
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -13226,8 +13341,8 @@ private class MiniRiftSimState(ship: ShipSpec) {
   val bullets = Array(64) { MiniRiftBulletSlot() }
 
   fun triggerPreviewFinisherBurst() {
-    finisherX = if (tRespawnTimer <= 0f) tX.coerceIn(-160f, 160f) else 48f
-    finisherY = if (tRespawnTimer <= 0f) tY.coerceIn(-210f, -65f) else -115f
+    finisherX = if (tRespawnTimer <= 0f) tX.coerceIn(-120f, 120f) else 0f
+    finisherY = if (tRespawnTimer <= 0f) tY.coerceIn(-165f, -75f) else -118f
     finisherTimer = finisherDuration
     tHitFlash = 1f
   }
@@ -13351,7 +13466,6 @@ private class MiniRiftSimState(ship: ShipSpec) {
   fun step(
     dt: Float,
     ship: ShipSpec,
-    opponentShipId: Int,
     primaryArchetypeId: String,
     worldRadius: Float,
     combatFloorWorldY: Float,
@@ -13378,7 +13492,7 @@ private class MiniRiftSimState(ship: ShipSpec) {
       pMultiToggle = true
     }
     val primaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(ship.id, primaryArchetypeId)
-    val opponentPrimaryVisual = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(opponentShipId)
+    val opponentPrimaryVisual = "LIGHT_PULSE"
 
     // Recharge Selected Ship Flux + decay timers
     pFlux = (pFlux + ship.rechargeRate * dt).coerceAtMost(ship.maxFlux)
@@ -13950,7 +14064,6 @@ private fun HangarOverwatchLiveMiniRift(
     RiftSpriteBaker.initHubAssetContext(context)
     true
   }
-  val opponentShipId = remember(ship.id) { if (ship.id == 5) 1 else 5 }
   val shipBmp =
     remember(
       ship.id,
@@ -13967,13 +14080,8 @@ private fun HangarOverwatchLiveMiniRift(
       )
     }
   val opponentBmp =
-    remember(opponentShipId, RiftSpriteBaker.spriteVisualRevision) {
-      RiftSpriteBaker.getShipSprite(
-        shipId = opponentShipId,
-        isAllied = false,
-        isHitFlashing = false,
-        trimStyleOverride = 0,
-      )
+    remember(RiftSpriteBaker.spriteVisualRevision) {
+      RiftSpriteBaker.getTacticalTargetHullSprite()
     }
   val simState = remember(ship.id, forceFrequentFinisherDemo) { MiniRiftSimState(ship) }
   var frameTick by remember(ship.id, forceFrequentFinisherDemo, isHeadless) { mutableIntStateOf(0) }
@@ -13995,8 +14103,26 @@ private fun HangarOverwatchLiveMiniRift(
         strokeWidth = 6.5f
       }
     }
+  val stockFishLabelShadowPaint =
+    remember {
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xE6020611.toInt()
+        textSize = 26f
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+      }
+    }
+  val stockFishLabelPaint =
+    remember {
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFACC15.toInt()
+        textSize = 26f
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+      }
+    }
 
-  // Immediately fire the selected Kill Finisher burst on the Opponent Ship when tapped in Cosmetics
+  // Immediately fire the selected Kill Finisher burst on the Stock Fish Target when tapped in Cosmetics
   LaunchedEffect(previewFinisherTriggerNonce) {
     if (previewFinisherTriggerNonce > 0) {
       simState.triggerPreviewFinisherBurst()
@@ -14006,7 +14132,6 @@ private fun HangarOverwatchLiveMiniRift(
 
   LaunchedEffect(
     ship.id,
-    opponentShipId,
     primaryArchetypeId,
     ship.bombType,
     ship.primaryStreams,
@@ -14026,7 +14151,7 @@ private fun HangarOverwatchLiveMiniRift(
       }
     if (isHeadless) {
       simState.resetForShip(ship, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
-      simState.step(0.045f, ship, opponentShipId, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
+      simState.step(0.045f, ship, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
       frameTick++
       return@LaunchedEffect
     }
@@ -14039,7 +14164,7 @@ private fun HangarOverwatchLiveMiniRift(
         } else {
           val dt = ((frameNs - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
           lastNs = frameNs
-          simState.step(dt, ship, opponentShipId, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
+          simState.step(dt, ship, primaryArchetypeId, worldRadius, combatFloorWorldY, forceFrequentFinisherDemo)
           frameTick++
         }
       }
@@ -14280,6 +14405,8 @@ private fun HangarOverwatchLiveMiniRift(
         val tBarW = 72f
         val tBarY = simState.tY - 56f
         val tFrac = (simState.tFlux / simState.tMaxFlux).coerceIn(0f, 1f)
+        nc.drawText("STOCK FISH", simState.tX + 1.8f, tBarY - 10.2f, stockFishLabelShadowPaint)
+        nc.drawText("STOCK FISH", simState.tX, tBarY - 12f, stockFishLabelPaint)
         nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX + tBarW * 0.5f, tBarY, fluxBarBgPaint)
         fluxBarFillPaint.color = 0xFFFB7185.toInt()
         nc.drawLine(simState.tX - tBarW * 0.5f, tBarY, simState.tX - tBarW * 0.5f + tBarW * tFrac, tBarY, fluxBarFillPaint)

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 277
+const val CURRENT_RIFT_BUILD_VERSION = 279
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 279,
+      versionTag = "v1.0.279 // BUILD #279",
+      releaseDate = "Dec 10, 2026",
+      headline = "Multi-Tone Ship Skins, Stock Fish Tactical Target Hull & Hangar UX Refinement",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Multi-Tone Color-Separated Ship Skins: Upgraded all five Ship Skins (Obsidian Ice-Cyan, Sovereign Solar Gold, Rift Singularity Violet, Crimson Forge Anodized, and Cryo-Titanium Stealth) to separate metallic armor plating, primary colored panels, and contrasting secondary trims so hulls retain sharp depth, recessed seams, and glowing central Rift Cores instead of flat single-color washes.",
+          "Stock Fish Tactical Target Hull Restored: The Hangar and Conduit live mini-duel now pits your inspected hull against the dedicated Stock Fish tactical target hull with a crisp overhead label, training pulse bolts, and centered Kill Finisher bursts directly on target.",
+          "Hangar Readability, Auto-Close-Up & One-Tap Actions: Raised Hangar and Weapon Intel typography to at least 9.0sp, highlighted Rift Frame with a violet 100-PT BUILDER accent, added an ENTER RIFT > shortcut beside CHARGED, auto-switched to Close-Up when previewing skins or halos, and added a 1-tap VS CHARGED button in Compare.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 278,
+      versionTag = "v1.0.278 // BUILD #278",
+      releaseDate = "Dec 10, 2026",
+      headline = "Zero-GC Bounce Trajectory, PBR Relight Fast-Path & Combat FPS Optimization",
+      badgeLabel = "FPS & ZERO-GC TRAJ",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Zero-Allocation Aim Trajectory & Plasma Shield Aura: Rebuilt ricochet and Phase Rift warp preview calculations to reuse pooled trajectory buffers and primitive raycast scratch state, and eliminated per-tick target list copies inside the Plasma Shield corona so intense firefights stay silky-smooth.",
+          "Faster 2.5D Sprite Relighting & Overwatch Light Budgeting: Raised the dynamic relight fast-path cutoff so unlit sprites skip unnecessary shader passes and redundant paint mutations, capped wide Hub Overwatch scenes to 8 point lights, and culled tiny sub-pixel wing plumes and obstacle sparks when zoomed all the way out.",
+          "Adaptive 60Hz Frame-Pacing Fallback: When Max Refresh Rate is enabled and sustained combat dips below 68 FPS, rendering now smoothly steps down to steady 60Hz pacing to eliminate thermal stutter and automatically recovers once frame stability returns.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 277,
       versionTag = "v1.0.277 // BUILD #277",
       releaseDate = "Dec 10, 2026",
       headline = "Telemetry Error Detail Diagnostics & 5Hz / 6-Sector Bot Peripheral Pacing",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "TELEMETRY & 5HZ BOTS",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Explicit Telemetry Upload Error Diagnostics: Google Drive telemetry webhook failures now classify and report exact diagnostic error strings (including ERR: UNAUTHORIZED, HTTP 403, HTTP 404, and ERR: QUOTA_PAUSED) instead of generic retry prompts while keeping Live Resonance, leaderboard, and progression sync untouched.",

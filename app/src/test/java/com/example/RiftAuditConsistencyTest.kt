@@ -7666,6 +7666,183 @@ class RiftAuditConsistencyTest {
     assertEquals("Committed focus target must not reset during peripheral sector ticks", target.id, bot.aiFocusTargetId)
     assertTrue("Committed focus timer must remain active (> 0.25s remaining)", bot.aiFocusTimerSec > 0.25f)
   }
+
+  @Test
+  fun build278_zeroGcBounceTrajectory_andCombatPerfOptimization() {
+    // 1. Dynamic version lockstep (>= 278 & == BuildConfig.VERSION_CODE) + cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 278", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 278)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #277 badgeLabel must be updated to TELEMETRY & 5HZ BOTS",
+      "TELEMETRY & 5HZ BOTS",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 277 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    assertTrue("Cumulative changelog must preserve BUILD #278", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 278 })
+
+    // 2. Zero-GC computeBounceTrajectory reuses the exact same List instance across calls + supports wall bounce & Phase Rift warp
+    val ctx = ApplicationProvider.getApplicationContext<Context>()
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    val player = testEngine.localPlayer
+    player.respawnTimer = 0f
+    player.x = testEngine.arenaCenterX + 500f
+    player.y = testEngine.arenaCenterY
+
+    val firstPts = testEngine.computeBounceTrajectory(player, angle = 0f, maxBounces = 2, segmentMaxLen = 540f)
+    assertTrue("Trajectory must contain at least 2 points", firstPts.size >= 2)
+    val secondPts = testEngine.computeBounceTrajectory(player, angle = 0.7f, maxBounces = 2, segmentMaxLen = 540f)
+    org.junit.Assert.assertSame(
+      "computeBounceTrajectory must reuse the exact same List instance across calls",
+      firstPts,
+      secondPts,
+    )
+
+    // Verify wall bounce detection
+    val wall = testEngine.walls.firstOrNull { it.style != com.example.engine.SpaceObstacleStyle.PERMANENT_BARRIER }
+    if (wall != null) {
+      player.x = wall.x - 120f
+      player.y = wall.y + wall.h * 0.5f
+      val bouncePts = testEngine.computeBounceTrajectory(player, angle = 0f, maxBounces = 2, segmentMaxLen = 540f)
+      org.junit.Assert.assertSame("Wall-bounce trajectory must reuse the same List instance", firstPts, bouncePts)
+      assertTrue("Trajectory aimed at an obstacle must include a bounce point", bouncePts.any { it.isBounce })
+    }
+
+    // Verify linked Phase Rift A -> B warp detection
+    val phaseA = testEngine.anomalies.firstOrNull { it.type == AnomalyType.PHASE_RIFT_A && it.partnerId.isNotEmpty() }
+    if (phaseA != null) {
+      player.x = phaseA.x - phaseA.physicalRadius - 80f
+      player.y = phaseA.y
+      val warpPts = testEngine.computeBounceTrajectory(player, angle = 0f, maxBounces = 2, segmentMaxLen = 620f)
+      org.junit.Assert.assertSame("Phase-Rift warp trajectory must reuse the same List instance", firstPts, warpPts)
+      assertTrue("Trajectory aimed into Phase Rift A must include a warp segment", warpPts.any { it.isWarp })
+    }
+
+    // 3. Zero-GC Plasma Shield corona deals damage cleanly via indexed ships loop without breaking roster
+    val hostile = testEngine.ships.first { !it.isLocalPlayer && it.id != player.id }
+    val initialShipCount = testEngine.ships.size
+    testEngine.isInLobbyStaging = false
+    player.x = testEngine.arenaCenterX + 1400f
+    player.y = testEngine.arenaCenterY
+    player.inSafeZone = false
+    player.flux = player.maxFlux
+    player.plasmaShieldActive = true
+    player.plasmaShieldStacks = 1
+    player.plasmaShieldTickTimer = 0.01f
+    hostile.respawnTimer = 0f
+    hostile.spawnShieldTimer = 0f
+    hostile.inSafeZone = false
+    hostile.x = player.x + 110f
+    hostile.y = player.y
+    hostile.flux = hostile.maxFlux
+    val beforeFlux = hostile.flux
+    testEngine.stepSimulation(0.05f)
+    val afterFlux = hostile.flux
+    assertEquals("Ships roster size must remain intact after Plasma Shield tick", initialShipCount, testEngine.ships.size)
+    assertTrue("Active Plasma Shield must deal damage to nearby hostile ($beforeFlux -> $afterFlux)", afterFlux < beforeFlux)
+  }
+
+  @Test
+  fun build279_multiToneSkins_stockFishTarget_andHangarPolish() {
+    // 1. Dynamic version lockstep (>= 279 & == BuildConfig.VERSION_CODE) + cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 279", com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 279)
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals(
+      "Build #278 badgeLabel must be updated to FPS & ZERO-GC TRAJ",
+      "FPS & ZERO-GC TRAJ",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 278 }.badgeLabel,
+    )
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Multi-tone color-separated skin baking preserves multiple distinct hues across multi-colored hull pixels
+    val sampleBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    for (y in 0 until 64) {
+      for (x in 0 until 64) {
+        val color =
+          when {
+            y < 16 -> android.graphics.Color.rgb(120, 128, 138) // Neutral metallic armor plating
+            y < 42 -> android.graphics.Color.rgb(0, 210, 245) // Dominant cyan hull plating
+            y < 54 -> android.graphics.Color.rgb(255, 196, 16) // Contrasting warm gold secondary trim
+            else -> android.graphics.Color.rgb(235, 64, 180) // Contrasting magenta trim accent
+          }
+        sampleBmp.setPixel(x, y, color)
+      }
+    }
+    try {
+      val hsvPrimary = FloatArray(3)
+      val hsvTrimFar = FloatArray(3)
+      val hsvArmor = FloatArray(3)
+      for (trimStyle in 1..5) {
+        val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(sampleBmp, trimStyle)
+        try {
+          // Sample at x=10 (outside central Rift Core protection radius 0.15*64 = 9.6px around center 32,32)
+          val pArmor = skinned.getPixel(10, 8)
+          val pPrimary = skinned.getPixel(10, 28)
+          val pTrimFar = skinned.getPixel(10, 48)
+          android.graphics.Color.colorToHSV(pArmor, hsvArmor)
+          android.graphics.Color.colorToHSV(pPrimary, hsvPrimary)
+          android.graphics.Color.colorToHSV(pTrimFar, hsvTrimFar)
+
+          val rawHueDiff = kotlin.math.abs(hsvPrimary[0] - hsvTrimFar[0])
+          val circularHueDiff = if (rawHueDiff > 180f) 360f - rawHueDiff else rawHueDiff
+          assertTrue(
+            "Skin #$trimStyle must preserve distinct multi-tone hues between primary plating and secondary trim (hueDiff=$circularHueDiff)",
+            circularHueDiff >= 45f,
+          )
+          assertTrue(
+            "Skin #$trimStyle must keep primary plating visibly saturated (sat=${hsvPrimary[1]})",
+            hsvPrimary[1] >= 0.30f,
+          )
+          assertTrue(
+            "Skin #$trimStyle must keep secondary trim visibly saturated (sat=${hsvTrimFar[1]})",
+            hsvTrimFar[1] >= 0.30f,
+          )
+          assertNotEquals(
+            "Skin #$trimStyle armor gradient must differ from primary colored plating",
+            pArmor,
+            pPrimary,
+          )
+        } finally {
+          if (skinned !== sampleBmp) skinned.recycle()
+        }
+      }
+    } finally {
+      sampleBmp.recycle()
+    }
+
+    // 3. Stock Fish tactical target hull sprite must return a valid non-recycled 128x128 bitmap
+    val stockFishBmp = RiftSpriteBaker.getTacticalTargetHullSprite()
+    assertFalse("Stock Fish tactical target hull sprite must not be recycled", stockFishBmp.isRecycled)
+    assertEquals("Stock Fish tactical target hull width must be 128px", 128, stockFishBmp.width)
+    assertEquals("Stock Fish tactical target hull height must be 128px", 128, stockFishBmp.height)
+  }
 }
 
 
