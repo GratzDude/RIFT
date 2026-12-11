@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 286
+const val CURRENT_RIFT_BUILD_VERSION = 288
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 288,
+      versionTag = "v1.0.288 // BUILD #288",
+      releaseDate = "Dec 11, 2026",
+      headline = "Continuous Live Hangar Close-Up Animation Across Skin & Hull Switches",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Live Animation Preserved When Switching Ship Skins: Fixed a frame-clock state mismatch in the Hangar ship close-up so tapping any Ship Skin or switching starfighters keeps the ship's central Rift Core, thrusters, and gentle bank sway animating smoothly in place without ever freezing or requiring a toggle to Live Duel.",
+          "Zero-Allocation Draw-Phase Frame Reads: Read the persistent frame clock directly inside the Hangar close-up Canvas draw pass for crisp, uninterrupted refresh-rate motion with zero extra layout churn.",
+          "Build 288 Version Lockstep & Automated Audit: Locked version 1.0.288 across Gradle, the cumulative changelog, and unit test verification.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 287,
+      versionTag = "v1.0.287 // BUILD #287",
+      releaseDate = "Dec 11, 2026",
+      headline = "Clean Layered Rift Core, Skin Separation, Zero Hull Line Overlays & 3D FLIP Perspective",
+      badgeLabel = "LAYERED RIFT CORE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Zero Hull, Nose & Wing Line Overlays: Removed all straight, zig-zag, and crossbar line overlays drawn over ship noses, wings, and hulls so every starfighter silhouette and artwork detail reads cleanly.",
+          "Clean Layered Central Rift Core & Calm Seizure-Safe Pulse: Rebuilt the central Rift Core layer with a recessed dark singularity center, smooth counter-rotating vortex bands, and calm gentle breathing scaled to each hull and Ship Skin with zero per-frame allocations and zero rapid strobing.",
+          "Crisp Skin Separation & 3D FLIP Perspective Motion: Tightened central core and metallic seam protection across Ship Skins 1 through 5 without washing out multi-tone details, and added synchronized 3D roll, pitch foreshortening, and perspective skew during turns and Immelmann FLIP maneuvers.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 286,
       versionTag = "v1.0.286 // BUILD #286",
       releaseDate = "Dec 11, 2026",
       headline = "Clean Hangar Ship Close-Up (Halo Ring Removed) & Refined Header Fit Spacing",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CLEAN CLOSE-UP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Halo-Free Hangar Ship Close-Up: Removed the Resonance Halo ring from the circular Hangar ship close-up preview so every hull's live animations, skins, and silhouette stand out cleanly with zero visual clutter.",

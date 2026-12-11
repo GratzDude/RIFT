@@ -8810,6 +8810,19 @@ private fun OverwatchCircularGlassPromptOverlay(
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(true) }
         var closeupHeadingDeg by remember(ship.id) { mutableFloatStateOf(0f) }
+        val closeupAnimTimeState = remember { mutableFloatStateOf(1.25f) }
+        LaunchedEffect(isStaticHullCloseup, isHeadless) {
+          if (isStaticHullCloseup && !isHeadless) {
+            val baseSec = closeupAnimTimeState.floatValue
+            var startNs = 0L
+            while (true) {
+              withFrameNanos { frameNs ->
+                if (startNs == 0L) startNs = frameNs
+                closeupAnimTimeState.floatValue = baseSec + ((frameNs - startNs) / 1_000_000_000.0).toFloat()
+              }
+            }
+          }
+        }
         LaunchedEffect(prompt.previewSkinId, prompt.previewHaloStyleId) {
           if (prompt.previewSkinId != null || prompt.previewHaloStyleId != null) {
             isStaticHullCloseup = true
@@ -8849,7 +8862,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               modifier = Modifier.fillMaxSize(),
             )
           } else {
-            // ENLARGED LIVE-ANIMATED COSMETIC CLOSE-UP STAGE (0 deg locked orientation)
+            // ENLARGED LIVE-ANIMATED COSMETIC CLOSE-UP STAGE (continuous frame clock across skin & ship changes)
             val closeupShipBmp =
               remember(
                 ship.id,
@@ -8866,17 +8879,6 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
               }
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
-            var closeupAnimTimeSec by remember(ship.id, activeSkinId, isHeadless) { mutableFloatStateOf(1.25f) }
-            LaunchedEffect(isStaticHullCloseup, isHeadless) {
-              if (isStaticHullCloseup && !isHeadless) {
-                val startNs = System.nanoTime()
-                while (true) {
-                  withFrameNanos { frameNs ->
-                    closeupAnimTimeSec = ((frameNs - startNs) / 1_000_000_000.0).toFloat()
-                  }
-                }
-              }
-            }
             var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
               (maxHeight * if (isTabletDeck) 0.43f else 0.41f).coerceIn(124.dp, if (isTabletDeck) 196.dp else 168.dp)
@@ -8935,6 +8937,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     Modifier.size(closeupCanvasSize)
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
+                  val liveAnimSec = closeupAnimTimeState.floatValue
                   val drawSz = minOf(size.width, size.height) * 0.76f
                   drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
@@ -8950,8 +8953,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                       speedRatio = 0.85f,
                       isAfterburner = true,
                       isPhaseShieldActive = false,
-                      tSec = closeupAnimTimeSec,
-                      bankRoll = kotlin.math.sin(closeupAnimTimeSec * 1.35f) * 0.12f,
+                      tSec = liveAnimSec,
+                      bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.12f,
                     )
                   }
                 }

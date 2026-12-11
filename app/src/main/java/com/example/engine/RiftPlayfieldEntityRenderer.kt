@@ -1315,27 +1315,34 @@ object RiftPlayfieldEntityRenderer {
     val drawScale = drawSize / bmp.width.toFloat()
     val headingDeg = headingRad * 180f / PI.toFloat()
     val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
+    val clampedClimb = climbArc.coerceIn(0f, 1f)
     val hasBankRoll = abs(clampedRoll) > 0.005f
     val rollRad = if (hasBankRoll) clampedRoll * 0.82f else 0f
     val cosRoll = if (hasBankRoll) cos(rollRad) else 1f
     val sinRoll = if (hasBankRoll) sin(rollRad) else 0f
     val lateralFactor = if (hasBankRoll) abs(cosRoll).coerceAtLeast(0.28f) else 1f
-    val rollSkewY = if (hasBankRoll) sinRoll * 0.20f else 0f
     val effectiveClimb =
-      (climbArc.coerceIn(0f, 1f) + ((abs(clampedRoll) - 0.72f).coerceAtLeast(0f) / 0.55f)).coerceIn(0f, 1f)
-    val altitudeScale = 1f + effectiveClimb * 0.18f
+      (clampedClimb + ((abs(clampedRoll) - 0.72f).coerceAtLeast(0f) / 0.55f)).coerceIn(0f, 1f)
+    val hasClimbPitch = effectiveClimb > 0.005f
+    val pitchFactor = if (hasClimbPitch) (1f - effectiveClimb * 0.22f).coerceAtLeast(0.74f) else 1f
+    val rollSkewY = if (hasBankRoll) sinRoll * 0.22f else 0f
+    val pitchSkewX = if (hasBankRoll && hasClimbPitch) -sinRoll * effectiveClimb * 0.14f else 0f
+    val altitudeScale = 1f + effectiveClimb * 0.22f
 
     if (!isCloaked) {
-      val shadowScale = (0.96f - effectiveClimb * 0.12f).coerceAtLeast(0.76f)
-      val shadowOffX = 8f + sinRoll * 6f + effectiveClimb * 10f
-      val shadowOffY = 12f + effectiveClimb * 14f
+      val shadowScale = (0.96f - effectiveClimb * 0.14f).coerceAtLeast(0.74f)
+      val shadowOffX = 8f + sinRoll * 7f + effectiveClimb * 12f
+      val shadowOffY = 12f + effectiveClimb * 16f
       shadowMatrix.reset()
       shadowMatrix.postTranslate(-halfBmp, -halfBmp)
-      shadowMatrix.postScale(drawScale * shadowScale, drawScale * lateralFactor * shadowScale * 0.96f)
-      if (hasBankRoll) shadowMatrix.postSkew(0f, rollSkewY)
+      shadowMatrix.postScale(
+        drawScale * pitchFactor * shadowScale,
+        drawScale * lateralFactor * shadowScale * 0.96f,
+      )
+      if (hasBankRoll || hasClimbPitch) shadowMatrix.postSkew(pitchSkewX, rollSkewY)
       shadowMatrix.postRotate(headingDeg)
       shadowMatrix.postTranslate(cx + shadowOffX, cy + shadowOffY)
-      val shadowAlphaFactor = (1f - effectiveClimb * 0.30f).coerceIn(0.45f, 1f)
+      val shadowAlphaFactor = (1f - effectiveClimb * 0.34f).coerceIn(0.42f, 1f)
       shipShadowPaint.alpha = ((alphaInt / 255f) * 255f * shadowAlphaFactor).roundToInt().coerceIn(0, 255)
       canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
     }
@@ -1358,8 +1365,11 @@ object RiftPlayfieldEntityRenderer {
 
     shipMatrix.reset()
     shipMatrix.postTranslate(-halfBmp, -halfBmp)
-    shipMatrix.postScale(drawScale * altitudeScale, drawScale * altitudeScale * lateralFactor)
-    if (hasBankRoll) shipMatrix.postSkew(0f, rollSkewY)
+    shipMatrix.postScale(
+      drawScale * altitudeScale * pitchFactor,
+      drawScale * altitudeScale * lateralFactor,
+    )
+    if (hasBankRoll || hasClimbPitch) shipMatrix.postSkew(pitchSkewX, rollSkewY)
     shipMatrix.postRotate(headingDeg)
     shipMatrix.postTranslate(cx, cy)
 
@@ -1383,7 +1393,10 @@ object RiftPlayfieldEntityRenderer {
       canvas.save()
       canvas.translate(cx, cy)
       canvas.rotate(headingDeg)
-      if (hasBankRoll) canvas.scale(1f, lateralFactor)
+      if (hasBankRoll || hasClimbPitch) {
+        canvas.skew(pitchSkewX, rollSkewY)
+        canvas.scale(pitchFactor, lateralFactor)
+      }
       drawShipLiveHullFx(
         canvas = canvas,
         shipId = shipId,
@@ -1396,13 +1409,6 @@ object RiftPlayfieldEntityRenderer {
         lowGraphics = lowGraphics,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
       )
-      if (!lowGraphics && abs(sinRoll) > 0.25f) {
-        val glintAlpha = (((abs(sinRoll) - 0.22f) * 210f) * (alphaInt / 255f)).roundToInt().coerceIn(24, 185)
-        val ridgeY = (if (sinRoll >= 0f) -1f else 1f) * fxRadius * 0.34f
-        pulsarStrokePaint.strokeWidth = (fxRadius * 0.048f).coerceAtLeast(1.4f)
-        pulsarStrokePaint.color = Color.argb(glintAlpha, 224, 242, 254)
-        canvas.drawLine(-fxRadius * 0.42f, ridgeY, fxRadius * 0.54f, ridgeY * 0.72f, pulsarStrokePaint)
-      }
       canvas.restore()
     }
   }
@@ -1516,9 +1522,9 @@ object RiftPlayfieldEntityRenderer {
    * Renders zero-allocation live procedural hull FX for ALL 8 cosmic hulls (`shipId` 1, 4, 5, 6,
    * 7, 8, 9, 10) across ALL skins (`0..5`) in ship-local coordinates (`+X` nose at 0 deg, `-X`
    * stern, `(0f, 0f)` central Rift Core):
-   * 1. Tailored rear thruster plasma plumes scaling with [speedRatio] and [isAfterburner]
-   * 2. Central counter-rotating Rift Core arcs and pulsing core ring
-   * 3. Hull-specific signature prow / wing energy FX (`!lowGraphics`)
+   * 1. Calm, steady rear thruster plasma plumes scaling with [speedRatio] and [isAfterburner]
+   * 2. Clean layered central Rift Core (deep dark center, smooth counter-rotating vortex/arc bands,
+   *    and calm breathing glow scaled to hull/skin palette with zero hull/nose/wing line overlays)
    */
   fun drawShipLiveHullFx(
     canvas: Canvas,
@@ -1707,337 +1713,114 @@ object RiftPlayfieldEntityRenderer {
       }
     }
 
-    // 2. Shared Swirling Central Rift Core (0f, 0f) — calm steady breathing with lively continuous counter-rotation
+    // 2. Clean Layered Animated Central Rift Core at (0f, 0f) — deep dark center, smooth counter-rotating
+    //    vortex/arc bands, and calm breathing glow scaled to hull/skin palette (zero line overlays, zero strobing)
     val coreBoost =
       when {
-        isPhaseShieldActive && isAfterburner -> 1.48f
-        isPhaseShieldActive -> 1.36f
-        isAfterburner -> 1.22f
+        isPhaseShieldActive && isAfterburner -> 1.36f
+        isPhaseShieldActive -> 1.26f
+        isAfterburner -> 1.16f
         else -> 1.0f
       }
-    val corePulse = 0.93f + 0.07f * sin(tSec * 2.2f + shipId * 0.6f)
-    val coreR = radius * (0.20f + 0.014f * sin(tSec * 1.9f + shipId * 0.4f))
+    val corePulse = 0.94f + 0.06f * sin(tSec * 2.0f + shipId * 0.6f)
+    val coreR = radius * (0.21f + 0.010f * sin(tSec * 1.8f + shipId * 0.4f))
+
+    val rimR = if (isPhaseShieldActive) 192 else midR
+    val rimG = if (isPhaseShieldActive) 132 else midG
+    val rimB = if (isPhaseShieldActive) 252 else midB
+    val highlightR = ((rimR + 255) / 2).coerceIn(0, 255)
+    val highlightG = ((rimG + 255) / 2).coerceIn(0, 255)
+    val highlightB = ((rimB + 255) / 2).coerceIn(0, 255)
+
+    // Layer A: Recessed deep dark Rift Core center so animated vortex bands read cleanly over any skin
+    pulsarFillPaint.color = Color.argb((226f * clampedAlpha).roundToInt().coerceIn(0, 255), 3, 7, 18)
+    canvas.drawCircle(0f, 0f, coreR * 0.86f, pulsarFillPaint)
+    pulsarFillPaint.color = Color.argb((246f * clampedAlpha).roundToInt().coerceIn(0, 255), 1, 3, 10)
+    canvas.drawCircle(0f, 0f, coreR * 0.54f, pulsarFillPaint)
 
     if (lowGraphics) {
-      val ringAlpha = (150f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarStrokePaint.strokeWidth = (radius * 0.048f).coerceAtLeast(1.4f)
-      pulsarStrokePaint.color =
-        if (isPhaseShieldActive) Color.argb(ringAlpha, 192, 132, 252)
-        else Color.argb(ringAlpha, midR, midG, midB)
-      canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
-    } else {
-      val haloAlpha = (62f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarFillPaint.color = Color.argb(haloAlpha, outR, outG, outB)
-      canvas.drawCircle(0f, 0f, coreR * 1.42f, pulsarFillPaint)
-
-      val ringAlpha = (145f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarStrokePaint.strokeWidth = (radius * 0.042f).coerceAtLeast(1.3f)
-      pulsarStrokePaint.color = Color.argb(ringAlpha, midR, midG, midB)
+      val ringAlpha = (160f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+      pulsarStrokePaint.strokeWidth = (radius * 0.044f).coerceAtLeast(1.3f)
+      pulsarStrokePaint.color = Color.argb(ringAlpha, rimR, rimG, rimB)
       canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
 
-      // Smooth counter-rotating outer swirl arcs (CW)
-      val outerArcR = coreR * 1.16f
-      pulsarRect.set(-outerArcR, -outerArcR, outerArcR, outerArcR)
-      val cwDeg = (tSec * 124f + shipId * 37f) % 360f
-      val arc1Alpha = (180f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarStrokePaint.strokeWidth = (radius * 0.046f).coerceAtLeast(1.4f)
-      pulsarStrokePaint.color =
-        if (shipId == 1 && skinStyle == 0) Color.argb(arc1Alpha, 192, 132, 252)
-        else Color.argb(arc1Alpha, outR, outG, outB)
-      canvas.drawArc(pulsarRect, cwDeg, 96f, false, pulsarStrokePaint)
-      canvas.drawArc(pulsarRect, cwDeg + 180f, 96f, false, pulsarStrokePaint)
-
-      // Smooth counter-rotating inner swirl arcs (CCW)
-      val innerArcR = coreR * 0.74f
-      pulsarRect.set(-innerArcR, -innerArcR, innerArcR, innerArcR)
-      val ccwDeg = (-tSec * 168f - shipId * 29f) % 360f
-      val arc2Alpha = (205f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-      pulsarStrokePaint.strokeWidth = (radius * 0.036f).coerceAtLeast(1.2f)
-      pulsarStrokePaint.color = Color.argb(arc2Alpha, midR, midG, midB)
-      canvas.drawArc(pulsarRect, ccwDeg, 112f, false, pulsarStrokePaint)
-      canvas.drawArc(pulsarRect, ccwDeg + 180f, 112f, false, pulsarStrokePaint)
-
-      if (isPhaseShieldActive || isAfterburner) {
-        val coreDotAlpha = (205f * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-        pulsarFillPaint.color = Color.argb(coreDotAlpha, 236, 254, 255)
-        canvas.drawCircle(0f, 0f, coreR * 0.34f, pulsarFillPaint)
-      }
+      val arcR = coreR * 0.72f
+      pulsarRect.set(-arcR, -arcR, arcR, arcR)
+      val cwDeg = (tSec * 116f + shipId * 37f) % 360f
+      pulsarStrokePaint.strokeWidth = (radius * 0.032f).coerceAtLeast(1.1f)
+      pulsarStrokePaint.color = Color.argb((185f * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255), highlightR, highlightG, highlightB)
+      canvas.drawArc(pulsarRect, cwDeg, 104f, false, pulsarStrokePaint)
+      canvas.drawArc(pulsarRect, cwDeg + 180f, 104f, false, pulsarStrokePaint)
+      return
     }
 
-    // 3. Seizure-Safe Hull-Specific Smooth Accents & Fluid Rift/Flux Lightning Arcs (!lowGraphics)
-    if (lowGraphics) return
+    // Layer B: Soft calm breathing ambient corona hugging the central core rim (no heavy hull washout)
+    val haloAlpha = (54f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarFillPaint.color = Color.argb(haloAlpha, outR, outG, outB)
+    canvas.drawCircle(0f, 0f, coreR * 1.32f, pulsarFillPaint)
 
-    val fxPulse = 0.90f + 0.10f * sin(tSec * 2.4f + shipId * 0.9f)
-    val glowAlpha = (126f * coreBoost * fxPulse * clampedAlpha).roundToInt().coerceIn(0, 255)
-    val hotAlpha = (212f * coreBoost * fxPulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    // Layer C: Crisp outer Rift Core containment ring
+    val ringAlpha = (146f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarStrokePaint.strokeWidth = (radius * 0.038f).coerceAtLeast(1.2f)
+    pulsarStrokePaint.color = Color.argb(ringAlpha, rimR, rimG, rimB)
+    canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
 
-    when (shipId) {
-      1 -> {
-        // Pulsar: Steady twin-prong rail channels + fluid traveling-wave Rift/Flux lightning bridge
-        val startX = radius * 0.26f
-        val endX = radius * 0.88f
-        val startHalfY = radius * 0.22f
-        val endHalfY = radius * 0.135f
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          pulsarStrokePaint.strokeWidth = (radius * 0.068f).coerceAtLeast(2.2f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 56, 189, 248)
-          canvas.drawLine(startX, s * startHalfY, endX, s * endHalfY, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.028f).coerceAtLeast(1.1f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 214, 255, 250)
-          canvas.drawLine(startX, s * startHalfY, endX, s * endHalfY, pulsarStrokePaint)
-        }
-        val bridgeT = 0.52f + 0.32f * sin(tSec * 2.4f)
-        val bx = startX + (endX - startX) * bridgeT
-        val gapHalfY = startHalfY + (endHalfY - startHalfY) * bridgeT
-        val arcWave = tSec * 4.2f
-        pulsarArcPath.reset()
-        pulsarArcPath.moveTo(bx, -gapHalfY)
-        pulsarArcPath.lineTo(bx + sin(arcWave + 0.9f) * radius * 0.055f, -gapHalfY * 0.38f)
-        pulsarArcPath.lineTo(bx + sin(arcWave * 1.15f + 2.6f) * radius * 0.062f, gapHalfY * 0.28f)
-        pulsarArcPath.lineTo(bx + sin(arcWave * 0.92f + 4.1f) * radius * 0.048f, gapHalfY * 0.68f)
-        pulsarArcPath.lineTo(bx, gapHalfY)
-        val sparkGlow = (148f * fxPulse * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255)
-        val sparkCore = (218f * fxPulse * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255)
-        pulsarStrokePaint.strokeWidth = (radius * 0.056f).coerceAtLeast(1.9f)
-        pulsarStrokePaint.color = Color.argb(sparkGlow, 0, 245, 212)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-        pulsarStrokePaint.strokeWidth = (radius * 0.024f).coerceAtLeast(1.0f)
-        pulsarStrokePaint.color = Color.argb(sparkCore, 240, 255, 255)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-        val nodeR = (radius * 0.036f).coerceAtLeast(1.3f)
-        pulsarFillPaint.color = Color.argb(sparkCore, 224, 255, 252)
-        canvas.drawCircle(bx, -gapHalfY, nodeR, pulsarFillPaint)
-        canvas.drawCircle(bx, gapHalfY, nodeR, pulsarFillPaint)
-      }
+    // Layer D: Smooth counter-rotating outer vortex band (CW)
+    val outerArcR = coreR * 1.08f
+    pulsarRect.set(-outerArcR, -outerArcR, outerArcR, outerArcR)
+    val cwDeg = (tSec * 116f + shipId * 37f) % 360f
+    val outerBandAlpha = (178f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarStrokePaint.strokeWidth = (radius * 0.044f).coerceAtLeast(1.4f)
+    pulsarStrokePaint.color =
+      if (shipId == 1 && skinStyle == 0 && !isPhaseShieldActive) Color.argb(outerBandAlpha, 192, 132, 252)
+      else Color.argb(outerBandAlpha, outR, outG, outB)
+    canvas.drawArc(pulsarRect, cwDeg, 104f, false, pulsarStrokePaint)
+    canvas.drawArc(pulsarRect, cwDeg + 180f, 104f, false, pulsarStrokePaint)
 
-      4 -> {
-        // Quasar: Heavy twin plasma-cannon muzzle coils, calm amber reactor vents & fluid plasma arc
-        val coilWave = 0.86f + 0.14f * sin(tSec * 2.4f)
-        val ventAlpha = (158f * coilWave * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255)
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          val my = s * radius * 0.26f
-          pulsarStrokePaint.strokeWidth = (radius * 0.070f).coerceAtLeast(2.2f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 249, 115, 22)
-          canvas.drawLine(radius * 0.30f, my, radius * 0.80f, my * 0.86f, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.028f).coerceAtLeast(1.1f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 254, 240, 138)
-          canvas.drawLine(radius * 0.34f, my, radius * 0.78f, my * 0.86f, pulsarStrokePaint)
-          for (c in 0..2) {
-            val cxCoil = radius * (0.42f + c * 0.16f)
-            val cyCoil = my * (0.96f - c * 0.04f)
-            val coilR = radius * (0.068f + 0.008f * sin(tSec * 2.6f - c * 1.1f))
-            pulsarStrokePaint.strokeWidth = (radius * 0.026f).coerceAtLeast(1.0f)
-            pulsarStrokePaint.color = Color.argb(ventAlpha, 250, 204, 21)
-            canvas.drawCircle(cxCoil, cyCoil, coilR, pulsarStrokePaint)
-          }
-          val vy = s * radius * 0.48f
-          pulsarRect.set(-radius * 0.16f, vy - radius * 0.07f, radius * 0.14f, vy + radius * 0.07f)
-          pulsarFillPaint.color = Color.argb(ventAlpha, 234, 88, 12)
-          canvas.drawOval(pulsarRect, pulsarFillPaint)
-          pulsarRect.set(-radius * 0.10f, vy - radius * 0.035f, radius * 0.08f, vy + radius * 0.035f)
-          pulsarFillPaint.color = Color.argb(hotAlpha, 254, 240, 138)
-          canvas.drawOval(pulsarRect, pulsarFillPaint)
-        }
-        // Fluid golden-orange Flux arc between twin cannon barrels
-        val qx = radius * (0.56f + 0.14f * sin(tSec * 2.2f))
-        val qy = radius * 0.24f
-        val qw = tSec * 3.8f
-        pulsarArcPath.reset()
-        pulsarArcPath.moveTo(qx, -qy)
-        pulsarArcPath.lineTo(qx + sin(qw) * radius * 0.05f, -qy * 0.32f)
-        pulsarArcPath.lineTo(qx + sin(qw + 2.2f) * radius * 0.05f, qy * 0.34f)
-        pulsarArcPath.lineTo(qx, qy)
-        pulsarStrokePaint.strokeWidth = (radius * 0.046f).coerceAtLeast(1.6f)
-        pulsarStrokePaint.color = Color.argb(glowAlpha, 250, 204, 21)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-        pulsarStrokePaint.strokeWidth = (radius * 0.020f).coerceAtLeast(1.0f)
-        pulsarStrokePaint.color = Color.argb(hotAlpha, 254, 249, 195)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-      }
+    val outerHighlightAlpha = (196f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarStrokePaint.strokeWidth = (radius * 0.022f).coerceAtLeast(1.0f)
+    pulsarStrokePaint.color = Color.argb(outerHighlightAlpha, rimR, rimG, rimB)
+    canvas.drawArc(pulsarRect, cwDeg + 18f, 62f, false, pulsarStrokePaint)
+    canvas.drawArc(pulsarRect, cwDeg + 198f, 62f, false, pulsarStrokePaint)
 
-      5 -> {
-        // Orion: Quad multi-fan wing emitter accents, cyan-gold barrel rails & smooth Flux wing filaments
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          pulsarStrokePaint.strokeWidth = (radius * 0.058f).coerceAtLeast(1.8f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 56, 189, 248)
-          canvas.drawLine(radius * 0.28f, s * radius * 0.17f, radius * 0.85f, s * radius * 0.14f, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.025f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 254, 240, 138)
-          canvas.drawLine(radius * 0.30f, s * radius * 0.17f, radius * 0.83f, s * radius * 0.14f, pulsarStrokePaint)
-          // Smooth fluid Flux lightning filament connecting outer wing emitters
-          val ow = tSec * 3.9f + sideIdx * 1.7f
-          pulsarArcPath.reset()
-          pulsarArcPath.moveTo(radius * 0.30f, s * radius * 0.36f)
-          pulsarArcPath.lineTo(radius * 0.20f + sin(ow) * radius * 0.04f, s * radius * 0.47f)
-          pulsarArcPath.lineTo(radius * 0.10f, s * radius * 0.58f)
-          pulsarStrokePaint.strokeWidth = (radius * 0.036f).coerceAtLeast(1.3f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 0, 245, 212)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          for (eIdx in 0..1) {
-            val ex = radius * (if (eIdx == 0) 0.30f else 0.10f)
-            val ey = s * radius * (if (eIdx == 0) 0.36f else 0.58f)
-            val ep = 0.88f + 0.12f * sin(tSec * 2.5f + eIdx * 1.9f + sideIdx * 0.8f)
-            val er = radius * (0.056f + 0.010f * ep)
-            pulsarFillPaint.color = Color.argb((148f * ep * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255), 250, 204, 21)
-            canvas.drawCircle(ex, ey, er * 1.35f, pulsarFillPaint)
-            pulsarFillPaint.color = Color.argb((225f * ep * clampedAlpha).roundToInt().coerceIn(0, 255), 224, 255, 252)
-            canvas.drawCircle(ex, ey, er * 0.62f, pulsarFillPaint)
-          }
-        }
-      }
+    // Layer E: Smooth counter-rotating inner vortex band (CCW) framing the dark center
+    val innerArcR = coreR * 0.72f
+    pulsarRect.set(-innerArcR, -innerArcR, innerArcR, innerArcR)
+    val ccwDeg = (-tSec * 158f - shipId * 29f) % 360f
+    val innerBandAlpha = (204f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarStrokePaint.strokeWidth = (radius * 0.034f).coerceAtLeast(1.2f)
+    pulsarStrokePaint.color = Color.argb(innerBandAlpha, rimR, rimG, rimB)
+    canvas.drawArc(pulsarRect, ccwDeg, 112f, false, pulsarStrokePaint)
+    canvas.drawArc(pulsarRect, ccwDeg + 180f, 112f, false, pulsarStrokePaint)
 
-      6 -> {
-        // Umbra: Calm violet-magenta stealth conduit veins + fluid EMP Rift lightning ribbon
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          pulsarArcPath.reset()
-          pulsarArcPath.moveTo(-radius * 0.38f, s * radius * 0.44f)
-          pulsarArcPath.lineTo(radius * 0.05f, s * radius * 0.28f)
-          pulsarArcPath.lineTo(radius * 0.48f, s * radius * 0.22f)
-          pulsarArcPath.lineTo(radius * 0.80f, s * radius * 0.12f)
-          pulsarStrokePaint.strokeWidth = (radius * 0.052f).coerceAtLeast(1.7f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 192, 132, 252)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.022f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 245, 208, 254)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-        }
-        val empX = radius * (0.64f + 0.14f * sin(tSec * 2.3f))
-        val empHalfY = radius * 0.17f
-        val empWave = tSec * 4.0f
-        pulsarArcPath.reset()
-        pulsarArcPath.moveTo(empX, -empHalfY)
-        pulsarArcPath.lineTo(empX + sin(empWave) * radius * 0.06f, -empHalfY * 0.3f)
-        pulsarArcPath.lineTo(empX + sin(empWave * 1.18f + 2.1f) * radius * 0.068f, empHalfY * 0.35f)
-        pulsarArcPath.lineTo(empX, empHalfY)
-        pulsarStrokePaint.strokeWidth = (radius * 0.052f).coerceAtLeast(1.8f)
-        pulsarStrokePaint.color = Color.argb((148f * fxPulse * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255), 232, 121, 249)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-        pulsarStrokePaint.strokeWidth = (radius * 0.022f).coerceAtLeast(1.0f)
-        pulsarStrokePaint.color = Color.argb((215f * fxPulse * clampedAlpha).roundToInt().coerceIn(0, 255), 255, 240, 255)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-      }
-
-      7 -> {
-        // Solaris: Radiant solar-gold & emerald tri-prism prow filaments + calm harmonic core ring
-        val harmonicR = coreR * (1.48f + 0.05f * sin(tSec * 2.3f))
-        pulsarStrokePaint.strokeWidth = (radius * 0.032f).coerceAtLeast(1.2f)
-        pulsarStrokePaint.color = Color.argb(glowAlpha, 250, 204, 21)
-        canvas.drawCircle(0f, 0f, harmonicR, pulsarStrokePaint)
-        for (beamIdx in 0..2) {
-          val offset = (beamIdx - 1).toFloat()
-          val y0 = offset * radius * 0.24f
-          val y1 = offset * radius * 0.08f
-          val bR = if (beamIdx == 1) 250 else if (beamIdx == 0) 52 else 56
-          val bG = if (beamIdx == 1) 204 else if (beamIdx == 0) 211 else 189
-          val bB = if (beamIdx == 1) 21 else if (beamIdx == 0) 153 else 248
-          pulsarStrokePaint.strokeWidth = (radius * 0.056f).coerceAtLeast(1.8f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, bR, bG, bB)
-          canvas.drawLine(radius * 0.26f, y0, radius * 0.86f, y1, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.024f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 254, 249, 195)
-          canvas.drawLine(radius * 0.28f, y0, radius * 0.84f, y1, pulsarStrokePaint)
-        }
-        // Smooth harmonic Flux tether across Solaris tri-prism channels
-        val sx = radius * (0.50f + 0.16f * sin(tSec * 2.1f))
-        val sy = radius * 0.16f
-        val sw = tSec * 3.6f
-        pulsarArcPath.reset()
-        pulsarArcPath.moveTo(sx, -sy)
-        pulsarArcPath.lineTo(sx + sin(sw) * radius * 0.045f, 0f)
-        pulsarArcPath.lineTo(sx, sy)
-        pulsarStrokePaint.strokeWidth = (radius * 0.036f).coerceAtLeast(1.3f)
-        pulsarStrokePaint.color = Color.argb(hotAlpha, 167, 243, 208)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-      }
-
-      8 -> {
-        // Manta: Fluid teal-turquoise wingtip plasma trails + steady scatter muzzle charge nodes
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          val wave = sin(tSec * 3.2f + sideIdx * 2.2f) * radius * 0.055f
-          pulsarArcPath.reset()
-          pulsarArcPath.moveTo(radius * 0.08f, s * radius * 0.68f)
-          pulsarArcPath.quadTo(-radius * 0.26f, s * radius * 0.78f + wave, -radius * 0.66f, s * radius * 0.64f - wave)
-          pulsarStrokePaint.strokeWidth = (radius * 0.064f).coerceAtLeast(2.0f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 52, 211, 153)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.026f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 204, 251, 241)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          val mp = 0.88f + 0.12f * sin(tSec * 2.6f + sideIdx * 1.5f)
-          val mx = radius * 0.62f
-          val my = s * radius * 0.22f
-          pulsarFillPaint.color = Color.argb((148f * mp * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255), 0, 245, 212)
-          canvas.drawCircle(mx, my, radius * 0.072f, pulsarFillPaint)
-          pulsarFillPaint.color = Color.argb((225f * mp * clampedAlpha).roundToInt().coerceIn(0, 255), 236, 253, 245)
-          canvas.drawCircle(mx, my, radius * 0.034f, pulsarFillPaint)
-        }
-      }
-
-      9 -> {
-        // Eclipse: Crescent-fork violet-cyan stasis prong arcs + calm wing gravity-well nodes
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          pulsarArcPath.reset()
-          pulsarArcPath.moveTo(radius * 0.26f, s * radius * 0.28f)
-          pulsarArcPath.quadTo(radius * 0.58f, s * radius * 0.30f, radius * 0.86f, s * radius * 0.14f)
-          pulsarStrokePaint.strokeWidth = (radius * 0.062f).coerceAtLeast(2.0f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 217, 70, 239)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.026f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 0, 245, 212)
-          canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-          val gp = 0.88f + 0.12f * sin(tSec * 2.4f + sideIdx * 3.14f)
-          val gx = -radius * 0.06f
-          val gy = s * radius * 0.54f
-          pulsarStrokePaint.strokeWidth = (radius * 0.034f).coerceAtLeast(1.2f)
-          pulsarStrokePaint.color = Color.argb((170f * gp * coreBoost * clampedAlpha).roundToInt().coerceIn(0, 255), 192, 132, 252)
-          canvas.drawCircle(gx, gy, radius * (0.088f + 0.014f * gp), pulsarStrokePaint)
-          pulsarFillPaint.color = Color.argb((215f * gp * clampedAlpha).roundToInt().coerceIn(0, 255), 0, 245, 212)
-          canvas.drawCircle(gx, gy, radius * 0.038f, pulsarFillPaint)
-        }
-        val forkArcR = radius * 0.22f
-        pulsarRect.set(radius * 0.54f - forkArcR, -forkArcR, radius * 0.54f + forkArcR, forkArcR)
-        pulsarStrokePaint.strokeWidth = (radius * 0.034f).coerceAtLeast(1.2f)
-        pulsarStrokePaint.color = Color.argb(hotAlpha, 0, 245, 212)
-        canvas.drawArc(pulsarRect, -55f, 110f, false, pulsarStrokePaint)
-      }
-
-      else -> {
-        // Rift Frame (10): Prismatic cyan-gold modular rail channels, core stabilizer ring & fluid Rift arc
-        for (sideIdx in 0..1) {
-          val s = if (sideIdx == 0) -1f else 1f
-          pulsarStrokePaint.strokeWidth = (radius * 0.060f).coerceAtLeast(1.9f)
-          pulsarStrokePaint.color = Color.argb(glowAlpha, 0, 245, 212)
-          canvas.drawLine(radius * 0.28f, s * radius * 0.19f, radius * 0.85f, s * radius * 0.13f, pulsarStrokePaint)
-          pulsarStrokePaint.strokeWidth = (radius * 0.026f).coerceAtLeast(1.0f)
-          pulsarStrokePaint.color = Color.argb(hotAlpha, 250, 204, 21)
-          canvas.drawLine(radius * 0.30f, s * radius * 0.19f, radius * 0.83f, s * radius * 0.13f, pulsarStrokePaint)
-        }
-        val stabR = coreR * 1.54f
-        pulsarRect.set(-stabR, -stabR, stabR, stabR)
-        val stabDeg = (tSec * 84f) % 360f
-        pulsarStrokePaint.strokeWidth = (radius * 0.036f).coerceAtLeast(1.2f)
-        pulsarStrokePaint.color = Color.argb(hotAlpha, 250, 204, 21)
-        for (q in 0 until 4) {
-          canvas.drawArc(pulsarRect, stabDeg + q * 90f, 38f, false, pulsarStrokePaint)
-        }
-        val rfx = radius * (0.58f + 0.15f * sin(tSec * 2.2f))
-        val rfy = radius * 0.16f
-        val rfw = tSec * 3.9f
-        pulsarArcPath.reset()
-        pulsarArcPath.moveTo(rfx, -rfy)
-        pulsarArcPath.lineTo(rfx + sin(rfw) * radius * 0.048f, 0f)
-        pulsarArcPath.lineTo(rfx, rfy)
-        pulsarStrokePaint.strokeWidth = (radius * 0.038f).coerceAtLeast(1.3f)
-        pulsarStrokePaint.color = Color.argb(hotAlpha, 0, 245, 212)
-        canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
-      }
+    // Layer F: Curved inner vortex filaments hugging the dark core aperture (strictly inside coreR)
+    val vortexPhaseRad = (tSec * 2.1f + shipId * 0.7f)
+    val spiralAlpha = (176f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255)
+    pulsarStrokePaint.strokeWidth = (radius * 0.024f).coerceAtLeast(1.0f)
+    pulsarStrokePaint.color = Color.argb(spiralAlpha, highlightR, highlightG, highlightB)
+    for (arm in 0..1) {
+      val baseAngle = vortexPhaseRad + arm * PI.toFloat()
+      val rStart = coreR * 0.34f
+      val rCtrl = coreR * 0.60f
+      val rEnd = coreR * 0.74f
+      pulsarArcPath.reset()
+      pulsarArcPath.moveTo(cos(baseAngle) * rStart, sin(baseAngle) * rStart)
+      pulsarArcPath.quadTo(
+        cos(baseAngle + 0.62f) * rCtrl,
+        sin(baseAngle + 0.62f) * rCtrl,
+        cos(baseAngle + 1.24f) * rEnd,
+        sin(baseAngle + 1.24f) * rEnd,
+      )
+      canvas.drawPath(pulsarArcPath, pulsarStrokePaint)
     }
+
+    // Layer G: Subtle calm singularity rim glint around the deep dark void center
+    val coreSingularityR = coreR * 0.42f
+    pulsarRect.set(-coreSingularityR, -coreSingularityR, coreSingularityR, coreSingularityR)
+    pulsarStrokePaint.strokeWidth = (radius * 0.018f).coerceAtLeast(0.9f)
+    pulsarStrokePaint.color = Color.argb((148f * coreBoost * corePulse * clampedAlpha).roundToInt().coerceIn(0, 255), highlightR, highlightG, highlightB)
+    canvas.drawArc(pulsarRect, -ccwDeg * 0.65f, 84f, false, pulsarStrokePaint)
+    canvas.drawArc(pulsarRect, -ccwDeg * 0.65f + 180f, 84f, false, pulsarStrokePaint)
   }
 
   /**

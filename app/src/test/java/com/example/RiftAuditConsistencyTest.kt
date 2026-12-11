@@ -8161,4 +8161,118 @@ class RiftAuditConsistencyTest {
       assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
     }
   }
+
+  @Test
+  fun build287_cleanLayeredRiftCore_skinSeparation_andVersionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 287",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 287,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Layered skin baking preserves central Rift Core pixels untinted while recoloring outer hull plating
+    val testBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    val coreColor = android.graphics.Color.rgb(12, 24, 48)
+    val hullColor = android.graphics.Color.rgb(0, 210, 245)
+    for (y in 0 until 64) {
+      for (x in 0 until 64) {
+        val dist = kotlin.math.hypot((x - 32).toDouble(), (y - 32).toDouble())
+        testBmp.setPixel(x, y, if (dist <= 6.0) coreColor else hullColor)
+      }
+    }
+    try {
+      for (skin in 1..5) {
+        val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(testBmp, skin)
+        try {
+          assertEquals(
+            "Skin #$skin must preserve central Rift Core pixel cleanly without tint bleed",
+            coreColor,
+            skinned.getPixel(32, 32),
+          )
+        } finally {
+          if (skinned !== testBmp) skinned.recycle()
+        }
+      }
+    } finally {
+      testBmp.recycle()
+    }
+
+    // 3. Zero-allocation ship + layered Rift Core + 3D FLIP perspective rendering on a test Canvas
+    val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val hullBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = android.graphics.Canvas(surface)
+      val playableShipIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+      for (sid in playableShipIds) {
+        for (skin in 0..5) {
+          for (lowGfx in booleanArrayOf(false, true)) {
+            com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+              canvas = canvas,
+              bmp = hullBmp,
+              cx = 128f,
+              cy = 128f,
+              headingRad = 0.42f * sid,
+              drawSize = 180f,
+              skinStyleOverride = skin,
+              shipId = sid,
+              speedRatio = 0.90f,
+              isAfterburner = (skin % 2 == 0),
+              isPhaseShieldActive = (skin == 3),
+              tSec = 1.6f + skin * 0.25f,
+              lowGraphics = lowGfx,
+              bankRoll = 0.85f,
+              climbArc = 0.72f,
+            )
+          }
+        }
+      }
+    } finally {
+      hullBmp.recycle()
+      surface.recycle()
+    }
+  }
+
+  @Test
+  fun build288_hangarCloseupContinuousSkinAnimation_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 288",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 288,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+  }
 }

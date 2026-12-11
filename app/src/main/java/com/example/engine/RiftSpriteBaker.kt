@@ -3864,7 +3864,7 @@ object RiftSpriteBaker {
 
     val cx = w * 0.5f
     val cy = h * 0.5f
-    val coreRadius = min(w, h) * 0.15f
+    val coreRadius = min(w, h) * 0.185f
     val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
 
     // Pass 1: Find dominant saturated hull hue across opaque non-core pixels (36 buckets x 10 deg)
@@ -3882,14 +3882,14 @@ object RiftSpriteBaker {
       val cMin = min(rf, min(gf, bf))
       val delta = cMax - cMin
       val value = cMax
-      if (value < 0.14f) continue
+      if (value < 0.16f) continue
       val sat = if (value > 0.0001f) delta / value else 0f
       if (sat < 0.24f) continue
 
       val px = (idx % w).toFloat()
       val py = (idx / w).toFloat()
       val distNorm = hypot(px - cx, py - cy) * invCoreRadius
-      if (distNorm < 1f && value > 0.62f) continue
+      if (distNorm < 1f) continue
 
       var hue =
         when {
@@ -3919,7 +3919,7 @@ object RiftSpriteBaker {
       dominantHue = bestBucket * 10f + 5f
     }
 
-    // Pass 2: Role-separated multi-tone recolor preserving dark seams, panel bevels, and central Rift Core
+    // Pass 2: Role-separated multi-tone recolor preserving crisp dark seams, bevel highlights, and central Rift Core
     for (idx in 0 until pixelCount) {
       val argb = pixels[idx]
       val a = (argb ushr 24) and 0xFF
@@ -3933,24 +3933,24 @@ object RiftSpriteBaker {
       val cMin = min(rf, min(gf, bf))
       val delta = cMax - cMin
       val value = cMax
-      if (value < 0.14f) continue
+      if (value < 0.16f) continue
       val sat = if (value > 0.0001f) delta / value else 0f
 
       val px = (idx % w).toFloat()
       val py = (idx / w).toFloat()
       val distNorm = hypot(px - cx, py - cy) * invCoreRadius
 
-      // Preserve bright central Rift Core
+      // Preserve crisp central Rift Core (both dark singularity interior and bright core bezel) with smooth edge feather
       val coreProtect =
-        if (distNorm < 1f && value > 0.62f) {
-          ((1f - distNorm) * ((value - 0.62f) / 0.24f)).coerceIn(0f, 0.92f)
-        } else {
-          0f
+        when {
+          distNorm <= 0.78f -> 1f
+          distNorm < 1.0f -> ((1f - distNorm) / 0.22f).coerceIn(0f, 1f)
+          else -> 0f
         }
-      if (coreProtect >= 0.90f) continue
+      if (coreProtect >= 0.96f) continue
 
-      val seamWeight = ((value - 0.14f) / 0.10f).coerceIn(0f, 1f)
-      val specularKeep = if (sat < 0.14f && value > 0.86f) ((value - 0.86f) / 0.14f).coerceIn(0f, 0.72f) else 0f
+      val seamWeight = ((value - 0.16f) / 0.12f).coerceIn(0f, 1f)
+      val specularKeep = if (sat < 0.18f && value > 0.82f) ((value - 0.82f) / 0.18f).coerceIn(0f, 0.80f) else 0f
       val guard = (seamWeight * (1f - coreProtect) * (1f - specularKeep)).coerceIn(0f, 1f)
       if (guard <= 0.001f) continue
 
@@ -3960,13 +3960,13 @@ object RiftSpriteBaker {
       val blendStrength: Float
 
       if (sat < 0.24f) {
-        // Role A: Neutral Metallic Armor Plating -> two-tone shaded armor gradient
-        val gradT = ((value - 0.14f) / 0.76f).coerceIn(0f, 1f)
-        val bevelBoost = if (gradT > 0.72f) (gradT - 0.72f) * 0.45f else 0f
+        // Role A: Neutral Metallic Armor Plating -> crisp two-tone shaded armor gradient
+        val gradT = ((value - 0.16f) / 0.74f).coerceIn(0f, 1f)
+        val bevelBoost = if (gradT > 0.70f) (gradT - 0.70f) * 0.42f else 0f
         styledR = (shR + (hiR - shR) * gradT + bevelBoost).coerceIn(0f, 1f)
         styledG = (shG + (hiG - shG) * gradT + bevelBoost).coerceIn(0f, 1f)
         styledB = (shB + (hiB - shB) * gradT + bevelBoost).coerceIn(0f, 1f)
-        blendStrength = (guard * 0.86f).coerceIn(0f, 0.86f)
+        blendStrength = (guard * 0.84f).coerceIn(0f, 0.84f)
       } else {
         // Role B: Saturated Hull Panels vs. Contrasting Secondary Trim / Accents / Neon Outline
         var hue =
@@ -3989,8 +3989,8 @@ object RiftSpriteBaker {
           }
 
         val targetH = targetHsv[0]
-        val targetS = (targetHsv[1] * (0.68f + 0.32f * sat)).coerceIn(0.32f, 1f)
-        val targetV = (value * (0.86f + 0.18f * targetHsv[2])).coerceIn(0.14f, 1f)
+        val targetS = (targetHsv[1] * (0.72f + 0.28f * sat)).coerceIn(0.34f, 1f)
+        val targetV = (value * (0.90f + 0.14f * targetHsv[2])).coerceIn(0.16f, 1f)
 
         // Inline HSV -> RGB conversion (zero allocations)
         val c = targetV * targetS
