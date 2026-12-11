@@ -179,6 +179,12 @@ jobs:
               ]
               already_transparent = ext in (".png", ".webp") and any(c[3] < 245 for c in corners)
               if already_transparent:
+                  if stem.startswith("ship_") and ext != ".webp":
+                      out_name = f"{stem}.webp"
+                      out_path = dest_dir / out_name
+                      img.save(out_path, format="WEBP", lossless=True, quality=100)
+                      remove_duplicate_stems(stem, out_name)
+                      return out_path, False
                   out_path = dest_dir / clean_name
                   out_path.write_bytes(raw_bytes)
                   remove_duplicate_stems(stem, clean_name)
@@ -320,12 +326,28 @@ jobs:
                       tag = "AUTO-CUTOUT" if was_cutout else "DIRECT"
                       print(f"Moved loose [{tag}] {entry} -> {out_path}")
 
+          ALLOWED_NODPI_SHIP_SPRITES = {
+              "ship_pulsar_3d.webp",
+              "ship_quasar_3d.webp",
+              "ship_orion_3d.webp",
+              "ship_umbra_3d.webp",
+              "ship_solaris_3d.webp",
+              "ship_manta_3d.webp",
+              "ship_eclipse_3d.webp",
+              "ship_rift_frame_3d.webp",
+              "ship_10_3d.webp",
+          }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")
           if res_root.exists():
-              for dpi_dir in sorted(res_root.glob("drawable-*dpi")):
-                  if not dpi_dir.is_dir() or dpi_dir.name == "drawable-nodpi":
-                      continue
+              other_drawable_dirs = [
+                  d for d in sorted(res_root.glob("drawable-*dpi"))
+                  if d.is_dir() and d.name != "drawable-nodpi"
+              ]
+              base_drawable_dir = res_root / "drawable"
+              if base_drawable_dir.is_dir():
+                  other_drawable_dirs.append(base_drawable_dir)
+              for dpi_dir in other_drawable_dirs:
                   for stale_ship in sorted(dpi_dir.glob("ship_*")):
                       if stale_ship.is_file():
                           stale_dpi_ships.append(str(stale_ship))
@@ -340,12 +362,7 @@ jobs:
                   for candidate in sorted(nodpi_dir.glob("ship_*")):
                       if not candidate.is_file():
                           continue
-                      is_legacy_skin1 = re.fullmatch(r"ship_.+_skin1_3d\..+", candidate.name) is not None
-                      is_duplicate_numbered = (
-                          re.fullmatch(r"ship_[0-9]+_3d\..+", candidate.name) is not None
-                          and candidate.name != "ship_10_3d.webp"
-                      )
-                      if is_legacy_skin1 or is_duplicate_numbered:
+                      if candidate.name not in ALLOWED_NODPI_SHIP_SPRITES:
                           stale_dpi_ships.append(str(candidate))
                           try:
                               candidate.unlink()

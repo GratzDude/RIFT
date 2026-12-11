@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 293
+const val CURRENT_RIFT_BUILD_VERSION = 294
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 294,
+      versionTag = "v1.0.294 // BUILD #294",
+      releaseDate = "Dec 11, 2026",
+      headline = "Purge Old Ship Sprites & Lock New Authored 8-Ship Set",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Strict Authored Ship Allowlist & Old Sprite Purge in CI: Updated the build asset pipeline to keep only the 8 canonical starfighter sprites (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame, plus ship_10_3d fallback) in drawable-nodpi while automatically purging any legacy or duplicate ship_* files across drawable-nodpi, drawable, and all density buckets.",
+          "Locked 1:1 Ship Sprite Decoding & Multi-Tone Skins: Removed legacy skin-drawable overrides from the ship decoder so High Graphics mode loads strictly the new 1:1 ship_<slug>_3d artwork (with ship_10_3d fallback only for Rift Frame), applies 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, flushes sprite and relight caches on visual/skin updates, and preserves clean Low Graphics procedural fallback.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 293,
       versionTag = "v1.0.293 // BUILD #293",
       releaseDate = "Dec 11, 2026",
       headline = "Full Ship Sprite Sync, Multi-Tone Skins, Immelmann FLIP & Nozzle FX",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "FULL SPRITE SYNC",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Full 1:1 Ship Sprite Sync & Complete Cache Invalidation: Verified strict 1:1 canonical sprite resolution across all 8 cosmic hulls (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) in High Graphics mode with crisp outlines, 4-role multi-tone skin recoloring across skins 1 through 5 preserving each central Rift Core and dark panel seams, complete drawable and relight cache flushing on visual or skin updates, and clean Low Graphics procedural fallback.",

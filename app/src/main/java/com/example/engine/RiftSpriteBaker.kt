@@ -4083,27 +4083,16 @@ object RiftSpriteBaker {
     val slug = shipSlugForId(normalizedShip)
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
 
-    // 1. Check for a dedicated authored skin drawable first when a ship skin (1..5) is active
-    if (effectiveTrim in 1..5) {
-      val skinCandidates = listOf("ship_${slug}_skin${effectiveTrim}_3d", "ship_${slug}_skin${effectiveTrim}")
-      val dedicatedSkin = tryDecodeAuthoredDrawable(skinCandidates, 256)
-      if (dedicatedSkin != null) {
-        val enhancedSkin = enhancePlayfieldShipContrast(dedicatedSkin, isAllied, shipAccentColor)
-        if (enhancedSkin !== dedicatedSkin) dedicatedSkin.recycle()
-        return enhancedSkin
-      }
-    }
-
-    // 2. Decode base authored hull drawable (with ship_10_3d fallback for Rift Frame)
+    // 1. Decode strictly the canonical 1:1 authored hull drawable (with ship_10_3d fallback only for Rift Frame)
     val candidateNames =
-      if (normalizedShip == 10 || slug == "rift_frame") {
+      if (normalizedShip == 10) {
         listOf("ship_${slug}_3d", "ship_10_3d")
       } else {
         listOf("ship_${slug}_3d")
       }
     val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(candidateNames, 256) ?: return null
 
-    // 3. Apply silhouette-preserving, core-preserving color layer when skin 1..5 has no dedicated overlay
+    // 2. Apply silhouette-preserving, core-preserving multi-tone skin color layer for skins 1..5
     val skinned =
       if (effectiveTrim in 1..5) {
         applyAuthoredShipSkinColorLayer(rawBitmap, effectiveTrim)
