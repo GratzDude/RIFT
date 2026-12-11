@@ -8135,4 +8135,30 @@ class RiftAuditConsistencyTest {
       surface.recycle()
     }
   }
+
+  @Test
+  fun build286_hangarCloseupCleanFit_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 286",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 286,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+  }
 }

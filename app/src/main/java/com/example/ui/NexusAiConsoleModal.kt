@@ -8866,7 +8866,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
               }
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
-            var closeupAnimTimeSec by remember(ship.id, activeSkinId, activeHaloId, isHeadless) { mutableFloatStateOf(1.25f) }
+            var closeupAnimTimeSec by remember(ship.id, activeSkinId, isHeadless) { mutableFloatStateOf(1.25f) }
             LaunchedEffect(isStaticHullCloseup, isHeadless) {
               if (isStaticHullCloseup && !isHeadless) {
                 val startNs = System.nanoTime()
@@ -8879,7 +8879,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             }
             var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
-              (maxHeight * if (isTabletDeck) 0.46f else 0.44f).coerceIn(132.dp, if (isTabletDeck) 198.dp else 168.dp)
+              (maxHeight * if (isTabletDeck) 0.43f else 0.41f).coerceIn(124.dp, if (isTabletDeck) 196.dp else 168.dp)
             Box(
               modifier =
                 Modifier.fillMaxSize()
@@ -8926,7 +8926,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               Column(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (isTabletDeck) 36.dp else if (compactCircle) 30.dp else 34.dp),
+                    .padding(top = if (isTabletDeck) 40.dp else if (compactCircle) 34.dp else 38.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
@@ -8935,7 +8935,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     Modifier.size(closeupCanvasSize)
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
-                  val drawSz = minOf(size.width, size.height) * 0.78f
+                  val drawSz = minOf(size.width, size.height) * 0.76f
                   drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
                     RiftPlayfieldEntityRenderer.drawShipWithShadow(
@@ -8953,22 +8953,11 @@ private fun OverwatchCircularGlassPromptOverlay(
                       tSec = closeupAnimTimeSec,
                       bankRoll = kotlin.math.sin(closeupAnimTimeSec * 1.35f) * 0.12f,
                     )
-                    if (activeHaloId > 0) {
-                      RiftPlayfieldEntityRenderer.drawResonanceLeaderHalo(
-                        canvas = nc,
-                        cx = size.width * 0.5f,
-                        cy = size.height * 0.5f,
-                        baseRadius = drawSz * 0.54f,
-                        style = if (activeHaloId == 4) 0 else activeHaloId,
-                        tSec = closeupAnimTimeSec,
-                        alphaScale = 1.0f,
-                      )
-                    }
                   }
                 }
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   Text(
                     text = cleanShipRoleSummary(ship.id),
@@ -8988,6 +8977,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                 }
@@ -9021,6 +9011,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
+              overflow = TextOverflow.Ellipsis,
               modifier =
                 Modifier.padding(top = 14.dp)
                   .background(Color(0x99020816), RoundedCornerShape(10.dp))
@@ -9042,10 +9033,11 @@ private fun OverwatchCircularGlassPromptOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
-            // 1. Header Row: Hull Name + Resonance + Compare Toggle + (Ship 10) CUSTOMIZE >
+            // 1. Header Row: Hull Name + CHARGED Badge + Resonance + Compare Toggle + (Ship 10) CUSTOMIZE >
             Row(
+              modifier = Modifier.fillMaxWidth(0.92f),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+              horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
               Text(
                 text = cleanName,
@@ -9055,6 +9047,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
               if (chargedShipId == ship.id) {
@@ -9066,6 +9060,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
                   modifier =
                     Modifier.background(Color(0x3300F5D4), RoundedCornerShape(4.dp))
                       .padding(horizontal = 5.dp, vertical = 1.dp)
@@ -9073,17 +9068,23 @@ private fun OverwatchCircularGlassPromptOverlay(
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
               }
-              ResonanceCrestIcon(sizeDp = 11.dp)
-              Text(
-                text = formatOverwatchResonance(shipRes),
-                color = Color(0xFFFFD700),
-                fontSize = 9.8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+              ) {
+                ResonanceCrestIcon(sizeDp = 11.dp)
+                Text(
+                  text = formatOverwatchResonance(shipRes),
+                  color = Color(0xFFFFD700),
+                  fontSize = 9.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
               if (!prompt.hideChargeButton) {
                 Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_compare_checkbox"))
               }
@@ -9111,6 +9112,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                 }
@@ -9138,6 +9140,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                 }

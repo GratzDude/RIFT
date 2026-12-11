@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 285
+const val CURRENT_RIFT_BUILD_VERSION = 286
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 286,
+      versionTag = "v1.0.286 // BUILD #286",
+      releaseDate = "Dec 11, 2026",
+      headline = "Clean Hangar Ship Close-Up (Halo Ring Removed) & Refined Header Fit Spacing",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Halo-Free Hangar Ship Close-Up: Removed the Resonance Halo ring from the circular Hangar ship close-up preview so every hull's live animations, skins, and silhouette stand out cleanly with zero visual clutter.",
+          "Refined Close-Up Fit & Header Spacing: Balanced the live close-up ship framing clear of both the top toggle pill and lower telemetry block across phones and tablets, and spaced the ship name, CHARGED badge, and Resonance readout with single-line ellipsis guards so labels never collide or overlap.",
+          "Build 286 Lockstep & Automated Verification: Locked version 1.0.286 across Gradle and the cumulative changelog with automated consistency test coverage.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 285,
       versionTag = "v1.0.285 // BUILD #285",
       releaseDate = "Dec 11, 2026",
       headline = "Seizure-Safe Calm Ship Hulls, Fluid Core/Accent/Lightning FX, 3D Immelmann FLIP & Close-Up Polish",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CALM HULL FX",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Seizure-Safe Calm Hulls & Shield Transitions: Eliminated rapid high-frequency strobing and sharp brightness flickers across all eight ships, thruster plumes, the Hex Emergence Shield fade-out, proximity mines, and wing lightning, keeping hulls calm and steady with only slow gentle breathing.",
