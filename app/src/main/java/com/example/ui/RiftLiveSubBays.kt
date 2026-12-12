@@ -393,8 +393,8 @@ private val LIVE_CONTROLLER_ACTION_SLOTS =
     ),
     LiveControllerActionSlotInfo(
       "FLIP_MANEUVER",
-      "FLIP (IMMELMAN)",
-      "180-degree Immelman half-roll reversal",
+      "FLIP",
+      "180-degree flip turn and velocity reversal",
       Color(0xFF00F5D4),
     ),
     LiveControllerActionSlotInfo(
@@ -417,8 +417,8 @@ private val LIVE_CONTROLLER_ACTION_SLOTS =
     ),
     LiveControllerActionSlotInfo(
       "AFTERBURNER",
-      "AFTERBURNER",
-      "Hold for Afterburner thrust boost",
+      "BURN / AFTERBURNER",
+      "Triggered above 80% left-stick push or hold bound button",
       Color(0xFFA855F7),
     ),
   )

@@ -1353,7 +1353,15 @@ object RiftSpriteBaker {
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
     }
-    val albedo = getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
+    val isAuthoredHighGfx =
+      !lowGraphicsMode && RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(normalizedShip, lowGraphicsMode)
+    val albedo =
+      if (isAuthoredHighGfx) {
+        getAuthoredShipArmorLayerBitmap(normalizedShip, effectiveTrim)
+          ?: getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
+      } else {
+        getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
+      }
     val slug = shipSlugForId(normalizedShip)
     val normalCandidates =
       if (!isAllied) {
@@ -1377,15 +1385,14 @@ object RiftSpriteBaker {
         "ship_${slug}_spec",
         "ship_${normalizedShip}_spec",
       )
-    val isAuthoredHighGfx = normalizedShip == 1 && !lowGraphicsMode
     val specBoost =
       when (effectiveTrim) {
         2, 5 -> 0.74f // Sovereign Solar Gold & Cryo-Titanium high-luster chrome/gold finish
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
-    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.35f else 2.45f
-    val effectiveBaseSpec = if (isAuthoredHighGfx) max(0.72f, specBoost) else specBoost
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.85f else 2.45f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.78f else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,
@@ -6448,6 +6455,148 @@ object RiftSpriteBaker {
       strokeWeight = borderClamped,
       seedOffset = spatialSeed,
     )
+  }
+
+  /**
+   * Zero-allocation continuous 360-degree swirling volumetric Rift Core vortex rendered inside an
+   * authored ship's open armor core socket (`VOLUMETRIC_RIFT_AGSL` on API 33+ hardware Canvas, with
+   * zero-GC abyssal void + orbiting cloud puffs + rotating vortex arc ribbons fallback on API 24-32
+   * and software Canvas). Strictly seizure-safe continuous rotation with gentle sinusoidal glow.
+   */
+  fun drawAuthoredShipSwirlingCoreVortex(
+    canvas: Canvas,
+    cx: Float,
+    cy: Float,
+    coreRadius: Float,
+    timeSec: Float,
+    skinStyle: Int,
+    alphaScale: Float = 1f,
+  ) {
+    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
+    if (coreRadius <= 1f || clampedAlpha <= 0.02f) return
+
+    val deepColor: Int
+    val midColor: Int
+    val brightColor: Int
+    val coreColor: Int
+    when (skinStyle.coerceIn(0, 5)) {
+      1 -> { // Obsidian Ice-Cyan: ice-cyan / teal
+        deepColor = 0xFF083344.toInt()
+        midColor = 0xFF0891B2.toInt()
+        brightColor = 0xFF00F5D4.toInt()
+        coreColor = 0xFFE0FFFA.toInt()
+      }
+      2 -> { // Sovereign Solar Gold: solar-gold / amber
+        deepColor = 0xFF451A03.toInt()
+        midColor = 0xFFD97706.toInt()
+        brightColor = 0xFFFACC15.toInt()
+        coreColor = 0xFFFEF9C3.toInt()
+      }
+      3 -> { // Rift Singularity Violet: amethyst / magenta
+        deepColor = 0xFF2E1065.toInt()
+        midColor = 0xFF9333EA.toInt()
+        brightColor = 0xFFE879F9.toInt()
+        coreColor = 0xFFFAE8FF.toInt()
+      }
+      4 -> { // Crimson Forge: crimson / amber
+        deepColor = 0xFF4C0519.toInt()
+        midColor = 0xFFE11D48.toInt()
+        brightColor = 0xFFF59E0B.toInt()
+        coreColor = 0xFFFFE4E6.toInt()
+      }
+      5 -> { // Cryo-Titanium: cryo-sky / indigo
+        deepColor = 0xFF1E1B4B.toInt()
+        midColor = 0xFF4F46E5.toInt()
+        brightColor = 0xFF38BDF8.toInt()
+        coreColor = 0xFFF0F9FF.toInt()
+      }
+      else -> { // 0 = Default Pulsar: cyan / violet / magenta
+        deepColor = 0xFF1E1B4B.toInt()
+        midColor = 0xFF7C3AED.toInt()
+        brightColor = 0xFF00F5D4.toInt()
+        coreColor = 0xFFF0ABFC.toInt()
+      }
+    }
+
+    val spinRad = timeSec * 1.65f
+    val gentleGlow = 1.35f * (0.93f + 0.07f * sin(timeSec * 1.8f))
+    var drewAgsl = false
+    if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
+      val slotIdx = (volumetricRiftShaderCursor++ and 0x7FFFFFFF) % volumetricRiftShaderPool.size
+      val rt = volumetricRiftShaderPool[slotIdx] as? RuntimeShader
+      if (rt != null) {
+        rt.setFloatUniform("uCenter", cx, cy)
+        rt.setFloatUniform("uRadius", coreRadius)
+        rt.setFloatUniform("uTime", timeSec)
+        rt.setFloatUniform("uSpin", spinRad)
+        rt.setFloatUniform("uTurbulence", 1.15f)
+        rt.setFloatUniform("uGlow", gentleGlow)
+        rt.setFloatUniform("uOpacity", clampedAlpha)
+        rt.setFloatUniform("uInwardSign", -1f)
+        rt.setFloatUniform("uDeepRGB", Color.red(deepColor) / 255f, Color.green(deepColor) / 255f, Color.blue(deepColor) / 255f)
+        rt.setFloatUniform("uMidRGB", Color.red(midColor) / 255f, Color.green(midColor) / 255f, Color.blue(midColor) / 255f)
+        rt.setFloatUniform("uBrightRGB", Color.red(brightColor) / 255f, Color.green(brightColor) / 255f, Color.blue(brightColor) / 255f)
+        rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
+        volumetricRiftShaderPaint.shader = rt
+        val boundR = coreRadius * 1.22f
+        canvas.drawRect(cx - boundR, cy - boundR, cx + boundR, cy + boundR, volumetricRiftShaderPaint)
+        volumetricRiftShaderPaint.shader = null
+        drewAgsl = true
+      }
+    }
+
+    if (!drewAgsl) {
+      val fill = sharedRiftFillPaint
+      val stroke = sharedRiftStrokePaint
+      // 1. Deep #02040A abyssal void throat at core center
+      sharedCloudMatrix.reset()
+      sharedCloudMatrix.setScale(coreRadius * 0.54f, coreRadius * 0.54f)
+      sharedCloudMatrix.postTranslate(cx, cy)
+      unitAbyssalVoidShader.setLocalMatrix(sharedCloudMatrix)
+      fill.shader = unitAbyssalVoidShader
+      fill.alpha = (238f * clampedAlpha).roundToInt().coerceIn(0, 255)
+      canvas.drawCircle(cx, cy, coreRadius * 0.54f, fill)
+
+      // 2. Continuously orbiting 360-degree volumetric cloud puffs
+      val twoPi = PI.toFloat() * 2f
+      val midShader = getUnitCloudPuffShader(midColor)
+      val brightShader = getUnitCloudPuffShader(brightColor)
+      for (i in 0 until 6) {
+        val theta = -spinRad + (i.toFloat() / 6f) * twoPi
+        val orbitR = coreRadius * (0.48f + 0.14f * sin(timeSec * 1.3f + i * 1.1f))
+        val px = cx + cos(theta) * orbitR
+        val py = cy + sin(theta) * orbitR
+        val puffR = coreRadius * (0.42f + 0.06f * cos(timeSec * 1.5f + i))
+        val shader = if (i % 2 == 0) brightShader else midShader
+        sharedCloudMatrix.reset()
+        sharedCloudMatrix.setScale(puffR, puffR)
+        sharedCloudMatrix.postTranslate(px, py)
+        shader.setLocalMatrix(sharedCloudMatrix)
+        fill.shader = shader
+        fill.alpha = ((if (i % 2 == 0) 178f else 152f) * clampedAlpha).roundToInt().coerceIn(0, 255)
+        canvas.drawCircle(px, py, puffR, fill)
+      }
+      fill.shader = null
+      fill.alpha = 255
+
+      // 3. Smoothly rotating spiral vortex arc ribbons (zero strobing)
+      val spinDeg = (spinRad * (180f / PI.toFloat())) % 360f
+      val outerArcR = coreRadius * 0.78f
+      sharedRiftArcRect.set(cx - outerArcR, cy - outerArcR, cx + outerArcR, cy + outerArcR)
+      stroke.strokeWidth = (coreRadius * 0.14f).coerceAtLeast(1.4f)
+      stroke.color = Color.argb((185f * clampedAlpha).roundToInt().coerceIn(0, 255), Color.red(brightColor), Color.green(brightColor), Color.blue(brightColor))
+      for (k in 0 until 3) {
+        canvas.drawArc(sharedRiftArcRect, -spinDeg + k * 120f, 68f, false, stroke)
+      }
+
+      val innerArcR = coreRadius * 0.50f
+      sharedRiftArcRect.set(cx - innerArcR, cy - innerArcR, cx + innerArcR, cy + innerArcR)
+      stroke.strokeWidth = (coreRadius * 0.10f).coerceAtLeast(1.1f)
+      stroke.color = Color.argb((205f * clampedAlpha).roundToInt().coerceIn(0, 255), Color.red(coreColor), Color.green(coreColor), Color.blue(coreColor))
+      for (k in 0 until 2) {
+        canvas.drawArc(sharedRiftArcRect, -spinDeg * 1.45f + k * 180f + 24f, 82f, false, stroke)
+      }
+    }
   }
 
   /**

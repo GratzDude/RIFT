@@ -7162,7 +7162,7 @@ class RiftGameEngine(
       buffVersion++
       sfx.playWarp()
       spawnPooledFct(
-        text = "IMMELMANN FLIP",
+        text = "180° FLIP",
         x = ship.x,
         y = ship.y - 30f,
         color = Color.parseColor("#38BDF8"),
@@ -7193,7 +7193,7 @@ class RiftGameEngine(
       buffVersion++
       sfx.playWarp()
       spawnPooledFct(
-        text = "IMMELMAN 180°",
+        text = "180° FLIP",
         x = ship.x,
         y = ship.y - 30f,
         color = Color.parseColor("#38BDF8"),
@@ -14634,6 +14634,12 @@ class RiftGameEngine(
         (1f + localPlayer.thrustOverchargeStacks * 0.08f) * localOcMult * (currentCustomGame?.speedMult ?: 1.0f)
       val rocketMult = if (localPlayer.rocketBoostTimer > 0f) RiftCalibrationState.hyperSurgeSpeedMult else 1.0f
 
+      val stickPushing = leftStickActive && leftStickMag > 0.08f
+      val burnRequested = (leftStickActive && leftStickMag > 0.80f) || gamepadAfterburnerHeld
+      if ((stickPushing || burnRequested) && localPlayer.flipActiveTimerSec <= 0f) {
+        autoBraking = false
+      }
+
       if (autoBraking) {
         if (localPlayer.flipActiveTimerSec > 0f) {
           localPlayer.flipActiveTimerSec = 0f
@@ -14659,12 +14665,11 @@ class RiftGameEngine(
             localPlayer.vy *= scale
           }
         }
-      } else if (((leftStickActive && leftStickMag > 0.08f) || gamepadAfterburnerHeld) && localPlayer.flipActiveTimerSec <= 0f) {
+      } else if ((stickPushing || burnRequested) && localPlayer.flipActiveTimerSec <= 0f) {
         autoBraking = false
-        val hasStick = leftStickActive && leftStickMag > 0.08f
-        val thrustAngle = if (hasStick) leftStickAngle else localPlayer.angle
-        val isAfterburner = (leftStickMag > 0.80f || gamepadAfterburnerHeld) && localPlayer.flux > 25f && localPlayer.rocketBoostTimer <= 0f
-        val thrustMag = if (hasStick) leftStickMag else 1.0f
+        val thrustAngle = if (stickPushing) leftStickAngle else localPlayer.angle
+        val isAfterburner = burnRequested && localPlayer.flux > 25f && localPlayer.rocketBoostTimer <= 0f
+        val thrustMag = if (stickPushing) leftStickMag else 1.0f
         val accel =
           localPlayer.spec.thrust *
             thrustSurgeMult *

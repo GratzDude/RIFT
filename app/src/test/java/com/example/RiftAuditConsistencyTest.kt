@@ -8951,10 +8951,9 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 302",
-      302,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 302",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 302,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
@@ -9032,5 +9031,168 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
+  }
+
+  @Test
+  fun build303_continuousVortexCore_and3dRelitArmorVolume() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..303)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 303",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 303,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #302", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 302 })
+    assertNotEquals(
+      "Build #302 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 302 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      // 2. Relight bundle for Pulsar in High Graphics uses decoupled Layer-2 armor bitmap
+      val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
+      assertNotNull("Pulsar Layer-2 armor bitmap must be non-null in High Graphics", armorBmp)
+      val relightBundle = RiftSpriteBaker.getShipRelightBundle(1, isAllied = true, trimStyleOverride = 0)
+      assertTrue(
+        "Pulsar relight bundle must use the decoupled Layer-2 armor bitmap as albedo",
+        relightBundle.albedoBitmap === armorBmp,
+      )
+
+      // 3. Draw Pulsar across multiple timestamps & spherical 3D tilt angles cleanly without mutating trim style
+      val compositePulsar = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val testCanvas = android.graphics.Canvas(targetBmp)
+      val sampleTimes = floatArrayOf(0.0f, 1.25f, 3.75f, 7.50f)
+      val samplePitches = floatArrayOf(0f, 28f, -44f, 62f)
+      val sampleRolls = floatArrayOf(0f, 0.55f, -0.82f, 1.05f)
+      for (idx in sampleTimes.indices) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = testCanvas,
+          bmp = compositePulsar,
+          cx = 128f,
+          cy = 128f,
+          headingRad = idx * 0.85f,
+          drawSize = 152f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = idx % 6,
+          shipId = 1,
+          speedRatio = 0.90f,
+          isAfterburner = idx % 2 == 1,
+          isPhaseShieldActive = false,
+          tSec = sampleTimes[idx],
+          lowGraphics = false,
+          bankRoll = sampleRolls[idx],
+          climbArc = if (idx == 3) 0.45f else 0f,
+          pitchTiltDeg = samplePitches[idx],
+        )
+      }
+      assertEquals(
+        "Rendering across skin overrides and timestamps must never mutate RiftSpriteBaker.activeHullTrimStyle",
+        0,
+        RiftSpriteBaker.activeHullTrimStyle,
+      )
+      targetBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build304_flipLabelCleanup_andUnifiedBurnAfterburner() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..304)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 304",
+      304,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #303", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 303 })
+    assertNotEquals(
+      "Build #303 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 303 }.badgeLabel,
+    )
+
+    // 2. Left stick pushed past 80% engages Burn / Afterburner, clears autoBraking, and respects Flux floor
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer())
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
+    val ship = testEngine.localPlayer
+    ship.respawnTimer = 0f
+    ship.inSafeZone = false
+    ship.x = testEngine.arenaCenterX + 1600f
+    ship.y = testEngine.arenaCenterY
+    ship.vx = 0f
+    ship.vy = 0f
+    ship.angle = 0f
+    ship.flux = ship.maxFlux
+    ship.rocketBoostTimer = 0f
+    testEngine.autoBraking = true
+    testEngine.gamepadAfterburnerHeld = false
+    testEngine.leftStickActive = true
+    testEngine.leftStickAngle = 0f
+    testEngine.leftStickMag = 0.90f
+
+    testEngine.stepSimulation(0.05f)
+    assertFalse("Pushing left stick past 80% must clear autoBraking", testEngine.autoBraking)
+    assertTrue("Pushing left stick past 80% must engage Burn / Afterburner", ship.afterburning)
+    assertTrue("Burn / Afterburner thrust must accelerate ship forward", ship.vx > 20f)
+    assertTrue("Burn / Afterburner must never drain Flux below self-drain floor (1f)", ship.flux >= 1f)
+
+    // 3. Dedicated Burn / Afterburner button also cancels autoBraking, engages Burn, and respects >= 1f Flux floor
+    testEngine.leftStickActive = false
+    testEngine.leftStickMag = 0f
+    testEngine.autoBraking = true
+    testEngine.gamepadAfterburnerHeld = true
+    ship.flux = 26f
+    testEngine.stepSimulation(0.25f)
+    assertFalse("Dedicated Burn / Afterburner button must clear autoBraking", testEngine.autoBraking)
+    assertTrue("Dedicated Burn / Afterburner button must engage afterburning", ship.afterburning)
+    assertTrue("Sustained Burn must clamp at >= 1f self-drain floor", ship.flux >= 1f)
+
+    // 4. 180-degree Flip FCT uses clean "180° FLIP" wording (never "IMMELMAN")
+    testEngine.gamepadAfterburnerHeld = false
+    ship.immelmanCooldownSec = 0f
+    ship.barrelRollTimer = 0f
+    testEngine.floatingPopups.clear()
+    assertTrue("triggerImmelmanFlip must succeed outside countdown lock", testEngine.triggerImmelmanFlip(ship))
+    assertTrue(
+      "Flip FCT must display clean 180° FLIP label",
+      testEngine.floatingPopups.any { it.active && it.text == "180° FLIP" },
+    )
+    assertFalse(
+      "Flip FCT must not display IMMELMAN wording",
+      testEngine.floatingPopups.any { it.active && it.text.contains("IMMELMAN", ignoreCase = true) },
+    )
   }
 }

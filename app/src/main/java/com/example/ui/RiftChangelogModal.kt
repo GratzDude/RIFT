@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 302
+const val CURRENT_RIFT_BUILD_VERSION = 304
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,38 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 304,
+      versionTag = "v1.0.304 // BUILD #304",
+      releaseDate = "Dec 12, 2026",
+      headline = "Clean 180-Degree Flip Labeling & Unified Burn / Afterburner Stick Travel + Dedicated Button",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Flip Maneuver Terminology: Simplified the Helm Systems controller slot from \"FLIP (IMMELMAN)\" to \"FLIP\" (180-degree flip turn and velocity reversal) and updated in-flight combat popups to \"180° FLIP\".",
+          "Unified Burn / Afterburner Controls: Renamed the controller boost slot to \"BURN / AFTERBURNER\" (triggered above 80% left-stick push or by holding the bound button) and ensured pushing past 80% left-stick travel or holding the Burn button immediately clears retro-braking, engages full Burn thrust, and drains Flux safely above the self-drain floor.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 303,
+      versionTag = "v1.0.303 // BUILD #303",
+      releaseDate = "Dec 12, 2026",
+      headline = "Continuous 360-Degree Swirling Volumetric Rift Core & True Spherical 3D Normal-Mapped Hull Volume (Pulsar)",
+      badgeLabel = "VORTEX CORE & 3D",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Continuous 360-Degree Volumetric Rift Core Vortex: Replaced the back-and-forth core rotation wiggle with a zero-allocation, continuously swirling volumetric Rift Core vortex centered cleanly inside Pulsar's open armor socket (with full skin-matched palettes across Skins 0-5 and deep abyssal throat on both API 33+ hardware shaders and API 24-32 fallback).",
+          "Hull-Locked Rail Lightning Overlay: Locked Layer-3 rail lightning at 0 degrees relative to the hull transform so Pulsar's twin accelerator rail arcs stay 100% aligned along the rails while breathing smoothly with seizure-safe energy flow.",
+          "True 4-Step 3D Hull Volume & Orbital Normal-Mapped Relighting: Upgraded authored ship relighting to build normal-spec bundles directly from the decoupled armor layer (3.85 bevel strength, 0.78 specular) with 4 stepped gunmetal-to-cyan extruded thickness layers and dual tilt-reactive orbital point lights that sweep metallic catchlights across Pulsar as it tilts 360 degrees.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 302,
       versionTag = "v1.0.302 // BUILD #302",
       releaseDate = "Dec 12, 2026",
       headline = "Spherical 3D Hull Depth & Decoupled Animated Rift Core Layer for Authored Ships (Pulsar)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3D DEPTH & LAYERS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
