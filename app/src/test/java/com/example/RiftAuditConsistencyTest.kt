@@ -4429,6 +4429,8 @@ class RiftAuditConsistencyTest {
     // 1. Mobile Solaris Flux Conduit follows owning ship while alive outside Safe Zone
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
     testEngine.preMatchObjectiveSplashSec = 0f
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
     testEngine.switchLocalPlayerShip(7, forceFromHangar = true) // Solaris
     val solaris = testEngine.localPlayer
     solaris.respawnTimer = 0f
@@ -8984,18 +8986,12 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
 
       val armorDefault = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
-      val coreDefault = RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0)
       assertNotNull("Pulsar Layer-2 Armor bitmap must decode non-null in High Graphics", armorDefault)
-      assertNotNull("Pulsar Layer-3 Core FX bitmap must decode non-null in High Graphics", coreDefault)
       assertEquals("Cached armor bitmap must return same reference", armorDefault, RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
-      assertEquals("Cached core bitmap must return same reference", coreDefault, RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0))
 
       val armorSkin1 = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 1)
-      val coreSkin1 = RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 1)
       assertNotNull("Pulsar Skin 1 Armor bitmap must decode non-null in High Graphics", armorSkin1)
-      assertNotNull("Pulsar Skin 1 Core FX bitmap must decode non-null in High Graphics", coreSkin1)
       assertNull("Procedural hull #4 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
-      assertNull("Procedural hull #4 must not return an authored core layer", RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(4, 0))
 
       // Snapshot center & rim armor pixels before spherical 3D render to confirm immutability
       val armorBmp = armorDefault!!
@@ -9033,7 +9029,6 @@ class RiftAuditConsistencyTest {
       // 4. Low Graphics mode must cleanly return null for authored layer bitmaps
       RiftSpriteBaker.setLowGraphicsModeEnabled(true)
       assertNull("Pulsar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
-      assertNull("Pulsar Layer-3 Core FX must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0))
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
@@ -9252,20 +9247,14 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 307",
-      307,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 307",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 307,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
-    )
-    assertEquals(
-      "Build #307 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #306", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 306 })
@@ -9308,5 +9297,87 @@ class RiftAuditConsistencyTest {
     assertEquals(256, targetBmp.width)
     assertEquals(256, targetBmp.height)
     targetBmp.recycle()
+  }
+
+  @Test
+  fun build308_layer3Purged_proceduralCoreAndBurnLightning_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 308",
+      308,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #308 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #307", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 307 })
+    assertNotEquals(
+      "Build #307 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 307 }.badgeLabel,
+    )
+
+    // Verify Burn / Afterburner state cleanly boosts Pulsar core & lightning energy factor
+    val idleEnergy = com.example.engine.RiftPlayfieldEntityRenderer.computePulsarBurnEnergyFactor(isAfterburner = false, speedRatio = 0.15f)
+    val cruiseEnergy = com.example.engine.RiftPlayfieldEntityRenderer.computePulsarBurnEnergyFactor(isAfterburner = false, speedRatio = 0.85f)
+    val burnEnergy = com.example.engine.RiftPlayfieldEntityRenderer.computePulsarBurnEnergyFactor(isAfterburner = true, speedRatio = 0.85f)
+    assertTrue("Higher cruise speed must increase Pulsar core energy ($cruiseEnergy > $idleEnergy)", cruiseEnergy > idleEnergy)
+    assertTrue("Burn / Afterburner must boost Pulsar core & lightning energy ($burnEnergy > $cruiseEnergy)", burnEnergy > cruiseEnergy)
+    assertTrue("Burn energy must stay normalized within [0f, 1f]", burnEnergy in 0f..1f)
+
+    // Render Pulsar cleanly without Layer 3 in both cruise and Burn states across turntable + edge pitch angles
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
+      assertNotNull("Pulsar Layer-2 Armor bitmap must remain active in High Graphics", armorBmp)
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(targetBmp)
+      val pitches = floatArrayOf(0f, 42f, 90f)
+      for (i in pitches.indices) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas,
+          bmp = pulsarBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = i * 1.1f,
+          drawSize = 180f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = i % 6,
+          shipId = 1,
+          speedRatio = if (i == 0) 0.45f else 0.95f,
+          isAfterburner = i > 0,
+          isPhaseShieldActive = false,
+          tSec = 1.2f + i * 0.85f,
+          lowGraphics = false,
+          bankRoll = 0.35f,
+          climbArc = 0.1f,
+          pitchTiltDeg = pitches[i],
+        )
+      }
+      assertEquals("Drawing Pulsar across skin overrides must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
+      targetBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
   }
 }

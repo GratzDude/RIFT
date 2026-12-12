@@ -79,6 +79,8 @@ jobs:
                   return f"{EXPLICIT_ASSET_ALIASES[stem]}{ext}"
               if not any(stem.startswith(prefix) for prefix in ALLOWED_PREFIXES):
                   return None
+              if stem.startswith("ship_") and "layer3_core_fx_3d" in stem:
+                  return None
               if not stem or stem[0].isdigit() or stem in RESERVED_IDENTIFIERS:
                   stem = f"img_{stem}"
               return f"{stem}{ext}"
@@ -330,7 +332,6 @@ jobs:
               "ship_pulsar_3d.webp",
               "ship_pulsar_layer1_outline_3d.webp",
               "ship_pulsar_layer2_armor_3d.webp",
-              "ship_pulsar_layer3_core_fx_3d.webp",
           }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")

@@ -231,7 +231,6 @@ object RiftSpriteBaker {
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipArmorLayerCache = mutableMapOf<Int, Bitmap>()
-  private val authoredShipCoreFxLayerCache = mutableMapOf<Int, Bitmap>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
   private val brawl3dMenuIconCache = HashMap<String, Bitmap>()
@@ -404,7 +403,6 @@ object RiftSpriteBaker {
         synchronized(cacheLock) {
           trimmedShipSpriteCache.clear()
           authoredShipArmorLayerCache.clear()
-          authoredShipCoreFxLayerCache.clear()
           shipRelightBundleCache.clear()
         }
         customShip9Version++
@@ -637,7 +635,6 @@ object RiftSpriteBaker {
       drawableResIdCache.clear()
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
-      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
     }
@@ -665,7 +662,6 @@ object RiftSpriteBaker {
       riftAnomalyIconBitmaps = buildRiftAnomalyIconMap()
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
-      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
       prebakeWeaponEmblemCachesLocked()
@@ -681,7 +677,6 @@ object RiftSpriteBaker {
     synchronized(cacheLock) {
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
-      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
       obstacleRelightBundleCache.clear()
@@ -4106,29 +4101,9 @@ object RiftSpriteBaker {
     if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
 
-    // 1. Decode ship_pulsar_3d, or composite ship_pulsar_layer2_armor_3d + ship_pulsar_layer3_core_fx_3d
-    //    if both layer drawables are present and ship_pulsar_3d is absent.
+    // 1. Decode ship_pulsar_3d, or fall back to ship_pulsar_layer2_armor_3d (Layer 3 purged; core FX is procedural)
     val rawBitmap: Bitmap =
-      tryDecodeAuthoredDrawable(listOf("ship_pulsar_3d"), 256)
-        ?: run {
-          val layer2 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer2_armor_3d"), 256)
-          val layer3 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer3_core_fx_3d"), 256)
-          if (layer2 != null && layer3 != null) {
-            val composite = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(composite)
-            val dst = Rect(0, 0, 256, 256)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(layer2, null, dst, paint)
-            canvas.drawBitmap(layer3, null, dst, paint)
-            layer2.recycle()
-            layer3.recycle()
-            composite
-          } else {
-            layer2?.recycle()
-            layer3?.recycle()
-            null
-          }
-        }
+      tryDecodeAuthoredDrawable(listOf("ship_pulsar_3d", "ship_pulsar_layer2_armor_3d"), 256)
         ?: return null
 
     // 2. Apply luminance-preserving, core-preserving multi-tone skin recolor pass for skins 1..5
@@ -4145,67 +4120,11 @@ object RiftSpriteBaker {
     return enhanced
   }
 
-  private fun applyAuthoredShipCoreFxTintLayer(
-    source: Bitmap,
-    trimStyle: Int,
-  ): Bitmap {
-    if (trimStyle !in 1..5) return source
-    val w = source.width
-    val h = source.height
-    if (w <= 0 || h <= 0) return source
-    val targetHex =
-      when (trimStyle) {
-        1 -> 0x00F5D4 // Obsidian Ice-Cyan
-        2 -> 0xFACC15 // Sovereign Solar Gold
-        3 -> 0xE879F9 // Rift Singularity Violet
-        4 -> 0xFB7185 // Crimson Forge
-        else -> 0x5EEAD4 // Cryo-Titanium
-      }
-    val targetHsv = FloatArray(3)
-    Color.colorToHSV(0xFF000000.toInt() or targetHex, targetHsv)
-    val tHue = targetHsv[0]
-    val tSat = targetHsv[1]
-
-    val pixelCount = w * h
-    val pixels = IntArray(pixelCount)
-    source.getPixels(pixels, 0, w, 0, 0, w, h)
-    val hsv = FloatArray(3)
-    for (idx in 0 until pixelCount) {
-      val argb = pixels[idx]
-      val a = (argb ushr 24) and 0xFF
-      if (a == 0) continue
-      Color.colorToHSV(argb, hsv)
-      val origSat = hsv[1]
-      val origVal = hsv[2]
-      // Preserve hot white core highlights while harmonizing swirling energy filaments & corona hue
-      if (origSat < 0.14f && origVal > 0.86f) continue
-      val blend = (origSat * 1.15f).coerceIn(0.25f, 0.88f)
-      val newSat = (origSat * (1f - blend * 0.35f) + tSat * (blend * 0.35f)).coerceIn(0f, 1f)
-      hsv[0] = tHue
-      hsv[1] = newSat
-      hsv[2] = origVal
-      val tintedRgb = Color.HSVToColor(hsv) and 0x00FFFFFF
-      val origR = (argb ushr 16) and 0xFF
-      val origG = (argb ushr 8) and 0xFF
-      val origB = argb and 0xFF
-      val tintR = (tintedRgb ushr 16) and 0xFF
-      val tintG = (tintedRgb ushr 8) and 0xFF
-      val tintB = tintedRgb and 0xFF
-      val outR = (origR + (tintR - origR) * blend).roundToInt().coerceIn(0, 255)
-      val outG = (origG + (tintG - origG) * blend).roundToInt().coerceIn(0, 255)
-      val outB = (origB + (tintB - origB) * blend).roundToInt().coerceIn(0, 255)
-      pixels[idx] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
-    }
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    out.setPixels(pixels, 0, w, 0, 0, w, h)
-    return out
-  }
-
   /**
    * Returns the cached Layer-2 solid armor & border bitmap (`ship_${slug}_layer2_armor_3d`) for
    * authored hulls (`normalizedShip == 1` Pulsar when `!lowGraphicsMode`), with Skins `1..5`
    * applied strictly to the armor layer so the outer border and plates shift cleanly without
-   * muddying the central Rift Core. Returns `null` in Low Graphics mode or for procedural hulls.
+   * muddying the central procedural Rift Core. Returns `null` in Low Graphics mode or for procedural hulls.
    */
   fun getAuthoredShipArmorLayerBitmap(
     shipId: Int,
@@ -4238,46 +4157,6 @@ object RiftSpriteBaker {
       }
       authoredShipArmorLayerCache[cacheKey] = skinned
       return skinned
-    }
-  }
-
-  /**
-   * Returns the cached Layer-3 transparent RGBA Rift Core vortex & hull lightning bitmap
-   * (`ship_${slug}_layer3_core_fx_3d`) for authored hulls (`normalizedShip == 1` Pulsar when
-   * `!lowGraphicsMode`), harmonized cleanly for Skins `1..5` while preserving radial transparency.
-   * Returns `null` in Low Graphics mode or for procedural hulls.
-   */
-  fun getAuthoredShipCoreFxLayerBitmap(
-    shipId: Int,
-    trimStyleOverride: Int = activeHullTrimStyle,
-  ): Bitmap? {
-    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
-    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
-    val cacheKey = (normalizedShip shl 8) or effectiveTrim
-    synchronized(cacheLock) {
-      authoredShipCoreFxLayerCache[cacheKey]?.let { cached ->
-        if (!cached.isRecycled) return cached
-      }
-    }
-    val slug = shipSlugForId(normalizedShip)
-    val rawCore = tryDecodeAuthoredDrawable(listOf("ship_${slug}_layer3_core_fx_3d"), 256) ?: return null
-    val harmonized =
-      if (effectiveTrim in 1..5) {
-        applyAuthoredShipCoreFxTintLayer(rawCore, effectiveTrim)
-      } else {
-        rawCore
-      }
-    if (harmonized !== rawCore) rawCore.recycle()
-    synchronized(cacheLock) {
-      authoredShipCoreFxLayerCache[cacheKey]?.let { existing ->
-        if (!existing.isRecycled) {
-          if (harmonized !== existing) harmonized.recycle()
-          return existing
-        }
-      }
-      authoredShipCoreFxLayerCache[cacheKey] = harmonized
-      return harmonized
     }
   }
 
@@ -6471,9 +6350,11 @@ object RiftSpriteBaker {
     timeSec: Float,
     skinStyle: Int,
     alphaScale: Float = 1f,
+    burnEnergy: Float = 0f,
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (coreRadius <= 1f || clampedAlpha <= 0.02f) return
+    val clampedBurn = burnEnergy.coerceIn(0f, 1f)
 
     val deepColor: Int
     val midColor: Int
@@ -6518,18 +6399,20 @@ object RiftSpriteBaker {
       }
     }
 
-    val spinRad = timeSec * 1.65f
-    val gentleGlow = 1.35f * (0.93f + 0.07f * sin(timeSec * 1.8f))
+    val spinRate = 1.65f + 0.55f * clampedBurn
+    val spinRad = timeSec * spinRate
+    val gentleGlow = (1.35f + 0.52f * clampedBurn) * (0.94f + 0.06f * sin(timeSec * 1.8f))
+    val effectiveRadius = coreRadius * (1.0f + 0.06f * clampedBurn)
     var drewAgsl = false
     if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
       val slotIdx = (volumetricRiftShaderCursor++ and 0x7FFFFFFF) % volumetricRiftShaderPool.size
       val rt = volumetricRiftShaderPool[slotIdx] as? RuntimeShader
       if (rt != null) {
         rt.setFloatUniform("uCenter", cx, cy)
-        rt.setFloatUniform("uRadius", coreRadius)
+        rt.setFloatUniform("uRadius", effectiveRadius)
         rt.setFloatUniform("uTime", timeSec)
         rt.setFloatUniform("uSpin", spinRad)
-        rt.setFloatUniform("uTurbulence", 1.15f)
+        rt.setFloatUniform("uTurbulence", 1.15f + 0.28f * clampedBurn)
         rt.setFloatUniform("uGlow", gentleGlow)
         rt.setFloatUniform("uOpacity", clampedAlpha)
         rt.setFloatUniform("uInwardSign", -1f)
@@ -6538,7 +6421,7 @@ object RiftSpriteBaker {
         rt.setFloatUniform("uBrightRGB", Color.red(brightColor) / 255f, Color.green(brightColor) / 255f, Color.blue(brightColor) / 255f)
         rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
         volumetricRiftShaderPaint.shader = rt
-        val boundR = coreRadius * 1.22f
+        val boundR = effectiveRadius * 1.24f
         canvas.drawRect(cx - boundR, cy - boundR, cx + boundR, cy + boundR, volumetricRiftShaderPaint)
         volumetricRiftShaderPaint.shader = null
         drewAgsl = true
@@ -6548,54 +6431,83 @@ object RiftSpriteBaker {
     if (!drewAgsl) {
       val fill = sharedRiftFillPaint
       val stroke = sharedRiftStrokePaint
-      // 1. Deep #02040A abyssal void throat at core center
+      // 1. Deep #02040A abyssal void throat strictly centered in the core socket
       sharedCloudMatrix.reset()
-      sharedCloudMatrix.setScale(coreRadius * 0.54f, coreRadius * 0.54f)
+      sharedCloudMatrix.setScale(effectiveRadius * 0.54f, effectiveRadius * 0.54f)
       sharedCloudMatrix.postTranslate(cx, cy)
       unitAbyssalVoidShader.setLocalMatrix(sharedCloudMatrix)
       fill.shader = unitAbyssalVoidShader
       fill.alpha = (238f * clampedAlpha).roundToInt().coerceIn(0, 255)
-      canvas.drawCircle(cx, cy, coreRadius * 0.54f, fill)
+      canvas.drawCircle(cx, cy, effectiveRadius * 0.54f, fill)
 
       // 2. Continuously orbiting 360-degree volumetric cloud puffs
       val twoPi = PI.toFloat() * 2f
       val midShader = getUnitCloudPuffShader(midColor)
       val brightShader = getUnitCloudPuffShader(brightColor)
+      val puffAlphaBoost = 1.0f + 0.22f * clampedBurn
       for (i in 0 until 6) {
         val theta = -spinRad + (i.toFloat() / 6f) * twoPi
-        val orbitR = coreRadius * (0.48f + 0.14f * sin(timeSec * 1.3f + i * 1.1f))
+        val orbitR = effectiveRadius * (0.48f + 0.14f * sin(timeSec * 1.3f + i * 1.1f))
         val px = cx + cos(theta) * orbitR
         val py = cy + sin(theta) * orbitR
-        val puffR = coreRadius * (0.42f + 0.06f * cos(timeSec * 1.5f + i))
+        val puffR = effectiveRadius * (0.42f + 0.06f * cos(timeSec * 1.5f + i))
         val shader = if (i % 2 == 0) brightShader else midShader
         sharedCloudMatrix.reset()
         sharedCloudMatrix.setScale(puffR, puffR)
         sharedCloudMatrix.postTranslate(px, py)
         shader.setLocalMatrix(sharedCloudMatrix)
         fill.shader = shader
-        fill.alpha = ((if (i % 2 == 0) 178f else 152f) * clampedAlpha).roundToInt().coerceIn(0, 255)
+        fill.alpha = ((if (i % 2 == 0) 178f else 152f) * puffAlphaBoost * clampedAlpha).roundToInt().coerceIn(0, 255)
         canvas.drawCircle(px, py, puffR, fill)
       }
       fill.shader = null
       fill.alpha = 255
 
-      // 3. Smoothly rotating spiral vortex arc ribbons (zero strobing)
+      // 3. Smoothly rotating spiral vortex arc ribbons (zero strobing, intensifies smoothly under Burn)
       val spinDeg = (spinRad * (180f / PI.toFloat())) % 360f
-      val outerArcR = coreRadius * 0.78f
+      val outerArcR = effectiveRadius * 0.78f
       sharedRiftArcRect.set(cx - outerArcR, cy - outerArcR, cx + outerArcR, cy + outerArcR)
-      stroke.strokeWidth = (coreRadius * 0.14f).coerceAtLeast(1.4f)
-      stroke.color = Color.argb((185f * clampedAlpha).roundToInt().coerceIn(0, 255), Color.red(brightColor), Color.green(brightColor), Color.blue(brightColor))
+      stroke.strokeWidth = (effectiveRadius * (0.14f + 0.03f * clampedBurn)).coerceAtLeast(1.4f)
+      stroke.color =
+        Color.argb(
+          ((185f + 50f * clampedBurn) * clampedAlpha).roundToInt().coerceIn(0, 255),
+          Color.red(brightColor),
+          Color.green(brightColor),
+          Color.blue(brightColor),
+        )
       for (k in 0 until 3) {
-        canvas.drawArc(sharedRiftArcRect, -spinDeg + k * 120f, 68f, false, stroke)
+        canvas.drawArc(sharedRiftArcRect, -spinDeg + k * 120f, 68f + 12f * clampedBurn, false, stroke)
       }
 
-      val innerArcR = coreRadius * 0.50f
+      val innerArcR = effectiveRadius * 0.50f
       sharedRiftArcRect.set(cx - innerArcR, cy - innerArcR, cx + innerArcR, cy + innerArcR)
-      stroke.strokeWidth = (coreRadius * 0.10f).coerceAtLeast(1.1f)
-      stroke.color = Color.argb((205f * clampedAlpha).roundToInt().coerceIn(0, 255), Color.red(coreColor), Color.green(coreColor), Color.blue(coreColor))
+      stroke.strokeWidth = (effectiveRadius * (0.10f + 0.025f * clampedBurn)).coerceAtLeast(1.1f)
+      stroke.color =
+        Color.argb(
+          ((205f + 42f * clampedBurn) * clampedAlpha).roundToInt().coerceIn(0, 255),
+          Color.red(coreColor),
+          Color.green(coreColor),
+          Color.blue(coreColor),
+        )
       for (k in 0 until 2) {
-        canvas.drawArc(sharedRiftArcRect, -spinDeg * 1.45f + k * 180f + 24f, 82f, false, stroke)
+        canvas.drawArc(sharedRiftArcRect, -spinDeg * 1.45f + k * 180f + 24f, 82f + 14f * clampedBurn, false, stroke)
       }
+    }
+
+    // 4. Calm burn-reactive inner collar resonance glow (zero strobing, zero allocations)
+    if (clampedBurn > 0.04f) {
+      val stroke = sharedRiftStrokePaint
+      val glowBreath = 0.88f + 0.12f * sin(timeSec * 2.1f)
+      val haloR = effectiveRadius * 0.86f
+      stroke.strokeWidth = (effectiveRadius * (0.09f + 0.04f * clampedBurn)).coerceAtLeast(1.2f)
+      stroke.color =
+        Color.argb(
+          (96f * clampedBurn * glowBreath * clampedAlpha).roundToInt().coerceIn(0, 140),
+          Color.red(coreColor),
+          Color.green(coreColor),
+          Color.blue(coreColor),
+        )
+      canvas.drawCircle(cx, cy, haloR, stroke)
     }
   }
 
@@ -10625,7 +10537,6 @@ object RiftSpriteBaker {
         brawl3dMenuIconCache.clear()
         trimmedShipSpriteCache.clear()
         authoredShipArmorLayerCache.clear()
-        authoredShipCoreFxLayerCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()
         obstacleRelightBundleCache.clear()

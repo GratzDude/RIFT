@@ -8916,7 +8916,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     ) { change, dragAmount ->
                       change.consume()
                       closeupHeadingDeg = (closeupHeadingDeg + dragAmount.x * 0.65f) % 360f
-                      closeupPitchDeg = (closeupPitchDeg - dragAmount.y * 0.65f) % 360f
+                      closeupPitchDeg = (closeupPitchDeg - dragAmount.y * 0.45f).coerceIn(-44f, 44f)
                     }
                   }
                   .pointerInput(ship.id, "closeup_tap_duel") {
@@ -8987,54 +8987,36 @@ private fun OverwatchCircularGlassPromptOverlay(
               },
             contentAlignment = Alignment.TopCenter,
           ) {
-            if (isStaticHullCloseup) {
-              Column(
-                modifier =
-                  Modifier.padding(top = if (compactCircle) 8.dp else 10.dp)
-                    .background(Color(0x99020816), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-              ) {
-                Text(
-                  text = "TAP FOR DUEL",
-                  color = Color(0xFF00F5D4),
-                  fontSize = 9.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  letterSpacing = 0.6.sp,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                Text(
-                  text = "DRAG SPIN 360°",
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 8.6.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                  letterSpacing = 0.5.sp,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-              }
-            } else {
+            Column(
+              modifier =
+                Modifier.padding(top = if (compactCircle) 8.dp else 10.dp)
+                  .background(Color(0x99020816), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 10.dp, vertical = 3.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
               Text(
-                text = "LIVE DUEL • TAP TO INSPECT",
-                color = Color(0xFFE2E8F0),
-                fontSize = 9.0.sp,
+                text = if (isStaticHullCloseup) "TAP FOR DUEL" else "TAP TO INSPECT",
+                color = Color(0xFF00F5D4),
+                fontSize = 9.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.6.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                modifier =
-                  Modifier.padding(top = 14.dp)
-                    .background(Color(0x99020816), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+              Text(
+                text = if (isStaticHullCloseup) "DRAG SPIN 360°" else "LIVE DUEL",
+                color = Color(0xFFCBD5E1),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
             }

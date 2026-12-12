@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 307
+const val CURRENT_RIFT_BUILD_VERSION = 308
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 308,
+      versionTag = "v1.0.308 // BUILD #308",
+      releaseDate = "Dec 12, 2026",
+      headline = "Purge Layer 3, Procedural Swirling Core + Burn-Reactive Rail Lightning & Consistent Top Hint",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Layer 3 Core FX Purged Across CI & Sprite Baker: Removed the static Layer 3 bitmap from the build workflow allowlist and sprite baker so Pulsar renders purely from its solid Layer 2 armor plate paired with live procedural energy effects.",
+          "Centered Swirling Rift Core & Burn-Reactive Rail Lightning: Locked the continuous 360-degree swirling Rift Core strictly to the center of Pulsar's open core socket with zero off-center drift, and added smooth repeating branching lightning arcs surging along Pulsar's twin railgun prongs and swept wing conduits that brighten noticeably during Burn / Afterburner.",
+          "Smooth 360-Degree Turntable Inspection & Consistent Two-Line Top Hint: Bounded vertical close-up tilt so Pulsar never squashes paper-thin edge-on while spinning, and unified the Live Duel top banner (\"TAP TO INSPECT\" over \"LIVE DUEL\") to match the Close-Up two-line hint format.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 307,
       versionTag = "v1.0.307 // BUILD #307",
       releaseDate = "Dec 12, 2026",
       headline = "True 3D Hull Volume on Tilt & Enlarged Close-Up Ship Scale for Pulsar",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3D VOLUME & SCALE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

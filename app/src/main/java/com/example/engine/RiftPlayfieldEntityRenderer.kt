@@ -243,8 +243,6 @@ object RiftPlayfieldEntityRenderer {
       colorFilter = PorterDuffColorFilter(Color.argb(255, 224, 250, 255), PorterDuff.Mode.SRC_ATOP)
       xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     }
-  private val shipCoreFxPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
   private val scratchPath = Path()
   private val hexClipPath = Path()
   private val hexGridPath = Path()
@@ -253,12 +251,11 @@ object RiftPlayfieldEntityRenderer {
   private val shipMatrix = Matrix()
   private val shadowMatrix = Matrix()
   private val shipExtrudeMatrix = Matrix()
-  private val shipCoreFxMatrix = Matrix()
   private val ship3dMatrix = Matrix()
   private val shipPitch3dMatrix = Matrix()
   private val ship3dCamera = Camera().apply { setLocation(0f, 0f, -4.4f) }
 
-  // Pre-allocated zero-GC fields for Pulsar live hull FX (tri-thruster plumes, central Rift Core, prow rail arcs)
+  // Pre-allocated zero-GC fields for Pulsar live hull FX (tri-thruster plumes, central Rift Core, prow rail lightning)
   private val pulsarFillPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.FILL
@@ -270,6 +267,8 @@ object RiftPlayfieldEntityRenderer {
       strokeJoin = Paint.Join.ROUND
     }
   private val pulsarPlumePath = Path()
+  private val pulsarRailLightningPath = Path()
+  private val pulsarRailBranchPath = Path()
   private val pulsarRect = RectF()
 
   private val stasisContainmentShaderPool: Array<Any?> =
@@ -1340,22 +1339,16 @@ object RiftPlayfieldEntityRenderer {
     climbArc: Float = 0f,
     pitchTiltDeg: Float = 0f,
   ) {
-    val useDecoupledLayers =
+    val useAuthoredArmorPass =
       !lowGraphics && !isCloaked && isAuthoredShipSpriteActive(shipId, lowGraphics)
     val armorBmp =
-      if (useDecoupledLayers) {
+      if (useAuthoredArmorPass) {
         RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(shipId, skinStyleOverride)
       } else {
         null
       }
-    val coreBmp =
-      if (useDecoupledLayers && armorBmp != null) {
-        RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(shipId, skinStyleOverride)
-      } else {
-        null
-      }
-    val hasDecoupledAuthoredLayers = armorBmp != null && coreBmp != null
-    val baseHullBmp = if (hasDecoupledAuthoredLayers) armorBmp!! else bmp
+    val hasAuthoredArmorLayer = armorBmp != null
+    val baseHullBmp = if (hasAuthoredArmorLayer) armorBmp!! else bmp
 
     val halfBmp = baseHullBmp.width * 0.5f
     if (halfBmp <= 0f) return
@@ -1364,7 +1357,10 @@ object RiftPlayfieldEntityRenderer {
     val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
     val clampedClimb = climbArc.coerceIn(0f, 1f)
     val normPitchDeg = ((pitchTiltDeg % 360f) + 360f) % 360f
-    val signedPitchDeg = if (normPitchDeg > 180f) normPitchDeg - 360f else normPitchDeg
+    val rawSignedPitchDeg = if (normPitchDeg > 180f) normPitchDeg - 360f else normPitchDeg
+    // Smoothly bound screen pitch into a volumetric 3D gimbal cone (+/-44 deg) so 360-degree inspection
+    // stays solid and never squashes Pulsar into a paper-thin edge sliver.
+    val signedPitchDeg = sin(rawSignedPitchDeg * PI.toFloat() / 180f) * 44f
     val hasScreenPitch = abs(signedPitchDeg) > 0.25f
     val screenPitchRad = signedPitchDeg * PI.toFloat() / 180f
     val cosScreenPitch = if (hasScreenPitch) cos(screenPitchRad) else 1f
@@ -1379,7 +1375,7 @@ object RiftPlayfieldEntityRenderer {
       (clampedClimb + ((abs(clampedRoll) - 0.88f).coerceAtLeast(0f) / 0.62f) * 0.35f).coerceIn(0f, 1f)
     val hasClimbPitch = effectiveClimb > 0.005f
     val has3dTilt = hasBankRoll || hasClimbPitch
-    // Strong nose-to-tail foreshortening during vertical Immelmann climb
+    // Strong nose-to-tail foreshortening during vertical flip climb
     val pitchFactor = if (hasClimbPitch) (1f - effectiveClimb * 0.56f).coerceAtLeast(0.36f) else 1f
     val rollSkewY = if (hasBankRoll) sinRoll * 0.22f else 0f
     val pitchSkewX = if (hasBankRoll && hasClimbPitch) -sinRoll * effectiveClimb * 0.14f else 0f
@@ -1387,8 +1383,8 @@ object RiftPlayfieldEntityRenderer {
     val fxTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
 
     // Build true 3D projective perspective matrices (zero per-frame heap allocations):
-    // 1) Local ship vertical Immelmann pitch (around lateral Y axis) + aileron roll (around +X flight axis)
-    // 2) Optional 360-degree spherical screen-space pitch tilt (for multi-axis Hangar close-up inspection)
+    // 1) Local ship vertical flip pitch (around lateral Y axis) + aileron roll (around +X flight axis)
+    // 2) Optional bounded screen-space pitch tilt (for Hangar close-up inspection without edge-squash)
     val use3dCamera = !lowGraphics && has3dTilt
     if (use3dCamera) {
       val rollDeg = (clampedRoll * 46f).coerceIn(-62f, 62f)
@@ -1422,7 +1418,7 @@ object RiftPlayfieldEntityRenderer {
       if (has3dTilt) shadowMatrix.postSkew(pitchSkewX, rollSkewY)
       shadowMatrix.postRotate(headingDeg)
       if (hasScreenPitch) {
-        shadowMatrix.postScale(1f, abs(cosScreenPitch).coerceAtLeast(0.14f))
+        shadowMatrix.postScale(1f, abs(cosScreenPitch).coerceAtLeast(0.45f))
       }
       shadowMatrix.postTranslate(cx + shadowOffX, cy + shadowOffY)
       val shadowAlphaFactor = (1f - effectiveClimb * 0.48f).coerceIn(0.32f, 1f)
@@ -1461,7 +1457,7 @@ object RiftPlayfieldEntityRenderer {
     if (useScreenPitchCamera) {
       shipMatrix.postConcat(shipPitch3dMatrix)
     } else if (hasScreenPitch) {
-      val lowGfxPitchScaleY = (if (cosScreenPitch >= 0f) 1f else -1f) * abs(cosScreenPitch).coerceAtLeast(0.12f)
+      val lowGfxPitchScaleY = (if (cosScreenPitch >= 0f) 1f else -1f) * abs(cosScreenPitch).coerceAtLeast(0.45f)
       shipMatrix.postScale(1f, lowGfxPitchScaleY)
     }
     shipMatrix.postTranslate(cx, cy)
@@ -1498,10 +1494,11 @@ object RiftPlayfieldEntityRenderer {
       ringPaint.strokeWidth = 2.2f
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
-    } else if (hasDecoupledAuthoredLayers) {
-      // Authored High-Graphics Two-Pass 3D Render inside exact shared spherical transform:
-      // Pass A: Normal-mapped orbital-relit Armor Hull (`PBR_RELIGHT_AGSL` / zero-GC fallback)
-      // Pass B: Continuous 360-degree swirling volumetric Rift Core + 0-degree rail-locked lightning
+    } else if (hasAuthoredArmorLayer) {
+      // Authored High-Graphics Render inside exact shared transform (Layer 3 purged; FX 100% procedural):
+      // Pass A: Normal-mapped orbital-relit Layer-2 Armor Hull (`PBR_RELIGHT_AGSL` / zero-GC fallback)
+      // Pass B1: Strictly centered 360-degree swirling volumetric Rift Core inside open armor socket
+      // Pass B2: Periodic, repeating burn-reactive branching railgun & wing conduit lightning
       val relightBundle =
         RiftSpriteBaker.getShipRelightBundle(
           shipId = shipId,
@@ -1514,6 +1511,9 @@ object RiftPlayfieldEntityRenderer {
       val l1OffsetY = (-0.94f - sinScreenPitch * 1.05f - sinRoll * 0.30f) * halfBmp
       val l2OffsetX = (0.96f + sinRoll * 0.88f - sinScreenPitch * 0.32f) * halfBmp
       val l2OffsetY = (0.92f + sinScreenPitch * 0.96f + sinRoll * 0.34f) * halfBmp
+
+      val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
+      val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
 
       canvas.save()
       canvas.concat(shipMatrix)
@@ -1536,34 +1536,27 @@ object RiftPlayfieldEntityRenderer {
         light2Intensity = (orbitalBoost * 0.86f).coerceIn(0.68f, 0.96f),
       )
 
-      // Pass B1: Continuous 360-degree swirling volumetric Rift Core with subtle tilt-shifted 3D dome offset
-      val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
-      val coreDomeOffX = if (applySpherical3dVolume) sinRoll * 3.0f else 0f
-      val coreDomeOffY = if (applySpherical3dVolume) sinScreenPitch * 3.5f else 0f
+      // Pass B1: Strictly centered swirling volumetric Rift Core vortex (zero off-center drift)
       RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
         canvas = canvas,
-        cx = halfBmp + coreDomeOffX,
-        cy = halfBmp + coreDomeOffY,
+        cx = halfBmp,
+        cy = halfBmp,
         coreRadius = halfBmp * 0.215f,
         timeSec = fxTimeSec,
         skinStyle = skinStyleOverride,
         alphaScale = clampedAlphaScale,
+        burnEnergy = burnEnergy,
       )
 
-      // Pass B2: Hull-locked (0 deg rotation) rail lightning & energy arcs with smooth sinusoidal flow
-      val coreLayer = coreBmp!!
-      val coreWave = 0.5f + 0.5f * sin(fxTimeSec * 1.85f + shipId * 0.45f)
-      val coreAlpha = ((215f + 40f * coreWave) * clampedAlphaScale).roundToInt().coerceIn(0, 255)
-      shipCoreFxPaint.alpha = coreAlpha
-      if (coreLayer.width == baseHullBmp.width && coreLayer.height == baseHullBmp.height) {
-        canvas.drawBitmap(coreLayer, 0f, 0f, shipCoreFxPaint)
-      } else if (coreLayer.width > 0 && coreLayer.height > 0) {
-        val coreRatioX = baseHullBmp.width.toFloat() / coreLayer.width.toFloat()
-        val coreRatioY = baseHullBmp.height.toFloat() / coreLayer.height.toFloat()
-        shipCoreFxMatrix.reset()
-        shipCoreFxMatrix.setScale(coreRatioX, coreRatioY)
-        canvas.drawBitmap(coreLayer, shipCoreFxMatrix, shipCoreFxPaint)
-      }
+      // Pass B2: Periodic branching electric lightning arcs along Pulsar's twin railgun prongs & wings
+      drawPulsarProceduralRailLightning(
+        canvas = canvas,
+        halfBmp = halfBmp,
+        timeSec = fxTimeSec,
+        skinStyle = skinStyleOverride,
+        burnEnergy = burnEnergy,
+        alphaScale = clampedAlphaScale,
+      )
       canvas.restore()
     } else {
       // Single-bitmap fallback for procedural hulls (4..10) & Low Graphics mode
@@ -1584,14 +1577,14 @@ object RiftPlayfieldEntityRenderer {
       }
     }
 
-    if (shipId in 1..10 && !isCloaked && alphaInt > 20 && !hasDecoupledAuthoredLayers) {
+    if (shipId in 1..10 && !isCloaked && alphaInt > 20 && !hasAuthoredArmorLayer) {
       val fxRadius = drawSize * 0.5f * altitudeScale
       canvas.save()
       canvas.translate(cx, cy)
       if (useScreenPitchCamera) {
         canvas.concat(shipPitch3dMatrix)
       } else if (hasScreenPitch) {
-        val lowGfxPitchScaleY = (if (cosScreenPitch >= 0f) 1f else -1f) * abs(cosScreenPitch).coerceAtLeast(0.12f)
+        val lowGfxPitchScaleY = (if (cosScreenPitch >= 0f) 1f else -1f) * abs(cosScreenPitch).coerceAtLeast(0.45f)
         canvas.scale(1f, lowGfxPitchScaleY)
       }
       canvas.rotate(headingDeg)
@@ -1612,9 +1605,214 @@ object RiftPlayfieldEntityRenderer {
         tSec = fxTimeSec,
         lowGraphics = lowGraphics,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
-        skipProceduralCoreGlow = hasDecoupledAuthoredLayers,
+        skipProceduralCoreGlow = hasAuthoredArmorLayer,
       )
       canvas.restore()
+    }
+  }
+
+  /**
+   * Computes a smooth `[0f..1f]` Burn / Afterburner & speed energy factor driving Pulsar's centered
+   * swirling Rift Core intensity and branching railgun/wing lightning arcs.
+   */
+  fun computePulsarBurnEnergyFactor(
+    isAfterburner: Boolean,
+    speedRatio: Float,
+  ): Float {
+    val clampedSpeed = speedRatio.coerceIn(0f, 1.4f)
+    val cruiseEnergy = (clampedSpeed * 0.32f).coerceIn(0f, 0.42f)
+    return if (isAfterburner) {
+      (0.62f + clampedSpeed * 0.34f).coerceIn(0.62f, 1.0f)
+    } else {
+      cruiseEnergy
+    }
+  }
+
+  /**
+   * Renders zero-allocation periodic branching electric lightning arcs surging outward from Pulsar's
+   * centered core along its twin forward railgun prongs and swept wing conduits. Smooth repeating
+   * surge cycles stay seizure-safe and brighten noticeably during Burn / Afterburner.
+   */
+  private fun drawPulsarProceduralRailLightning(
+    canvas: Canvas,
+    halfBmp: Float,
+    timeSec: Float,
+    skinStyle: Int,
+    burnEnergy: Float,
+    alphaScale: Float,
+  ) {
+    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
+    if (halfBmp <= 2f || clampedAlpha <= 0.02f) return
+    val clampedBurn = burnEnergy.coerceIn(0f, 1f)
+
+    val outerColor: Int
+    val innerColor: Int
+    when (skinStyle.coerceIn(0, 5)) {
+      1 -> {
+        outerColor = 0xFF00F5D4.toInt()
+        innerColor = 0xFFE0FFFA.toInt()
+      }
+      2 -> {
+        outerColor = 0xFFFACC15.toInt()
+        innerColor = 0xFFFEF9C3.toInt()
+      }
+      3 -> {
+        outerColor = 0xFFE879F9.toInt()
+        innerColor = 0xFFFAE8FF.toInt()
+      }
+      4 -> {
+        outerColor = 0xFFFB7185.toInt()
+        innerColor = 0xFFFFE4E6.toInt()
+      }
+      5 -> {
+        outerColor = 0xFF38BDF8.toInt()
+        innerColor = 0xFFF0F9FF.toInt()
+      }
+      else -> {
+        outerColor = 0xFF00F5D4.toInt()
+        innerColor = 0xFFF0ABFC.toInt()
+      }
+    }
+    val outR = Color.red(outerColor)
+    val outG = Color.green(outerColor)
+    val outB = Color.blue(outerColor)
+    val inR = Color.red(innerColor)
+    val inG = Color.green(innerColor)
+    val inB = Color.blue(innerColor)
+
+    // Smooth periodic surge rhythm (~1.65s cruise / ~1.30s burn — calm repeating wave, zero strobing)
+    val omega = 3.6f + 1.25f * clampedBurn
+    val baseStroke = (halfBmp * (0.017f + 0.008f * clampedBurn)).coerceAtLeast(1.1f)
+
+    // 1. Twin forward railgun prong conduits (upper & lower +X prongs)
+    for (sideIdx in 0..1) {
+      val side = if (sideIdx == 0) -1f else 1f
+      val surgePhase = 0.5f + 0.5f * sin(timeSec * omega + sideIdx * 1.15f)
+      val surgeStrength = (0.34f + 0.44f * surgePhase + 0.28f * clampedBurn).coerceIn(0f, 1f)
+      val reach = 0.72f + 0.24f * surgePhase + 0.06f * clampedBurn
+
+      val sx = halfBmp + halfBmp * 0.17f
+      val sy = halfBmp + side * halfBmp * 0.088f
+      val ex = halfBmp + halfBmp * (0.17f + 0.62f * reach)
+      val ey = halfBmp + side * halfBmp * (0.088f + 0.048f * reach)
+
+      pulsarRailLightningPath.reset()
+      pulsarRailLightningPath.moveTo(sx, sy)
+      val segments = 5
+      var midForkX = sx
+      var midForkY = sy
+      for (seg in 1..segments) {
+        val u = seg.toFloat() / segments.toFloat()
+        val envelope = sin(u * PI.toFloat())
+        val jitterAmp = halfBmp * (0.030f + 0.014f * clampedBurn) * envelope
+        val wave = sin(timeSec * 5.2f + seg * 2.15f + sideIdx * 1.7f)
+        val px = sx + (ex - sx) * u
+        val py = sy + (ey - sy) * u + wave * jitterAmp
+        pulsarRailLightningPath.lineTo(px, py)
+        if (seg == 3) {
+          midForkX = px
+          midForkY = py
+        }
+      }
+
+      // Outer plasma halo along railgun prong
+      pulsarStrokePaint.strokeWidth = baseStroke * 2.45f
+      pulsarStrokePaint.color =
+        Color.argb((122f * surgeStrength * clampedAlpha).roundToInt().coerceIn(0, 210), outR, outG, outB)
+      canvas.drawPath(pulsarRailLightningPath, pulsarStrokePaint)
+
+      // Crisp inner electric arc filament
+      pulsarStrokePaint.strokeWidth = baseStroke * 0.85f
+      pulsarStrokePaint.color =
+        Color.argb((212f * surgeStrength * clampedAlpha).roundToInt().coerceIn(0, 250), inR, inG, inB)
+      canvas.drawPath(pulsarRailLightningPath, pulsarStrokePaint)
+
+      // Branching cross-rail discharge fork arcing inward toward the railgap during surge crest / Burn
+      val forkVis = ((surgePhase - 0.25f) / 0.75f + clampedBurn * 0.45f).coerceIn(0f, 1f)
+      if (forkVis > 0.08f) {
+        val tipX = midForkX + halfBmp * 0.14f
+        val tipY = halfBmp + side * halfBmp * 0.018f
+        val kinkX = midForkX + halfBmp * 0.07f
+        val kinkY = (midForkY + tipY) * 0.5f + sin(timeSec * 6.0f + sideIdx * 2.4f) * halfBmp * 0.022f
+        pulsarRailBranchPath.reset()
+        pulsarRailBranchPath.moveTo(midForkX, midForkY)
+        pulsarRailBranchPath.lineTo(kinkX, kinkY)
+        pulsarRailBranchPath.lineTo(tipX, tipY)
+
+        pulsarStrokePaint.strokeWidth = baseStroke * 1.65f
+        pulsarStrokePaint.color =
+          Color.argb((98f * forkVis * clampedAlpha).roundToInt().coerceIn(0, 185), outR, outG, outB)
+        canvas.drawPath(pulsarRailBranchPath, pulsarStrokePaint)
+
+        pulsarStrokePaint.strokeWidth = baseStroke * 0.65f
+        pulsarStrokePaint.color =
+          Color.argb((196f * forkVis * clampedAlpha).roundToInt().coerceIn(0, 240), inR, inG, inB)
+        canvas.drawPath(pulsarRailBranchPath, pulsarStrokePaint)
+      }
+    }
+
+    // 2. Swept wing energy conduits surging outward from core collar to port & starboard wings
+    for (sideIdx in 0..1) {
+      val side = if (sideIdx == 0) -1f else 1f
+      val wingSurge = 0.5f + 0.5f * sin(timeSec * (omega * 0.88f) + 2.1f + sideIdx * 1.45f)
+      val wingStrength = (0.28f + 0.42f * wingSurge + 0.30f * clampedBurn).coerceIn(0f, 1f)
+      val wingReach = 0.66f + 0.26f * wingSurge + 0.08f * clampedBurn
+
+      val wx0 = halfBmp - halfBmp * 0.04f
+      val wy0 = halfBmp + side * halfBmp * 0.17f
+      val wx1 = halfBmp - halfBmp * (0.04f + 0.34f * wingReach)
+      val wy1 = halfBmp + side * halfBmp * (0.17f + 0.48f * wingReach)
+
+      pulsarRailLightningPath.reset()
+      pulsarRailLightningPath.moveTo(wx0, wy0)
+      var branchX = wx0
+      var branchY = wy0
+      val wingSegs = 4
+      for (seg in 1..wingSegs) {
+        val u = seg.toFloat() / wingSegs.toFloat()
+        val env = sin(u * PI.toFloat())
+        val j = sin(timeSec * 4.7f + seg * 2.3f + sideIdx * 1.9f) * halfBmp * (0.026f + 0.012f * clampedBurn) * env
+        val px = wx0 + (wx1 - wx0) * u + j * 0.7f
+        val py = wy0 + (wy1 - wy0) * u + j * 0.7f
+        pulsarRailLightningPath.lineTo(px, py)
+        if (seg == 2) {
+          branchX = px
+          branchY = py
+        }
+      }
+
+      pulsarStrokePaint.strokeWidth = baseStroke * 2.15f
+      pulsarStrokePaint.color =
+        Color.argb((106f * wingStrength * clampedAlpha).roundToInt().coerceIn(0, 190), outR, outG, outB)
+      canvas.drawPath(pulsarRailLightningPath, pulsarStrokePaint)
+
+      pulsarStrokePaint.strokeWidth = baseStroke * 0.75f
+      pulsarStrokePaint.color =
+        Color.argb((192f * wingStrength * clampedAlpha).roundToInt().coerceIn(0, 238), inR, inG, inB)
+      canvas.drawPath(pulsarRailLightningPath, pulsarStrokePaint)
+
+      // Trailing secondary wing branch during Burn or surge peak
+      val wingBranchVis = ((wingSurge - 0.35f) / 0.65f + clampedBurn * 0.50f).coerceIn(0f, 1f)
+      if (wingBranchVis > 0.10f) {
+        val bTipX = branchX - halfBmp * 0.15f
+        val bTipY = branchY + side * halfBmp * 0.08f
+        val bMidX = (branchX + bTipX) * 0.5f
+        val bMidY = (branchY + bTipY) * 0.5f + sin(timeSec * 5.5f + sideIdx * 2.2f) * halfBmp * 0.018f
+        pulsarRailBranchPath.reset()
+        pulsarRailBranchPath.moveTo(branchX, branchY)
+        pulsarRailBranchPath.lineTo(bMidX, bMidY)
+        pulsarRailBranchPath.lineTo(bTipX, bTipY)
+
+        pulsarStrokePaint.strokeWidth = baseStroke * 1.45f
+        pulsarStrokePaint.color =
+          Color.argb((84f * wingBranchVis * clampedAlpha).roundToInt().coerceIn(0, 165), outR, outG, outB)
+        canvas.drawPath(pulsarRailBranchPath, pulsarStrokePaint)
+
+        pulsarStrokePaint.strokeWidth = baseStroke * 0.60f
+        pulsarStrokePaint.color =
+          Color.argb((178f * wingBranchVis * clampedAlpha).roundToInt().coerceIn(0, 228), inR, inG, inB)
+        canvas.drawPath(pulsarRailBranchPath, pulsarStrokePaint)
+      }
     }
   }
 
