@@ -1155,13 +1155,14 @@ object RiftSpriteBaker {
   internal fun shipSlugForId(shipId: Int): String =
     when (shipId) {
       1 -> "pulsar"
-      4 -> "quasar"
-      5 -> "orion"
-      6 -> "umbra"
-      7 -> "solaris"
-      8 -> "manta"
-      9 -> "eclipse"
-      else -> "rift_frame"
+      4 -> "rift_frame"
+      5 -> "eclipse"
+      6 -> "orion"
+      7 -> "umbra"
+      8 -> "solaris"
+      9 -> "quasar"
+      10 -> "manta"
+      else -> "pulsar"
     }
 
   private fun obstacleStyleSlug(type: SpaceObstacleType): String =
@@ -4083,14 +4084,8 @@ object RiftSpriteBaker {
     val slug = shipSlugForId(normalizedShip)
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
 
-    // 1. Decode strictly the canonical 1:1 authored hull drawable (with ship_10_3d fallback only for Rift Frame)
-    val candidateNames =
-      if (normalizedShip == 10) {
-        listOf("ship_${slug}_3d", "ship_10_3d")
-      } else {
-        listOf("ship_${slug}_3d")
-      }
-    val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(candidateNames, 256) ?: return null
+    // 1. Decode strictly the mapped ship_${slug}_3d drawable in High Graphics mode
+    val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(listOf("ship_${slug}_3d"), 256) ?: return null
 
     // 2. Apply silhouette-preserving, core-preserving multi-tone skin color layer for skins 1..5
     val skinned =

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 295
+const val CURRENT_RIFT_BUILD_VERSION = 296
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 296,
+      versionTag = "v1.0.296 // BUILD #296",
+      releaseDate = "Dec 11, 2026",
+      headline = "Exact 8-Ship Sprite Remap & Cache Invalidation",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Exact 8-Ship Sprite Remap: Mapped every starfighter to its assigned artwork slug (Pulsar -> pulsar, Quasar -> rift_frame, Orion -> eclipse, Umbra -> orion, Solaris -> umbra, Manta -> solaris, Eclipse -> quasar, and Rift Frame -> manta, with pulsar fallback) while decoding strictly ship_<slug>_3d in High Graphics mode and preserving clean Low Graphics procedural rendering.",
+          "Multi-Tone Skins & Full Sprite Cache Invalidation: Preserved each hull's central Rift Core and dark panel seams across skins 1 through 5, verified clean sprite and relight cache clearing on initialization and visual or skin updates, and added unit test lockstep coverage for all 8 remapped hulls.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 295,
       versionTag = "v1.0.295 // BUILD #295",
       releaseDate = "Dec 11, 2026",
       headline = "Ship Sprite Sync Verification, Multi-Tone Skins, Immelmann FLIP & Exact Nozzle FX",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "NOZZLE & SYNC",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Re-Anchored Rear Nozzle Thrusters for All 8 Updated Starfighter Sprites: Aligned every ship's live exhaust plumes and hull-native flame colors directly to the exact rear engine nozzles of the newly replaced 8-ship artwork (4-nozzle twin inner and outboard wing-pod thrusters on Pulsar, and custom-measured tri-thruster arrays on Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) with sleek cruise sizing, smooth Afterburner expansion, calm seizure-safe breathing, and zero per-frame allocations.",
