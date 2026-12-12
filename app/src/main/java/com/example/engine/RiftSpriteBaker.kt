@@ -1155,14 +1155,14 @@ object RiftSpriteBaker {
   internal fun shipSlugForId(shipId: Int): String =
     when (shipId) {
       1 -> "pulsar"
-      4 -> "rift_frame"
-      5 -> "eclipse"
-      6 -> "orion"
-      7 -> "umbra"
-      8 -> "solaris"
-      9 -> "quasar"
-      10 -> "manta"
-      else -> "pulsar"
+      4 -> "quasar"
+      5 -> "orion"
+      6 -> "umbra"
+      7 -> "solaris"
+      8 -> "manta"
+      9 -> "eclipse"
+      10 -> "rift_frame"
+      else -> "rift_frame"
     }
 
   private fun obstacleStyleSlug(type: SpaceObstacleType): String =
@@ -4080,14 +4080,38 @@ object RiftSpriteBaker {
     isAllied: Boolean,
     effectiveTrim: Int,
   ): Bitmap? {
-    if (lowGraphicsMode || hubAssetContext == null) return null
-    val slug = shipSlugForId(normalizedShip)
+    // Allow authored bitmap decoding ONLY for Pulsar (shipId == 1) in High Graphics mode;
+    // all other ships (Quasar, Orion, Umbra, Solaris, Manta, Eclipse, Rift Frame) default 100%
+    // to the procedural ship generator.
+    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
 
-    // 1. Decode strictly the mapped ship_${slug}_3d drawable in High Graphics mode
-    val rawBitmap: Bitmap = tryDecodeAuthoredDrawable(listOf("ship_${slug}_3d"), 256) ?: return null
+    // 1. Decode ship_pulsar_3d, or composite ship_pulsar_layer2_armor_3d + ship_pulsar_layer3_core_fx_3d
+    //    if both layer drawables are present and ship_pulsar_3d is absent.
+    val rawBitmap: Bitmap =
+      tryDecodeAuthoredDrawable(listOf("ship_pulsar_3d"), 256)
+        ?: run {
+          val layer2 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer2_armor_3d"), 256)
+          val layer3 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer3_core_fx_3d"), 256)
+          if (layer2 != null && layer3 != null) {
+            val composite = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(composite)
+            val dst = Rect(0, 0, 256, 256)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(layer2, null, dst, paint)
+            canvas.drawBitmap(layer3, null, dst, paint)
+            layer2.recycle()
+            layer3.recycle()
+            composite
+          } else {
+            layer2?.recycle()
+            layer3?.recycle()
+            null
+          }
+        }
+        ?: return null
 
-    // 2. Apply silhouette-preserving, core-preserving multi-tone skin color layer for skins 1..5
+    // 2. Apply luminance-preserving, core-preserving multi-tone skin recolor pass for skins 1..5
     val skinned =
       if (effectiveTrim in 1..5) {
         applyAuthoredShipSkinColorLayer(rawBitmap, effectiveTrim)

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 296
+const val CURRENT_RIFT_BUILD_VERSION = 297
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 297,
+      versionTag = "v1.0.297 // BUILD #297",
+      releaseDate = "Dec 12, 2026",
+      headline = "Purge Non-Pulsar Ship Assets, Procedural Fleet Defaults & Pulsar Authored Asset Test",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Purged Retired Ship Drawables in CI: Restricted the build asset allowlist to the active Pulsar test files (ship_pulsar_3d and its 3 layer test drawables), automatically removing all non-Pulsar ship drawables across drawable-nodpi, drawable, and all density buckets.",
+          "Procedural Fleet Defaults & Pulsar-Only Authored Asset Decoding: Restored canonical 1:1 ship slugs across all 8 hulls, enabled authored bitmap decoding exclusively for Pulsar in High Graphics mode (with automatic layer-2 armor + layer-3 core FX compositing fallback and luminance-preserving skin recoloring across skins 1 through 5), routed all other 7 starfighters directly to clean procedural hull generation, and flushed all sprite, relight, and drawable caches on initialization and visual refresh.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 296,
       versionTag = "v1.0.296 // BUILD #296",
       releaseDate = "Dec 11, 2026",
       headline = "Exact 8-Ship Sprite Remap & Cache Invalidation",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "SPRITE REMAP",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Exact 8-Ship Sprite Remap: Mapped every starfighter to its assigned artwork slug (Pulsar -> pulsar, Quasar -> rift_frame, Orion -> eclipse, Umbra -> orion, Solaris -> umbra, Manta -> solaris, Eclipse -> quasar, and Rift Frame -> manta, with pulsar fallback) while decoding strictly ship_<slug>_3d in High Graphics mode and preserving clean Low Graphics procedural rendering.",

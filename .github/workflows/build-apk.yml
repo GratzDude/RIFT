@@ -328,14 +328,9 @@ jobs:
 
           ALLOWED_NODPI_SHIP_SPRITES = {
               "ship_pulsar_3d.webp",
-              "ship_quasar_3d.webp",
-              "ship_orion_3d.webp",
-              "ship_umbra_3d.webp",
-              "ship_solaris_3d.webp",
-              "ship_manta_3d.webp",
-              "ship_eclipse_3d.webp",
-              "ship_rift_frame_3d.webp",
-              "ship_10_3d.webp",
+              "ship_pulsar_layer1_outline_3d.webp",
+              "ship_pulsar_layer2_armor_3d.webp",
+              "ship_pulsar_layer3_core_fx_3d.webp",
           }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")

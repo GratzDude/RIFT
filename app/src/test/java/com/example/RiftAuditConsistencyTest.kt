@@ -5496,18 +5496,18 @@ class RiftAuditConsistencyTest {
     val expectedSlugs =
       mapOf(
         1 to "pulsar",
-        4 to "rift_frame",
-        5 to "eclipse",
-        6 to "orion",
-        7 to "umbra",
-        8 to "solaris",
-        9 to "quasar",
-        10 to "manta",
+        4 to "quasar",
+        5 to "orion",
+        6 to "umbra",
+        7 to "solaris",
+        8 to "manta",
+        9 to "eclipse",
+        10 to "rift_frame",
       )
     RiftSpriteBaker.invalidateAllVisualTargets()
     for ((hullId, expectedSlug) in expectedSlugs) {
       assertEquals(
-        "Ship ID $hullId must map to assigned slug $expectedSlug",
+        "Ship ID $hullId must map 1:1 to canonical slug $expectedSlug",
         expectedSlug,
         RiftSpriteBaker.shipSlugForId(hullId),
       )
@@ -8573,29 +8573,26 @@ class RiftAuditConsistencyTest {
       assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
     }
 
-    // 2. Exact 1:1 ship-to-slug mapping for all 8 playable hulls + pulsar fallback
+    // 2. Canonical 1:1 ship-to-slug mapping for all 8 playable hulls
     val expectedSlugs =
       mapOf(
         1 to "pulsar",
-        4 to "rift_frame",
-        5 to "eclipse",
-        6 to "orion",
-        7 to "umbra",
-        8 to "solaris",
-        9 to "quasar",
-        10 to "manta",
+        4 to "quasar",
+        5 to "orion",
+        6 to "umbra",
+        7 to "solaris",
+        8 to "manta",
+        9 to "eclipse",
+        10 to "rift_frame",
       )
     assertEquals("All 8 hulls must map to 8 distinct graphic slugs", 8, expectedSlugs.values.toSet().size)
     for ((hullId, expectedSlug) in expectedSlugs) {
       assertEquals(
-        "Ship ID $hullId must map to assigned graphic slug $expectedSlug",
+        "Ship ID $hullId must map to canonical slug $expectedSlug",
         expectedSlug,
         RiftSpriteBaker.shipSlugForId(hullId),
       )
     }
-    assertEquals("Fallback ship ID 0 must map to pulsar", "pulsar", RiftSpriteBaker.shipSlugForId(0))
-    assertEquals("Fallback ship ID 2 must map to pulsar", "pulsar", RiftSpriteBaker.shipSlugForId(2))
-    assertEquals("Fallback ship ID 99 must map to pulsar", "pulsar", RiftSpriteBaker.shipSlugForId(99))
 
     // 3. Cache flush and clean sprite/relight generation across High and Low Graphics modes
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -8623,6 +8620,92 @@ class RiftAuditConsistencyTest {
         val lowBmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 0)
         assertFalse("Low graphics procedural hull $hullId must not be recycled", lowBmp.isRecycled)
         assertTrue("Low graphics procedural hull $hullId must be non-empty", lowBmp.width > 0 && lowBmp.height > 0)
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build297_pulsarOnlyAuthoredAsset_proceduralDefaults_andVersionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..297)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 297",
+      297,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latestEntry.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latestEntry.badgeLabel)
+    assertEquals("Oldest changelog entry must remain BUILD #1", 1, com.example.ui.RIFT_FULL_CHANGELOG.last().buildNumber)
+    val presentBuilds = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Cumulative changelog must preserve BUILD #1", 1 in presentBuilds)
+    for (buildNum in 220..com.example.ui.CURRENT_RIFT_BUILD_VERSION) {
+      assertTrue("Cumulative changelog must preserve BUILD #$buildNum", buildNum in presentBuilds)
+    }
+
+    // 2. Canonical slug restoration for all 8 cosmic hulls
+    val canonicalSlugs =
+      mapOf(
+        1 to "pulsar",
+        4 to "quasar",
+        5 to "orion",
+        6 to "umbra",
+        7 to "solaris",
+        8 to "manta",
+        9 to "eclipse",
+        10 to "rift_frame",
+      )
+    for ((hullId, slug) in canonicalSlugs) {
+      assertEquals("Ship ID $hullId must map to canonical slug $slug", slug, RiftSpriteBaker.shipSlugForId(hullId))
+    }
+
+    // 3. Valid non-empty bitmaps for Pulsar (1) and all procedural-default hulls (4, 5, 6, 7, 8, 9, 10)
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(ctx)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val revBefore = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.invalidateAllVisualTargets()
+      assertTrue(
+        "invalidateAllVisualTargets must increment spriteVisualRevision",
+        RiftSpriteBaker.spriteVisualRevision > revBefore,
+      )
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+      assertFalse("Pulsar bitmap must not be recycled", pulsarBmp.isRecycled)
+      assertTrue("Pulsar bitmap must be non-empty", pulsarBmp.width > 0 && pulsarBmp.height > 0)
+
+      val proceduralDefaultIds = intArrayOf(4, 5, 6, 7, 8, 9, 10)
+      for (hullId in proceduralDefaultIds) {
+        val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
+        assertFalse("Procedural-default hull $hullId bitmap must not be recycled", bmp.isRecycled)
+        assertTrue("Procedural-default hull $hullId bitmap must be non-empty", bmp.width > 0 && bmp.height > 0)
+        // Verify non-Pulsar hulls resolve to procedural generator even in High Graphics mode
+        val expectedProc =
+          if (hullId == 10) {
+            RiftSpriteBaker.getShipSprite(10, isAllied = true, trimStyleOverride = 0)
+          } else {
+            RiftSpriteBaker.alliedShipBitmaps[hullId]
+          }
+        assertNotNull("Procedural-default hull $hullId must have a valid procedural bitmap", expectedProc)
+        if (hullId != 10) {
+          assertTrue(
+            "Non-Pulsar hull $hullId must default directly to procedural bitmap when trimStyleOverride == 0",
+            expectedProc === RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 0),
+          )
+        }
       }
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
