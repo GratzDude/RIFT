@@ -8881,7 +8881,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
             var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
-              (maxHeight * if (isTabletDeck) 0.50f else 0.47f).coerceIn(156.dp, if (isTabletDeck) 220.dp else 188.dp)
+              (maxHeight * if (isTabletDeck) 0.58f else 0.56f).coerceIn(192.dp, if (isTabletDeck) 268.dp else 232.dp)
             Box(
               modifier =
                 Modifier.fillMaxSize()
@@ -8932,7 +8932,7 @@ private fun OverwatchCircularGlassPromptOverlay(
               Box(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (isTabletDeck) 42.dp else if (compactCircle) 36.dp else 38.dp),
+                    .padding(top = if (isTabletDeck) 34.dp else if (compactCircle) 26.dp else 30.dp),
                 contentAlignment = Alignment.Center,
               ) {
                 Canvas(
@@ -8941,7 +8941,10 @@ private fun OverwatchCircularGlassPromptOverlay(
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
                   val liveAnimSec = closeupAnimTimeState.floatValue
-                  val drawSz = minOf(size.width, size.height) * 0.89f
+                  val isAuthoredCloseUp =
+                    RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(ship.id, RiftSpriteBaker.lowGraphicsMode)
+                  val baseDrawSz = minOf(size.width, size.height) * 0.89f
+                  val drawSz = if (isAuthoredCloseUp) baseDrawSz * 1.34f else baseDrawSz
                   drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
                     RiftPlayfieldEntityRenderer.drawShipWithShadow(

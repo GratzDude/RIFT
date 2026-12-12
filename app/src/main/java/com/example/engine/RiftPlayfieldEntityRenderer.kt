@@ -222,13 +222,17 @@ object RiftPlayfieldEntityRenderer {
 
   private val shipAlphaPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
   private val shipExtrudeRimPaints =
-    Array(4) { step ->
+    Array(8) { step ->
       val rimColor =
         when (step) {
-          0 -> Color.argb(235, 6, 16, 28) // deepest dark gunmetal under-chassis
-          1 -> Color.argb(232, 10, 28, 46) // lower gunmetal bevel
-          2 -> Color.argb(228, 16, 46, 70) // mid steel-cyan hull wall
-          else -> Color.argb(224, 24, 72, 104) // upper cyan-beveled thickness edge
+          0 -> Color.argb(242, 4, 10, 20) // deepest dark gunmetal under-chassis
+          1 -> Color.argb(240, 7, 18, 32) // lower shadow hull chassis
+          2 -> Color.argb(238, 11, 28, 48) // deep gunmetal lower wall
+          3 -> Color.argb(236, 16, 40, 66) // mid-lower armored bulkhead
+          4 -> Color.argb(234, 22, 56, 86) // mid steel-cyan hull wall
+          5 -> Color.argb(232, 30, 82, 118) // upper metallic cyan flank
+          6 -> Color.argb(228, 46, 138, 168) // bright cyan bevel shoulder
+          else -> Color.argb(224, 188, 192, 146) // upper cyan-gold metallic bevel edge
         }
       Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = PorterDuffColorFilter(rimColor, PorterDuff.Mode.SRC_IN)
@@ -252,7 +256,7 @@ object RiftPlayfieldEntityRenderer {
   private val shipCoreFxMatrix = Matrix()
   private val ship3dMatrix = Matrix()
   private val shipPitch3dMatrix = Matrix()
-  private val ship3dCamera = Camera().apply { setLocation(0f, 0f, -9.5f) }
+  private val ship3dCamera = Camera().apply { setLocation(0f, 0f, -4.4f) }
 
   // Pre-allocated zero-GC fields for Pulsar live hull FX (tri-thruster plumes, central Rift Core, prow rail arcs)
   private val pulsarFillPaint =
@@ -1471,14 +1475,16 @@ object RiftPlayfieldEntityRenderer {
         0f
       }
     if (applySpherical3dVolume) {
-      // Multi-step 4-layer 3D extruded hull depth chassis shifted along inverse 3D tilt normal
-      val extrudeDx = (-sinRoll * 7.5f) * depthScale
-      val extrudeDy = (-sinScreenPitch * 9.0f + effectiveClimb * 4.5f) * depthScale
+      // Multi-step 8-layer 3D extruded hull wall stack shifted along inverse 3D tilt normal (zero allocations)
+      val cosHeading = cos(headingRad)
+      val sinHeading = sin(headingRad)
+      val extrudeDx = (-sinRoll * 14f - sinScreenPitch * cosHeading * 9f) * depthScale
+      val extrudeDy = (-sinScreenPitch * 16f + effectiveClimb * 8f - sinRoll * sinHeading * 8f) * depthScale
       val alphaNorm = alphaInt.coerceIn(0, 255) / 255f
-      for (step in 0 until 4) {
-        val frac = (4 - step) * 0.25f
+      for (step in 0 until 8) {
+        val frac = (8 - step) * 0.125f
         val rimPaint = shipExtrudeRimPaints[step]
-        val stepAlpha = (alphaNorm * (150f + 92f * tiltMag) * (0.76f + 0.08f * step)).roundToInt().coerceIn(0, 240)
+        val stepAlpha = (alphaNorm * (162f + 86f * tiltMag) * (0.72f + 0.04f * step)).roundToInt().coerceIn(0, 245)
         rimPaint.alpha = stepAlpha
         shipExtrudeMatrix.set(shipMatrix)
         shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
@@ -1530,12 +1536,14 @@ object RiftPlayfieldEntityRenderer {
         light2Intensity = (orbitalBoost * 0.86f).coerceIn(0.68f, 0.96f),
       )
 
-      // Pass B1: Continuous 360-degree swirling volumetric Rift Core inside open armor socket
+      // Pass B1: Continuous 360-degree swirling volumetric Rift Core with subtle tilt-shifted 3D dome offset
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
+      val coreDomeOffX = if (applySpherical3dVolume) sinRoll * 3.0f else 0f
+      val coreDomeOffY = if (applySpherical3dVolume) sinScreenPitch * 3.5f else 0f
       RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
         canvas = canvas,
-        cx = halfBmp,
-        cy = halfBmp,
+        cx = halfBmp + coreDomeOffX,
+        cy = halfBmp + coreDomeOffY,
         coreRadius = halfBmp * 0.215f,
         timeSec = fxTimeSec,
         skinStyle = skinStyleOverride,

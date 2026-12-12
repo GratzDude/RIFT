@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 306
+const val CURRENT_RIFT_BUILD_VERSION = 307
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 307,
+      versionTag = "v1.0.307 // BUILD #307",
+      releaseDate = "Dec 12, 2026",
+      headline = "True 3D Hull Volume on Tilt & Enlarged Close-Up Ship Scale for Pulsar",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True 3D Perspective & 8-Step Volumetric Hull Extrusion: Brought the 3D ship camera closer (-4.4) for bold perspective foreshortening and upgraded tilted hull rendering to a zero-allocation 8-layer extruded wall stack (deep gunmetal to cyan-gold metallic bevels) plus a tilt-shifted 3D swirling Rift Core dome while keeping rail lightning locked to the armor.",
+          "Enlarged Close-Up Presence for Pulsar: Expanded the Hangar close-up aperture and applied a 1.34x authored hull scale boost so Pulsar's twin-prong railgun and wings fill the circular close-up lens as boldly as Orion while keeping clean margins below \"DRAG SPIN 360°\" and above the hull header.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 306,
       versionTag = "v1.0.306 // BUILD #306",
       releaseDate = "Dec 12, 2026",
       headline = "Hangar Close-Up Two-Line Top Hint, Clean Under-Ship Space & Enlarged Ship Sprite",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLOSE-UP POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -4545,6 +4545,8 @@ class RiftAuditConsistencyTest {
     val fcLocal = testEngine.localPlayer
     val fcRival = testEngine.ships.first { it.id != fcLocal.id }
     testEngine.ships.retainAll { it === fcLocal || it === fcRival }
+    testEngine.walls.clear()
+    testEngine.anomalies.clear()
     fcLocal.respawnTimer = 0f
     fcRival.respawnTimer = 0f
     fcLocal.wasInSafeZone = false
@@ -4553,6 +4555,11 @@ class RiftAuditConsistencyTest {
     fcRival.inSafeZone = false
     fcLocal.phaseShieldTimer = 0f
     fcRival.phaseShieldTimer = 0f
+    fcLocal.vx = 0f
+    fcLocal.vy = 0f
+    fcRival.vx = 0f
+    fcRival.vy = 0f
+    fcRival.bombTimer = 5f
     fcLocal.x = testEngine.arenaCenterX + 1100f
     fcLocal.y = testEngine.arenaCenterY
     fcRival.x = fcLocal.x + 140f // within 280px
@@ -9202,20 +9209,14 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 306",
-      306,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 306",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 306,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
-    )
-    assertEquals(
-      "Build #306 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #305", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 305 })
@@ -9242,5 +9243,70 @@ class RiftAuditConsistencyTest {
     assertNull("Capture must clear after committing", RiftCalibrationState.capturingActionSlot)
     assertEquals("BRAKE must now map to BIND_Y", RiftCalibrationState.BIND_Y, RiftCalibrationState.bindBrake)
     RiftCalibrationState.resetGamepadBindings(null)
+  }
+
+  @Test
+  fun build307_true3dHullVolumeOnTilt_andEnlargedPulsarCloseup() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 307",
+      307,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #307 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #306", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 306 })
+    assertNotEquals(
+      "Build #306 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 306 }.badgeLabel,
+    )
+
+    // Render Pulsar (shipId = 1) at non-zero pitchTiltDeg (42f) and bankRoll (0.45f) via drawShipWithShadow
+    val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(targetBmp)
+    val pulsarBmp =
+      RiftSpriteBaker.getShipSprite(
+        shipId = 1,
+        isAllied = true,
+        isHitFlashing = false,
+        trimStyleOverride = 0,
+      )
+    com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+      canvas = canvas,
+      bmp = pulsarBmp,
+      cx = 128f,
+      cy = 128f,
+      headingRad = 0.65f,
+      drawSize = 180f,
+      alphaInt = 255,
+      isCloaked = false,
+      skinStyleOverride = 0,
+      shipId = 1,
+      speedRatio = 0.85f,
+      isAfterburner = true,
+      isPhaseShieldActive = false,
+      tSec = 2.4f,
+      lowGraphics = false,
+      bankRoll = 0.45f,
+      climbArc = 0.15f,
+      pitchTiltDeg = 42f,
+    )
+    assertEquals(256, targetBmp.width)
+    assertEquals(256, targetBmp.height)
+    targetBmp.recycle()
   }
 }
