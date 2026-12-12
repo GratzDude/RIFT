@@ -230,6 +230,8 @@ object RiftSpriteBaker {
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipArmorLayerCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipCoreFxLayerCache = mutableMapOf<Int, Bitmap>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
   private val brawl3dMenuIconCache = HashMap<String, Bitmap>()
@@ -401,6 +403,8 @@ object RiftSpriteBaker {
         field = clamped
         synchronized(cacheLock) {
           trimmedShipSpriteCache.clear()
+          authoredShipArmorLayerCache.clear()
+          authoredShipCoreFxLayerCache.clear()
           shipRelightBundleCache.clear()
         }
         customShip9Version++
@@ -632,6 +636,8 @@ object RiftSpriteBaker {
       hubAuthoredDrawablePresent.clear()
       drawableResIdCache.clear()
       trimmedShipSpriteCache.clear()
+      authoredShipArmorLayerCache.clear()
+      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
     }
@@ -658,6 +664,8 @@ object RiftSpriteBaker {
       riftShardIconBitmap = bake3dRiftShardIcon(64)
       riftAnomalyIconBitmaps = buildRiftAnomalyIconMap()
       trimmedShipSpriteCache.clear()
+      authoredShipArmorLayerCache.clear()
+      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
       prebakeWeaponEmblemCachesLocked()
@@ -672,6 +680,8 @@ object RiftSpriteBaker {
     lowGraphicsMode = enabled
     synchronized(cacheLock) {
       trimmedShipSpriteCache.clear()
+      authoredShipArmorLayerCache.clear()
+      authoredShipCoreFxLayerCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
       obstacleRelightBundleCache.clear()
@@ -1367,17 +1377,20 @@ object RiftSpriteBaker {
         "ship_${slug}_spec",
         "ship_${normalizedShip}_spec",
       )
+    val isAuthoredHighGfx = normalizedShip == 1 && !lowGraphicsMode
     val specBoost =
       when (effectiveTrim) {
         2, 5 -> 0.74f // Sovereign Solar Gold & Cryo-Titanium high-luster chrome/gold finish
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.35f else 2.45f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) max(0.72f, specBoost) else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,
-        bevelStrength = 2.45f,
-        baseSpec = specBoost,
+        bevelStrength = effectiveBevelStrength,
+        baseSpec = effectiveBaseSpec,
         normalCandidates = normalCandidates,
         specCandidates = specCandidates,
       )
@@ -4123,6 +4136,142 @@ object RiftSpriteBaker {
     val enhanced = enhancePlayfieldShipContrast(skinned, isAllied, shipAccentColor)
     if (enhanced !== skinned) skinned.recycle()
     return enhanced
+  }
+
+  private fun applyAuthoredShipCoreFxTintLayer(
+    source: Bitmap,
+    trimStyle: Int,
+  ): Bitmap {
+    if (trimStyle !in 1..5) return source
+    val w = source.width
+    val h = source.height
+    if (w <= 0 || h <= 0) return source
+    val targetHex =
+      when (trimStyle) {
+        1 -> 0x00F5D4 // Obsidian Ice-Cyan
+        2 -> 0xFACC15 // Sovereign Solar Gold
+        3 -> 0xE879F9 // Rift Singularity Violet
+        4 -> 0xFB7185 // Crimson Forge
+        else -> 0x5EEAD4 // Cryo-Titanium
+      }
+    val targetHsv = FloatArray(3)
+    Color.colorToHSV(0xFF000000.toInt() or targetHex, targetHsv)
+    val tHue = targetHsv[0]
+    val tSat = targetHsv[1]
+
+    val pixelCount = w * h
+    val pixels = IntArray(pixelCount)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+    val hsv = FloatArray(3)
+    for (idx in 0 until pixelCount) {
+      val argb = pixels[idx]
+      val a = (argb ushr 24) and 0xFF
+      if (a == 0) continue
+      Color.colorToHSV(argb, hsv)
+      val origSat = hsv[1]
+      val origVal = hsv[2]
+      // Preserve hot white core highlights while harmonizing swirling energy filaments & corona hue
+      if (origSat < 0.14f && origVal > 0.86f) continue
+      val blend = (origSat * 1.15f).coerceIn(0.25f, 0.88f)
+      val newSat = (origSat * (1f - blend * 0.35f) + tSat * (blend * 0.35f)).coerceIn(0f, 1f)
+      hsv[0] = tHue
+      hsv[1] = newSat
+      hsv[2] = origVal
+      val tintedRgb = Color.HSVToColor(hsv) and 0x00FFFFFF
+      val origR = (argb ushr 16) and 0xFF
+      val origG = (argb ushr 8) and 0xFF
+      val origB = argb and 0xFF
+      val tintR = (tintedRgb ushr 16) and 0xFF
+      val tintG = (tintedRgb ushr 8) and 0xFF
+      val tintB = tintedRgb and 0xFF
+      val outR = (origR + (tintR - origR) * blend).roundToInt().coerceIn(0, 255)
+      val outG = (origG + (tintG - origG) * blend).roundToInt().coerceIn(0, 255)
+      val outB = (origB + (tintB - origB) * blend).roundToInt().coerceIn(0, 255)
+      pixels[idx] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+    }
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    out.setPixels(pixels, 0, w, 0, 0, w, h)
+    return out
+  }
+
+  /**
+   * Returns the cached Layer-2 solid armor & border bitmap (`ship_${slug}_layer2_armor_3d`) for
+   * authored hulls (`normalizedShip == 1` Pulsar when `!lowGraphicsMode`), with Skins `1..5`
+   * applied strictly to the armor layer so the outer border and plates shift cleanly without
+   * muddying the central Rift Core. Returns `null` in Low Graphics mode or for procedural hulls.
+   */
+  fun getAuthoredShipArmorLayerBitmap(
+    shipId: Int,
+    trimStyleOverride: Int = activeHullTrimStyle,
+  ): Bitmap? {
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    val cacheKey = (normalizedShip shl 8) or effectiveTrim
+    synchronized(cacheLock) {
+      authoredShipArmorLayerCache[cacheKey]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+    val slug = shipSlugForId(normalizedShip)
+    val rawArmor = tryDecodeAuthoredDrawable(listOf("ship_${slug}_layer2_armor_3d"), 256) ?: return null
+    val skinned =
+      if (effectiveTrim in 1..5) {
+        applyAuthoredShipSkinColorLayer(rawArmor, effectiveTrim)
+      } else {
+        rawArmor
+      }
+    if (skinned !== rawArmor) rawArmor.recycle()
+    synchronized(cacheLock) {
+      authoredShipArmorLayerCache[cacheKey]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (skinned !== existing) skinned.recycle()
+          return existing
+        }
+      }
+      authoredShipArmorLayerCache[cacheKey] = skinned
+      return skinned
+    }
+  }
+
+  /**
+   * Returns the cached Layer-3 transparent RGBA Rift Core vortex & hull lightning bitmap
+   * (`ship_${slug}_layer3_core_fx_3d`) for authored hulls (`normalizedShip == 1` Pulsar when
+   * `!lowGraphicsMode`), harmonized cleanly for Skins `1..5` while preserving radial transparency.
+   * Returns `null` in Low Graphics mode or for procedural hulls.
+   */
+  fun getAuthoredShipCoreFxLayerBitmap(
+    shipId: Int,
+    trimStyleOverride: Int = activeHullTrimStyle,
+  ): Bitmap? {
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    val cacheKey = (normalizedShip shl 8) or effectiveTrim
+    synchronized(cacheLock) {
+      authoredShipCoreFxLayerCache[cacheKey]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+    val slug = shipSlugForId(normalizedShip)
+    val rawCore = tryDecodeAuthoredDrawable(listOf("ship_${slug}_layer3_core_fx_3d"), 256) ?: return null
+    val harmonized =
+      if (effectiveTrim in 1..5) {
+        applyAuthoredShipCoreFxTintLayer(rawCore, effectiveTrim)
+      } else {
+        rawCore
+      }
+    if (harmonized !== rawCore) rawCore.recycle()
+    synchronized(cacheLock) {
+      authoredShipCoreFxLayerCache[cacheKey]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (harmonized !== existing) harmonized.recycle()
+          return existing
+        }
+      }
+      authoredShipCoreFxLayerCache[cacheKey] = harmonized
+      return harmonized
+    }
   }
 
   fun getShipSprite(
@@ -10326,6 +10475,8 @@ object RiftSpriteBaker {
         drawableResIdCache.clear()
         brawl3dMenuIconCache.clear()
         trimmedShipSpriteCache.clear()
+        authoredShipArmorLayerCache.clear()
+        authoredShipCoreFxLayerCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()
         obstacleRelightBundleCache.clear()

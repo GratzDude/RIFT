@@ -8837,18 +8837,18 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 301",
-      301,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 301",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 301,
     )
     assertEquals(
-      "Latest changelog entry must be Build #301",
-      301,
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #300", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 300 })
+    assertTrue("Changelog must preserve Build #301", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 301 })
 
     // 2. Build #298: Authored ship sprite thruster suppression guard
     assertTrue(
@@ -8941,5 +8941,96 @@ class RiftAuditConsistencyTest {
       clampedDist <= (testEngine.arenaRadius - clampedShip.radius + 1f),
     )
     assertTrue("Outward velocity must be reflected/zeroed on bounds clamp", clampedShip.vx <= 0f)
+  }
+
+  @Test
+  fun build302_spherical3dShipDepth_andDecoupledAnimatedCoreLayer() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..302)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 302",
+      302,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #301", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 301 })
+    assertNotEquals(
+      "Build #301 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 301 }.badgeLabel,
+    )
+
+    // 2. Decoupled Layer-2 Armor & Layer-3 Core FX bitmaps for Pulsar (High vs Low Graphics)
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      val armorDefault = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
+      val coreDefault = RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0)
+      assertNotNull("Pulsar Layer-2 Armor bitmap must decode non-null in High Graphics", armorDefault)
+      assertNotNull("Pulsar Layer-3 Core FX bitmap must decode non-null in High Graphics", coreDefault)
+      assertEquals("Cached armor bitmap must return same reference", armorDefault, RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
+      assertEquals("Cached core bitmap must return same reference", coreDefault, RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0))
+
+      val armorSkin1 = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 1)
+      val coreSkin1 = RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 1)
+      assertNotNull("Pulsar Skin 1 Armor bitmap must decode non-null in High Graphics", armorSkin1)
+      assertNotNull("Pulsar Skin 1 Core FX bitmap must decode non-null in High Graphics", coreSkin1)
+      assertNull("Procedural hull #4 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
+      assertNull("Procedural hull #4 must not return an authored core layer", RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(4, 0))
+
+      // Snapshot center & rim armor pixels before spherical 3D render to confirm immutability
+      val armorBmp = armorDefault!!
+      val centerBefore = armorBmp.getPixel(armorBmp.width / 2, armorBmp.height / 2)
+      val midBefore = armorBmp.getPixel(armorBmp.width / 4, armorBmp.height / 2)
+
+      // 3. Draw Pulsar at non-zero spherical pitchTiltDeg & bankRoll onto test Canvas
+      val compositePulsar = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val testCanvas = android.graphics.Canvas(targetBmp)
+      com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = testCanvas,
+        bmp = compositePulsar,
+        cx = 128f,
+        cy = 128f,
+        headingRad = 0.65f,
+        drawSize = 148f,
+        alphaInt = 255,
+        isCloaked = false,
+        skinStyleOverride = 0,
+        shipId = 1,
+        speedRatio = 0.85f,
+        isAfterburner = true,
+        isPhaseShieldActive = false,
+        tSec = 2.35f,
+        lowGraphics = false,
+        bankRoll = 0.72f,
+        climbArc = 0.28f,
+        pitchTiltDeg = 34f,
+      )
+      assertEquals("Armor center pixel must remain immutable after spherical 3D draw", centerBefore, armorBmp.getPixel(armorBmp.width / 2, armorBmp.height / 2))
+      assertEquals("Armor plate pixel must remain immutable after spherical 3D draw", midBefore, armorBmp.getPixel(armorBmp.width / 4, armorBmp.height / 2))
+      targetBmp.recycle()
+
+      // 4. Low Graphics mode must cleanly return null for authored layer bitmaps
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Pulsar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
+      assertNull("Pulsar Layer-3 Core FX must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(1, 0))
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
   }
 }

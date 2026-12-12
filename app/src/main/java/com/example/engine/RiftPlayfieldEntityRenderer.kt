@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -220,6 +221,16 @@ object RiftPlayfieldEntityRenderer {
     }
 
   private val shipAlphaPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val shipExtrudeRimPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      colorFilter = PorterDuffColorFilter(Color.argb(228, 12, 34, 52), PorterDuff.Mode.SRC_IN)
+    }
+  private val shipSpecSheenPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      colorFilter = PorterDuffColorFilter(Color.argb(255, 224, 250, 255), PorterDuff.Mode.SRC_ATOP)
+      xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+    }
+  private val shipCoreFxPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
   private val scratchPath = Path()
   private val hexClipPath = Path()
@@ -228,6 +239,8 @@ object RiftPlayfieldEntityRenderer {
   private val scratchRect = RectF()
   private val shipMatrix = Matrix()
   private val shadowMatrix = Matrix()
+  private val shipExtrudeMatrix = Matrix()
+  private val shipCoreFxMatrix = Matrix()
   private val ship3dMatrix = Matrix()
   private val shipPitch3dMatrix = Matrix()
   private val ship3dCamera = Camera().apply { setLocation(0f, 0f, -9.5f) }
@@ -1314,9 +1327,26 @@ object RiftPlayfieldEntityRenderer {
     climbArc: Float = 0f,
     pitchTiltDeg: Float = 0f,
   ) {
-    val halfBmp = bmp.width * 0.5f
+    val useDecoupledLayers =
+      !lowGraphics && !isCloaked && isAuthoredShipSpriteActive(shipId, lowGraphics)
+    val armorBmp =
+      if (useDecoupledLayers) {
+        RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(shipId, skinStyleOverride)
+      } else {
+        null
+      }
+    val coreBmp =
+      if (useDecoupledLayers && armorBmp != null) {
+        RiftSpriteBaker.getAuthoredShipCoreFxLayerBitmap(shipId, skinStyleOverride)
+      } else {
+        null
+      }
+    val hasDecoupledAuthoredLayers = armorBmp != null && coreBmp != null
+    val baseHullBmp = if (hasDecoupledAuthoredLayers) armorBmp!! else bmp
+
+    val halfBmp = baseHullBmp.width * 0.5f
     if (halfBmp <= 0f) return
-    val drawScale = drawSize / bmp.width.toFloat()
+    val drawScale = drawSize / baseHullBmp.width.toFloat()
     val headingDeg = headingRad * 180f / PI.toFloat()
     val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
     val clampedClimb = climbArc.coerceIn(0f, 1f)
@@ -1341,6 +1371,7 @@ object RiftPlayfieldEntityRenderer {
     val rollSkewY = if (hasBankRoll) sinRoll * 0.22f else 0f
     val pitchSkewX = if (hasBankRoll && hasClimbPitch) -sinRoll * effectiveClimb * 0.14f else 0f
     val altitudeScale = 1f + effectiveClimb * 0.30f
+    val fxTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
 
     // Build true 3D projective perspective matrices (zero per-frame heap allocations):
     // 1) Local ship vertical Immelmann pitch (around lateral Y axis) + aileron roll (around +X flight axis)
@@ -1383,11 +1414,10 @@ object RiftPlayfieldEntityRenderer {
       shadowMatrix.postTranslate(cx + shadowOffX, cy + shadowOffY)
       val shadowAlphaFactor = (1f - effectiveClimb * 0.48f).coerceIn(0.32f, 1f)
       shipShadowPaint.alpha = ((alphaInt / 255f) * 255f * shadowAlphaFactor).roundToInt().coerceIn(0, 255)
-      canvas.drawBitmap(bmp, shadowMatrix, shipShadowPaint)
+      canvas.drawBitmap(baseHullBmp, shadowMatrix, shipShadowPaint)
     }
 
     if (!isCloaked && alphaInt >= 250 && isPaidShardWingsEnabledForSkin(skinStyleOverride) && !lowGraphics) {
-      val previewTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
       drawFlowingNanocoreWings(
         canvas = canvas,
         cx = cx,
@@ -1397,7 +1427,7 @@ object RiftPlayfieldEntityRenderer {
         vx = 0f,
         vy = 0f,
         skinStyle = skinStyleOverride,
-        tSec = previewTimeSec,
+        tSec = fxTimeSec,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
       )
     }
@@ -1423,22 +1453,74 @@ object RiftPlayfieldEntityRenderer {
     }
     shipMatrix.postTranslate(cx, cy)
 
+    val depthScale = (drawSize / 128f).coerceIn(0.50f, 2.25f)
+    val applySpherical3dVolume = !isCloaked && !lowGraphics && (has3dTilt || hasScreenPitch)
+    if (applySpherical3dVolume) {
+      // Spherical 3D hull-thickness depth edge behind main hull shifted along inverse tilt normal
+      val extrudeDx = (-sinRoll * 4.5f) * depthScale
+      val extrudeDy = (-sinScreenPitch * 5.5f + effectiveClimb * 2.8f) * depthScale
+      val tiltMag = (hypot(sinRoll, sinScreenPitch) + effectiveClimb * 0.55f).coerceIn(0f, 1f)
+      val rimBaseAlpha = ((alphaInt / 255f) * (135f + 95f * tiltMag)).roundToInt().coerceIn(0, 235)
+      shipExtrudeRimPaint.alpha = rimBaseAlpha
+      shipExtrudeMatrix.set(shipMatrix)
+      shipExtrudeMatrix.postTranslate(extrudeDx, extrudeDy)
+      canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, shipExtrudeRimPaint)
+
+      shipExtrudeRimPaint.alpha = (rimBaseAlpha * 0.72f).roundToInt().coerceIn(0, 220)
+      shipExtrudeMatrix.set(shipMatrix)
+      shipExtrudeMatrix.postTranslate(extrudeDx * 0.52f, extrudeDy * 0.52f)
+      canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, shipExtrudeRimPaint)
+    }
+
     if (isCloaked) {
       shipAlphaPaint.alpha = 78
       canvas.drawBitmap(bmp, shipMatrix, shipAlphaPaint)
       ringPaint.strokeWidth = 2.2f
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
-    } else if (alphaInt < 255) {
-      shipAlphaPaint.alpha = alphaInt.coerceIn(0, 255)
-      canvas.drawBitmap(bmp, shipMatrix, shipAlphaPaint)
     } else {
-      shipAlphaPaint.alpha = 255
-      canvas.drawBitmap(bmp, shipMatrix, shipAlphaPaint)
+      // Pass A: Locked 3D Armor Hull (or single-bitmap fallback for procedural hulls / Low Graphics)
+      shipAlphaPaint.alpha = alphaInt.coerceIn(0, 255)
+      canvas.drawBitmap(baseHullBmp, shipMatrix, shipAlphaPaint)
+
+      // Dynamic spherical specular sheen modulated by (cosRoll, cosScreenPitch)
+      if (applySpherical3dVolume) {
+        val tiltSheen =
+          ((1f - abs(cosRoll * cosScreenPitch)) * 0.80f + abs(sinRoll * 0.45f - sinScreenPitch * 0.55f) * 0.45f)
+            .coerceIn(0f, 1f)
+        val sheenAlpha = ((alphaInt / 255f) * (16f + 46f * tiltSheen)).roundToInt().coerceIn(0, 68)
+        if (sheenAlpha > 2) {
+          shipSpecSheenPaint.alpha = sheenAlpha
+          shipExtrudeMatrix.set(shipMatrix)
+          shipExtrudeMatrix.postTranslate(sinRoll * 1.35f * depthScale, sinScreenPitch * 1.55f * depthScale)
+          canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, shipSpecSheenPaint)
+        }
+      }
+
+      // Pass B: Decoupled Animated Rift Core & Lightning Layer ONLY inside the exact same 3D transform
+      if (hasDecoupledAuthoredLayers) {
+        val coreLayer = coreBmp!!
+        val coreHalf = coreLayer.width * 0.5f
+        if (coreHalf > 0f) {
+          val coreTwistDeg = sin(fxTimeSec * 1.45f) * 14f
+          val corePulseScale = 1.0f + 0.035f * sin(fxTimeSec * 2.1f)
+          val coreRatio = baseHullBmp.width.toFloat() / coreLayer.width.toFloat()
+          shipCoreFxMatrix.reset()
+          shipCoreFxMatrix.postTranslate(-coreHalf, -coreHalf)
+          shipCoreFxMatrix.postRotate(coreTwistDeg)
+          shipCoreFxMatrix.postScale(corePulseScale * coreRatio, corePulseScale * coreRatio)
+          shipCoreFxMatrix.postTranslate(halfBmp, halfBmp)
+          shipCoreFxMatrix.postConcat(shipMatrix)
+
+          val coreWave = 0.5f + 0.5f * sin(fxTimeSec * 1.85f + shipId * 0.45f)
+          val coreAlpha = ((215f + 40f * coreWave) * (alphaInt / 255f)).roundToInt().coerceIn(0, 255)
+          shipCoreFxPaint.alpha = coreAlpha
+          canvas.drawBitmap(coreLayer, shipCoreFxMatrix, shipCoreFxPaint)
+        }
+      }
     }
 
-    if (shipId in 1..10 && !isCloaked && alphaInt > 20) {
-      val fxTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
+    if (shipId in 1..10 && !isCloaked && alphaInt > 20 && !hasDecoupledAuthoredLayers) {
       val fxRadius = drawSize * 0.5f * altitudeScale
       canvas.save()
       canvas.translate(cx, cy)
@@ -1466,6 +1548,7 @@ object RiftPlayfieldEntityRenderer {
         tSec = fxTimeSec,
         lowGraphics = lowGraphics,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
+        skipProceduralCoreGlow = hasDecoupledAuthoredLayers,
       )
       canvas.restore()
     }
@@ -1603,6 +1686,7 @@ object RiftPlayfieldEntityRenderer {
     tSec: Float,
     lowGraphics: Boolean,
     alphaScale: Float = 1f,
+    skipProceduralCoreGlow: Boolean = false,
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (shipId !in 1..10 || radius <= 1f || clampedAlpha <= 0.02f) return
@@ -1767,9 +1851,9 @@ object RiftPlayfieldEntityRenderer {
       }
     }
 
-    // 2. Subtle, Calm Translucent Core Breathing Glow ONLY — zero opaque circles and zero overlay
-    //    lines/crossbars over the central Rift Core, nose, or wings so each ship's painted Rift Core
-    //    and lightning arcs shine through 100% unobstructed (strictly seizure-safe slow breathing)
+    // 2. Subtle, Calm Translucent Core Breathing Glow ONLY — skipped cleanly when authored Layer 3
+    //    core FX is rendered directly so the authored Rift Core vortex shines unobstructed
+    if (skipProceduralCoreGlow) return
     val coreBoost =
       when {
         isPhaseShieldActive && isAfterburner -> 1.28f

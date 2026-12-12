@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 301
+const val CURRENT_RIFT_BUILD_VERSION = 302
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 302,
+      versionTag = "v1.0.302 // BUILD #302",
+      releaseDate = "Dec 12, 2026",
+      headline = "Spherical 3D Hull Depth & Decoupled Animated Rift Core Layer for Authored Ships (Pulsar)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Decoupled Armor & Rift Core Sprite Caching: Added dedicated cached Layer-2 armor and Layer-3 Rift Core bitmap pipelines for authored Pulsar sprites so Skins 1-5 recolor armor plates and borders cleanly without muddying the swirling Rift Core, while harmonizing core energy arcs and falling back smoothly to single-sprite rendering in Low Graphics mode or on procedural hulls.",
+          "Spherical 3D Volume, Rim Depth & Deeper Bevel Catchlights: Upgraded authored ship normal-spec bevel depth (3.35 bevel strength, >= 0.72 specular) and added zero-allocation 3D hull-thickness depth rim extrusion plus tilt-reactive spherical specular sheen during 360-degree Hangar drag-tilt, banking, and Immelman rolls.",
+          "Independently Animated Rift Core Layer: Split authored Pulsar rendering into a locked 3D Armor base pass and a decoupled Layer-3 Rift Core pass that gently swirls and pulses inside the exact same 3D perspective transform while skipping redundant procedural core rings.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 301,
       versionTag = "v1.0.301 // BUILD #301",
       releaseDate = "Dec 12, 2026",
       headline = "Build #298 & #299 Complete — Authored Thruster Guard, Hangar Clarity, Countdown Lock, Bounds Clamp, Triangular Control & Banner Separation",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "THRUSTERS & BOUNDS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
