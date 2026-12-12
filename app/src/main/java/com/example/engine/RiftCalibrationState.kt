@@ -185,12 +185,37 @@ object RiftCalibrationState {
   var bindAfterburner by mutableIntStateOf(BIND_L3)
   var bindMultiToggle by mutableIntStateOf(BIND_Y)
   var gamepadRightStickAutoFire by mutableStateOf(false) // Default false: Right Stick aims only; Primary Fire fires via R1
+  var capturingActionSlot by mutableStateOf<String?>(null)
 
   var bindRetroBrake: Int
     get() = bindBrake
     set(value) {
       bindBrake = value
     }
+
+  fun beginControllerCapture(actionSlot: String) {
+    val canonicalSlot = if (actionSlot == "RETRO_BRAKE") "BRAKE" else actionSlot
+    capturingActionSlot = canonicalSlot
+  }
+
+  fun cancelControllerCapture() {
+    capturingActionSlot = null
+  }
+
+  fun commitCapturedControllerBinding(rawCode: Int, context: Context? = null): Boolean {
+    val slot = capturingActionSlot ?: return false
+    val normalizedCode = normalizeBindingCode(rawCode)
+    if (
+      normalizedCode == 0 ||
+        normalizedCode == android.view.KeyEvent.KEYCODE_UNKNOWN ||
+        normalizedCode == android.view.KeyEvent.KEYCODE_BACK
+    ) {
+      return false
+    }
+    assignControllerBinding(slot, normalizedCode, context)
+    capturingActionSlot = null
+    return true
+  }
 
   fun normalizeBindingCode(code: Int): Int =
     when (code) {
@@ -200,7 +225,8 @@ object RiftCalibrationState {
     }
 
   fun getBindingLabel(code: Int): String {
-    return when (normalizeBindingCode(code)) {
+    val norm = normalizeBindingCode(code)
+    return when (norm) {
       BIND_L2 -> "L2 / LT"
       BIND_R2 -> "R2 / RT"
       BIND_R1 -> "R1 / RB"
@@ -215,7 +241,19 @@ object RiftCalibrationState {
       android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "D-DOWN"
       android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "D-LEFT"
       android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "D-RIGHT"
-      else -> "KEY $code"
+      android.view.KeyEvent.KEYCODE_BUTTON_C -> "C BTN"
+      android.view.KeyEvent.KEYCODE_BUTTON_Z -> "Z BTN"
+      android.view.KeyEvent.KEYCODE_BUTTON_START -> "START"
+      android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> "SELECT"
+      android.view.KeyEvent.KEYCODE_BUTTON_MODE -> "MODE"
+      else -> {
+        val rawName = android.view.KeyEvent.keyCodeToString(norm)
+        if (rawName.startsWith("KEYCODE_BUTTON_")) {
+          "BTN ${rawName.removePrefix("KEYCODE_BUTTON_").replace('_', ' ')}"
+        } else {
+          "KEY $code"
+        }
+      }
     }
   }
 
@@ -287,9 +325,13 @@ object RiftCalibrationState {
     }
   }
 
-  fun resetGamepadBindings(context: Context? = null) = resetControllerBindingsToDefault(context)
+  fun resetGamepadBindings(context: Context? = null) {
+    capturingActionSlot = null
+    resetControllerBindingsToDefault(context)
+  }
 
   fun resetControllerBindingsToDefault(context: Context? = null) {
+    capturingActionSlot = null
     bindPrimaryFire = BIND_R1
     bindSecondaryAbility = BIND_R2
     bindSpecialBuff = BIND_L1
@@ -2161,6 +2203,7 @@ object RiftCalibrationState {
 
     buffModeOverride = "FFA"
     buffTargetCountOverride = null
+    capturingActionSlot = null
     resetControllerBindingsToDefault(null)
     RiftVisualForgeState.resetAllVisualTargetsToDefault()
     RiftSoundSynthesizer.resetAudioForgeToDefaults()

@@ -7689,14 +7689,70 @@ class RiftArenaView(
     }
   }
 
+  private var suppressNextCapturedKeyCode: Int = 0
+
   override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-    if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK ||
-      event.action != MotionEvent.ACTION_MOVE
-    ) {
+    val isJoystickOrPad =
+      (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+        isGamepadSource(event.source)
+    if (!isJoystickOrPad || event.action != MotionEvent.ACTION_MOVE) {
       return super.onGenericMotionEvent(event)
     }
 
     RiftCalibrationState.gamepadConnected = true
+
+    // Tap-to-Arm live controller binding capture for analog triggers and D-Pad hat axes
+    if (RiftCalibrationState.capturingActionSlot != null) {
+      val rtCapture =
+        max(
+          event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+          max(
+            event.getAxisValue(MotionEvent.AXIS_GAS),
+            event.getAxisValue(MotionEvent.AXIS_THROTTLE),
+          ),
+        )
+      val ltCapture = max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+      val hatYCapture = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+      val hatXCapture = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+
+      var capturedCode = 0
+      when {
+        rtCapture > 0.65f -> {
+          capturedCode = RiftCalibrationState.BIND_R2
+          gamepadRightTriggerHeld = true
+        }
+        ltCapture > 0.65f -> {
+          capturedCode = RiftCalibrationState.BIND_L2
+          gamepadLeftTriggerHeld = true
+        }
+        hatYCapture < -0.6f -> {
+          capturedCode = KeyEvent.KEYCODE_DPAD_UP
+          lastDpadUpPressed = true
+        }
+        hatYCapture > 0.6f -> {
+          capturedCode = KeyEvent.KEYCODE_DPAD_DOWN
+          lastDpadDownPressed = true
+        }
+        hatXCapture < -0.6f -> {
+          capturedCode = KeyEvent.KEYCODE_DPAD_LEFT
+          lastDpadLeftPressed = true
+        }
+        hatXCapture > 0.6f -> {
+          capturedCode = KeyEvent.KEYCODE_DPAD_RIGHT
+          lastDpadRightPressed = true
+        }
+      }
+      if (capturedCode != 0 && RiftCalibrationState.commitCapturedControllerBinding(capturedCode, context)) {
+        engine.sfx.playPrize()
+        return true
+      }
+      return true
+    }
+
+    if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) {
+      return super.onGenericMotionEvent(event)
+    }
+
     if (engine.isMatchCountdownLocked()) {
       gamepadLeftStickActive = false
       gamepadRightStickActive = false
@@ -7877,6 +7933,20 @@ class RiftArenaView(
       RiftCalibrationState.gamepadConnected = true
     }
 
+    // Tap-to-Arm live controller binding capture: intercept hardware buttons, stick clicks & D-Pad without firing
+    if (RiftCalibrationState.capturingActionSlot != null) {
+      val isDpadKey = keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+      val isControllerButton =
+        isGamepadSource(event.source) || KeyEvent.isGamepadButton(keyCode) || isDpadKey
+      if (isControllerButton && keyCode != KeyEvent.KEYCODE_BACK) {
+        if (event.repeatCount == 0 && RiftCalibrationState.commitCapturedControllerBinding(keyCode, context)) {
+          suppressNextCapturedKeyCode = RiftCalibrationState.normalizeBindingCode(keyCode)
+          engine.sfx.playPrize()
+        }
+        return true
+      }
+    }
+
     when (keyCode) {
       KeyEvent.KEYCODE_BUTTON_START -> {
         if (event.repeatCount == 0) {
@@ -7950,6 +8020,18 @@ class RiftArenaView(
       RiftCalibrationState.gamepadConnected = true
     }
     val normCode = RiftCalibrationState.normalizeBindingCode(keyCode)
+    if (suppressNextCapturedKeyCode != 0 && normCode == suppressNextCapturedKeyCode) {
+      suppressNextCapturedKeyCode = 0
+      return true
+    }
+    if (RiftCalibrationState.capturingActionSlot != null) {
+      val isDpadKey = keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+      val isControllerButton =
+        isGamepadSource(event.source) || KeyEvent.isGamepadButton(keyCode) || isDpadKey
+      if (isControllerButton && keyCode != KeyEvent.KEYCODE_BACK) {
+        return true
+      }
+    }
     if (RiftCalibrationState.getActionForBinding(normCode) != null) {
       if (normCode == RiftCalibrationState.BIND_L2 && gamepadLeftTriggerHeld) return true
       if (normCode == RiftCalibrationState.BIND_R2 && gamepadRightTriggerHeld) return true

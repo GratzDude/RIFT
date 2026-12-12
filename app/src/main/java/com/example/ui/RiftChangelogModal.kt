@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 304
+const val CURRENT_RIFT_BUILD_VERSION = 305
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 305,
+      versionTag = "v1.0.305 // BUILD #305",
+      releaseDate = "Dec 12, 2026",
+      headline = "Tap-to-Arm Press-Any-Controller-Button Remapping",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Live Tap-to-Arm Controller Binding Capture: Replaced the fixed button chip picker in Helm Systems -> Controls with direct press-any-button capture across all 8 action slots (Primary Fire, Secondary Attack, Buff Attack, Flip, Overcharge, Repel, Brake, and Burn / Afterburner).",
+          "Full Physical Input Intercept Without Firing: Armed slots highlight in gold and cyan with \"PRESS ANY BUTTON...\" and a 48dp Cancel button while capturing physical face buttons, bumpers, analog L2/R2 triggers, L3/R3 stick clicks, and D-Pad hat directions cleanly with a confirmation chime and zero accidental weapon discharge.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 304,
       versionTag = "v1.0.304 // BUILD #304",
       releaseDate = "Dec 12, 2026",
       headline = "Clean 180-Degree Flip Labeling & Unified Burn / Afterburner Stick Travel + Dedicated Button",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLEAN FLIP & BURN",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

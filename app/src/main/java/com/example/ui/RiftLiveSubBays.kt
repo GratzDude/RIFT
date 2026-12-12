@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -45,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,8 +71,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -421,24 +425,6 @@ private val LIVE_CONTROLLER_ACTION_SLOTS =
       "Triggered above 80% left-stick push or hold bound button",
       Color(0xFFA855F7),
     ),
-  )
-
-private val LIVE_HARDWARE_BIND_CHIPS =
-  listOf(
-    RiftCalibrationState.BIND_A to "A BTN",
-    RiftCalibrationState.BIND_B to "B BTN",
-    RiftCalibrationState.BIND_X to "X BTN",
-    RiftCalibrationState.BIND_Y to "Y BTN",
-    RiftCalibrationState.BIND_L1 to "L1 / LB",
-    RiftCalibrationState.BIND_R1 to "R1 / RB",
-    RiftCalibrationState.BIND_L2 to "L2 / LT",
-    RiftCalibrationState.BIND_R2 to "R2 / RT",
-    RiftCalibrationState.BIND_L3 to "L3",
-    RiftCalibrationState.BIND_R3 to "R3",
-    KeyEvent.KEYCODE_DPAD_UP to "D-UP",
-    KeyEvent.KEYCODE_DPAD_DOWN to "D-DOWN",
-    KeyEvent.KEYCODE_DPAD_LEFT to "D-LEFT",
-    KeyEvent.KEYCODE_DPAD_RIGHT to "D-RIGHT",
   )
 
 @Composable
@@ -5159,7 +5145,8 @@ internal fun HelmLeftSystemsBay(
   var graphicsTier by remember { mutableIntStateOf(RiftCalibrationState.graphicsQualityTier) }
   var preferMaxHz by remember { mutableStateOf(RiftCalibrationState.preferMaxRefreshRate) }
   var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
-  var selectedBindSlotId by remember { mutableStateOf<String?>(null) }
+  val capturingSlot = RiftCalibrationState.capturingActionSlot
+  val hostView = LocalView.current
   var synthPromptDraft by remember { mutableStateOf("") }
   var sfxPromptDraft by remember { mutableStateOf("") }
   var synthStatusNotice by remember { mutableStateOf<String?>(null) }
@@ -5167,8 +5154,57 @@ internal fun HelmLeftSystemsBay(
   val activeTrackIdx = RiftSoundSynthesizer.activeTrackSlotIndex.coerceIn(0, 2)
   val activeMusicArchetype = activeSynth?.currentMusicRecipe?.archetype ?: MusicSynthArchetype.DARK_SYNTHWAVE
 
+  LaunchedEffect(capturingSlot) {
+    if (capturingSlot != null) {
+      fun findArenaView(view: android.view.View): com.example.engine.RiftArenaView? {
+        if (view is com.example.engine.RiftArenaView) return view
+        if (view is android.view.ViewGroup) {
+          for (i in 0 until view.childCount) {
+            findArenaView(view.getChildAt(i))?.let { return it }
+          }
+        }
+        return null
+      }
+      findArenaView(hostView.rootView)?.requestFocus()
+    }
+  }
+  LaunchedEffect(activeSubTab) {
+    if (activeSubTab != 0) {
+      RiftCalibrationState.cancelControllerCapture()
+    }
+  }
+  DisposableEffect(Unit) {
+    onDispose { RiftCalibrationState.cancelControllerCapture() }
+  }
+  BackHandler(enabled = capturingSlot != null) {
+    RiftCalibrationState.cancelControllerCapture()
+  }
+
   Column(
-    modifier = Modifier.fillMaxSize().testTag("helm_left_systems_bay"),
+    modifier =
+      Modifier.fillMaxSize()
+        .onPreviewKeyEvent { keyEvent ->
+          if (RiftCalibrationState.capturingActionSlot == null) return@onPreviewKeyEvent false
+          val nativeEvent = keyEvent.nativeKeyEvent
+          val keyCode = nativeEvent.keyCode
+          val src = nativeEvent.source
+          val isGamepadSrc =
+            (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+              (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+              (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
+          val isDpadKey = keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+          val isControllerButton = isGamepadSrc || KeyEvent.isGamepadButton(keyCode) || isDpadKey
+          if (!isControllerButton || keyCode == KeyEvent.KEYCODE_BACK) {
+            return@onPreviewKeyEvent false
+          }
+          if (nativeEvent.action == KeyEvent.ACTION_DOWN && nativeEvent.repeatCount == 0) {
+            if (RiftCalibrationState.commitCapturedControllerBinding(keyCode, context)) {
+              activeSynth?.playPrize()
+            }
+          }
+          true
+        }
+        .testTag("helm_left_systems_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap),
   ) {
     HubDigitizedReturnBar(
@@ -6033,7 +6069,8 @@ internal fun HelmLeftSystemsBay(
             LIVE_CONTROLLER_ACTION_SLOTS.forEach { slot ->
               val currentCode = RiftCalibrationState.getBindingForActionSlot(slot.slotId)
               val currentLabel = RiftCalibrationState.getBindingLabel(currentCode)
-              val isEditing = selectedBindSlotId == slot.slotId
+              val isEditing = capturingSlot == slot.slotId
+              val rowAccent = if (isEditing) Color(0xFFFACC15) else slot.accentColor
               Column(
                 modifier =
                   Modifier.fillMaxWidth()
@@ -6041,13 +6078,17 @@ internal fun HelmLeftSystemsBay(
                     .heightIn(min = 48.dp)
                     .testTag("gamepad_bind_slot_${slot.slotId.lowercase(Locale.US)}")
                     .cockpitReticleSurface(
-                      accent = slot.accentColor,
+                      accent = rowAccent,
                       isSelected = isEditing,
                       drawCornerTicks = isEditing,
-                      featherAlpha = if (isEditing) 0.42f else 0.20f,
+                      featherAlpha = if (isEditing) 0.44f else 0.20f,
                     )
                     .clickable {
-                      selectedBindSlotId = if (isEditing) null else slot.slotId
+                      if (isEditing) {
+                        RiftCalibrationState.cancelControllerCapture()
+                      } else {
+                        RiftCalibrationState.beginControllerCapture(slot.slotId)
+                      }
                     }
                     .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -6057,63 +6098,76 @@ internal fun HelmLeftSystemsBay(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
+                  Column(
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                  ) {
+                    Text(
+                      text = slot.title,
+                      color = if (isEditing) Color(0xFFFACC15) else Color.White,
+                      fontSize = 9.2.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = slot.subtitle,
+                      color = if (isEditing) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                      fontSize = 7.8.sp,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
                   Text(
-                    text = slot.title,
-                    color = Color.White,
-                    fontSize = 9.2.sp,
+                    text = if (isEditing) "PRESS ANY BUTTON..." else currentLabel,
+                    color = if (isEditing) Color(0xFFFACC15) else slot.accentColor,
+                    fontSize = if (isEditing) 8.6.sp else 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
-                  )
-                  Text(
-                    text = if (isEditing) "PICK INPUT v" else currentLabel,
-                    color = slot.accentColor,
-                    fontSize = 9.2.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
                   )
                 }
                 if (isEditing) {
-                  LIVE_HARDWARE_BIND_CHIPS.chunked(2).forEach { rowPair ->
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = "PRESS BUTTON, TRIGGER, STICK CLICK OR D-PAD",
+                      color = Color(0xFF00F5D4),
+                      fontSize = 7.6.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      modifier = Modifier.weight(1f).padding(end = 6.dp),
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                      modifier =
+                        Modifier.minimumInteractiveComponentSize()
+                          .heightIn(min = 48.dp)
+                          .testTag("gamepad_cancel_capture_button")
+                          .cockpitReticleSurface(
+                            accent = Color(0xFF00F5D4),
+                            isSelected = true,
+                            drawCornerTicks = true,
+                            featherAlpha = 0.34f,
+                          )
+                          .clickable { RiftCalibrationState.cancelControllerCapture() }
+                          .padding(horizontal = 10.dp, vertical = 4.dp),
+                      contentAlignment = Alignment.Center,
                     ) {
-                      rowPair.forEach { (code, chipLabel) ->
-                        Box(
-                          modifier =
-                            Modifier.weight(1f)
-                              .minimumInteractiveComponentSize()
-                              .heightIn(min = 48.dp)
-                              .clickable {
-                                RiftCalibrationState.assignControllerBinding(slot.slotId, code, context)
-                                selectedBindSlotId = null
-                              }
-                              .padding(vertical = 3.dp),
-                          contentAlignment = Alignment.Center,
-                        ) {
-                          Box(
-                            modifier =
-                              Modifier.fillMaxWidth()
-                                .cockpitReticleSurface(
-                                  accent = slot.accentColor,
-                                  isSelected = code == currentCode,
-                                  drawCornerTicks = code == currentCode,
-                                  featherAlpha = if (code == currentCode) 0.44f else 0.16f,
-                                )
-                                .padding(horizontal = 4.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                          ) {
-                            Text(
-                              text = chipLabel,
-                              color = Color.White,
-                              fontSize = 9.0.sp,
-                              fontWeight = FontWeight.Black,
-                              fontFamily = FontFamily.Monospace,
-                              maxLines = 1,
-                            )
-                          }
-                        }
-                      }
+                      Text(
+                        text = "CANCEL",
+                        color = Color(0xFFFACC15),
+                        fontSize = 8.8.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                      )
                     }
                   }
                 }
