@@ -9123,10 +9123,9 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 304",
-      304,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 304",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 304,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
@@ -9194,5 +9193,54 @@ class RiftAuditConsistencyTest {
       "Flip FCT must not display IMMELMAN wording",
       testEngine.floatingPopups.any { it.active && it.text.contains("IMMELMAN", ignoreCase = true) },
     )
+  }
+
+  @Test
+  fun build306_hangarCloseupTopHint_cleanSpace_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 306",
+      306,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #306 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #305", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 305 })
+    assertNotEquals(
+      "Build #305 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 305 }.badgeLabel,
+    )
+
+    // Verify tap-to-arm press-any-button capture state remains intact
+    RiftCalibrationState.resetGamepadBindings(null)
+    assertNull("Capture state must start idle", RiftCalibrationState.capturingActionSlot)
+    RiftCalibrationState.beginControllerCapture("RETRO_BRAKE")
+    assertEquals("RETRO_BRAKE must normalize to BRAKE", "BRAKE", RiftCalibrationState.capturingActionSlot)
+    assertFalse(
+      "KEYCODE_BACK must be ignored during capture",
+      RiftCalibrationState.commitCapturedControllerBinding(android.view.KeyEvent.KEYCODE_BACK, null),
+    )
+    assertEquals("Capture must remain armed after ignored Back key", "BRAKE", RiftCalibrationState.capturingActionSlot)
+    assertTrue(
+      "Physical controller button must commit binding",
+      RiftCalibrationState.commitCapturedControllerBinding(RiftCalibrationState.BIND_Y, null),
+    )
+    assertNull("Capture must clear after committing", RiftCalibrationState.capturingActionSlot)
+    assertEquals("BRAKE must now map to BIND_Y", RiftCalibrationState.BIND_Y, RiftCalibrationState.bindBrake)
+    RiftCalibrationState.resetGamepadBindings(null)
   }
 }

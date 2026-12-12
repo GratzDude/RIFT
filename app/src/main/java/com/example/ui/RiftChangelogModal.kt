@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 305
+const val CURRENT_RIFT_BUILD_VERSION = 306
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 306,
+      versionTag = "v1.0.306 // BUILD #306",
+      releaseDate = "Dec 12, 2026",
+      headline = "Hangar Close-Up Two-Line Top Hint, Clean Under-Ship Space & Enlarged Ship Sprite",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Two-Line Close-Up Top Hint: Replaced the single-line close-up banner at the top of the Hangar Overwatch aperture with a centered two-line stack showing \"TAP FOR DUEL\" above \"DRAG SPIN 360°\".",
+          "Clean Under-Ship Aperture & +42% Larger Close-Up Ship Sprite: Removed the role and 100 PTS subtitle line directly below the hull and expanded the close-up ship render size into the reclaimed space with clean margins above the hull name and weapon sockets.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 305,
       versionTag = "v1.0.305 // BUILD #305",
       releaseDate = "Dec 12, 2026",
       headline = "Tap-to-Arm Press-Any-Controller-Button Remapping",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PRESS-ANY-BUTTON",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

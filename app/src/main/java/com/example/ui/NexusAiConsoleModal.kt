@@ -8881,7 +8881,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
             var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
-              (maxHeight * if (isTabletDeck) 0.43f else 0.41f).coerceIn(124.dp, if (isTabletDeck) 196.dp else 168.dp)
+              (maxHeight * if (isTabletDeck) 0.50f else 0.47f).coerceIn(156.dp, if (isTabletDeck) 220.dp else 188.dp)
             Box(
               modifier =
                 Modifier.fillMaxSize()
@@ -8901,11 +8901,11 @@ private fun OverwatchCircularGlassPromptOverlay(
                       brush =
                         Brush.radialGradient(
                           colors = listOf(shipAccent.copy(alpha = 0.16f), Color.Transparent),
-                          center = Offset(center.x, size.height * 0.24f),
-                          radius = r * 0.58f,
+                          center = Offset(center.x, size.height * 0.27f),
+                          radius = r * 0.64f,
                         ),
-                      radius = r * 0.58f,
-                      center = Offset(center.x, size.height * 0.24f),
+                      radius = r * 0.64f,
+                      center = Offset(center.x, size.height * 0.27f),
                     )
                   }
                   .pointerInput(ship.id, "closeup_drag_360") {
@@ -8929,12 +8929,11 @@ private fun OverwatchCircularGlassPromptOverlay(
                     )
                   },
             ) {
-              Column(
+              Box(
                 modifier =
                   Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (isTabletDeck) 40.dp else if (compactCircle) 34.dp else 38.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(top = if (isTabletDeck) 42.dp else if (compactCircle) 36.dp else 38.dp),
+                contentAlignment = Alignment.Center,
               ) {
                 Canvas(
                   modifier =
@@ -8942,7 +8941,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
                   val liveAnimSec = closeupAnimTimeState.floatValue
-                  val drawSz = minOf(size.width, size.height) * 0.76f
+                  val drawSz = minOf(size.width, size.height) * 0.89f
                   drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
                     RiftPlayfieldEntityRenderer.drawShipWithShadow(
@@ -8962,32 +8961,6 @@ private fun OverwatchCircularGlassPromptOverlay(
                       pitchTiltDeg = closeupPitchDeg,
                     )
                   }
-                }
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Text(
-                    text = cleanShipRoleSummary(ship.id),
-                    color = Color(0xFFE2E8F0),
-                    fontSize = 9.0.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                  Text(
-                    text = "100 PTS",
-                    color = Color(0xFF00F5D4),
-                    fontSize = 9.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
                 }
               }
             }
@@ -9011,21 +8984,57 @@ private fun OverwatchCircularGlassPromptOverlay(
               },
             contentAlignment = Alignment.TopCenter,
           ) {
-            Text(
-              text = if (isStaticHullCloseup) "CLOSE-UP • DRAG 360° • TAP FOR DUEL" else "LIVE DUEL • TAP TO INSPECT",
-              color = if (isStaticHullCloseup) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
-              fontSize = 9.0.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              modifier =
-                Modifier.padding(top = 14.dp)
-                  .background(Color(0x99020816), RoundedCornerShape(10.dp))
-                  .padding(horizontal = 8.dp, vertical = 2.dp),
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
+            if (isStaticHullCloseup) {
+              Column(
+                modifier =
+                  Modifier.padding(top = if (compactCircle) 8.dp else 10.dp)
+                    .background(Color(0x99020816), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+              ) {
+                Text(
+                  text = "TAP FOR DUEL",
+                  color = Color(0xFF00F5D4),
+                  fontSize = 9.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  letterSpacing = 0.6.sp,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+                Text(
+                  text = "DRAG SPIN 360°",
+                  color = Color(0xFFCBD5E1),
+                  fontSize = 8.6.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontFamily = FontFamily.Monospace,
+                  letterSpacing = 0.5.sp,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+            } else {
+              Text(
+                text = "LIVE DUEL • TAP TO INSPECT",
+                color = Color(0xFFE2E8F0),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                  Modifier.padding(top = 14.dp)
+                    .background(Color(0x99020816), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            }
           }
 
           // UNIFIED RIFT-FRAME-STYLE LOWER TELEMETRY OVERLAY (Identical across all 8 cosmic hulls, zero clip)
