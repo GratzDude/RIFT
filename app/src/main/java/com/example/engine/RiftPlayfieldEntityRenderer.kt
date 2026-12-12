@@ -1585,6 +1585,13 @@ object RiftPlayfieldEntityRenderer {
    * 2. Subtle, seizure-safe translucent core breathing glow framing each sprite's painted central
    *    Rift Core with zero lines, crossbars, or opaque circles drawn over the core, nose, or wings
    */
+  /**
+   * Returns `true` when [shipId] is currently rendered using an authored bitmap sprite rather than
+   * the procedural hull renderer (currently Pulsar in High Graphics mode).
+   */
+  fun isAuthoredShipSpriteActive(shipId: Int, lowGraphics: Boolean): Boolean =
+    shipId == 1 && !lowGraphics
+
   fun drawShipLiveHullFx(
     canvas: Canvas,
     shipId: Int,
@@ -1641,13 +1648,17 @@ object RiftPlayfieldEntityRenderer {
     val midG = (effectiveMidCol ushr 8) and 0xFF
     val midB = effectiveMidCol and 0xFF
 
-    // 1. Sprite-Exact 1:1 Rear Exhaust Plumes (-X) anchored directly to each hull's real nozzles
-    //    (sleek at cruise, expanding smoothly on Afterburner, calm slow breathing only)
+    // 1. Procedural Rear Exhaust Plumes (-X): strictly suppressed on authored ship sprites
+    //    (currently Pulsar in High Graphics) so authored sprites render without overlapping
+    //    procedural thruster cones, while procedural hulls (4..10 & Low Graphics) keep live plumes.
+    val suppressProceduralThrusters = isAuthoredShipSpriteActive(shipId, lowGraphics)
     val mainPlumeBase = radius * (0.16f + 0.24f * cruiseThrottle) * boostLenMult
     val auxPlumeBase = radius * (0.12f + 0.19f * cruiseThrottle) * boostLenMult
     val widthScale = radius * (1f + 0.16f * speedFrac) * boostWidthMult
-    if (shipId == 1) {
-      // Pulsar (ship_pulsar_3d): 4 rear nozzles (twin inner main + twin outboard wing-pod; no center nozzle)
+    if (suppressProceduralThrusters) {
+      // Authored ship sprite active: skip procedural rear thruster plumes cleanly
+    } else if (shipId == 1) {
+      // Pulsar Low-Graphics procedural fallback: 2 rear nozzles
       val nozzleCount = if (lowGraphics) 2 else 4
       for (i in 0 until nozzleCount) {
         val isInner = i < 2

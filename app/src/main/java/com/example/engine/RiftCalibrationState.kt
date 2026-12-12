@@ -162,26 +162,55 @@ object RiftCalibrationState {
   // Virtual Keycodes & Ergonomic Default Controller Bindings (Live Hardware Remapper)
   const val BIND_LT = 1001 // Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE / KEYCODE_BUTTON_L2)
   const val BIND_RT = 1002 // Right Trigger (AXIS_RTRIGGER / AXIS_GAS / AXIS_THROTTLE / KEYCODE_BUTTON_R2)
+  const val BIND_L2 = BIND_LT
+  const val BIND_R2 = BIND_RT
+  const val BIND_L1 = android.view.KeyEvent.KEYCODE_BUTTON_L1
+  const val BIND_R1 = android.view.KeyEvent.KEYCODE_BUTTON_R1
+  const val BIND_A = android.view.KeyEvent.KEYCODE_BUTTON_A
+  const val BIND_B = android.view.KeyEvent.KEYCODE_BUTTON_B
+  const val BIND_X = android.view.KeyEvent.KEYCODE_BUTTON_X
+  const val BIND_Y = android.view.KeyEvent.KEYCODE_BUTTON_Y
+  const val BIND_L3 = android.view.KeyEvent.KEYCODE_BUTTON_THUMBL
+  const val BIND_R3 = android.view.KeyEvent.KEYCODE_BUTTON_THUMBR
 
-  var bindPrimaryFire by mutableIntStateOf(BIND_RT)
-  var bindSpecialBuff by mutableIntStateOf(android.view.KeyEvent.KEYCODE_BUTTON_R1)
-  var bindRetroBrake by mutableIntStateOf(BIND_LT)
-  var bindSecondaryAbility by mutableIntStateOf(android.view.KeyEvent.KEYCODE_BUTTON_X)
-  var bindRepel by mutableIntStateOf(android.view.KeyEvent.KEYCODE_BUTTON_A)
-  var bindMultiToggle by mutableIntStateOf(android.view.KeyEvent.KEYCODE_BUTTON_Y)
+  private const val GAMEPAD_BINDINGS_SCHEMA_VERSION = 300
+
+  var bindPrimaryFire by mutableIntStateOf(BIND_R1)
+  var bindSecondaryAbility by mutableIntStateOf(BIND_R2)
+  var bindSpecialBuff by mutableIntStateOf(BIND_L1)
+  var bindFlipManeuver by mutableIntStateOf(BIND_L2)
+  var bindOvercharge by mutableIntStateOf(BIND_A)
+  var bindRepel by mutableIntStateOf(BIND_B)
+  var bindBrake by mutableIntStateOf(BIND_X)
+  var bindAfterburner by mutableIntStateOf(BIND_L3)
+  var bindMultiToggle by mutableIntStateOf(BIND_Y)
+  var gamepadRightStickAutoFire by mutableStateOf(false) // Default false: Right Stick aims only; Primary Fire fires via R1
+
+  var bindRetroBrake: Int
+    get() = bindBrake
+    set(value) {
+      bindBrake = value
+    }
+
+  fun normalizeBindingCode(code: Int): Int =
+    when (code) {
+      android.view.KeyEvent.KEYCODE_BUTTON_L2 -> BIND_L2
+      android.view.KeyEvent.KEYCODE_BUTTON_R2 -> BIND_R2
+      else -> code
+    }
 
   fun getBindingLabel(code: Int): String {
-    return when (code) {
-      BIND_LT, android.view.KeyEvent.KEYCODE_BUTTON_L2 -> "LT / L2"
-      BIND_RT, android.view.KeyEvent.KEYCODE_BUTTON_R2 -> "RT / R2"
-      android.view.KeyEvent.KEYCODE_BUTTON_R1 -> "R1 / RB"
-      android.view.KeyEvent.KEYCODE_BUTTON_L1 -> "L1 / LB"
-      android.view.KeyEvent.KEYCODE_BUTTON_A -> "A BTN"
-      android.view.KeyEvent.KEYCODE_BUTTON_B -> "B BTN"
-      android.view.KeyEvent.KEYCODE_BUTTON_X -> "X BTN"
-      android.view.KeyEvent.KEYCODE_BUTTON_Y -> "Y BTN"
-      android.view.KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
-      android.view.KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
+    return when (normalizeBindingCode(code)) {
+      BIND_L2 -> "L2 / LT"
+      BIND_R2 -> "R2 / RT"
+      BIND_R1 -> "R1 / RB"
+      BIND_L1 -> "L1 / LB"
+      BIND_A -> "A BTN"
+      BIND_B -> "B BTN"
+      BIND_X -> "X BTN"
+      BIND_Y -> "Y BTN"
+      BIND_L3 -> "L3"
+      BIND_R3 -> "R3"
       android.view.KeyEvent.KEYCODE_DPAD_UP -> "D-UP"
       android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "D-DOWN"
       android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "D-LEFT"
@@ -191,18 +220,16 @@ object RiftCalibrationState {
   }
 
   fun getActionForBinding(code: Int): String? {
-    val norm =
-      when (code) {
-        android.view.KeyEvent.KEYCODE_BUTTON_L2 -> BIND_LT
-        android.view.KeyEvent.KEYCODE_BUTTON_R2 -> BIND_RT
-        else -> code
-      }
+    val norm = normalizeBindingCode(code)
     return when (norm) {
-      bindPrimaryFire -> "MAIN ATK"
-      bindSpecialBuff -> "BUFF ATK"
-      bindRetroBrake -> "BRAKE"
+      bindPrimaryFire -> "PRIMARY FIRE"
       bindSecondaryAbility -> "SECONDARY"
+      bindSpecialBuff -> "BUFF ATK"
+      bindFlipManeuver -> "FLIP"
+      bindOvercharge -> "OVERCHARGE"
       bindRepel -> "REPEL"
+      bindBrake -> "BRAKE"
+      bindAfterburner -> "AFTERBURNER"
       bindMultiToggle -> "MULTI"
       else -> null
     }
@@ -211,41 +238,46 @@ object RiftCalibrationState {
   fun getBindingForActionSlot(actionSlot: String): Int {
     return when (actionSlot) {
       "PRIMARY_FIRE" -> bindPrimaryFire
-      "SPECIAL_BUFF" -> bindSpecialBuff
-      "RETRO_BRAKE" -> bindRetroBrake
       "SECONDARY_ABILITY" -> bindSecondaryAbility
+      "SPECIAL_BUFF" -> bindSpecialBuff
+      "FLIP_MANEUVER" -> bindFlipManeuver
+      "OVERCHARGE" -> bindOvercharge
       "REPEL" -> bindRepel
+      "BRAKE", "RETRO_BRAKE" -> bindBrake
+      "AFTERBURNER" -> bindAfterburner
       "MULTI_TOGGLE" -> bindMultiToggle
-      else -> BIND_RT
+      else -> BIND_R1
     }
   }
 
   fun assignControllerBinding(actionSlot: String, newCode: Int, context: Context? = null) {
-    val normalizedNew =
-      when (newCode) {
-        android.view.KeyEvent.KEYCODE_BUTTON_L2 -> BIND_LT
-        android.view.KeyEvent.KEYCODE_BUTTON_R2 -> BIND_RT
-        else -> newCode
-      }
-    val oldCode = getBindingForActionSlot(actionSlot)
+    val canonicalSlot = if (actionSlot == "RETRO_BRAKE") "BRAKE" else actionSlot
+    val normalizedNew = normalizeBindingCode(newCode)
+    val oldCode = getBindingForActionSlot(canonicalSlot)
     if (oldCode == normalizedNew) return
 
-    // Swap if another slot already uses normalizedNew so bindings never duplicate
+    // Swap if another action slot already uses normalizedNew so bindings never duplicate
     when {
-      actionSlot != "PRIMARY_FIRE" && bindPrimaryFire == normalizedNew -> bindPrimaryFire = oldCode
-      actionSlot != "SPECIAL_BUFF" && bindSpecialBuff == normalizedNew -> bindSpecialBuff = oldCode
-      actionSlot != "RETRO_BRAKE" && bindRetroBrake == normalizedNew -> bindRetroBrake = oldCode
-      actionSlot != "SECONDARY_ABILITY" && bindSecondaryAbility == normalizedNew -> bindSecondaryAbility = oldCode
-      actionSlot != "REPEL" && bindRepel == normalizedNew -> bindRepel = oldCode
-      actionSlot != "MULTI_TOGGLE" && bindMultiToggle == normalizedNew -> bindMultiToggle = oldCode
+      canonicalSlot != "PRIMARY_FIRE" && bindPrimaryFire == normalizedNew -> bindPrimaryFire = oldCode
+      canonicalSlot != "SECONDARY_ABILITY" && bindSecondaryAbility == normalizedNew -> bindSecondaryAbility = oldCode
+      canonicalSlot != "SPECIAL_BUFF" && bindSpecialBuff == normalizedNew -> bindSpecialBuff = oldCode
+      canonicalSlot != "FLIP_MANEUVER" && bindFlipManeuver == normalizedNew -> bindFlipManeuver = oldCode
+      canonicalSlot != "OVERCHARGE" && bindOvercharge == normalizedNew -> bindOvercharge = oldCode
+      canonicalSlot != "REPEL" && bindRepel == normalizedNew -> bindRepel = oldCode
+      canonicalSlot != "BRAKE" && bindBrake == normalizedNew -> bindBrake = oldCode
+      canonicalSlot != "AFTERBURNER" && bindAfterburner == normalizedNew -> bindAfterburner = oldCode
+      canonicalSlot != "MULTI_TOGGLE" && bindMultiToggle == normalizedNew -> bindMultiToggle = oldCode
     }
 
-    when (actionSlot) {
+    when (canonicalSlot) {
       "PRIMARY_FIRE" -> bindPrimaryFire = normalizedNew
-      "SPECIAL_BUFF" -> bindSpecialBuff = normalizedNew
-      "RETRO_BRAKE" -> bindRetroBrake = normalizedNew
       "SECONDARY_ABILITY" -> bindSecondaryAbility = normalizedNew
+      "SPECIAL_BUFF" -> bindSpecialBuff = normalizedNew
+      "FLIP_MANEUVER" -> bindFlipManeuver = normalizedNew
+      "OVERCHARGE" -> bindOvercharge = normalizedNew
       "REPEL" -> bindRepel = normalizedNew
+      "BRAKE" -> bindBrake = normalizedNew
+      "AFTERBURNER" -> bindAfterburner = normalizedNew
       "MULTI_TOGGLE" -> bindMultiToggle = normalizedNew
     }
 
@@ -255,13 +287,19 @@ object RiftCalibrationState {
     }
   }
 
+  fun resetGamepadBindings(context: Context? = null) = resetControllerBindingsToDefault(context)
+
   fun resetControllerBindingsToDefault(context: Context? = null) {
-    bindPrimaryFire = BIND_RT
-    bindSpecialBuff = android.view.KeyEvent.KEYCODE_BUTTON_R1
-    bindRetroBrake = BIND_LT
-    bindSecondaryAbility = android.view.KeyEvent.KEYCODE_BUTTON_X
-    bindRepel = android.view.KeyEvent.KEYCODE_BUTTON_A
-    bindMultiToggle = android.view.KeyEvent.KEYCODE_BUTTON_Y
+    bindPrimaryFire = BIND_R1
+    bindSecondaryAbility = BIND_R2
+    bindSpecialBuff = BIND_L1
+    bindFlipManeuver = BIND_L2
+    bindOvercharge = BIND_A
+    bindRepel = BIND_B
+    bindBrake = BIND_X
+    bindAfterburner = BIND_L3
+    bindMultiToggle = BIND_Y
+    gamepadRightStickAutoFire = false
     calibrationRevision++
     if (context != null) {
       savePersistedLayout(context)
@@ -1793,12 +1831,29 @@ object RiftCalibrationState {
     unlockFullNinthShipOverride = prefs.getBoolean("unlockFullNinthShipOverride", false)
     botsEnabled = prefs.getBoolean("bots_enabled", true)
 
-    bindPrimaryFire = prefs.getInt("bindPrimaryFire", BIND_RT)
-    bindSpecialBuff = prefs.getInt("bindSpecialBuff", android.view.KeyEvent.KEYCODE_BUTTON_R1)
-    bindRetroBrake = prefs.getInt("bindRetroBrake", BIND_LT)
-    bindSecondaryAbility = prefs.getInt("bindSecondaryAbility", android.view.KeyEvent.KEYCODE_BUTTON_X)
-    bindRepel = prefs.getInt("bindRepel", android.view.KeyEvent.KEYCODE_BUTTON_A)
-    bindMultiToggle = prefs.getInt("bindMultiToggle", android.view.KeyEvent.KEYCODE_BUTTON_Y)
+    if (prefs.getInt("gamepad_bindings_schema_v", 0) >= GAMEPAD_BINDINGS_SCHEMA_VERSION) {
+      bindPrimaryFire = normalizeBindingCode(prefs.getInt("bindPrimaryFire", BIND_R1))
+      bindSecondaryAbility = normalizeBindingCode(prefs.getInt("bindSecondaryAbility", BIND_R2))
+      bindSpecialBuff = normalizeBindingCode(prefs.getInt("bindSpecialBuff", BIND_L1))
+      bindFlipManeuver = normalizeBindingCode(prefs.getInt("bindFlipManeuver", BIND_L2))
+      bindOvercharge = normalizeBindingCode(prefs.getInt("bindOvercharge", BIND_A))
+      bindRepel = normalizeBindingCode(prefs.getInt("bindRepel", BIND_B))
+      bindBrake = normalizeBindingCode(prefs.getInt("bindBrake", BIND_X))
+      bindAfterburner = normalizeBindingCode(prefs.getInt("bindAfterburner", BIND_L3))
+      bindMultiToggle = normalizeBindingCode(prefs.getInt("bindMultiToggle", BIND_Y))
+      gamepadRightStickAutoFire = prefs.getBoolean("gamepadRightStickAutoFire", false)
+    } else {
+      bindPrimaryFire = BIND_R1
+      bindSecondaryAbility = BIND_R2
+      bindSpecialBuff = BIND_L1
+      bindFlipManeuver = BIND_L2
+      bindOvercharge = BIND_A
+      bindRepel = BIND_B
+      bindBrake = BIND_X
+      bindAfterburner = BIND_L3
+      bindMultiToggle = BIND_Y
+      gamepadRightStickAutoFire = false
+    }
 
     touchFloatingJoystick = prefs.getBoolean("touchFloatingJoystick", true)
     touchJoystickDeadzone = prefs.getFloat("touchJoystickDeadzone", 0.08f).coerceIn(0.02f, 0.30f)
@@ -1952,12 +2007,18 @@ object RiftCalibrationState {
     writeOffset("idleWarningBanner", idleWarningBannerOffset)
     editor.putBoolean("unlockFullNinthShipOverride", unlockFullNinthShipOverride)
     editor.putBoolean("bots_enabled", botsEnabled)
+    editor.putInt("gamepad_bindings_schema_v", GAMEPAD_BINDINGS_SCHEMA_VERSION)
     editor.putInt("bindPrimaryFire", bindPrimaryFire)
-    editor.putInt("bindSpecialBuff", bindSpecialBuff)
-    editor.putInt("bindRetroBrake", bindRetroBrake)
     editor.putInt("bindSecondaryAbility", bindSecondaryAbility)
+    editor.putInt("bindSpecialBuff", bindSpecialBuff)
+    editor.putInt("bindFlipManeuver", bindFlipManeuver)
+    editor.putInt("bindOvercharge", bindOvercharge)
     editor.putInt("bindRepel", bindRepel)
+    editor.putInt("bindBrake", bindBrake)
+    editor.putInt("bindRetroBrake", bindBrake)
+    editor.putInt("bindAfterburner", bindAfterburner)
     editor.putInt("bindMultiToggle", bindMultiToggle)
+    editor.putBoolean("gamepadRightStickAutoFire", gamepadRightStickAutoFire)
     editor.putBoolean("touchFloatingJoystick", touchFloatingJoystick)
     editor.putFloat("touchJoystickDeadzone", touchJoystickDeadzone.coerceIn(0.02f, 0.30f))
     editor.putFloat("touchJoystickSensitivity", touchJoystickSensitivity.coerceIn(0.60f, 1.80f))

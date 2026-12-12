@@ -302,6 +302,7 @@ data class ShipEntity(
   var overchargeCooldownSec: Float = 0f, // Persistent 45.0s cooldown (counts down across death/respawn)
   var flipActiveTimerSec: Float = 0f, // 0.50s 3D vertical Immelmann FLIP maneuver climb-and-roll turnaround
   var flipCooldownSec: Float = 0f, // Persistent 15.0s FLIP cooldown (counts down across death/respawn)
+  var immelmanCooldownSec: Float = 0f, // 1.2s rapid 180-degree Immelman Flip cooldown
   var flipStartAngle: Float = 0f,
   var flipTargetAngle: Float = 0f,
   var flipExitSpeed: Float = 0f,
@@ -846,6 +847,8 @@ class RiftGameEngine(
     const val FLIP_FLUX_COST = 260.0f
     const val FLIP_DURATION_SEC = 0.50f
     const val FLIP_COOLDOWN_SEC = 15.0f
+    const val IMMELMAN_FLIP_DURATION_SEC = 0.42f
+    const val IMMELMAN_FLIP_COOLDOWN_SEC = 1.2f
     const val AI_PERIPHERAL_SCAN_INTERVAL_SEC = 0.20f
     const val AI_PERIPHERAL_SECTOR_COUNT = 6
     const val AI_PERIPHERAL_SECTOR_ARC_RAD = (Math.PI.toFloat() * 2f) / 6f
@@ -1295,13 +1298,13 @@ class RiftGameEngine(
     return 14000f + 2500f * detainedCount
   }
 
-  // Mode 5 (RIFT_CONTROL) 3-Point Tug-of-War (Alpha / Center / Omega, 15s Capture Lock) & 1,000-Pt Score Race State
-  var riftAlphaX: Float = 2600f
-  val riftAlphaY: Float = 4000f
+  // Mode 5 (RIFT_CONTROL) Triangular 3-Point Tug-of-War (Alpha SW / Center North Apex / Omega SE, 15s Capture Lock) & 1,000-Pt Score Race State
+  var riftAlphaX: Float = 4000f - 1550f * 0.8660254f
+  var riftAlphaY: Float = 4000f + 1550f * 0.5f
   var riftCenterX: Float = 4000f
-  var riftCenterY: Float = 4000f
-  var riftOmegaX: Float = 5400f
-  val riftOmegaY: Float = 4000f
+  var riftCenterY: Float = 4000f - 1550f
+  var riftOmegaX: Float = 4000f + 1550f * 0.8660254f
+  var riftOmegaY: Float = 4000f + 1550f * 0.5f
   val riftCaptureRadius: Float = 340f
   var riftAlphaControlSec: Float = 0f // -15f (West Lock) .. +15f (East Lock)
   var riftCenterControlSec: Float = 0f // -15f (West Lock) .. +15f (East Lock)
@@ -1557,6 +1560,7 @@ class RiftGameEngine(
   var leftStickMag: Float = 0f
   var leftStickAngle: Float = 0f
   var autoBraking: Boolean = false
+  var gamepadAfterburnerHeld: Boolean = false
 
   // Right-Side 360-Degree Independent Weapon Aiming Joystick ([FIRE]) + Cancel Deadzone
   var fireStickActive: Boolean = false
@@ -2119,9 +2123,7 @@ class RiftGameEngine(
       eastBrigReactorX + stasisJailRadius,
       eastBrigReactorY + stasisJailRadius,
     )
-    val riftOffset = (arenaRadius * 0.40f).coerceIn(820f, 1450f)
-    riftAlphaX = arenaCenterX - riftOffset
-    riftOmegaX = arenaCenterX + riftOffset
+    syncRiftControlTriangularCoordinates()
 
     generateSectorArena(Random.nextInt(10_000, 999_999))
 
@@ -2259,11 +2261,7 @@ class RiftGameEngine(
       eastBrigReactorY + stasisJailRadius,
     )
 
-    val riftOffset = (arenaRadius * 0.40f).coerceIn(820f, 1450f)
-    riftAlphaX = arenaCenterX - riftOffset
-    riftCenterX = arenaCenterX
-    riftCenterY = arenaCenterY
-    riftOmegaX = arenaCenterX + riftOffset
+    syncRiftControlTriangularCoordinates()
 
     syncFractureLandmarkCoordinates()
 
@@ -3672,6 +3670,83 @@ class RiftGameEngine(
     riftControlWestScore = 0f
     riftControlEastScore = 0f
     riftControlMatchTimerSec = 180f
+  }
+
+  /**
+   * Positions the 3 Rift Control beacons in a centered equilateral triangle:
+   * - CENTER at the North Apex (`-90°`)
+   * - ALPHA at South-West (`+150°`)
+   * - OMEGA at South-East (`+30°`)
+   */
+  fun syncRiftControlTriangularCoordinates() {
+    val triR = (arenaRadius * 0.44f).coerceIn(900f, 1550f)
+    val cos30 = 0.8660254f
+    riftCenterX = arenaCenterX
+    riftCenterY = arenaCenterY - triR
+    riftAlphaX = arenaCenterX - triR * cos30
+    riftAlphaY = arenaCenterY + triR * 0.5f
+    riftOmegaX = arenaCenterX + triR * cos30
+    riftOmegaY = arenaCenterY + triR * 0.5f
+  }
+
+  /**
+   * Returns `true` during any active pre-match objective countdown (`preMatchObjectiveSplashSec`)
+   * or between-round Skirmish/Syndicate Wars ready-up countdown (`skirmishReadyCountdownSec`),
+   * strictly locking ship movement, maneuvers, and weapon firing until launch.
+   */
+  fun isMatchCountdownLocked(): Boolean =
+    (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f) ||
+      (preMatchObjectiveSplashSec > 0f && hasJoinedMatch && !isInLobbyStaging && !isEphemeralPracticeRift)
+
+  /**
+   * Returns the active respawn timer for eliminated ships:
+   * - Longer tactical respawn (`5.5s` default) in team objective modes (`RIFT_CONTROL`, `FRACTURE`,
+   *   `STASIS_BREACH`, `FLUX_CORE`) so eliminations create meaningful objective push windows.
+   * - Standard `RiftCalibrationState.respawnDelaySec` (`3.0s` default) in open/practice/skirmish modes.
+   */
+  fun effectiveRespawnDelaySec(): Float {
+    val base = max(1.35f, RiftCalibrationState.respawnDelaySec)
+    val isObjectiveMode =
+      isRiftControlRulesActive() ||
+        isFractureRulesActive() ||
+        isFluxCoreRulesActive() ||
+        isStasisBreachRulesActive()
+    return if (isObjectiveMode) max(5.5f, base + 2.5f) else base
+  }
+
+  /**
+   * Hard post-integration arena bounds clamp guaranteeing no ship (local, bot, or remote)
+   * can ever escape outside the circular playfield perimeter or produce non-finite coordinates.
+   */
+  fun clampShipToArenaBounds(ship: ShipEntity) {
+    if (!ship.x.isFinite() || !ship.y.isFinite()) {
+      ship.x = arenaCenterX
+      ship.y = arenaCenterY
+      ship.vx = 0f
+      ship.vy = 0f
+      return
+    }
+    val maxShipR =
+      when {
+        isFractureRulesActive() -> (fractureOuterHullRadius() - ship.radius).coerceAtLeast(400f)
+        isRiftIgnitionRulesActive() -> (arenaRadius - 24f - ship.radius).coerceAtLeast(400f)
+        else -> (arenaRadius - ship.radius).coerceAtLeast(400f)
+      }
+    val dx = ship.x - arenaCenterX
+    val dy = ship.y - arenaCenterY
+    val dist = hypot(dx, dy)
+    if (dist > maxShipR && dist > 0.001f) {
+      val nx = dx / dist
+      val ny = dy / dist
+      ship.x = arenaCenterX + nx * maxShipR
+      ship.y = arenaCenterY + ny * maxShipR
+      val dotOut = ship.vx * nx + ship.vy * ny
+      if (dotOut > 0f) {
+        val elast = RiftCalibrationState.wallElasticity
+        ship.vx = (ship.vx - (1f + elast) * dotOut * nx)
+        ship.vy = (ship.vy - (1f + elast) * dotOut * ny)
+      }
+    }
   }
 
   private fun syncFractureLandmarkCoordinates() {
@@ -7041,7 +7116,7 @@ class RiftGameEngine(
     ship.spec.bombDamage * overchargeStatMult(ship) * (currentCustomGame?.damageMult ?: 1.0f)
 
   fun activateOvercharge(ship: ShipEntity = localPlayer): Boolean {
-    if (ship.respawnTimer > 0f || ship.isInStasisBrig) return false
+    if (ship.respawnTimer > 0f || ship.isInStasisBrig || isMatchCountdownLocked()) return false
     if (ship.overchargeCooldownSec > 0f || ship.overchargeActiveTimerSec > 0f) return false
     ship.overchargeActiveTimerSec = OVERCHARGE_DURATION_SEC
     ship.overchargeCooldownSec = OVERCHARGE_COOLDOWN_SEC
@@ -7062,7 +7137,7 @@ class RiftGameEngine(
   }
 
   fun activateFlip(ship: ShipEntity = localPlayer): Boolean {
-    if (ship.respawnTimer > 0f || ship.isInStasisBrig) return false
+    if (ship.respawnTimer > 0f || ship.isInStasisBrig || isMatchCountdownLocked()) return false
     if (isInsideSafeZone(ship.x, ship.y)) return false
     if (ship.flipCooldownSec > 0f || ship.flipActiveTimerSec > 0f) return false
     if (ship.flux <= FLIP_FLUX_COST + 1f) return false
@@ -7098,19 +7173,55 @@ class RiftGameEngine(
     return true
   }
 
+  fun triggerImmelmanFlip(ship: ShipEntity = localPlayer): Boolean {
+    if (ship.respawnTimer > 0f || ship.isInStasisBrig || isMatchCountdownLocked()) return false
+    if (isInsideSafeZone(ship.x, ship.y)) return false
+    if (ship.immelmanCooldownSec > 0f || ship.barrelRollTimer > 0f) return false
+    ship.angle = normalizeAngleSignedRad(ship.angle + PI.toFloat())
+    ship.weaponAngle = ship.angle
+    ship.barrelRollDuration = IMMELMAN_FLIP_DURATION_SEC
+    ship.barrelRollTimer = IMMELMAN_FLIP_DURATION_SEC
+    ship.barrelRollDir = 1f
+    ship.immelmanCooldownSec = IMMELMAN_FLIP_COOLDOWN_SEC
+    ship.flipActiveTimerSec = 0f
+    ship.flipClimbArc = 0f
+    ship.vx = -ship.vx * 0.72f
+    ship.vy = -ship.vy * 0.72f
+    shockwaves.add(ShockwaveEntity(ship.x, ship.y, 14f, 108f, Color.parseColor("#38BDF8")))
+    if (ship.isLocalPlayer) {
+      autoBraking = false
+      buffVersion++
+      sfx.playWarp()
+      spawnPooledFct(
+        text = "IMMELMAN 180°",
+        x = ship.x,
+        y = ship.y - 30f,
+        color = Color.parseColor("#38BDF8"),
+        maxLife = 1.05f,
+      )
+      notifyLocalLifecycleSync()
+    }
+    return true
+  }
+
   fun engageManualBrake() {
     if (localPlayer.respawnTimer > 0f) return
     val speed = hypot(localPlayer.vx, localPlayer.vy)
     localPlayer.flipActiveTimerSec = 0f
     localPlayer.flipClimbArc = 0f
     localPlayer.visualBankRoll = 0f
-    localPlayer.vx = 0f
-    localPlayer.vy = 0f
-    autoBraking = false
+    leftStickActive = false
+    leftStickMag = 0f
+    gamepadAfterburnerHeld = false
     sfx.playMutedClick()
-    if (speed >= 4f) {
+    if (speed < 6f) {
+      localPlayer.vx = 0f
+      localPlayer.vy = 0f
+      autoBraking = false
+    } else {
+      autoBraking = true
       shockwaves.add(ShockwaveEntity(localPlayer.x, localPlayer.y, 12f, 88f, Color.parseColor("#38BDF8")))
-      onPrizeToast("RETRO-BRAKE: FULL STOP")
+      onPrizeToast("RETRO-BRAKE: ENGAGED")
       notifyLocalLifecycleSync()
     }
   }
@@ -7202,6 +7313,12 @@ class RiftGameEngine(
 
   fun firePrimaryGun(ship: ShipEntity) {
     if (ship.respawnTimer > 0f) return
+    if (isMatchCountdownLocked()) {
+      ship.weaponsLocked = true
+      ship.canFire = false
+      ship.weaponState = if (skirmishReadyCountdownSec > 0f) "READY-UP" else "COUNTDOWN"
+      return
+    }
     if (isStasisBreachRulesActive() && ship.isInStasisBrig) {
       ship.weaponsLocked = true
       ship.canFire = false
@@ -7573,6 +7690,12 @@ class RiftGameEngine(
    */
   fun fireSecondaryBomb(ship: ShipEntity, aimAngle: Float? = null, dragFrac: Float = 0f) {
     if (ship.respawnTimer > 0f) return
+    if (isMatchCountdownLocked()) {
+      ship.weaponsLocked = true
+      ship.canFire = false
+      ship.weaponState = if (skirmishReadyCountdownSec > 0f) "READY-UP" else "COUNTDOWN"
+      return
+    }
     if (isStasisBreachRulesActive() && ship.isInStasisBrig) {
       ship.weaponsLocked = true
       ship.canFire = false
@@ -9276,7 +9399,7 @@ class RiftGameEngine(
     if (
       localPlayer.respawnTimer > 0f ||
         isInLobbyStaging ||
-        (isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f)
+        isMatchCountdownLocked()
     ) {
       return
     }
@@ -10917,7 +11040,7 @@ class RiftGameEngine(
       target.flux = 0f
       target.deathX = target.x
       target.deathY = target.y
-      target.respawnTimer = max(1.35f, RiftCalibrationState.respawnDelaySec)
+      target.respawnTimer = effectiveRespawnDelaySec()
       target.deaths++
       if (target.isHuman && !target.isLocalPlayer) {
         target.netLocalKillGraceSec = 0.85f
@@ -12017,7 +12140,7 @@ class RiftGameEngine(
     target.flux = 0f
     target.deathX = target.x
     target.deathY = target.y
-    target.respawnTimer = RiftCalibrationState.respawnDelaySec
+    target.respawnTimer = effectiveRespawnDelaySec()
     target.deaths++
     target.primaryAttackRegenTimer = 0f
     target.damagedRegenTimer = 0f
@@ -12121,7 +12244,7 @@ class RiftGameEngine(
     target.flux = 0f
     target.deathX = target.x
     target.deathY = target.y
-    target.respawnTimer = max(1.35f, RiftCalibrationState.respawnDelaySec)
+    target.respawnTimer = effectiveRespawnDelaySec()
     target.deaths++
     target.playfieldIdleTimer = 0f
     target.safeZoneStayTimer = 0f
@@ -14383,6 +14506,16 @@ class RiftGameEngine(
     }
     if (preMatchObjectiveSplashSec > 0f) {
       preMatchObjectiveSplashSec = max(0f, preMatchObjectiveSplashSec - rawDt)
+      if (preMatchObjectiveSplashSec <= 0f) {
+        preMatchObjectiveSplashSec = 0f
+        for (s in ships) {
+          if (!isInsideSafeZone(s.x, s.y) && !s.isInStasisBrig) {
+            s.weaponsLocked = false
+            s.canFire = true
+            s.weaponState = "ARMED"
+          }
+        }
+      }
     }
     if (matchEndSummaryVisible && matchEndDisplayTimerSec > 0f) {
       matchEndDisplayTimerSec = max(0f, matchEndDisplayTimerSec - rawDt)
@@ -14457,7 +14590,7 @@ class RiftGameEngine(
       skirmishAbyssalBlend = max(0f, skirmishAbyssalBlend - rawDt * 0.45f)
     }
 
-    val inDeathmatchReadyHold = isSkirmishRulesActive() && skirmishReadyCountdownSec > 0f
+    val inDeathmatchReadyHold = isMatchCountdownLocked()
 
     // 1. Local Player Thrust, Afterburner, Hyper Surge, Overcharge Surge, Manual HUD Brake & Live Life Stats
     if (isInLobbyStaging) {
@@ -14475,8 +14608,13 @@ class RiftGameEngine(
       localPlayer.afterburning = false
       localPlayer.weaponsLocked = true
       localPlayer.canFire = false
-      localPlayer.weaponState = "READY-UP"
+      localPlayer.weaponState = if (skirmishReadyCountdownSec > 0f) "READY-UP" else "COUNTDOWN"
       localPlayer.flux = localPlayer.maxFlux
+      leftStickActive = false
+      leftStickMag = 0f
+      fireStickActive = false
+      gamepadAfterburnerHeld = false
+      autoBraking = false
     } else if (localPlayer.respawnTimer <= 0f) {
       currentLifeStats.timeSurvivedSec += rawDt
       currentLifeStats.bountyReached = max(currentLifeStats.bountyReached, localPlayer.bounty)
@@ -14502,25 +14640,39 @@ class RiftGameEngine(
           localPlayer.flipClimbArc = 0f
           localPlayer.visualBankRoll = 0f
         }
-        val brakeDamping = RiftCalibrationState.retroBrakeDamping.toDouble().pow(dt.toDouble()).toFloat()
-        localPlayer.vx *= brakeDamping
-        localPlayer.vy *= brakeDamping
-        if (hypot(localPlayer.vx, localPlayer.vy) < 4f) {
+        val curSpd = hypot(localPlayer.vx, localPlayer.vy)
+        if (curSpd < 6f) {
           localPlayer.vx = 0f
           localPlayer.vy = 0f
           autoBraking = false
+        } else {
+          // Progressive retro-thrust deceleration to 0 px/s over ~0.35s
+          val expDamp = kotlin.math.exp((-8.5f * dt).toDouble()).toFloat()
+          val dampedSpd = (curSpd * expDamp - 600f * dt).coerceAtLeast(0f)
+          if (dampedSpd < 6f) {
+            localPlayer.vx = 0f
+            localPlayer.vy = 0f
+            autoBraking = false
+          } else {
+            val scale = dampedSpd / curSpd
+            localPlayer.vx *= scale
+            localPlayer.vy *= scale
+          }
         }
-      } else if (leftStickActive && leftStickMag > 0.08f && localPlayer.flipActiveTimerSec <= 0f) {
+      } else if (((leftStickActive && leftStickMag > 0.08f) || gamepadAfterburnerHeld) && localPlayer.flipActiveTimerSec <= 0f) {
         autoBraking = false
-        val isAfterburner = leftStickMag > 0.80f && localPlayer.flux > 25f && localPlayer.rocketBoostTimer <= 0f
+        val hasStick = leftStickActive && leftStickMag > 0.08f
+        val thrustAngle = if (hasStick) leftStickAngle else localPlayer.angle
+        val isAfterburner = (leftStickMag > 0.80f || gamepadAfterburnerHeld) && localPlayer.flux > 25f && localPlayer.rocketBoostTimer <= 0f
+        val thrustMag = if (hasStick) leftStickMag else 1.0f
         val accel =
           localPlayer.spec.thrust *
             thrustSurgeMult *
             turnMult *
             rocketMult *
-            (if (isAfterburner) RiftCalibrationState.afterburnerThrustMult else leftStickMag)
-        localPlayer.vx += cos(leftStickAngle) * accel * dt
-        localPlayer.vy += sin(leftStickAngle) * accel * dt
+            (if (isAfterburner) RiftCalibrationState.afterburnerThrustMult else thrustMag)
+        localPlayer.vx += cos(thrustAngle) * accel * dt
+        localPlayer.vy += sin(thrustAngle) * accel * dt
 
         if (isAfterburner) {
           localPlayer.afterburning = true
@@ -14865,6 +15017,9 @@ class RiftGameEngine(
       }
       if (s.flipCooldownSec > 0f) {
         s.flipCooldownSec = max(0f, s.flipCooldownSec - rawDt)
+      }
+      if (s.immelmanCooldownSec > 0f) {
+        s.immelmanCooldownSec = max(0f, s.immelmanCooldownSec - rawDt)
       }
       if (s.overchargeActiveTimerSec > 0f) {
         s.overchargeActiveTimerSec = max(0f, s.overchargeActiveTimerSec - rawDt)
@@ -15561,17 +15716,8 @@ class RiftGameEngine(
       if (!isNetworkInterpolatedShip) {
         resolveShipWallBounce(s)
       }
-
-      if (isNetworkInterpolatedShip && isOuterStormWallActive()) {
-        val clampR = (arenaRadius - s.radius).coerceAtLeast(120f)
-        val cdx = s.x - arenaCenterX
-        val cdy = s.y - arenaCenterY
-        val cdist = hypot(cdx, cdy)
-        if (cdist > clampR && cdist > 0.001f) {
-          s.x = arenaCenterX + (cdx / cdist) * clampR
-          s.y = arenaCenterY + (cdy / cdist) * clampR
-        }
-      }
+      // Hard post-step perimeter containment for ALL ships (local, bots, and remote) across every mode
+      clampShipToArenaBounds(s)
 
       val postBounceSpeed = hypot(s.vx, s.vy)
       if (isNetworkInterpolatedShip) {

@@ -756,10 +756,10 @@ internal fun HangarLeftRosterBay(
     val upperBudget = (maxHeight - compareHeight - sectionGap).coerceAtLeast(310.dp)
     val heroGap = 2.dp
     val rowGap = 2.dp
-    val heroHeight = (upperBudget * 0.21f).coerceIn(68.dp, 96.dp)
-    val heroSpriteSize = (heroHeight - 2.dp).coerceIn(66.dp, 92.dp)
-    val tileHeight = ((upperBudget - heroHeight - heroGap - rowGap * 3) / 4f).coerceIn(60.dp, 94.dp)
-    val tileSpriteSize = (tileHeight - 11.dp).coerceIn(52.dp, 76.dp)
+    val heroHeight = (upperBudget * 0.23f).coerceIn(76.dp, 102.dp)
+    val heroSpriteSize = (heroHeight - 8.dp).coerceIn(64.dp, 88.dp)
+    val tileHeight = ((upperBudget - heroHeight - heroGap - rowGap * 3) / 4f).coerceIn(62.dp, 94.dp)
+    val tileSpriteSize = (tileHeight - 16.dp).coerceIn(48.dp, 72.dp)
     val compareIconSize = if (isTabletDeck) 36.dp else 32.dp
 
     Column(
@@ -777,7 +777,7 @@ internal fun HangarLeftRosterBay(
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .height(heroHeight)
+              .heightIn(min = heroHeight)
               .minimumInteractiveComponentSize()
               .cockpitReticleSurface(
                 accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
@@ -786,14 +786,14 @@ internal fun HangarLeftRosterBay(
                 featherAlpha = if (heroIsSelected) 0.50f else 0.36f,
               )
               .clickable { onTapShip(heroShip.id) }
-              .padding(horizontal = 8.dp, vertical = 2.dp)
+              .padding(horizontal = 8.dp, vertical = 5.dp)
               .testTag("hangar_hero_charged_ship_card"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
@@ -802,10 +802,10 @@ internal fun HangarLeftRosterBay(
               Text(
                 text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
                 color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
-                fontSize = 9.0.sp,
+                fontSize = 8.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.5.sp,
                 maxLines = 1,
                 softWrap = false,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -814,7 +814,7 @@ internal fun HangarLeftRosterBay(
                 Text(
                   text = "EQUIPPED • INSPECT >",
                   color = Color(0xFF00F5D4),
-                  fontSize = 8.8.sp,
+                  fontSize = 8.4.sp,
                   fontWeight = FontWeight.Bold,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
@@ -826,7 +826,7 @@ internal fun HangarLeftRosterBay(
             Text(
               text = heroDisplayName,
               color = Color.White,
-              fontSize = 12.8.sp,
+              fontSize = 12.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -836,10 +836,11 @@ internal fun HangarLeftRosterBay(
             Text(
               text = cleanShipRoleSummary(heroShip.id),
               color = Color(0xFFCBD5E1),
-              fontSize = 9.0.sp,
+              fontSize = 8.6.sp,
+              lineHeight = 10.6.sp,
               fontWeight = FontWeight.SemiBold,
               fontFamily = FontFamily.SansSerif,
-              maxLines = 1,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
@@ -851,7 +852,7 @@ internal fun HangarLeftRosterBay(
               Text(
                 text = formatOverwatchResonance(heroRes),
                 color = Color(0xFFFFD700),
-                fontSize = 10.2.sp,
+                fontSize = 10.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -2263,13 +2264,15 @@ internal fun HangarRightCosmeticsBay(
       }
     }
 
-    // Scrollable Cosmetic Rows with 52.dp Live Animated Mini-Preview + Row Tap Preview + Right Action Pill
+    // Scrollable Cosmetic Rows with Live Animated Mini-Preview + Row Tap Preview + Right Action Pill
+    val cosmeticPreviewSize = if (isTabletDeck) 48.dp else 40.dp
     Column(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 14.dp, bottom = 4.dp)
-          .verticalScroll(rememberScrollState()),
+          .padding(start = 12.dp)
+          .verticalScroll(rememberScrollState())
+          .padding(bottom = 22.dp),
       verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       orderedItemsWithHeaders.forEach { (sectionHeader, itemOrNull) ->
@@ -2288,7 +2291,7 @@ internal fun HangarRightCosmeticsBay(
               fontSize = 8.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.7.sp,
+              letterSpacing = 0.6.sp,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 3.dp, bottom = 1.dp),
@@ -2317,7 +2320,7 @@ internal fun HangarRightCosmeticsBay(
             Row(
               modifier =
                 Modifier.fillMaxWidth()
-                  .heightIn(min = 58.dp)
+                  .heightIn(min = 56.dp)
                   .minimumInteractiveComponentSize()
                   .cockpitReticleSurface(
                     accent = rowAccent,
@@ -2326,10 +2329,10 @@ internal fun HangarRightCosmeticsBay(
                     featherAlpha = if (isPreviewing) 0.48f else if (equipped) 0.38f else 0.22f,
                   )
                   .clickable { onPreviewCosmetic(item) }
-                  .padding(horizontal = 6.dp, vertical = 4.dp)
+                  .padding(horizontal = 5.dp, vertical = 4.dp)
                   .testTag("hangar_cosmetic_item_$itemSlug"),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(7.dp),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               if (item.category == "HULL_TRIM") {
                 Spinning25dShipWithOrbitingFlux(
@@ -2339,7 +2342,7 @@ internal fun HangarRightCosmeticsBay(
                   isCharged = isTargetShipCharged,
                   isBestShip = false,
                   isSelected = isPreviewing || equipped,
-                  sizeDp = 52.dp,
+                  sizeDp = cosmeticPreviewSize,
                   trimStyleOverride = item.id.coerceIn(0, 5),
                 )
               } else {
@@ -2347,7 +2350,7 @@ internal fun HangarRightCosmeticsBay(
                   item = item,
                   shipId = clampedSid,
                   animPhaseRad = fluxOrbitRad,
-                  sizeDp = 52.dp,
+                  sizeDp = cosmeticPreviewSize,
                 )
               }
 
@@ -2358,7 +2361,8 @@ internal fun HangarRightCosmeticsBay(
                 Text(
                   text = item.name.uppercase(Locale.US),
                   color = Color.White,
-                  fontSize = 10.6.sp,
+                  fontSize = 9.8.sp,
+                  lineHeight = 11.6.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
@@ -2382,7 +2386,8 @@ internal fun HangarRightCosmeticsBay(
                       isPaidPerShip -> Color(0xFF38BDF8)
                       else -> Color(0xFFCBD5E1)
                     },
-                  fontSize = 9.0.sp,
+                  fontSize = 8.4.sp,
+                  lineHeight = 10.2.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
@@ -2413,7 +2418,7 @@ internal fun HangarRightCosmeticsBay(
                     .clickable(enabled = actionEnabled) {
                       onEquipOrBuyCosmetic(clampedSid, item)
                     }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
                     .testTag("hangar_cosmetic_action_$itemSlug"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 297
+const val CURRENT_RIFT_BUILD_VERSION = 301
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,64 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 301,
+      versionTag = "v1.0.301 // BUILD #301",
+      releaseDate = "Dec 12, 2026",
+      headline = "Build #298 & #299 Complete — Authored Thruster Guard, Hangar Clarity, Countdown Lock, Bounds Clamp, Triangular Control & Banner Separation",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Build #298 — Authored Ship Thruster Suppression & Hangar Clipping Fix: Added a centralized authored-sprite guard so procedural rear thruster plumes are suppressed on authored Pulsar sprites across Hangar, Overwatch, Squadron, and Arena views while preserving procedural plumes on procedural hulls and Low Graphics mode. Expanded Hangar hero subtitle room (2-line role summary with clean line height), tuned roster tile sizing, and refined the right-side Cosmetics bay spacing and bottom scroll padding so titles, status pills, and prices never clip.",
+          "Build #299 — Strict Countdown Lock, Arena Perimeter Clamp & 5.5s Objective Respawns: Locked all movement, maneuvers (Overcharge, Flip, Immelman Flip), and weapons across both engine physics and touch/gamepad inputs during the 3.5-second Pre-Match Objective Splash and Skirmish Ready-Up countdowns. Added an unconditional post-step radial arena bounds clamp for every alive ship across all modes (including Fracture and Rift Ignition) so ships can never escape the playfield, and increased team objective respawns (Rift Control, Fracture, Flux Core, Stasis Breach) to 5.5 seconds.",
+          "Build #299 — Equilateral Triangular Rift Control & Non-Overlapping HUD Banners: Converted Rift Control ALPHA, CENTER, and OMEGA beacons from a flat horizontal line into a centered equilateral triangle with subtle zero-allocation arena tether lines, and synchronized vertical HUD offsets so the top mode bar, Fracture Anchor pill, Ready-Up banner, Conduit Rank Achieved alert, Tactical Toasts, Quick Ship bar, and Pre-Match Objective Splash never overlap.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 300,
+      versionTag = "v1.0.300 // BUILD #300",
+      releaseDate = "Dec 12, 2026",
+      headline = "Full Controller Button Remapping, Aim-Only Right Stick, Progressive Retro-Brake & 180-Degree Immelman Flip",
+      badgeLabel = "CONTROLS & IMMELMAN",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full 8-Action Hardware Controller Remapping: Expanded gamepad customization in Helm Systems so every combat and flight action (Primary Fire on R1, Secondary Attack on R2, Buff Attack on L1, 180-degree Immelman Flip on L2, Overcharge on A, Repel on B, Progressive Brake on X, and Afterburner on L3) can be mapped independently to any face button, bumper, trigger, stick click, or D-Pad direction with full SharedPreferences persistence and clean defaults reset.",
+          "Right-Stick Aim Without Auto-Shoot: Added a Right Stick Aim Mode toggle defaulting to Aim Only (explicit Primary Fire via R1) so deflecting the Right Stick smoothly aims turret weapons and displays the live aim telegraph cone without auto-firing, while still letting pilots opt into Auto-Fire in Helm Systems.",
+          "Smooth Progressive Retro-Brake & 180-Degree Immelman Flip: Upgraded Retro-Brake to smoothly decelerate ship velocity down to a full stop over ~0.35 seconds using exponential and linear retro-thrust damping, and added the 180-degree Immelman Flip maneuver (half-roll + 180-degree heading reversal redirecting 72% momentum into the reverse vector on a crisp 1.2-second cooldown) wired to both the HUD FLIP button and L2.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 299,
+      versionTag = "v1.0.299 // BUILD #299",
+      releaseDate = "Dec 12, 2026",
+      headline = "Countdown Movement & Fire Lock, Arena Bounds Containment & Objective Flow Polish",
+      badgeLabel = "COUNTDOWN & BOUNDS",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Pre-Round Countdown Lock & Arena Containment: Ensured clean round countdown readiness, strict arena perimeter containment, objective respawn pacing, and clear HUD banner separation across all arena modes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 298,
+      versionTag = "v1.0.298 // BUILD #298",
+      releaseDate = "Dec 12, 2026",
+      headline = "Authored Pulsar Thruster Separation & Hangar Telemetry Clarity",
+      badgeLabel = "PULSAR & HANGAR",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Clean Authored Pulsar Silhouette: Suppressed overlapping procedural thruster plume cones on Pulsar in High Graphics arena flight so the authored ship sprite renders cleanly without exhaust clash while keeping procedural plumes active on procedural hulls.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 297,
       versionTag = "v1.0.297 // BUILD #297",
       releaseDate = "Dec 12, 2026",
       headline = "Purge Non-Pulsar Ship Assets, Procedural Fleet Defaults & Pulsar Authored Asset Test",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "PULSAR TEST",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Purged Retired Ship Drawables in CI: Restricted the build asset allowlist to the active Pulsar test files (ship_pulsar_3d and its 3 layer test drawables), automatically removing all non-Pulsar ship drawables across drawable-nodpi, drawable, and all density buckets.",

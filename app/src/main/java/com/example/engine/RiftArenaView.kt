@@ -437,10 +437,13 @@ class RiftArenaView(
   // Hardware Gamepad / Controller tracking state
   private var gamepadLeftStickActive: Boolean = false
   private var gamepadRightStickActive: Boolean = false
+  private var gamepadPrimaryFireHeld: Boolean = false
   private var gamepadRightTriggerHeld: Boolean = false
   private var gamepadLeftTriggerHeld: Boolean = false
   private var lastDpadUpPressed: Boolean = false
   private var lastDpadDownPressed: Boolean = false
+  private var lastDpadLeftPressed: Boolean = false
+  private var lastDpadRightPressed: Boolean = false
 
   // Pre-allocated Paints (Zero allocations or shadowBlur inside onDraw)
   private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1861,7 +1864,12 @@ class RiftArenaView(
     // 7. AimingTelegraphSystem — Spread Cones & 2-Bounce Raycast Prediction
     val telegraphScale = RiftCalibrationState.aimTelegraphScale
     if (p.respawnTimer <= 0f && p.canFire) {
-      if (engine.fireStickActive && !engine.isCancelActive) {
+      val rightStickAimOnly =
+        RiftCalibrationState.gamepadConnected &&
+          gamepadRightStickActive &&
+          engine.fireStickHasAimVector &&
+          !engine.isCancelActive
+      if ((engine.fireStickActive && !engine.isCancelActive) || rightStickAimOnly) {
         val activeAimAngle =
           when {
             p.independentAimActive -> p.weaponAngle
@@ -2552,7 +2560,11 @@ class RiftArenaView(
       val renderHeadingDeg = renderHeadingRad * 180f / PI.toFloat()
 
       val barrelProgress =
-        if (s.barrelRollTimer > 0f) (1f - (s.barrelRollTimer / 0.48f)).coerceIn(0f, 1f) else 0f
+        if (s.barrelRollTimer > 0f) {
+          (1f - (s.barrelRollTimer / s.barrelRollDuration.coerceAtLeast(0.1f))).coerceIn(0f, 1f)
+        } else {
+          0f
+        }
       val easedBarrel = barrelProgress * barrelProgress * (3f - 2f * barrelProgress)
       val barrelRad =
         if (s.barrelRollTimer > 0f) easedBarrel * (PI.toFloat() * 2f) * s.barrelRollDir else 0f
@@ -2759,7 +2771,8 @@ class RiftArenaView(
           rollSkewY = rollSkewY,
           colorFilter = if (cosRoll < 0f) shipBellyTintPaint.colorFilter else null,
         )
-        if (s.shipId in 1..10 && !s.isInStasisBrig) {
+        val isAuthoredPulsar = s.shipId == 1 && !RiftSpriteBaker.lowGraphicsMode
+        if (s.shipId in 1..10 && !s.isInStasisBrig && !isAuthoredPulsar) {
           val liveSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
           val liveAfterburner =
             s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f || s.flipActiveTimerSec > 0f
@@ -3660,6 +3673,17 @@ class RiftArenaView(
         sizeMultiplier = 1.05f,
       )
     }
+
+    // 0. Subtle glowing triangular tactical lanes connecting ALPHA <-> CENTER <-> OMEGA (Zero GC)
+    val prevGuideColor = aimGuidePaint.color
+    val prevGuideStroke = aimGuidePaint.strokeWidth
+    aimGuidePaint.color = Color.argb(64, 56, 189, 248)
+    aimGuidePaint.strokeWidth = 3.2f
+    canvas.drawLine(engine.riftAlphaX, engine.riftAlphaY, engine.riftCenterX, engine.riftCenterY, aimGuidePaint)
+    canvas.drawLine(engine.riftCenterX, engine.riftCenterY, engine.riftOmegaX, engine.riftOmegaY, aimGuidePaint)
+    canvas.drawLine(engine.riftOmegaX, engine.riftOmegaY, engine.riftAlphaX, engine.riftAlphaY, aimGuidePaint)
+    aimGuidePaint.color = prevGuideColor
+    aimGuidePaint.strokeWidth = prevGuideStroke
 
     drawSingleControlZone(
       cx = engine.riftAlphaX,
@@ -6422,13 +6446,11 @@ class RiftArenaView(
     arcScale: Float,
     unlocked: Boolean,
   ) {
-    val isActive = p.flipActiveTimerSec > 0f
-    val isCooldown = !isActive && p.flipCooldownSec > 0f
-    val hasFlux = p.flux > RiftGameEngine.FLIP_FLUX_COST + 1f
+    val isActive = p.barrelRollTimer > 0f || p.flipActiveTimerSec > 0f
+    val isCooldown = !isActive && p.immelmanCooldownSec > 0f
     val isReady =
       !isActive &&
         !isCooldown &&
-        hasFlux &&
         p.respawnTimer <= 0f &&
         !p.isInStasisBrig &&
         !engine.isInsideSafeZone(p.x, p.y)
@@ -6469,7 +6491,12 @@ class RiftArenaView(
     // State-specific progress/active arc (zero allocations via pre-allocated RectF & Paint)
     overchargeCountdownRect.set(cx - r, cy - r, cx + r, cy + r)
     if (isActive) {
-      val frac = (p.flipActiveTimerSec / RiftGameEngine.FLIP_DURATION_SEC).coerceIn(0f, 1f)
+      val frac =
+        if (p.barrelRollTimer > 0f) {
+          (p.barrelRollTimer / p.barrelRollDuration.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        } else {
+          (p.flipActiveTimerSec / RiftGameEngine.FLIP_DURATION_SEC).coerceIn(0f, 1f)
+        }
       shipFluxRingArcPaint.strokeWidth = 3.2f * dpDensity * arcScale
       shipFluxRingArcPaint.color = Color.argb(255, 0, 245, 212)
       canvas.drawArc(overchargeCountdownRect, -90f, 360f * frac, false, shipFluxRingArcPaint)
@@ -6481,45 +6508,28 @@ class RiftArenaView(
       hudCircleStrokePaint.color = Color.argb(225, 0, 245, 212)
       canvas.drawCircle(cx, cy, r * 0.84f, hudCircleStrokePaint)
     } else if (isCooldown) {
-      val progress = (1f - (p.flipCooldownSec / RiftGameEngine.FLIP_COOLDOWN_SEC).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+      val progress = (1f - (p.immelmanCooldownSec / RiftGameEngine.IMMELMAN_FLIP_COOLDOWN_SEC).coerceIn(0f, 1f)).coerceIn(0f, 1f)
       shipFluxRingArcPaint.strokeWidth = 2.4f * dpDensity * arcScale
       shipFluxRingArcPaint.color = Color.argb(180, 56, 189, 248)
       canvas.drawArc(overchargeCountdownRect, -90f, 360f * progress, false, shipFluxRingArcPaint)
     }
     hudCircleStrokePaint.strokeWidth = 2.6f
 
-    // Center telemetry text + Flux prism cost icon when idle
+    // Center telemetry text (zero allocations)
     if (isActive) {
       hudLabelPaint.textSize = 10.2f * dpDensity * arcScale
       hudLabelPaint.color = Color.argb(255, 224, 242, 254)
       canvas.drawText("180°", cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
     } else if (isCooldown) {
-      val rem = kotlin.math.ceil(p.flipCooldownSec).toInt().coerceAtLeast(1)
       hudLabelPaint.textSize = 9.4f * dpDensity * arcScale
       hudLabelPaint.color = Color.argb(185, 148, 163, 184)
-      canvas.drawText("${rem}s", cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
+      val cdLabel = if (p.immelmanCooldownSec > 0.65f) "1.0s" else "0.5s"
+      canvas.drawText(cdLabel, cx, cy + 1.0f * dpDensity * arcScale, hudLabelPaint)
     } else {
-      val prismR = 3.6f * dpDensity * arcScale
-      hudLabelPaint.textSize = 8.8f * dpDensity * arcScale
+      hudLabelPaint.textSize = 9.8f * dpDensity * arcScale
       hudLabelPaint.color =
         if (isReady) Color.argb(255, 125, 211, 252) else Color.argb(155, 148, 163, 184)
-      val costText = "260"
-      val textW = hudLabelPaint.measureText(costText)
-      val totalW = prismR * 2f + 2.4f * dpDensity * arcScale + textW
-      val startX = cx - totalW * 0.5f
-      RiftSpriteBaker.drawFluxPrismIcon(
-        canvas,
-        startX + prismR,
-        cy - 2.0f * dpDensity * arcScale,
-        prismR,
-        alpha = alphaVal,
-      )
-      canvas.drawText(
-        costText,
-        startX + prismR * 2f + 2.4f * dpDensity * arcScale + textW * 0.5f,
-        cy + 1.2f * dpDensity * arcScale,
-        hudLabelPaint,
-      )
+      canvas.drawText("180°", cx, cy + 1.2f * dpDensity * arcScale, hudLabelPaint)
     }
 
     // Bottom FLIP label pill
@@ -6921,6 +6931,20 @@ class RiftArenaView(
       return false
     }
 
+    if (engine.isMatchCountdownLocked()) {
+      leftPointerId = MotionEvent.INVALID_POINTER_ID
+      firePointerId = MotionEvent.INVALID_POINTER_ID
+      bombPointerId = MotionEvent.INVALID_POINTER_ID
+      specialPointerId = MotionEvent.INVALID_POINTER_ID
+      engine.leftStickActive = false
+      engine.leftStickMag = 0f
+      engine.fireStickActive = false
+      engine.bombStickActive = false
+      engine.specialStickActive = false
+      engine.gamepadAfterburnerHeld = false
+      return true
+    }
+
     when (action) {
       MotionEvent.ACTION_DOWN,
       MotionEvent.ACTION_POINTER_DOWN -> {
@@ -6972,10 +6996,10 @@ class RiftArenaView(
           return true
         }
 
-        // 1c. Check Dedicated 180-Degree FLIP Maneuver Circular Button (260 Flux / 15s cooldown)
+        // 1c. Check Dedicated 180-Degree Immelman FLIP Maneuver Circular Button (1.2s cooldown)
         if (flipBtnR > 1f && hypot(x - flipBtnX, y - flipBtnY) <= max(flipBtnR * 1.18f, 24f * dpDensity)) {
-          if (p.flipCooldownSec <= 0f && p.flipActiveTimerSec <= 0f) {
-            if (engine.activateFlip(p)) {
+          if (p.immelmanCooldownSec <= 0f && p.barrelRollTimer <= 0f) {
+            if (engine.triggerImmelmanFlip(p)) {
               performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
               invalidate()
             }
@@ -7592,25 +7616,30 @@ class RiftArenaView(
   }
 
   private fun handleBoundControllerInput(bindCode: Int, isPressed: Boolean) {
+    if (engine.isMatchCountdownLocked()) {
+      gamepadPrimaryFireHeld = false
+      engine.fireStickActive = false
+      engine.gamepadAfterburnerHeld = false
+      return
+    }
     val p = engine.localPlayer
-    val normCode =
-      when (bindCode) {
-        KeyEvent.KEYCODE_BUTTON_L2 -> RiftCalibrationState.BIND_LT
-        KeyEvent.KEYCODE_BUTTON_R2 -> RiftCalibrationState.BIND_RT
-        else -> bindCode
-      }
+    val normCode = RiftCalibrationState.normalizeBindingCode(bindCode)
 
     // Keep weaponAngle aligned to Right Stick (if active) or Left Stick heading (p.angle)
     val aimAngle = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
 
     if (normCode == RiftCalibrationState.bindPrimaryFire) {
+      gamepadPrimaryFireHeld = isPressed
       if (isPressed) {
         engine.fireStickActive = true
         engine.isCancelActive = false
         p.weaponAngle = aimAngle
         engine.firePrimaryGun(p)
       } else {
-        if (firePointerId == MotionEvent.INVALID_POINTER_ID) {
+        if (
+          firePointerId == MotionEvent.INVALID_POINTER_ID &&
+            !(gamepadRightStickActive && RiftCalibrationState.gamepadRightStickAutoFire)
+        ) {
           engine.fireStickActive = false
         }
       }
@@ -7626,19 +7655,29 @@ class RiftArenaView(
       engine.activateUtility("SPECIAL")
     }
 
-    if (normCode == RiftCalibrationState.bindRetroBrake) {
-      if (isPressed) {
-        engine.autoBraking = true
-        engine.leftStickActive = false
-        engine.leftStickMag = 0f
-        engine.sfx.playMutedClick()
-      } else {
-        engine.autoBraking = false
-      }
+    if (normCode == RiftCalibrationState.bindFlipManeuver && isPressed) {
+      engine.triggerImmelmanFlip(p)
+    }
+
+    if (normCode == RiftCalibrationState.bindOvercharge && isPressed) {
+      engine.activateOvercharge(p)
     }
 
     if (normCode == RiftCalibrationState.bindRepel && isPressed) {
       engine.activateUtility("REPEL")
+    }
+
+    if (normCode == RiftCalibrationState.bindBrake) {
+      if (isPressed) {
+        engine.engageManualBrake()
+      }
+    }
+
+    if (normCode == RiftCalibrationState.bindAfterburner) {
+      engine.gamepadAfterburnerHeld = isPressed
+      if (isPressed) {
+        engine.autoBraking = false
+      }
     }
 
     if (normCode == RiftCalibrationState.bindMultiToggle && isPressed) {
@@ -7658,10 +7697,20 @@ class RiftArenaView(
     }
 
     RiftCalibrationState.gamepadConnected = true
+    if (engine.isMatchCountdownLocked()) {
+      gamepadLeftStickActive = false
+      gamepadRightStickActive = false
+      gamepadPrimaryFireHeld = false
+      engine.leftStickActive = false
+      engine.leftStickMag = 0f
+      engine.fireStickActive = false
+      engine.gamepadAfterburnerHeld = false
+      return true
+    }
     val p = engine.localPlayer
     val stickSens = RiftCalibrationState.gamepadStickSensitivity.coerceIn(0.60f, 1.80f)
 
-    // 1. Left Stick (AXIS_X, AXIS_Y) -> Permanently locked to 360° Flight Thrust, >80% Afterburner & Zero-Friction Drift on Release
+    // 1. Left Stick (AXIS_X, AXIS_Y) -> 360° Flight Thrust, >80% Afterburner & Zero-Friction Drift on Release
     val lx = getCenteredAxis(event, MotionEvent.AXIS_X)
     val ly = getCenteredAxis(event, MotionEvent.AXIS_Y)
     val lMagRaw = hypot(lx, ly)
@@ -7689,7 +7738,7 @@ class RiftArenaView(
       // Zero-friction Newtonian drift: NEVER set engine.autoBraking = true on Left Stick release!
     }
 
-    // 2. Right Stick (AXIS_Z, AXIS_RZ) -> Permanently locked to 360° Independent Turret Aiming (or fallback to Left-Stick heading p.angle)
+    // 2. Right Stick (AXIS_Z, AXIS_RZ) -> 360° Independent Aiming WITHOUT Auto-Shoot by default
     val rx = getCenteredAxis(event, MotionEvent.AXIS_Z)
     val ry = getCenteredAxis(event, MotionEvent.AXIS_RZ)
     val rMagRaw = hypot(rx, ry)
@@ -7703,6 +7752,15 @@ class RiftArenaView(
       engine.fireStickAimAngle = aimA
       p.independentAimActive = true
       p.weaponAngle = aimA
+      if (!gamepadLeftStickActive) {
+        p.angle = aimA
+      }
+      if (RiftCalibrationState.gamepadRightStickAutoFire) {
+        engine.fireStickActive = true
+        engine.isCancelActive = false
+      } else if (!gamepadPrimaryFireHeld && firePointerId == MotionEvent.INVALID_POINTER_ID) {
+        engine.fireStickActive = false
+      }
       fireCurX = effFireBtnX() + cos(aimA) * normMag * effFireRadius() * 0.68f
       fireCurY = effFireBtnY() + sin(aimA) * normMag * effFireRadius() * 0.68f
     } else if (firePointerId == MotionEvent.INVALID_POINTER_ID) {
@@ -7711,12 +7769,15 @@ class RiftArenaView(
         fireCurX = effFireBtnX()
         fireCurY = effFireBtnY()
       }
+      if (!gamepadPrimaryFireHeld) {
+        engine.fireStickActive = false
+      }
       engine.fireStickHasAimVector = false
       p.independentAimActive = false
       p.weaponAngle = p.angle
     }
 
-    // 3. Right Trigger (AXIS_RTRIGGER / AXIS_GAS / AXIS_THROTTLE) -> BIND_RT (hysteresis: press > 0.55f, release < 0.25f)
+    // 3. Right Trigger (AXIS_RTRIGGER / AXIS_GAS / AXIS_THROTTLE) -> BIND_R2 (hysteresis: press > 0.55f, release < 0.25f)
     val rt =
       max(
         event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
@@ -7728,32 +7789,32 @@ class RiftArenaView(
     if (rt > 0.55f) {
       if (!gamepadRightTriggerHeld) {
         gamepadRightTriggerHeld = true
-        handleBoundControllerInput(RiftCalibrationState.BIND_RT, isPressed = true)
-      } else if (RiftCalibrationState.bindPrimaryFire == RiftCalibrationState.BIND_RT) {
+        handleBoundControllerInput(RiftCalibrationState.BIND_R2, isPressed = true)
+      } else if (RiftCalibrationState.bindPrimaryFire == RiftCalibrationState.BIND_R2) {
         p.weaponAngle = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
         engine.firePrimaryGun(p)
       }
     } else if (rt < 0.25f && gamepadRightTriggerHeld) {
       gamepadRightTriggerHeld = false
-      handleBoundControllerInput(RiftCalibrationState.BIND_RT, isPressed = false)
+      handleBoundControllerInput(RiftCalibrationState.BIND_R2, isPressed = false)
     }
 
-    // 4. Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE) -> BIND_LT (hysteresis: press > 0.55f, release < 0.25f)
+    // 4. Left Trigger (AXIS_LTRIGGER / AXIS_BRAKE) -> BIND_L2 (hysteresis: press > 0.55f, release < 0.25f)
     val lt = max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
     if (lt > 0.55f) {
       if (!gamepadLeftTriggerHeld) {
         gamepadLeftTriggerHeld = true
-        handleBoundControllerInput(RiftCalibrationState.BIND_LT, isPressed = true)
-      } else if (RiftCalibrationState.bindPrimaryFire == RiftCalibrationState.BIND_LT) {
+        handleBoundControllerInput(RiftCalibrationState.BIND_L2, isPressed = true)
+      } else if (RiftCalibrationState.bindPrimaryFire == RiftCalibrationState.BIND_L2) {
         p.weaponAngle = if (engine.fireStickHasAimVector) engine.fireStickAimAngle else p.angle
         engine.firePrimaryGun(p)
       }
     } else if (lt < 0.25f && gamepadLeftTriggerHeld) {
       gamepadLeftTriggerHeld = false
-      handleBoundControllerInput(RiftCalibrationState.BIND_LT, isPressed = false)
+      handleBoundControllerInput(RiftCalibrationState.BIND_L2, isPressed = false)
     }
 
-    // 5. Hat Switch D-Pad (AXIS_HAT_X, AXIS_HAT_Y) -> Camera Zoom Step (unless bound to a custom combat action)
+    // 5. Hat Switch D-Pad (AXIS_HAT_X, AXIS_HAT_Y) -> Bound Combat Action or Camera Zoom / Overwatch
     val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
     if (hatY < -0.5f && !lastDpadUpPressed) {
       lastDpadUpPressed = true
@@ -7777,6 +7838,34 @@ class RiftArenaView(
       if (lastDpadDownPressed) {
         lastDpadDownPressed = false
         handleBoundControllerInput(KeyEvent.KEYCODE_DPAD_DOWN, isPressed = false)
+      }
+    }
+
+    val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+    if (hatX < -0.5f && !lastDpadLeftPressed) {
+      lastDpadLeftPressed = true
+      if (engine.isActivelySpectatingTeammates()) {
+        engine.cycleSpectatorTarget(-1)
+      } else if (RiftCalibrationState.getActionForBinding(KeyEvent.KEYCODE_DPAD_LEFT) != null) {
+        handleBoundControllerInput(KeyEvent.KEYCODE_DPAD_LEFT, isPressed = true)
+      }
+    } else if (hatX > 0.5f && !lastDpadRightPressed) {
+      lastDpadRightPressed = true
+      if (engine.isActivelySpectatingTeammates()) {
+        engine.cycleSpectatorTarget(1)
+      } else if (RiftCalibrationState.getActionForBinding(KeyEvent.KEYCODE_DPAD_RIGHT) != null) {
+        handleBoundControllerInput(KeyEvent.KEYCODE_DPAD_RIGHT, isPressed = true)
+      } else {
+        onGamepadOpenNexus()
+      }
+    } else if (abs(hatX) <= 0.3f) {
+      if (lastDpadLeftPressed) {
+        lastDpadLeftPressed = false
+        handleBoundControllerInput(KeyEvent.KEYCODE_DPAD_LEFT, isPressed = false)
+      }
+      if (lastDpadRightPressed) {
+        lastDpadRightPressed = false
+        handleBoundControllerInput(KeyEvent.KEYCODE_DPAD_RIGHT, isPressed = false)
       }
     }
 
@@ -7818,17 +7907,12 @@ class RiftArenaView(
       }
     }
 
-    val normCode =
-      when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_L2 -> RiftCalibrationState.BIND_LT
-        KeyEvent.KEYCODE_BUTTON_R2 -> RiftCalibrationState.BIND_RT
-        else -> keyCode
-      }
+    val normCode = RiftCalibrationState.normalizeBindingCode(keyCode)
 
-    // If this button/trigger is mapped to one of the 6 combat actions, execute via handleBoundControllerInput
+    // If this button/trigger is mapped to any of the 8 combat/flight actions, execute via handleBoundControllerInput
     if (RiftCalibrationState.getActionForBinding(normCode) != null) {
-      if (normCode == RiftCalibrationState.BIND_LT && gamepadLeftTriggerHeld) return true
-      if (normCode == RiftCalibrationState.BIND_RT && gamepadRightTriggerHeld) return true
+      if (normCode == RiftCalibrationState.BIND_L2 && gamepadLeftTriggerHeld) return true
+      if (normCode == RiftCalibrationState.BIND_R2 && gamepadRightTriggerHeld) return true
       if (event.repeatCount == 0 || normCode == RiftCalibrationState.bindPrimaryFire) {
         handleBoundControllerInput(normCode, isPressed = true)
       }
@@ -7865,15 +7949,10 @@ class RiftArenaView(
     if (isGamepadSource(event.source)) {
       RiftCalibrationState.gamepadConnected = true
     }
-    val normCode =
-      when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_L2 -> RiftCalibrationState.BIND_LT
-        KeyEvent.KEYCODE_BUTTON_R2 -> RiftCalibrationState.BIND_RT
-        else -> keyCode
-      }
+    val normCode = RiftCalibrationState.normalizeBindingCode(keyCode)
     if (RiftCalibrationState.getActionForBinding(normCode) != null) {
-      if (normCode == RiftCalibrationState.BIND_LT && gamepadLeftTriggerHeld) return true
-      if (normCode == RiftCalibrationState.BIND_RT && gamepadRightTriggerHeld) return true
+      if (normCode == RiftCalibrationState.BIND_L2 && gamepadLeftTriggerHeld) return true
+      if (normCode == RiftCalibrationState.BIND_R2 && gamepadRightTriggerHeld) return true
       handleBoundControllerInput(normCode, isPressed = false)
       return true
     }

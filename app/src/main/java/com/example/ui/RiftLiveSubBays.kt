@@ -375,48 +375,70 @@ private val LIVE_CONTROLLER_ACTION_SLOTS =
   listOf(
     LiveControllerActionSlotInfo(
       "PRIMARY_FIRE",
-      "MAIN ATTACK",
-      "Primary weapon trigger or fire stick",
+      "PRIMARY FIRE",
+      "Fires primary weapon along aimed angle",
       Color(0xFFEF4444),
     ),
     LiveControllerActionSlotInfo(
-      "SPECIAL_BUFF",
-      "BUFF ATTACK",
-      "Fires equipped Special Crate Buff",
-      Color(0xFF34D399),
-    ),
-    LiveControllerActionSlotInfo(
-      "RETRO_BRAKE",
-      "RETRO-BRAKE",
-      "Hold to damp Newtonian drift",
-      Color(0xFF38BDF8),
-    ),
-    LiveControllerActionSlotInfo(
       "SECONDARY_ABILITY",
-      "SECONDARY ABILITY",
+      "SECONDARY ATTACK",
       "Phase Dash, Cloak, Stasis, or Warhead",
       Color(0xFFF59E0B),
     ),
     LiveControllerActionSlotInfo(
+      "SPECIAL_BUFF",
+      "BUFF ATTACK",
+      "Fires equipped Supply Crate Buff",
+      Color(0xFF34D399),
+    ),
+    LiveControllerActionSlotInfo(
+      "FLIP_MANEUVER",
+      "FLIP (IMMELMAN)",
+      "180-degree Immelman half-roll reversal",
+      Color(0xFF00F5D4),
+    ),
+    LiveControllerActionSlotInfo(
+      "OVERCHARGE",
+      "OVERCHARGE",
+      "15s Overcharge Surge (+15% hull stats)",
+      Color(0xFFFACC15),
+    ),
+    LiveControllerActionSlotInfo(
       "REPEL",
-      "REPEL SHOCKWAVE",
-      "360 degree radial repulsion pulse",
+      "REPEL",
+      "360-degree tactical Repel shockwave",
       Color(0xFF60A5FA),
+    ),
+    LiveControllerActionSlotInfo(
+      "BRAKE",
+      "BRAKE",
+      "Progressive retro-brake deceleration",
+      Color(0xFF38BDF8),
+    ),
+    LiveControllerActionSlotInfo(
+      "AFTERBURNER",
+      "AFTERBURNER",
+      "Hold for Afterburner thrust boost",
+      Color(0xFFA855F7),
     ),
   )
 
 private val LIVE_HARDWARE_BIND_CHIPS =
   listOf(
-    RiftCalibrationState.BIND_RT to "RT / R2",
-    KeyEvent.KEYCODE_BUTTON_R1 to "R1 / RB",
-    RiftCalibrationState.BIND_LT to "LT / L2",
-    KeyEvent.KEYCODE_BUTTON_L1 to "L1 / LB",
-    KeyEvent.KEYCODE_BUTTON_X to "X BTN",
-    KeyEvent.KEYCODE_BUTTON_A to "A BTN",
-    KeyEvent.KEYCODE_BUTTON_B to "B BTN",
-    KeyEvent.KEYCODE_BUTTON_Y to "Y BTN",
-    KeyEvent.KEYCODE_BUTTON_THUMBL to "L3",
-    KeyEvent.KEYCODE_BUTTON_THUMBR to "R3",
+    RiftCalibrationState.BIND_A to "A BTN",
+    RiftCalibrationState.BIND_B to "B BTN",
+    RiftCalibrationState.BIND_X to "X BTN",
+    RiftCalibrationState.BIND_Y to "Y BTN",
+    RiftCalibrationState.BIND_L1 to "L1 / LB",
+    RiftCalibrationState.BIND_R1 to "R1 / RB",
+    RiftCalibrationState.BIND_L2 to "L2 / LT",
+    RiftCalibrationState.BIND_R2 to "R2 / RT",
+    RiftCalibrationState.BIND_L3 to "L3",
+    RiftCalibrationState.BIND_R3 to "R3",
+    KeyEvent.KEYCODE_DPAD_UP to "D-UP",
+    KeyEvent.KEYCODE_DPAD_DOWN to "D-DOWN",
+    KeyEvent.KEYCODE_DPAD_LEFT to "D-LEFT",
+    KeyEvent.KEYCODE_DPAD_RIGHT to "D-RIGHT",
   )
 
 @Composable
@@ -5955,7 +5977,9 @@ internal fun HelmLeftSystemsBay(
               Box(
                 modifier =
                   Modifier.minimumInteractiveComponentSize()
-                    .clickable { RiftCalibrationState.resetControllerBindingsToDefault(context) }
+                    .heightIn(min = 48.dp)
+                    .testTag("gamepad_reset_defaults_button")
+                    .clickable { RiftCalibrationState.resetGamepadBindings(context) }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
               ) {
@@ -5968,6 +5992,44 @@ internal fun HelmLeftSystemsBay(
                 )
               }
             }
+            val rightStickAutoFire = RiftCalibrationState.gamepadRightStickAutoFire
+            val primaryFireLabel = RiftCalibrationState.getBindingLabel(RiftCalibrationState.bindPrimaryFire)
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .heightIn(min = 48.dp)
+                  .testTag("gamepad_right_stick_aim_mode_toggle")
+                  .cockpitReticleSurface(
+                    accent = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4),
+                    isSelected = !rightStickAutoFire,
+                    drawCornerTicks = true,
+                    featherAlpha = 0.28f,
+                  )
+                  .clickable {
+                    RiftCalibrationState.gamepadRightStickAutoFire = !rightStickAutoFire
+                    RiftCalibrationState.savePersistedLayout(context)
+                  }
+                  .padding(horizontal = 8.dp, vertical = 7.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "RIGHT STICK AIM",
+                color = Color.White,
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              Text(
+                text = if (rightStickAutoFire) "AUTO-FIRE" else "AIM ONLY ($primaryFireLabel FIRE)",
+                color = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4),
+                fontSize = 8.8.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+              )
+            }
             LIVE_CONTROLLER_ACTION_SLOTS.forEach { slot ->
               val currentCode = RiftCalibrationState.getBindingForActionSlot(slot.slotId)
               val currentLabel = RiftCalibrationState.getBindingLabel(currentCode)
@@ -5976,6 +6038,8 @@ internal fun HelmLeftSystemsBay(
                 modifier =
                   Modifier.fillMaxWidth()
                     .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("gamepad_bind_slot_${slot.slotId.lowercase(Locale.US)}")
                     .cockpitReticleSurface(
                       accent = slot.accentColor,
                       isSelected = isEditing,

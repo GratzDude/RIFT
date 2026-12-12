@@ -1028,13 +1028,25 @@ fun RiftHudOverlay(
    }
   }
 
+  val activeRulesMode = engine.effectiveModeRules()
+  val topBarClearanceDp =
+    if (
+      activeRulesMode == RankedGameMode.RIFT_CONTROL ||
+        activeRulesMode == RankedGameMode.FRACTURE ||
+        activeRulesMode == RankedGameMode.RIFT_IGNITION
+    ) {
+      52.dp
+    } else {
+      46.dp
+    }
+
   val fractureFluxAnchorActive =
    engine.isFractureRulesActive() && !uiUnlocked && engine.fractureFluxRechargeBoostForShip(player) > 1.01f
   if (fractureFluxAnchorActive) {
    Row(
     modifier =
      Modifier.align(Alignment.TopCenter)
-      .padding(top = 36.dp)
+      .padding(top = topBarClearanceDp)
       .zIndex(14f)
       .clip(RoundedCornerShape(50))
       .background(Color(0xE6041A21))
@@ -1058,14 +1070,19 @@ fun RiftHudOverlay(
   }
 
   // Unobtrusive Rift-Styled 10s Between-Round Ready-Up Pill & 1v1 Abyssal Escalation Alert (Rift Skirmish / Syndicate Wars)
-  if (engine.isSkirmishRulesActive() && !uiUnlocked) {
-   val readyRem = engine.skirmishReadyCountdownSec
-   val hasModalAnnouncement = engine.roundEndBannerTimerSec > 0f || engine.matchEndSummaryVisible
-   val show1v1Banner = (engine.skirmishIs1v1Escalated || engine.skirmish1v1AlertTimer > 0f) && !hasModalAnnouncement
-   val showReadyPill = readyRem > 0.01f && !hasModalAnnouncement
-   if (showReadyPill || show1v1Banner) {
+  val readyRem = engine.skirmishReadyCountdownSec
+  val hasModalAnnouncement = engine.roundEndBannerTimerSec > 0f || engine.matchEndSummaryVisible
+  val show1v1Banner =
+   engine.isSkirmishRulesActive() &&
+    !uiUnlocked &&
+    (engine.skirmishIs1v1Escalated || engine.skirmish1v1AlertTimer > 0f) &&
+    !hasModalAnnouncement
+  val showReadyPill =
+   engine.isSkirmishRulesActive() && !uiUnlocked && readyRem > 0.01f && !hasModalAnnouncement
+  val hasTopStatusPill = fractureFluxAnchorActive || showReadyPill || show1v1Banner
+  if (showReadyPill || show1v1Banner) {
     Column(
-     modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp).zIndex(15f),
+     modifier = Modifier.align(Alignment.TopCenter).padding(top = topBarClearanceDp).zIndex(15f),
      horizontalAlignment = Alignment.CenterHorizontally,
      verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -1129,7 +1146,6 @@ fun RiftHudOverlay(
       }
      }
     }
-   }
   }
 
   // Non-blocking centered 3.5s Pre-Match Objective & Lineup Splash
@@ -1202,9 +1218,15 @@ fun RiftHudOverlay(
     remember(visualRev, RiftSpriteBaker.spriteVisualRevision) {
      RiftSpriteBaker.resonanceIconBitmap.asImageBitmap()
     }
+   val promoTopDp =
+    when {
+     showPracticeTutorialPanel -> 176.dp
+     hasTopStatusPill -> topBarClearanceDp + 38.dp
+     else -> topBarClearanceDp + 4.dp
+    }
    Box(
     modifier = Modifier.align(Alignment.TopCenter)
-     .padding(top = if (showPracticeTutorialPanel) 172.dp else 48.dp)
+     .padding(top = promoTopDp)
      .zIndex(22f)
      .minimumInteractiveComponentSize()
      .clip(RoundedCornerShape(10.dp))
@@ -1306,7 +1328,10 @@ fun RiftHudOverlay(
   val safeZoneActive = engine.hasActiveSafeZone()
   val activeUnstableRift = engine.anomalies.firstOrNull { it.isUnstableMergedRift && it.life > 0f }
   val hasUnstableRift = activeUnstableRift != null && (!engine.isHubOverwatchActive || engine.hasJoinedMatch)
-  val suppressOverlapBanner = engine.roundEndBannerTimerSec > 0f || engine.matchEndSummaryVisible
+  val suppressOverlapBanner =
+   engine.roundEndBannerTimerSec > 0f ||
+    engine.matchEndSummaryVisible ||
+    engine.preMatchObjectiveSplashSec > 0f
   val shutdownBanner = engine.highBountyShutdownBanner
   val hasShutdown = !suppressOverlapBanner && !shutdownBanner.isNullOrBlank() && engine.highBountyShutdownTimer > 0f
   val hasIdleDrain = player.isIdleDraining && player.respawnTimer <= 0f
@@ -1370,17 +1395,17 @@ fun RiftHudOverlay(
    val effectiveWarnText = if (warnRec.isFactoryDefault) promptTextColor else Color(warnRec.glowColorInt)
    val combinedWarnOffset = RiftCalibrationState.toastContainerOffset + RiftCalibrationState.idleWarningBannerOffset
 
+   val warnTopDp =
+    when {
+     promotedBannerTierIndex >= 0 && showPracticeTutorialPanel -> 214.dp
+     promotedBannerTierIndex >= 0 && hasTopStatusPill -> topBarClearanceDp + 76.dp
+     promotedBannerTierIndex >= 0 -> topBarClearanceDp + 42.dp
+     showPracticeTutorialPanel -> 176.dp
+     hasTopStatusPill -> topBarClearanceDp + 38.dp
+     else -> topBarClearanceDp + 4.dp
+    }
    Box(
-    modifier = Modifier.align(Alignment.TopCenter).padding(
-     top =
-      when {
-       promotedBannerTierIndex >= 0 && showPracticeTutorialPanel -> 200.dp
-       promotedBannerTierIndex >= 0 -> 76.dp
-       showPracticeTutorialPanel -> 170.dp
-       fractureFluxAnchorActive -> 54.dp
-       else -> 44.dp
-      }
-    )
+    modifier = Modifier.align(Alignment.TopCenter).padding(top = warnTopDp)
      .offset { IntOffset(combinedWarnOffset.x.roundToInt(), combinedWarnOffset.y.roundToInt()) }
      .graphicsLayer { scaleX = warnScale; scaleY = warnScale }
      .then(
@@ -1735,7 +1760,7 @@ fun RiftHudOverlay(
     onClose = { showQuickShipBar = false },
     modifier =
      Modifier.align(Alignment.TopCenter)
-      .padding(top = 42.dp, start = 12.dp, end = 12.dp)
+      .padding(top = topBarClearanceDp + 6.dp, start = 12.dp, end = 12.dp)
       .zIndex(21f),
    )
   }

@@ -74,9 +74,15 @@ class RiftAuditConsistencyTest {
     assertEquals(420f, player.vx, 1.0f)
     assertEquals(-160f, player.vy, 1.0f)
 
-    // Engaging manual [BRAKE] brings a drifting ship to an immediate crisp full stop
+    // Engaging manual [BRAKE] smoothly decelerates a drifting ship to 0 px/s over ~0.35s
+    val speedBeforeBrake = hypot(player.vx, player.vy)
     engine.engageManualBrake()
-    assertFalse(engine.autoBraking)
+    assertTrue("Progressive retro-brake must activate autoBraking", engine.autoBraking)
+    engine.stepSimulation(0.05f)
+    val speedMidBrake = hypot(player.vx, player.vy)
+    assertTrue("Progressive retro-brake must decelerate smoothly, not snap on frame 0", speedMidBrake in 1f..(speedBeforeBrake - 20f))
+    repeat(25) { engine.stepSimulation(0.016f) }
+    assertFalse("Progressive retro-brake must disengage once stopped", engine.autoBraking)
     assertEquals(0f, hypot(player.vx, player.vy), 0.01f)
   }
 
@@ -92,8 +98,7 @@ class RiftAuditConsistencyTest {
     player.bombTimer = 0f
     player.flux = player.maxFlux
     engine.engageManualBrake()
-    assertEquals(0f, hypot(player.vx, player.vy), 0.01f)
-    engine.autoBraking = true
+    assertTrue("Engaging manual brake while drifting activates progressive autoBraking", engine.autoBraking)
 
     engine.fireSecondaryBomb(player, 0f)
 
@@ -361,6 +366,7 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stasis breach captures eliminated ships and prisoner core breakout releases all prisoners`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.STASIS_BREACH, teamSizeBracket = 10)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.hasJoinedMatch = true
     engine.isInLobbyStaging = false
     assertEquals(14000f, engine.westBrigGeneratorHp, 0.1f)
@@ -520,6 +526,7 @@ class RiftAuditConsistencyTest {
   fun `stage5 circular wall-less safe zone and anti-afk apply strictly to sector convergence and flux core`() {
     // Active in SECTOR_CONVERGENCE & FLUX_CORE
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     assertTrue(engine.hasActiveSafeZone())
     assertTrue(engine.isInsideSafeZone(engine.arenaCenterX, engine.arenaCenterY))
     assertTrue(
@@ -528,6 +535,7 @@ class RiftAuditConsistencyTest {
     )
 
     engine.deployToRankedMode(com.example.engine.RankedGameMode.FLUX_CORE)
+    engine.preMatchObjectiveSplashSec = 0f
     assertTrue(engine.hasActiveSafeZone())
     assertTrue(engine.isInsideSafeZone(engine.arenaCenterX, engine.arenaCenterY))
 
@@ -541,6 +549,7 @@ class RiftAuditConsistencyTest {
       )
     for (mode in noSafeModes) {
       engine.deployToRankedMode(mode, teamSizeBracket = 5)
+      engine.preMatchObjectiveSplashSec = 0f
       assertFalse("Mode $mode must not have an active Safe Zone", engine.hasActiveSafeZone())
       assertFalse("Arena center must not be Safe Zone in $mode", engine.isInsideSafeZone(engine.arenaCenterX, engine.arenaCenterY))
 
@@ -562,6 +571,7 @@ class RiftAuditConsistencyTest {
   fun `stage5 custom game standardizes 100 starting resonance pool and scales seeker and swarm drone speed by speedMult`() {
     engine.liveResonance = 1600 // Apex Archon (500 starting value in Ranked)
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     assertEquals(500, engine.localPlayer.bounty)
 
     val fastCustom =
@@ -576,6 +586,7 @@ class RiftAuditConsistencyTest {
       )
     engine.activeCustomGames.add(fastCustom)
     engine.joinCustomGame(fastCustom.instanceId)
+    engine.preMatchObjectiveSplashSec = 0f
     val p = engine.localPlayer
     assertEquals("Custom game must start local pilot at 100 baseline regardless of Resonance", 100, p.bounty)
 
@@ -614,6 +625,7 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stage5 overlapping rifts merge into 10s unstable rift and eliminate exposed ships plus shatter asteroids`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     val player = engine.localPlayer
     val bots = engine.ships.filter { !it.isLocalPlayer }
     assertTrue("Expected at least 2 bots for 3-band Unstable Rift test", bots.size >= 2)
@@ -790,6 +802,8 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stage5 destructible crystal asteroids drop crate 10-hit station fires 16-bolt nova and stasis barriers stack`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.RIFT_SKIRMISH, teamSizeBracket = 2)
+    engine.preMatchObjectiveSplashSec = 0f
+    engine.skirmishReadyCountdownSec = 0f
     val p = engine.localPlayer
     engine.ships.retainAll { it === p }
     engine.walls.clear()
@@ -1105,6 +1119,7 @@ class RiftAuditConsistencyTest {
     assertTrue(RiftCodex.nextCustomBuffTypeIndex() >= 20)
 
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     val p = engine.localPlayer
     val enemy = engine.ships.first { !it.isLocalPlayer }
     engine.ships.retainAll { it === p || it === enemy }
@@ -1286,6 +1301,7 @@ class RiftAuditConsistencyTest {
       com.example.engine.RankedGameMode.FLUX_CORE,
     )) {
       engine.deployToRankedMode(mode)
+      engine.preMatchObjectiveSplashSec = 0f
       val safeR = (engine.safeZone.width() * 0.5f) * RiftCalibrationState.safeZoneScale
       assertTrue(
         "Point at safeR * 1.45f must be inside half-Safe-Zone-width ban perimeter ($mode)",
@@ -1468,6 +1484,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     assertTrue(
       "Initial anomalies must include CHRONO_RIFT",
       engine.anomalies.any { it.type == AnomalyType.CHRONO_RIFT },
@@ -1656,6 +1673,7 @@ class RiftAuditConsistencyTest {
     // 2. Verify low-Flux bot outside safeR * 2.25f disengages cleanly without diving into Sanctuary ban perimeter
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.greens.clear()
     engine.anomalies.clear()
     val bot = engine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
@@ -1710,6 +1728,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.walls.clear()
     testEngine.anomalies.clear()
 
@@ -1784,6 +1803,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.walls.clear()
     testEngine.anomalies.clear()
 
@@ -1852,6 +1872,7 @@ class RiftAuditConsistencyTest {
 
     // 3. Verify Flux Core carrier strict entity-ID matching (no shipId aliasing) & host BOT_HIT relay
     testEngine.deployToRankedMode(RankedGameMode.FLUX_CORE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val carrier = testEngine.localPlayer
     val sameHullBot = testEngine.ships.first { !it.isLocalPlayer }
     sameHullBot.x = 1350f
@@ -2058,6 +2079,7 @@ class RiftAuditConsistencyTest {
 
     // 2. Pending buff spawns must not inflate when playfield is already at or above available slots
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.walls.clear()
     testEngine.anomalies.clear()
     val availableAtStart = testEngine.computeAvailablePlayfieldCrateSlots()
@@ -2314,6 +2336,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.walls.clear()
     testEngine.anomalies.clear()
     testEngine.greens.clear()
@@ -2482,6 +2505,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
 
     // 1. Verify Fracture populates non-empty solid PERMANENT_BARRIER bulkheads inside walls with clean rebuilds
     val initialBarrierCount = testEngine.fractureStationWalls.size
@@ -3069,6 +3093,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
@@ -3834,6 +3859,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.hasJoinedMatch = true
     testEngine.isInLobbyStaging = false
 
@@ -4402,6 +4428,7 @@ class RiftAuditConsistencyTest {
 
     // 1. Mobile Solaris Flux Conduit follows owning ship while alive outside Safe Zone
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.switchLocalPlayerShip(7, forceFromHangar = true) // Solaris
     val solaris = testEngine.localPlayer
     solaris.respawnTimer = 0f
@@ -4420,7 +4447,8 @@ class RiftAuditConsistencyTest {
     assertEquals("Mobile Flux Conduit X must follow alive owner", solaris.x, conduit.x, 1.5f)
     assertEquals("Mobile Flux Conduit Y must follow alive owner", solaris.y, conduit.y, 1.5f)
 
-    // 2. Instant Retro-Brake & 0.22s Siege Bomb minimum flight guard
+    // 2. Progressive Retro-Brake (~0.35s) & 0.22s Siege Bomb minimum flight guard
+    testEngine.anomalies.clear()
     testEngine.switchLocalPlayerShip(4, forceFromHangar = true) // Quasar (SIEGE)
     val quasar = testEngine.localPlayer
     quasar.respawnTimer = 0f
@@ -4429,9 +4457,11 @@ class RiftAuditConsistencyTest {
     quasar.vx = 380f
     quasar.vy = -210f
     testEngine.engageManualBrake()
-    assertEquals("Instant Retro-Brake must zero vx immediately", 0f, quasar.vx, 0.01f)
-    assertEquals("Instant Retro-Brake must zero vy immediately", 0f, quasar.vy, 0.01f)
-    assertFalse("Instant Retro-Brake must leave autoBraking false", testEngine.autoBraking)
+    assertTrue("Progressive Retro-Brake must activate autoBraking", testEngine.autoBraking)
+    repeat(25) { testEngine.stepSimulation(0.016f) }
+    assertEquals("Progressive Retro-Brake must zero vx within ~0.40s", 0f, quasar.vx, 0.01f)
+    assertEquals("Progressive Retro-Brake must zero vy within ~0.40s", 0f, quasar.vy, 0.01f)
+    assertFalse("Progressive Retro-Brake must clear autoBraking once halted", testEngine.autoBraking)
 
     testEngine.bombs.clear()
     quasar.flux = quasar.maxFlux
@@ -4448,6 +4478,7 @@ class RiftAuditConsistencyTest {
 
     // 3. Consciousness & Tactical Flow Bot AI: lane roles, spotlight focus lock & 0.45s stall unstick
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val bots = testEngine.ships.filter { !it.isHuman }
     assertTrue("Fracture 5v5 bots must cover multiple deterministic lane roles", bots.map { it.aiLaneRole }.toSet().size >= 3)
     val sampleBot = bots.first()
@@ -4468,6 +4499,7 @@ class RiftAuditConsistencyTest {
 
     // 4. Stasis Breach: detained teammate spectating, scaled Vault HP, outside-attacker breakout & Vault placement guard
     testEngine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val localSb = testEngine.localPlayer // freq = 0
     val eastAttacker = testEngine.ships.first { it.freq == 1 }
     val eastDetained = testEngine.ships.last { it.freq == 1 && it.id != eastAttacker.id }
@@ -4509,6 +4541,7 @@ class RiftAuditConsistencyTest {
 
     // 5. Flux Core: direct killer transfer within 280px outside Safe Zone vs stationary drop beyond 280px
     testEngine.deployToRankedMode(RankedGameMode.FLUX_CORE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val fcLocal = testEngine.localPlayer
     val fcRival = testEngine.ships.first { it.id != fcLocal.id }
     testEngine.ships.retainAll { it === fcLocal || it === fcRival }
@@ -4583,8 +4616,11 @@ class RiftAuditConsistencyTest {
 
     // 6. Rift Control 3-Point Tug-of-War (ALPHA / CENTER / OMEGA) & Dual Anchor Victory
     testEngine.deployToRankedMode(RankedGameMode.RIFT_CONTROL, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     assertEquals("Rift Control CENTER beacon X must sit at arena center", testEngine.arenaCenterX, testEngine.riftCenterX, 1.0f)
-    assertEquals("Rift Control CENTER beacon Y must sit at arena center", testEngine.arenaCenterY, testEngine.riftCenterY, 1.0f)
+    assertTrue("Rift Control CENTER beacon Y must form North apex above arena center", testEngine.riftCenterY < testEngine.arenaCenterY - 400f)
+    assertTrue("Rift Control ALPHA beacon Y must sit below arena center (South-West)", testEngine.riftAlphaY > testEngine.arenaCenterY + 200f)
+    assertTrue("Rift Control OMEGA beacon Y must sit below arena center (South-East)", testEngine.riftOmegaY > testEngine.arenaCenterY + 200f)
     testEngine.riftAlphaLockedBy = 0
     testEngine.riftCenterLockedBy = 0
     testEngine.riftOmegaLockedBy = -1
@@ -4626,6 +4662,7 @@ class RiftAuditConsistencyTest {
 
     // 2. Counter-rotating rings spin in opposite directions over dt
     testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val localAttacker = testEngine.localPlayer
     val enemyDefender = testEngine.ships.first { it.freq == 1 }
     testEngine.ships.retainAll { it === localAttacker || it === enemyDefender }
@@ -4786,6 +4823,7 @@ class RiftAuditConsistencyTest {
 
     // 1. Verify isAngleInIgnitionRingGap aligns 1:1 with ringAngleRad + (k + 0.5f) * (2*PI/3) gap centers
     testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val twoPiOver3 = (Math.PI * 2.0 / 3.0).toFloat()
     val sampleRingAngle = 0.37f
     for (k in 0 until 3) {
@@ -4803,6 +4841,7 @@ class RiftAuditConsistencyTest {
 
     // 2. Fracture multi-stage waypoint routing (home spawn -> mid-corridor) & Floodlight Home Capacitor peel
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val westBot = testEngine.ships.first { !it.isHuman && it.freq == 0 }
     val eastRaider = testEngine.ships.first { !it.isHuman && it.freq == 1 }
     testEngine.ships.retainAll { it === testEngine.localPlayer || it === westBot || it === eastRaider }
@@ -4878,6 +4917,7 @@ class RiftAuditConsistencyTest {
   fun build242_riftIgnitionSeamlessProceduralRings_andVersionLockstep() {
     val testEngine = engine
     testEngine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    testEngine.preMatchObjectiveSplashSec = 0f
 
     // 1. Outer & Inner counter-rotating ring radii, angular velocities & exact half-step gap centers
     assertEquals("Outer ring radius must be 0.64R (2688f)", 4200f * 0.64f, testEngine.ignitionOuterRingRadius, 0.5f)
@@ -5170,6 +5210,7 @@ class RiftAuditConsistencyTest {
   fun build246_skirmishLastKill_6sRoundToast_stasisDetainedLock_andSwarmCoreTarget() {
     // 1. Skirmish last-kill immediate round resolution + all ships reset alive + 6.0s round-end toast
     engine.deployToRankedMode(RankedGameMode.RIFT_SKIRMISH, teamSizeBracket = 3)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.skirmishReadyCountdownSec = 0f
     val local = engine.localPlayer
     local.respawnTimer = 0f
@@ -5232,6 +5273,7 @@ class RiftAuditConsistencyTest {
 
     // 2. Stasis Vault detained weapon lock (primary/secondary blocked + 0 Vault Core damage)
     engine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 3)
+    engine.preMatchObjectiveSplashSec = 0f
     val sbLocal = engine.localPlayer
     sbLocal.isInStasisBrig = true
     sbLocal.respawnTimer = 0f
@@ -5245,6 +5287,7 @@ class RiftAuditConsistencyTest {
 
     // 3. Swarm Drones target & damage enemy Fracture Capacitor when no closer enemy ship is present
     engine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 3)
+    engine.preMatchObjectiveSplashSec = 0f
     val frLocal = engine.localPlayer
     frLocal.respawnTimer = 0f
     frLocal.inSafeZone = false
@@ -5281,6 +5324,7 @@ class RiftAuditConsistencyTest {
 
     // 4. Swarm Drones owned by a non-detained ally damage enemy Stasis Vault Core
     engine.deployToRankedMode(RankedGameMode.STASIS_BREACH, teamSizeBracket = 3)
+    engine.preMatchObjectiveSplashSec = 0f
     val eastAlly = engine.ships.first { it.freq == 1 }
     eastAlly.isInStasisBrig = false
     eastAlly.respawnTimer = 0f
@@ -5317,6 +5361,7 @@ class RiftAuditConsistencyTest {
 
     // 5. Rift Ignition round-end 6.0s summary toast on timer expiry
     engine.deployToRankedMode(RankedGameMode.RIFT_IGNITION, teamSizeBracket = 3)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.roundEndBannerTimerSec = 0f
     engine.ignitionRoundTimerSec = 0.02f
     engine.stepSimulation(0.05f)
@@ -6047,6 +6092,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.hasJoinedMatch = true
     engine.isInLobbyStaging = false
     engine.ships.removeAll { !it.isLocalPlayer }
@@ -6212,6 +6258,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.hasJoinedMatch = true
     engine.isInLobbyStaging = false
     engine.ships.removeAll { !it.isLocalPlayer }
@@ -7502,6 +7549,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val bot = testEngine.ships.first { !it.isLocalPlayer && !it.isHuman }
     bot.respawnTimer = 0f
     bot.canFire = true
@@ -7642,6 +7690,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     testEngine.anomalies.clear()
     val bot = testEngine.ships.first { !it.isLocalPlayer && !it.isHuman }
     val target = testEngine.ships.first { it.id != bot.id && !it.isLocalPlayer }
@@ -7701,6 +7750,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    testEngine.preMatchObjectiveSplashSec = 0f
     val player = testEngine.localPlayer
     player.respawnTimer = 0f
     player.x = testEngine.arenaCenterX + 500f
@@ -8053,6 +8103,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.walls.clear()
     engine.anomalies.clear()
     val ship = engine.localPlayer
@@ -8310,6 +8361,7 @@ class RiftAuditConsistencyTest {
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(ctx.cacheDir))
     engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     engine.walls.clear()
     engine.anomalies.clear()
     val ship = engine.localPlayer
@@ -8333,12 +8385,15 @@ class RiftAuditConsistencyTest {
     assertEquals("Completed flip must reset flipClimbArc to 0", 0f, ship.flipClimbArc, 0.001f)
     assertEquals("Completed flip must finish flipActiveTimerSec", 0f, ship.flipActiveTimerSec, 0.001f)
 
-    // Classic retro-brake stops cleanly without triggering a reverse jump
+    // Progressive retro-brake decelerates smoothly to 0 without triggering a reverse jump
     ship.vx = 240f
     ship.vy = 0f
     engine.engageManualBrake()
+    assertTrue("Retro-brake must activate progressive autoBraking", engine.autoBraking)
+    repeat(25) { engine.stepSimulation(0.016f) }
     assertEquals("Retro-brake must halt vx cleanly", 0f, ship.vx, 0.001f)
     assertEquals("Retro-brake must halt vy cleanly", 0f, ship.vy, 0.001f)
+    assertFalse("Retro-brake must clear autoBraking once halted", engine.autoBraking)
 
     // 3. Zero-allocation true 3D tilt/roll/climb & aligned thruster rendering across all 8 ships on test Canvas
     val surface = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
@@ -8635,10 +8690,9 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 297",
-      297,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 297",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 297,
     )
     val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
     assertEquals(
@@ -8711,5 +8765,181 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
+  }
+
+  @Test
+  fun build300_controllerRemapping_rightStickAimOnly_progressiveBrake_andImmelmanFlip() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..300)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 300",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 300,
+    )
+
+    // 2. All 8 default controller bindings & Right-Stick Aim-Only default
+    RiftCalibrationState.resetGamepadBindings()
+    assertEquals(RiftCalibrationState.BIND_R1, RiftCalibrationState.bindPrimaryFire)
+    assertEquals(RiftCalibrationState.BIND_R2, RiftCalibrationState.bindSecondaryAbility)
+    assertEquals(RiftCalibrationState.BIND_L1, RiftCalibrationState.bindSpecialBuff)
+    assertEquals(RiftCalibrationState.BIND_L2, RiftCalibrationState.bindFlipManeuver)
+    assertEquals(RiftCalibrationState.BIND_A, RiftCalibrationState.bindOvercharge)
+    assertEquals(RiftCalibrationState.BIND_B, RiftCalibrationState.bindRepel)
+    assertEquals(RiftCalibrationState.BIND_X, RiftCalibrationState.bindBrake)
+    assertEquals(RiftCalibrationState.BIND_L3, RiftCalibrationState.bindAfterburner)
+    assertFalse("Right Stick must default to aim-only without auto-shoot", RiftCalibrationState.gamepadRightStickAutoFire)
+
+    // Remapping swaps cleanly without duplicates
+    RiftCalibrationState.assignControllerBinding("FLIP_MANEUVER", RiftCalibrationState.BIND_Y)
+    assertEquals(RiftCalibrationState.BIND_Y, RiftCalibrationState.bindFlipManeuver)
+    assertEquals("FLIP", RiftCalibrationState.getActionForBinding(RiftCalibrationState.BIND_Y))
+    RiftCalibrationState.resetGamepadBindings()
+
+    // 3. 180-degree Immelman Flip maneuver: reverses heading + redirects velocity + 1.2s cooldown
+    engine.anomalies.clear()
+    engine.switchLocalPlayerShip(1, forceFromHangar = true)
+    val ship = engine.localPlayer
+    ship.respawnTimer = 0f
+    ship.isInStasisBrig = false
+    ship.x = engine.arenaCenterX + 1800f
+    ship.y = engine.arenaCenterY
+    ship.inSafeZone = false
+    ship.angle = 0f
+    ship.weaponAngle = 0f
+    ship.vx = 400f
+    ship.vy = 0f
+    ship.immelmanCooldownSec = 0f
+    ship.barrelRollTimer = 0f
+
+    assertTrue("triggerImmelmanFlip must succeed outside Safe Zone", engine.triggerImmelmanFlip(ship))
+    assertEquals("Immelman Flip must reverse ship angle by PI", kotlin.math.PI.toFloat(), kotlin.math.abs(ship.angle), 0.02f)
+    assertEquals("Immelman Flip must align weaponAngle to reversed angle", ship.angle, ship.weaponAngle, 0.01f)
+    assertEquals("Immelman Flip must set 0.42s barrelRollDuration", 0.42f, ship.barrelRollDuration, 0.001f)
+    assertEquals("Immelman Flip must start 0.42s barrelRollTimer", 0.42f, ship.barrelRollTimer, 0.001f)
+    assertEquals("Immelman Flip must set 1.2s cooldown", 1.2f, ship.immelmanCooldownSec, 0.001f)
+    assertEquals("Immelman Flip must redirect vx into reverse vector (-0.72x)", -288f, ship.vx, 0.5f)
+    assertFalse("Immelman Flip must block re-trigger during 1.2s cooldown", engine.triggerImmelmanFlip(ship))
+
+    // Cooldown clears after 1.25s
+    repeat(25) { engine.stepSimulation(0.05f) }
+    assertEquals("Immelman cooldown must clear after 1.2s", 0f, ship.immelmanCooldownSec, 0.001f)
+    assertEquals("Barrel roll animation must complete after 0.42s", 0f, ship.barrelRollTimer, 0.001f)
+  }
+
+  @Test
+  fun build301_builds298And299_thrusterGuard_countdownLock_boundsClamp_objectiveRespawns_andTriangularControl() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..301)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 301",
+      301,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must be Build #301",
+      301,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #300", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 300 })
+
+    // 2. Build #298: Authored ship sprite thruster suppression guard
+    assertTrue(
+      "Authored Pulsar in High Graphics must suppress procedural thruster plumes",
+      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = false),
+    )
+    assertFalse(
+      "Pulsar in Low Graphics must keep procedural fallback plumes",
+      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = true),
+    )
+    for (procHull in listOf(4, 5, 6, 7, 8, 9, 10)) {
+      assertFalse(
+        "Procedural hull #$procHull must keep procedural thruster plumes",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(procHull, lowGraphics = false),
+      )
+    }
+
+    // 3. Build #299: Countdown movement & fire lock during 3.5s Pre-Match Objective Splash
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer())
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_CONTROL, teamSizeBracket = 5)
+    assertTrue("Pre-match splash must start > 3.0s on live ranked deploy", testEngine.preMatchObjectiveSplashSec >= 3.0f)
+    assertTrue("Match must be countdown-locked while preMatchObjectiveSplashSec > 0f", testEngine.isMatchCountdownLocked())
+
+    val pilot = testEngine.localPlayer
+    pilot.inSafeZone = false
+    val startX = pilot.x
+    val startY = pilot.y
+    testEngine.bullets.clear()
+    testEngine.bombs.clear()
+    testEngine.leftStickActive = true
+    testEngine.leftStickMag = 1f
+    testEngine.gamepadAfterburnerHeld = true
+    testEngine.fireStickActive = true
+    testEngine.firePrimaryGun(pilot)
+    testEngine.fireSecondaryBomb(pilot)
+    assertTrue("firePrimaryGun must spawn 0 bullets during countdown", testEngine.bullets.isEmpty())
+    assertTrue("fireSecondaryBomb must spawn 0 bombs during countdown", testEngine.bombs.isEmpty())
+    assertFalse("triggerImmelmanFlip must be blocked during countdown", testEngine.triggerImmelmanFlip(pilot))
+    assertFalse("activateOvercharge must be blocked during countdown", testEngine.activateOvercharge(pilot))
+    testEngine.stepSimulation(0.20f)
+    assertEquals("Ship must remain stationary on X during countdown", startX, pilot.x, 0.01f)
+    assertEquals("Ship must remain stationary on Y during countdown", startY, pilot.y, 0.01f)
+    assertEquals("Ship vx must stay 0 during countdown", 0f, pilot.vx, 0.01f)
+    assertEquals("Ship vy must stay 0 during countdown", 0f, pilot.vy, 0.01f)
+
+    // Once countdown finishes, lock releases cleanly
+    testEngine.preMatchObjectiveSplashSec = 0f
+    assertFalse("Match must unlock once preMatchObjectiveSplashSec == 0f", testEngine.isMatchCountdownLocked())
+
+    // 4. Build #299: Equilateral triangular Rift Control coordinates
+    val dAlphaCenter = kotlin.math.hypot(
+      (testEngine.riftAlphaX - testEngine.riftCenterX).toDouble(),
+      (testEngine.riftAlphaY - testEngine.riftCenterY).toDouble(),
+    ).toFloat()
+    val dCenterOmega = kotlin.math.hypot(
+      (testEngine.riftCenterX - testEngine.riftOmegaX).toDouble(),
+      (testEngine.riftCenterY - testEngine.riftOmegaY).toDouble(),
+    ).toFloat()
+    val dOmegaAlpha = kotlin.math.hypot(
+      (testEngine.riftOmegaX - testEngine.riftAlphaX).toDouble(),
+      (testEngine.riftOmegaY - testEngine.riftAlphaY).toDouble(),
+    ).toFloat()
+    assertTrue("Triangular Rift Control side length must be substantial (> 1400px)", dAlphaCenter > 1400f)
+    assertEquals("ALPHA-CENTER must equal CENTER-OMEGA", dAlphaCenter, dCenterOmega, 2.0f)
+    assertEquals("CENTER-OMEGA must equal OMEGA-ALPHA", dCenterOmega, dOmegaAlpha, 2.0f)
+    assertEquals("CENTER apex must align horizontally with arena center", testEngine.arenaCenterX, testEngine.riftCenterX, 1.0f)
+    assertTrue("CENTER apex must sit north of arena center", testEngine.riftCenterY < testEngine.arenaCenterY - 500f)
+
+    // 5. Build #299: Longer team objective respawns (5.5s objective vs 3.0s open)
+    assertTrue("RIFT_CONTROL respawn delay must be >= 5.5s", testEngine.effectiveRespawnDelaySec() >= 5.5f)
+    testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
+    assertTrue("FRACTURE respawn delay must be >= 5.5s", testEngine.effectiveRespawnDelaySec() >= 5.5f)
+    testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE, teamSizeBracket = 5)
+    assertEquals("SECTOR_CONVERGENCE default respawn delay must remain 3.0s", 3.0f, testEngine.effectiveRespawnDelaySec(), 0.05f)
+
+    // 6. Build #299: Unconditional post-step radial arena bounds clamp
+    testEngine.preMatchObjectiveSplashSec = 0f
+    val clampedShip = testEngine.localPlayer
+    clampedShip.x = testEngine.arenaCenterX + testEngine.arenaRadius + 1400f
+    clampedShip.y = testEngine.arenaCenterY
+    clampedShip.vx = 900f
+    clampedShip.vy = 0f
+    testEngine.clampShipToArenaBounds(clampedShip)
+    val clampedDist = kotlin.math.hypot(
+      (clampedShip.x - testEngine.arenaCenterX).toDouble(),
+      (clampedShip.y - testEngine.arenaCenterY).toDouble(),
+    ).toFloat()
+    assertTrue(
+      "Clamped ship must stay strictly inside arenaRadius - ship.radius",
+      clampedDist <= (testEngine.arenaRadius - clampedShip.radius + 1f),
+    )
+    assertTrue("Outward velocity must be reflected/zeroed on bounds clamp", clampedShip.vx <= 0f)
   }
 }
