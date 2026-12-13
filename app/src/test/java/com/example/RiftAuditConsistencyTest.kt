@@ -74,14 +74,14 @@ class RiftAuditConsistencyTest {
     assertEquals(420f, player.vx, 1.0f)
     assertEquals(-160f, player.vy, 1.0f)
 
-    // Engaging manual [BRAKE] smoothly decelerates a drifting ship to 0 px/s over ~0.35s
+    // Engaging manual [BRAKE] smoothly decelerates a drifting ship to 0 px/s over ~1.1s-1.3s
     val speedBeforeBrake = hypot(player.vx, player.vy)
     engine.engageManualBrake()
     assertTrue("Progressive retro-brake must activate autoBraking", engine.autoBraking)
     engine.stepSimulation(0.05f)
     val speedMidBrake = hypot(player.vx, player.vy)
     assertTrue("Progressive retro-brake must decelerate smoothly, not snap on frame 0", speedMidBrake in 1f..(speedBeforeBrake - 20f))
-    repeat(25) { engine.stepSimulation(0.016f) }
+    repeat(90) { engine.stepSimulation(0.016f) }
     assertFalse("Progressive retro-brake must disengage once stopped", engine.autoBraking)
     assertEquals(0f, hypot(player.vx, player.vy), 0.01f)
   }
@@ -4450,7 +4450,7 @@ class RiftAuditConsistencyTest {
     assertEquals("Mobile Flux Conduit X must follow alive owner", solaris.x, conduit.x, 1.5f)
     assertEquals("Mobile Flux Conduit Y must follow alive owner", solaris.y, conduit.y, 1.5f)
 
-    // 2. Progressive Retro-Brake (~0.35s) & 0.22s Siege Bomb minimum flight guard
+    // 2. Gradual Retro-Brake (~1.1s-1.3s) & 0.22s Siege Bomb minimum flight guard
     testEngine.anomalies.clear()
     testEngine.switchLocalPlayerShip(4, forceFromHangar = true) // Quasar (SIEGE)
     val quasar = testEngine.localPlayer
@@ -4461,33 +4461,42 @@ class RiftAuditConsistencyTest {
     quasar.vy = -210f
     testEngine.engageManualBrake()
     assertTrue("Progressive Retro-Brake must activate autoBraking", testEngine.autoBraking)
-    repeat(25) { testEngine.stepSimulation(0.016f) }
-    assertEquals("Progressive Retro-Brake must zero vx within ~0.40s", 0f, quasar.vx, 0.01f)
-    assertEquals("Progressive Retro-Brake must zero vy within ~0.40s", 0f, quasar.vy, 0.01f)
+    repeat(90) { testEngine.stepSimulation(0.016f) }
+    assertEquals("Gradual Retro-Brake must zero vx cleanly within ~1.4s", 0f, quasar.vx, 0.01f)
+    assertEquals("Gradual Retro-Brake must zero vy cleanly within ~1.4s", 0f, quasar.vy, 0.01f)
     assertFalse("Progressive Retro-Brake must clear autoBraking once halted", testEngine.autoBraking)
 
+    testEngine.walls.clear()
     testEngine.bombs.clear()
+    quasar.x = testEngine.arenaCenterX + 1000f
+    quasar.y = testEngine.arenaCenterY
+    quasar.vx = 0f
+    quasar.vy = 0f
     quasar.flux = quasar.maxFlux
     quasar.bombTimer = 0f
     testEngine.fireSecondaryBomb(quasar, 0f)
-    assertEquals("Siege Warhead must launch", 1, testEngine.bombs.count { it.type == "SIEGE" })
+    assertEquals("Siege Warhead must launch", 1, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
     // Immediate re-tap (< 0.22s flightAgeSec) must NOT detonate airborne Siege bomb
     testEngine.fireSecondaryBomb(quasar, 0f)
-    assertEquals("0.22s guard must block immediate Siege air-burst", 1, testEngine.bombs.count { it.type == "SIEGE" })
+    assertEquals("0.22s guard must block immediate Siege air-burst", 1, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
     // After advancing >= 0.25s, re-tap detonates cleanly
     repeat(15) { testEngine.stepSimulation(0.02f) }
     testEngine.fireSecondaryBomb(quasar, 0f)
-    assertEquals("Siege Warhead must detonate after >= 0.22s flight time", 0, testEngine.bombs.count { it.type == "SIEGE" })
+    assertEquals("Siege Warhead must detonate after >= 0.22s flight time", 0, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
 
     // 3. Consciousness & Tactical Flow Bot AI: lane roles, spotlight focus lock & 0.45s stall unstick
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
     testEngine.preMatchObjectiveSplashSec = 0f
     val bots = testEngine.ships.filter { !it.isHuman }
     assertTrue("Fracture 5v5 bots must cover multiple deterministic lane roles", bots.map { it.aiLaneRole }.toSet().size >= 3)
+    testEngine.anomalies.clear()
+    testEngine.walls.clear()
     val sampleBot = bots.first()
     sampleBot.respawnTimer = 0f
     sampleBot.canFire = true
     sampleBot.inSafeZone = false
+    sampleBot.unstickTimer = 0f
+    sampleBot.empTimer = 0f
     sampleBot.x = testEngine.arenaCenterX + 320f
     sampleBot.y = testEngine.arenaCenterY
     sampleBot.vx = 0f
@@ -8395,12 +8404,12 @@ class RiftAuditConsistencyTest {
     assertEquals("Completed flip must reset flipClimbArc to 0", 0f, ship.flipClimbArc, 0.001f)
     assertEquals("Completed flip must finish flipActiveTimerSec", 0f, ship.flipActiveTimerSec, 0.001f)
 
-    // Progressive retro-brake decelerates smoothly to 0 without triggering a reverse jump
+    // Gradual retro-brake decelerates smoothly to 0 over ~1.1s-1.3s without triggering a reverse jump
     ship.vx = 240f
     ship.vy = 0f
     engine.engageManualBrake()
     assertTrue("Retro-brake must activate progressive autoBraking", engine.autoBraking)
-    repeat(25) { engine.stepSimulation(0.016f) }
+    repeat(90) { engine.stepSimulation(0.016f) }
     assertEquals("Retro-brake must halt vx cleanly", 0f, ship.vx, 0.001f)
     assertEquals("Retro-brake must halt vy cleanly", 0f, ship.vy, 0.001f)
     assertFalse("Retro-brake must clear autoBraking once halted", engine.autoBraking)
@@ -8748,18 +8757,16 @@ class RiftAuditConsistencyTest {
         "invalidateAllVisualTargets must increment spriteVisualRevision",
         RiftSpriteBaker.spriteVisualRevision > revBefore,
       )
-      for (dedicatedAssetHullId in intArrayOf(1, 4)) {
-        val dedicatedBmp = RiftSpriteBaker.getShipSprite(dedicatedAssetHullId, isAllied = true, trimStyleOverride = 0)
-        assertFalse("Hull $dedicatedAssetHullId bitmap must not be recycled", dedicatedBmp.isRecycled)
-        assertTrue("Hull $dedicatedAssetHullId bitmap must be non-empty", dedicatedBmp.width > 0 && dedicatedBmp.height > 0)
-      }
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
+      assertFalse("Pulsar bitmap must not be recycled", pulsarBmp.isRecycled)
+      assertTrue("Pulsar bitmap must be non-empty", pulsarBmp.width > 0 && pulsarBmp.height > 0)
 
-      val proceduralDefaultIds = intArrayOf(5, 6, 7, 8, 9, 10)
+      val proceduralDefaultIds = intArrayOf(4, 5, 6, 7, 8, 9, 10)
       for (hullId in proceduralDefaultIds) {
         val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
         assertFalse("Procedural-default hull $hullId bitmap must not be recycled", bmp.isRecycled)
         assertTrue("Procedural-default hull $hullId bitmap must be non-empty", bmp.width > 0 && bmp.height > 0)
-        // Verify non-authored procedural hulls resolve to procedural generator even in High Graphics mode
+        // Verify all non-Pulsar hulls (including Quasar after .glb purge) resolve directly to procedural defaults
         val expectedProc =
           if (hullId == 10) {
             RiftSpriteBaker.getShipSprite(10, isAllied = true, trimStyleOverride = 0)
@@ -8811,7 +8818,7 @@ class RiftAuditConsistencyTest {
     assertEquals("FLIP", RiftCalibrationState.getActionForBinding(RiftCalibrationState.BIND_Y))
     RiftCalibrationState.resetGamepadBindings()
 
-    // 3. 180-degree Immelman Flip maneuver: reverses heading + redirects velocity + 1.2s cooldown
+    // 3. 180-degree Flip maneuver: reverses heading + redirects velocity + 5.0s cooldown + 5% maxFlux cost
     engine.anomalies.clear()
     engine.switchLocalPlayerShip(1, forceFromHangar = true)
     val ship = engine.localPlayer
@@ -8824,21 +8831,24 @@ class RiftAuditConsistencyTest {
     ship.weaponAngle = 0f
     ship.vx = 400f
     ship.vy = 0f
+    ship.flux = ship.maxFlux
     ship.immelmanCooldownSec = 0f
     ship.barrelRollTimer = 0f
+    val expectedFluxAfterFlip = ship.maxFlux * 0.95f
 
     assertTrue("triggerImmelmanFlip must succeed outside Safe Zone", engine.triggerImmelmanFlip(ship))
-    assertEquals("Immelman Flip must reverse ship angle by PI", kotlin.math.PI.toFloat(), kotlin.math.abs(ship.angle), 0.02f)
-    assertEquals("Immelman Flip must align weaponAngle to reversed angle", ship.angle, ship.weaponAngle, 0.01f)
-    assertEquals("Immelman Flip must set 0.42s barrelRollDuration", 0.42f, ship.barrelRollDuration, 0.001f)
-    assertEquals("Immelman Flip must start 0.42s barrelRollTimer", 0.42f, ship.barrelRollTimer, 0.001f)
-    assertEquals("Immelman Flip must set 1.2s cooldown", 1.2f, ship.immelmanCooldownSec, 0.001f)
-    assertEquals("Immelman Flip must redirect vx into reverse vector (-0.72x)", -288f, ship.vx, 0.5f)
-    assertFalse("Immelman Flip must block re-trigger during 1.2s cooldown", engine.triggerImmelmanFlip(ship))
+    assertEquals("180-degree Flip must deduct 5% of maxFlux", expectedFluxAfterFlip, ship.flux, 0.5f)
+    assertEquals("180-degree Flip must reverse ship angle by PI", kotlin.math.PI.toFloat(), kotlin.math.abs(ship.angle), 0.02f)
+    assertEquals("180-degree Flip must align weaponAngle to reversed angle", ship.angle, ship.weaponAngle, 0.01f)
+    assertEquals("180-degree Flip must set 0.42s barrelRollDuration", 0.42f, ship.barrelRollDuration, 0.001f)
+    assertEquals("180-degree Flip must start 0.42s barrelRollTimer", 0.42f, ship.barrelRollTimer, 0.001f)
+    assertEquals("180-degree Flip must set 5.0s cooldown", 5.0f, ship.immelmanCooldownSec, 0.001f)
+    assertEquals("180-degree Flip must redirect vx into reverse vector (-0.72x)", -288f, ship.vx, 0.5f)
+    assertFalse("180-degree Flip must block re-trigger during 5.0s cooldown", engine.triggerImmelmanFlip(ship))
 
-    // Cooldown clears after 1.25s
-    repeat(25) { engine.stepSimulation(0.05f) }
-    assertEquals("Immelman cooldown must clear after 1.2s", 0f, ship.immelmanCooldownSec, 0.001f)
+    // Cooldown clears after 5.10s
+    repeat(102) { engine.stepSimulation(0.05f) }
+    assertEquals("Flip cooldown must clear after 5.0s", 0f, ship.immelmanCooldownSec, 0.001f)
     assertEquals("Barrel roll animation must complete after 0.42s", 0f, ship.barrelRollTimer, 0.001f)
   }
 
@@ -9187,6 +9197,7 @@ class RiftAuditConsistencyTest {
 
     // 4. 180-degree Flip FCT uses clean "180° FLIP" wording (never "IMMELMAN")
     testEngine.gamepadAfterburnerHeld = false
+    ship.flux = ship.maxFlux
     ship.immelmanCooldownSec = 0f
     ship.barrelRollTimer = 0f
     testEngine.floatingPopups.clear()
@@ -9568,7 +9579,7 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 310 }.badgeLabel,
     )
 
-    // Keep Pulsar-only authored sprite flag untouched so Quasar keeps live procedural thrusters
+    // Keep Pulsar-only authored sprite flag untouched and verify Quasar uses standard procedural hull after .glb purge
     assertTrue(
       "Pulsar (shipId=1) must stay authored in High Graphics mode",
       com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 1, lowGraphics = false),
@@ -9578,92 +9589,23 @@ class RiftAuditConsistencyTest {
       com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = false),
     )
 
-    // Construct a minimal valid binary glTF 2.0 (.glb) 3D triangle payload in memory
-    fun buildMinimalTriangleGlb(useUint16Indices: Boolean): ByteArray {
-      // 3 vertices: nose (+1.2, 0.15, 0.0), port wing (-0.9, 0.0, -0.85), starboard wing (-0.9, 0.0, +0.85)
-      val positions = floatArrayOf(
-        1.2f, 0.15f, 0.0f,
-        -0.9f, 0.0f, -0.85f,
-        -0.9f, 0.0f, 0.85f,
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+      val quasarProc = RiftSpriteBaker.alliedShipBitmaps[4]
+      assertNotNull("Quasar procedural bitmap must exist", quasarProc)
+      assertTrue(
+        "Quasar (shipId=4) must cleanly resolve to standard procedural hull with zero .glb test override",
+        quasarProc === RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0),
       )
-      val normals = floatArrayOf(
-        0.0f, 1.0f, 0.0f,
-        -0.1f, 0.98f, -0.15f,
-        -0.1f, 0.98f, 0.15f,
-      )
-      val colors = floatArrayOf(
-        0.22f, 0.74f, 0.97f, 1.0f,
-        0.96f, 0.62f, 0.04f, 1.0f,
-        0.96f, 0.62f, 0.04f, 1.0f,
-      )
-      val posBytes = positions.size * 4 // 36
-      val nrmBytes = normals.size * 4   // 36
-      val colBytes = colors.size * 4    // 48
-      val idxRawBytes = if (useUint16Indices) 6 else 12
-      val idxOffset = posBytes + nrmBytes + colBytes // 120
-      val rawBinLen = idxOffset + idxRawBytes
-      val binLen = (rawBinLen + 3) and -4
-
-      val binBuf = java.nio.ByteBuffer.allocate(binLen).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-      for (f in positions) binBuf.putFloat(f)
-      for (f in normals) binBuf.putFloat(f)
-      for (f in colors) binBuf.putFloat(f)
-      if (useUint16Indices) {
-        binBuf.putShort(0); binBuf.putShort(1); binBuf.putShort(2)
-      } else {
-        binBuf.putInt(0); binBuf.putInt(1); binBuf.putInt(2)
-      }
-      val binBytes = binBuf.array()
-
-      val idxCompType = if (useUint16Indices) 5123 else 5125
-      val jsonStr =
-        """{"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"COLOR_0":2},"indices":3,"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1.0,1.0,1.0,1.0],"metallicFactor":0.72,"roughnessFactor":0.34}}],"buffers":[{"byteLength":$binLen}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":$posBytes},{"buffer":0,"byteOffset":$posBytes,"byteLength":$nrmBytes},{"buffer":0,"byteOffset":${posBytes + nrmBytes},"byteLength":$colBytes},{"buffer":0,"byteOffset":$idxOffset,"byteLength":$idxRawBytes}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":3,"componentType":$idxCompType,"count":3,"type":"SCALAR"}]}"""
-      val rawJsonBytes = jsonStr.toByteArray(Charsets.UTF_8)
-      val jsonLen = (rawJsonBytes.size + 3) and -4
-      val paddedJson = ByteArray(jsonLen) { idx -> if (idx < rawJsonBytes.size) rawJsonBytes[idx] else 0x20.toByte() }
-
-      val totalLen = 12 + 8 + jsonLen + 8 + binLen
-      val glb = java.nio.ByteBuffer.allocate(totalLen).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-      glb.putInt(0x46546C67) // "glTF"
-      glb.putInt(2)          // version 2
-      glb.putInt(totalLen)
-      glb.putInt(jsonLen)
-      glb.putInt(0x4E4F534A) // "JSON"
-      glb.put(paddedJson)
-      glb.putInt(binLen)
-      glb.putInt(0x004E4942) // "BIN\0"
-      glb.put(binBytes)
-      return glb.array()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
-
-    for (useU16 in booleanArrayOf(false, true)) {
-      val glbBytes = buildMinimalTriangleGlb(useUint16Indices = useU16)
-      val baked = RiftSpriteBaker.bakeGlbBytesToBitmap(glbBytes, 128)
-      assertNotNull("bakeGlbBytesToBitmap(useU16=$useU16) must return a non-null Bitmap", baked)
-      try {
-        assertEquals(128, baked!!.width)
-        assertEquals(128, baked.height)
-        val px = IntArray(128 * 128)
-        baked.getPixels(px, 0, 128, 0, 0, 128, 128)
-        val opaqueCount = px.count { ((it ushr 24) and 0xFF) > 0 }
-        assertTrue(
-          "Rasterized .glb bitmap (useU16=$useU16) must contain rendered non-transparent pixels, got $opaqueCount",
-          opaqueCount > 400,
-        )
-        assertEquals(
-          "Corner pixel of rasterized .glb bitmap must remain transparent",
-          0,
-          (baked.getPixel(0, 0) ushr 24) and 0xFF,
-        )
-      } finally {
-        baked?.recycle()
-      }
-    }
-
-    // Invalid/corrupt payloads must safely return null instead of throwing
-    assertNull("Invalid GLB bytes must return null safely", RiftSpriteBaker.bakeGlbBytesToBitmap(ByteArray(16), 128))
-    // Non-Quasar ship IDs must never invoke the Quasar .glb path
-    assertNull("Non-Quasar shipId=1 must return null from tryDecodeAndBakeGlbShipBitmap", RiftSpriteBaker.tryDecodeAndBakeGlbShipBitmap(1, 128))
   }
 
   @Test
@@ -9766,5 +9708,112 @@ class RiftAuditConsistencyTest {
       "LATEST RELEASE",
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 312 }.badgeLabel,
     )
+  }
+
+  @Test
+  fun build314_fiveSecFlip_gradualBrake_pulsarReliefLightningScale_andPurgeQuasarGlb() {
+    // 1. Version lockstep & cumulative changelog verification (BUILD #1..#314)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 314",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 314,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #313", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 313 })
+    assertTrue("Changelog must preserve Build #314", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 314 })
+    assertNotEquals(
+      "Build #313 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 313 }.badgeLabel,
+    )
+
+    // 2. 5.0s Flip cooldown & 5% maxFlux cost (blocks when Flux < 5% maxFlux, deducts 5% on success)
+    engine.anomalies.clear()
+    engine.walls.clear()
+    engine.switchLocalPlayerShip(1, forceFromHangar = true)
+    val ship = engine.localPlayer
+    ship.respawnTimer = 0f
+    ship.isInStasisBrig = false
+    ship.x = engine.arenaCenterX + 1600f
+    ship.y = engine.arenaCenterY
+    ship.inSafeZone = false
+    ship.immelmanCooldownSec = 0f
+    ship.barrelRollTimer = 0f
+    val requiredFlux = ship.maxFlux * 0.05f
+    ship.flux = requiredFlux - 1f
+    assertFalse("180-degree Flip must fail when ship.flux < 5% maxFlux", engine.triggerImmelmanFlip(ship))
+    assertEquals("Failed flip must not start cooldown", 0f, ship.immelmanCooldownSec, 0.001f)
+
+    ship.flux = ship.maxFlux
+    assertTrue("180-degree Flip must succeed with sufficient Flux", engine.triggerImmelmanFlip(ship))
+    assertEquals("Flip must set 5.0s cooldown", 5.0f, ship.immelmanCooldownSec, 0.001f)
+    assertEquals("Flip must deduct exactly 5% of maxFlux", ship.maxFlux - requiredFlux, ship.flux, 0.5f)
+
+    // 3. Gradual smooth retro-brake over ~1.1s-1.3s from cruise speed (still moving at 0.35s, halted by ~1.35s)
+    ship.vx = 480f
+    ship.vy = 0f
+    ship.immelmanCooldownSec = 0f
+    ship.barrelRollTimer = 0f
+    engine.engageManualBrake()
+    assertTrue("Manual brake must engage autoBraking", engine.autoBraking)
+    repeat(22) { engine.stepSimulation(0.016f) } // ~0.352s
+    val speedAt035s = hypot(ship.vx, ship.vy)
+    assertTrue("Gradual brake must still be gliding smoothly at 0.35s (not snapped dead), got $speedAt035s", speedAt035s in 120f..340f)
+    repeat(70) { engine.stepSimulation(0.016f) } // total ~1.47s
+    assertFalse("Gradual brake must clear autoBraking once halted", engine.autoBraking)
+    assertEquals("Gradual brake must reach 0 px/s cleanly", 0f, hypot(ship.vx, ship.vy), 0.01f)
+
+    // 4. Quasar uses standard procedural hull (zero .glb override) & Pulsar relief normal map + live overlay render cleanly
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val quasarProc = RiftSpriteBaker.alliedShipBitmaps[4]
+      assertNotNull(quasarProc)
+      assertTrue(
+        "Quasar must use standard procedural hull with zero .glb test override",
+        quasarProc === RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0),
+      )
+
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val normalSpec = RiftSpriteBaker.bakeNormalSpecMapFromAlbedo(pulsarBmp)
+      assertEquals(pulsarBmp.width, normalSpec.width)
+      assertEquals(pulsarBmp.height, normalSpec.height)
+      normalSpec.recycle()
+
+      val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(canvasBmp)
+      com.example.engine.RiftPlayfieldEntityRenderer.drawAuthoredPulsarLiveOverlay(
+        canvas = canvas,
+        baseHullBmp = pulsarBmp,
+        speedRatio = 0.95f,
+        isAfterburner = true,
+        skinStyle = 0,
+        timeSec = 1.75f,
+        alphaScale = 1f,
+      )
+      canvasBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
   }
 }

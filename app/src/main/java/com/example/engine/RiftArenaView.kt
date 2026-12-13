@@ -2355,7 +2355,8 @@ class RiftArenaView(
         )
       val halfBmp = bmp.width * 0.5f
       val decoyVisualScale = 1.25f * RiftCalibrationState.shipScale
-      val drawScale = (88f / bmp.width.toFloat()) * decoyVisualScale
+      val decoyPulsarMult = if (dc.shipId == 1) 1.38f else 1.0f
+      val drawScale = ((88f * decoyPulsarMult) / bmp.width.toFloat()) * decoyVisualScale
       val renderHeadingRad = if (hypot(dc.vx, dc.vy) > 2f) atan2(dc.vy, dc.vx) else dc.angle
       shipMatrix.reset()
       shipMatrix.postTranslate(-halfBmp, -halfBmp)
@@ -2404,7 +2405,8 @@ class RiftArenaView(
           isHitFlashing = false,
         )
       val halfEcho = echoBmp.width * 0.5f
-      val echoScale = (88f / echoBmp.width.toFloat()) * (1.25f * RiftCalibrationState.shipScale)
+      val echoPulsarMult = if (pa.shipId == 1) 1.38f else 1.0f
+      val echoScale = ((88f * echoPulsarMult) / echoBmp.width.toFloat()) * (1.25f * RiftCalibrationState.shipScale)
       val normLife = (pa.life / pa.maxLife).coerceIn(0f, 1f)
       shipMatrix.reset()
       shipMatrix.postTranslate(-halfEcho, -halfEcho)
@@ -2555,7 +2557,9 @@ class RiftArenaView(
         )
       val halfBmp = bmp.width * 0.5f
       val shipVisualScale = 1.25f * RiftCalibrationState.shipScale
-      val drawScale = (88f / bmp.width.toFloat()) * shipVisualScale
+      val pulsarPlayfieldScale = if (s.shipId == 1) 1.38f else 1.0f
+      val hullDrawSize = 88f * shipVisualScale * pulsarPlayfieldScale
+      val drawScale = hullDrawSize / bmp.width.toFloat()
       val renderHeadingRad = if (hypot(s.vx, s.vy) > 2f) atan2(s.vy, s.vx) else s.angle
       val renderHeadingDeg = renderHeadingRad * 180f / PI.toFloat()
 
@@ -2755,7 +2759,7 @@ class RiftArenaView(
           bundle = shipBundle,
           cx = s.x,
           cy = s.y,
-          drawSize = 88f * shipVisualScale,
+          drawSize = hullDrawSize,
           rotationRad = renderHeadingRad,
           paintAlpha = 255,
           rimDepth = shipAuraRec.rimLightDepth,
@@ -2772,7 +2776,30 @@ class RiftArenaView(
           colorFilter = if (cosRoll < 0f) shipBellyTintPaint.colorFilter else null,
         )
         val isAuthoredPulsar = s.shipId == 1 && !RiftSpriteBaker.lowGraphicsMode
-        if (s.shipId in 1..10 && !s.isInStasisBrig && !isAuthoredPulsar) {
+        if (isAuthoredPulsar && !s.isInStasisBrig) {
+          val liveSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
+          val liveAfterburner =
+            s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f || s.flipActiveTimerSec > 0f
+          val liveAlphaScale = if (isHubOverwatchMode) overwatchLabelAlphaFactor.coerceIn(0.45f, 1.0f) else 1.0f
+          shipMatrix.reset()
+          shipMatrix.postTranslate(-halfBmp, -halfBmp)
+          shipMatrix.postScale(drawScale, lateralScaleY)
+          shipMatrix.postSkew(0f, rollSkewY)
+          shipMatrix.postRotate(renderHeadingDeg)
+          shipMatrix.postTranslate(s.x, s.y)
+          canvas.save()
+          canvas.concat(shipMatrix)
+          RiftPlayfieldEntityRenderer.drawAuthoredPulsarLiveOverlay(
+            canvas = canvas,
+            baseHullBmp = bmp,
+            speedRatio = liveSpeedRatio,
+            isAfterburner = liveAfterburner,
+            skinStyle = resolvedSkin,
+            timeSec = tSec,
+            alphaScale = liveAlphaScale,
+          )
+          canvas.restore()
+        } else if (s.shipId in 1..10 && !s.isInStasisBrig && !isAuthoredPulsar) {
           val liveSpeedRatio = (hypot(s.vx, s.vy) / s.spec.topSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.35f)
           val liveAfterburner =
             s.afterburning || s.rocketBoostTimer > 0f || s.phaseDashTimer > 0f || s.flipActiveTimerSec > 0f

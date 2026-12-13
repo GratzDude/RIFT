@@ -848,7 +848,8 @@ class RiftGameEngine(
     const val FLIP_DURATION_SEC = 0.50f
     const val FLIP_COOLDOWN_SEC = 15.0f
     const val IMMELMAN_FLIP_DURATION_SEC = 0.42f
-    const val IMMELMAN_FLIP_COOLDOWN_SEC = 1.2f
+    const val IMMELMAN_FLIP_COOLDOWN_SEC = 5.0f
+    const val IMMELMAN_FLIP_FLUX_FRAC = 0.05f
     const val AI_PERIPHERAL_SCAN_INTERVAL_SEC = 0.20f
     const val AI_PERIPHERAL_SECTOR_COUNT = 6
     const val AI_PERIPHERAL_SECTOR_ARC_RAD = (Math.PI.toFloat() * 2f) / 6f
@@ -7177,6 +7178,9 @@ class RiftGameEngine(
     if (ship.respawnTimer > 0f || ship.isInStasisBrig || isMatchCountdownLocked()) return false
     if (isInsideSafeZone(ship.x, ship.y)) return false
     if (ship.immelmanCooldownSec > 0f || ship.barrelRollTimer > 0f) return false
+    val flipFluxCost = ship.maxFlux * IMMELMAN_FLIP_FLUX_FRAC
+    if (ship.flux < flipFluxCost) return false
+    ship.flux = (ship.flux - flipFluxCost).coerceAtLeast(0f)
     ship.angle = normalizeAngleSignedRad(ship.angle + PI.toFloat())
     ship.weaponAngle = ship.angle
     ship.barrelRollDuration = IMMELMAN_FLIP_DURATION_SEC
@@ -14652,9 +14656,9 @@ class RiftGameEngine(
           localPlayer.vy = 0f
           autoBraking = false
         } else {
-          // Progressive retro-thrust deceleration to 0 px/s over ~0.35s
-          val expDamp = kotlin.math.exp((-8.5f * dt).toDouble()).toFloat()
-          val dampedSpd = (curSpd * expDamp - 600f * dt).coerceAtLeast(0f)
+          // Gradual smooth retro-brake deceleration to 0 px/s over ~1.1s-1.3s from cruise speed
+          val expDamp = kotlin.math.exp((-1.85f * dt).toDouble()).toFloat()
+          val dampedSpd = (curSpd * expDamp - 95f * dt).coerceAtLeast(0f)
           if (dampedSpd < 6f) {
             localPlayer.vx = 0f
             localPlayer.vy = 0f

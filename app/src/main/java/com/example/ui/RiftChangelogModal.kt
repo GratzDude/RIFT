@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 313
+const val CURRENT_RIFT_BUILD_VERSION = 314
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 314,
+      versionTag = "v1.0.314 // BUILD #314",
+      releaseDate = "Dec 12, 2026",
+      headline = "5s Flip Cooldown & 5% Flux Cost, Gradual Brake, Pulsar Relief/Scale/Lightning & Quasar .GLB Purge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "180-Degree Flip Balance & Gradual Retro-Brake: Updated the 180-degree flip cooldown to 5.0 seconds with a 5% max-Flux activation cost, and tuned manual retro-braking to a smooth, gradual coast/deceleration over roughly 1.1 to 1.3 seconds from cruise speed instead of an abrupt stop.",
+          "Pulsar Topographic Shell Relief, Tighter Rift Core & Jagged Flux Lightning: Added a multi-terrace silhouette-molded tortoise-shell relief height field with panel-seam grooves to normal-map baking, tightened Pulsar's swirling Rift Core to 0.86x socket radius with a ~0.32x inner abyssal throat, and upgraded Pulsar's silhouette-clamped lightning into unmistakable jagged flux bolts and branches across its body, twin railgun prongs, and swept wings.",
+          "1.38x Pulsar Playfield Scale & Quasar .GLB Test Purge: Scaled Pulsar's live playfield visual hull size by 1.38x to match procedural ship presence while preserving uniform hitbox parity, added live playfield core and lightning overlay parity, and removed the temporary Quasar .glb test override so Quasar renders with its standard procedural hull.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 313,
       versionTag = "v1.0.313 // BUILD #313",
       releaseDate = "Dec 12, 2026",
       headline = "Quasar 3D .GLB Audit Test Compatibility & Build Version Lockstep",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "AUDIT LOCKSTEP",
       accentColorHex = "#38BDF8",
       highlights =
         listOf(

@@ -277,7 +277,7 @@ object RiftPlayfieldEntityRenderer {
   private val pulsarBoltY = FloatArray(17)
   private val pulsarSisterX = FloatArray(17)
   private val pulsarSisterY = FloatArray(17)
-  private val pulsarForkNodes = intArrayOf(4, 8, 12)
+  private val pulsarForkNodes = intArrayOf(3, 6, 9, 12)
   private val shipBevelDepthPaintIndices = intArrayOf(0, 1, 3, 5, 6, 7)
 
   private class Layer1SilhouetteMask(
@@ -1553,14 +1553,14 @@ object RiftPlayfieldEntityRenderer {
       val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
       val coreCx = baseHullBmp.width * socket.centerXFrac
       val coreCy = baseHullBmp.height * socket.centerYFrac
-      val coreR = baseHullBmp.width * socket.radiusFrac * 1.12f
+      val coreR = baseHullBmp.width * socket.radiusFrac * 0.86f
 
       canvas.save()
       canvas.concat(shipMatrix)
 
       // Recessed inner-socket ambient occlusion well underneath the swirling energy vortex
       pulsarFillPaint.color = Color.argb((198f * clampedAlphaScale).roundToInt().coerceIn(0, 225), 2, 6, 16)
-      canvas.drawCircle(coreCx, coreCy, coreR * 1.06f, pulsarFillPaint)
+      canvas.drawCircle(coreCx, coreCy, coreR * 1.02f, pulsarFillPaint)
 
       // Pass A: Normal-mapped orbital-relit Layer-2 Armor Hull
       RiftSpriteBaker.drawNormalMappedSprite(
@@ -1590,11 +1590,11 @@ object RiftPlayfieldEntityRenderer {
       }
 
       // Soft recessed inner-socket ambient occlusion collar ring framing the core well
-      pulsarStrokePaint.strokeWidth = (coreR * 0.18f).coerceAtLeast(1.4f)
+      pulsarStrokePaint.strokeWidth = (coreR * 0.16f).coerceAtLeast(1.2f)
       pulsarStrokePaint.color = Color.argb((156f * clampedAlphaScale).roundToInt().coerceIn(0, 185), 2, 6, 18)
-      canvas.drawCircle(coreCx, coreCy, coreR * 0.98f, pulsarStrokePaint)
+      canvas.drawCircle(coreCx, coreCy, coreR * 0.96f, pulsarStrokePaint)
 
-      // Pass B1: Pixel-exact swirling volumetric Rift Core vortex locked inside the hollow armor socket
+      // Pass B1: Tightened pixel-exact swirling volumetric Rift Core vortex locked inside the containment ring
       RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
         canvas = canvas,
         cx = coreCx,
@@ -1606,7 +1606,7 @@ object RiftPlayfieldEntityRenderer {
         burnEnergy = burnEnergy,
       )
 
-      // Pass B2: Socket-anchored Overwatch-style jagged lightning clamped strictly inside Layer-1 silhouette bounds
+      // Pass B2: Socket-anchored jagged flux-energy lightning clamped strictly inside Layer-1 silhouette bounds
       val silhouetteMask = getOrBuildLayer1SilhouetteMask(baseHullBmp)
       drawPulsarProceduralRailLightning(
         canvas = canvas,
@@ -1703,8 +1703,61 @@ object RiftPlayfieldEntityRenderer {
   }
 
   /**
-   * Populates [pulsarBoltOffsets] with 17 midpoint-displaced perpendicular offsets (`16` segments,
-   * recursive steps `8, 4, 2, 1`, `amp *= 0.54f`, pinned endpoints `[0] = 0f`, `[16] = 0f`).
+   * Renders Pulsar's tightened swirling Rift Core and silhouette-clamped jagged flux-energy
+   * lightning directly in bitmap-local space (`0..baseHullBmp.width`) for live playfield parity.
+   */
+  fun drawAuthoredPulsarLiveOverlay(
+    canvas: Canvas,
+    baseHullBmp: Bitmap,
+    speedRatio: Float,
+    isAfterburner: Boolean,
+    skinStyle: Int,
+    timeSec: Float,
+    alphaScale: Float = 1f,
+  ) {
+    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
+    if (baseHullBmp.isRecycled || baseHullBmp.width < 8 || clampedAlpha <= 0.02f) return
+    val halfBmp = baseHullBmp.width * 0.5f
+    val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+    val coreCx = baseHullBmp.width * socket.centerXFrac
+    val coreCy = baseHullBmp.height * socket.centerYFrac
+    val coreR = baseHullBmp.width * socket.radiusFrac * 0.86f
+    val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
+
+    pulsarStrokePaint.strokeWidth = (coreR * 0.16f).coerceAtLeast(1.2f)
+    pulsarStrokePaint.color = Color.argb((148f * clampedAlpha).roundToInt().coerceIn(0, 180), 2, 6, 18)
+    canvas.drawCircle(coreCx, coreCy, coreR * 0.96f, pulsarStrokePaint)
+
+    RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+      canvas = canvas,
+      cx = coreCx,
+      cy = coreCy,
+      coreRadius = coreR,
+      timeSec = timeSec,
+      skinStyle = skinStyle,
+      alphaScale = clampedAlpha,
+      burnEnergy = burnEnergy,
+    )
+
+    val silhouetteMask = getOrBuildLayer1SilhouetteMask(baseHullBmp)
+    drawPulsarProceduralRailLightning(
+      canvas = canvas,
+      halfBmp = halfBmp,
+      coreCx = coreCx,
+      coreCy = coreCy,
+      coreR = coreR,
+      timeSec = timeSec,
+      skinStyle = skinStyle,
+      burnEnergy = burnEnergy,
+      alphaScale = clampedAlpha,
+      silhouetteMask = silhouetteMask,
+    )
+  }
+
+  /**
+   * Populates [pulsarBoltOffsets] with 17 sharply kinked midpoint-displaced perpendicular offsets
+   * (`16` segments, recursive steps `8, 4, 2, 1`, `amp *= 0.58f`, alternating sign-biased zig-zag
+   * kinks, pinned endpoints `[0] = 0f`, `[16] = 0f`) so bolts read unmistakably as jagged lightning.
    */
   private fun fillPulsarMidpointOffsets(
     maxJitter: Float,
@@ -1722,10 +1775,21 @@ object RiftPlayfieldEntityRenderer {
       while (i < 16) {
         val mid = i + step
         val avg = (pulsarBoltOffsets[i] + pulsarBoltOffsets[i + step * 2]) * 0.5f
-        pulsarBoltOffsets[mid] = avg + pulsarBoltNoise(mid * 31 + step * 17 + strandSalt, seed, jitterTick) * amp
+        val rawNoise = pulsarBoltNoise(mid * 31 + step * 17 + strandSalt, seed, jitterTick)
+        // Bias micro-steps into crisp alternating zig-zag kinks so bolts never flatten into straight lines
+        val kinkSign = if (((mid / step) + jitterTick + strandSalt) and 1 == 0) 1f else -1f
+        val shapedNoise =
+          if (step <= 2) {
+            val mag = 0.42f + 0.58f * abs(rawNoise)
+            kinkSign * mag
+          } else {
+            val mag = 0.28f + 0.72f * abs(rawNoise)
+            if (rawNoise >= 0f) mag else -mag
+          }
+        pulsarBoltOffsets[mid] = avg + shapedNoise * amp
         i += step * 2
       }
-      amp *= 0.54f
+      amp *= 0.58f
       step /= 2
     }
     pulsarBoltOffsets[0] = 0f
@@ -1959,14 +2023,14 @@ object RiftPlayfieldEntityRenderer {
     val perpX = -dirY
     val perpY = dirX
 
-    val maxJitter = halfBmp * (0.026f + 0.012f * clampedBurn)
-    val haloStroke = (halfBmp * (0.014f + 0.004f * clampedBurn)).coerceAtLeast(1.4f)
-    val midStroke = (halfBmp * (0.0075f + 0.0025f * clampedBurn)).coerceAtLeast(0.85f)
-    val coreStroke = (halfBmp * 0.004f).coerceAtLeast(0.55f)
+    val maxJitter = halfBmp * (0.068f + 0.028f * clampedBurn)
+    val haloStroke = (halfBmp * (0.015f + 0.005f * clampedBurn)).coerceAtLeast(1.4f)
+    val midStroke = (halfBmp * (0.0080f + 0.0028f * clampedBurn)).coerceAtLeast(0.90f)
+    val coreStroke = (halfBmp * 0.0042f).coerceAtLeast(0.55f)
 
-    val haloAlphaFrac = ((0.18f + 0.16f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.03f, 0.36f)
-    val midAlphaFrac = ((0.72f + 0.20f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.10f, 0.94f)
-    val coreAlphaFrac = ((0.88f + 0.10f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.16f, 0.98f)
+    val haloAlphaFrac = ((0.18f + 0.16f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.04f, 0.36f)
+    val midAlphaFrac = ((0.76f + 0.20f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.14f, 0.96f)
+    val coreAlphaFrac = ((0.90f + 0.09f * clampedBurn) * intensity * clampedAlpha).coerceIn(0.20f, 0.99f)
 
     val outR = Color.red(outerColor)
     val outG = Color.green(outerColor)
@@ -2021,7 +2085,7 @@ object RiftPlayfieldEntityRenderer {
       canvas.drawLine(pulsarBoltX[s - 1], pulsarBoltY[s - 1], pulsarBoltX[s], pulsarBoltY[s], pulsarStrokePaint)
     }
 
-    // 2. Delicate intertwined sister filament (NO outer marker stroke — crisp filament + razor core only)
+    // 2. Crisp intertwined sister filament (NO outer marker stroke — crisp filament + razor core only)
     resolvePulsarBoltStrand(
       sx = sx,
       sy = sy,
@@ -2033,7 +2097,7 @@ object RiftPlayfieldEntityRenderer {
       perpY = perpY,
       conduitLen = len,
       maxJitter = maxJitter,
-      jitterScale = 0.62f,
+      jitterScale = 0.72f,
       strandSalt = 97,
       seed = seed,
       jitterTick = jitterTick,
@@ -2044,49 +2108,54 @@ object RiftPlayfieldEntityRenderer {
     )
 
     pulsarStrokePaint.strokeWidth = (midStroke * 0.68f).coerceAtLeast(0.65f)
-    pulsarStrokePaint.color = Color.argb((midAlphaFrac * 0.58f * 255f).roundToInt().coerceIn(0, 255), sisR, sisG, sisB)
+    pulsarStrokePaint.color = Color.argb((midAlphaFrac * 0.62f * 255f).roundToInt().coerceIn(0, 255), sisR, sisG, sisB)
     for (s in 1..16) {
       canvas.drawLine(pulsarSisterX[s - 1], pulsarSisterY[s - 1], pulsarSisterX[s], pulsarSisterY[s], pulsarStrokePaint)
     }
 
     pulsarStrokePaint.strokeWidth = (coreStroke * 0.68f).coerceAtLeast(0.45f)
-    pulsarStrokePaint.color = Color.argb((coreAlphaFrac * 0.62f * 255f).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
+    pulsarStrokePaint.color = Color.argb((coreAlphaFrac * 0.66f * 255f).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
     for (s in 1..16) {
       canvas.drawLine(pulsarSisterX[s - 1], pulsarSisterY[s - 1], pulsarSisterX[s], pulsarSisterY[s], pulsarStrokePaint)
     }
 
-    // 3. Fine 3-segment jagged diagonal forks branching off nodes 4, 8, 12 (clamped inside Layer-1 bounds)
-    val forkMidStroke = (midStroke * 0.72f).coerceAtLeast(0.65f)
-    val forkCoreStroke = (coreStroke * 0.72f).coerceAtLeast(0.45f)
-    val forkReachScale = 0.64f + 0.46f * clampedBurn
-    val forkMidAlpha = (0.72f * intensity * clampedAlpha).coerceIn(0.08f, 0.88f)
-    val forkCoreAlpha = (0.88f * intensity * clampedAlpha).coerceIn(0.12f, 0.95f)
+    // 3. Sharp 3-segment jagged diagonal forks branching off nodes 3, 6, 9, 12 (+ secondary Burn twigs), clamped inside Layer-1 bounds
+    val forkMidStroke = (midStroke * 0.74f).coerceAtLeast(0.68f)
+    val forkCoreStroke = (coreStroke * 0.74f).coerceAtLeast(0.48f)
+    val forkReachScale = 0.74f + 0.52f * clampedBurn
+    val forkMidAlpha = (0.76f * intensity * clampedAlpha).coerceIn(0.10f, 0.92f)
+    val forkCoreAlpha = (0.90f * intensity * clampedAlpha).coerceIn(0.16f, 0.96f)
 
     for (nodeIdx in pulsarForkNodes) {
-      // At low cruise energy, gently thin forks so they crackle selectively instead of crowding the armor
+      // At cruise energy, forks dance selectively across nodes; during Burn all nodes crackle outward
       val forkGate = pulsarBoltNoise(nodeIdx * 47 + 19, seed, jitterTick)
-      if (clampedBurn < 0.45f && forkGate < -0.15f) continue
+      if (clampedBurn < 0.40f && forkGate < -0.25f) continue
 
       val baseX = pulsarBoltX[nodeIdx]
       val baseY = pulsarBoltY[nodeIdx]
-      val dirFwd = if (pulsarBoltNoise(nodeIdx * 71 + 3, seed, jitterTick) >= -0.35f) 1f else -1f
+      val dirFwd = if (pulsarBoltNoise(nodeIdx * 71 + 3, seed, jitterTick) >= -0.30f) 1f else -1f
       val dirSide = if (pulsarBoltNoise(nodeIdx * 89 + 7, seed, jitterTick) >= 0f) 1f else -1f
-      val fwdReach = len * (0.12f * forkReachScale) * dirFwd
-      val sideReach = halfBmp * (0.072f * forkReachScale) * dirSide
+      val fwdReach = len * (0.16f * forkReachScale) * dirFwd
+      val sideReach = halfBmp * (0.115f * forkReachScale) * dirSide
 
       var prevX = baseX
       var prevY = baseY
+      var twigOriginX = baseX
+      var twigOriginY = baseY
+      var hasTwigOrigin = false
       for (segIdx in 1..3) {
         val ft = segIdx / 3f
-        val fwdJit = pulsarBoltNoise(nodeIdx * 101 + segIdx * 29, seed, jitterTick) * len * 0.024f
-        val sideJit = pulsarBoltNoise(nodeIdx * 131 + segIdx * 43, seed, jitterTick) * halfBmp * 0.020f
+        val zigzag = if (segIdx and 1 == 1) 1f else -1f
+        val fwdJit = pulsarBoltNoise(nodeIdx * 101 + segIdx * 29, seed, jitterTick) * len * 0.036f
+        val sideJit =
+          (pulsarBoltNoise(nodeIdx * 131 + segIdx * 43, seed, jitterTick) * 0.55f + zigzag * 0.45f) * halfBmp * 0.038f
         val candX = baseX + dirX * (fwdReach * ft + fwdJit) + perpX * (sideReach * ft + sideJit)
         val candY = baseY + dirY * (fwdReach * ft + fwdJit) + perpY * (sideReach * ft + sideJit)
         val clampedFork = clampPointToLayer1Silhouette(candX, candY, prevX, prevY, halfBmp, silhouetteMask)
         val nextX = unpackPointX(clampedFork)
         val nextY = unpackPointY(clampedFork)
         if (hypot(nextX - prevX, nextY - prevY) < 0.6f) break
-        val decay = 1.0f - (segIdx - 1) * 0.22f
+        val decay = 1.0f - (segIdx - 1) * 0.20f
 
         pulsarStrokePaint.strokeWidth = forkMidStroke * decay
         pulsarStrokePaint.color = Color.argb((forkMidAlpha * decay * 255f).roundToInt().coerceIn(0, 255), sisR, sisG, sisB)
@@ -2096,17 +2165,39 @@ object RiftPlayfieldEntityRenderer {
         pulsarStrokePaint.color = Color.argb((forkCoreAlpha * decay * 255f).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
         canvas.drawLine(prevX, prevY, nextX, nextY, pulsarStrokePaint)
 
+        if (segIdx == 2) {
+          twigOriginX = nextX
+          twigOriginY = nextY
+          hasTwigOrigin = true
+        }
         prevX = nextX
         prevY = nextY
+      }
+
+      // Secondary Burn twig branching sharply off mid-fork for unmistakable crackling energy
+      if (hasTwigOrigin && clampedBurn > 0.32f) {
+        val twigSide = -dirSide
+        val tCandX = twigOriginX + dirX * (len * 0.065f * dirFwd) + perpX * (halfBmp * 0.062f * twigSide)
+        val tCandY = twigOriginY + dirY * (len * 0.065f * dirFwd) + perpY * (halfBmp * 0.062f * twigSide)
+        val clampedTwig = clampPointToLayer1Silhouette(tCandX, tCandY, twigOriginX, twigOriginY, halfBmp, silhouetteMask)
+        val tx = unpackPointX(clampedTwig)
+        val ty = unpackPointY(clampedTwig)
+        if (hypot(tx - twigOriginX, ty - twigOriginY) >= 0.8f) {
+          pulsarStrokePaint.strokeWidth = forkMidStroke * 0.56f
+          pulsarStrokePaint.color = Color.argb((forkMidAlpha * 0.65f * 255f).roundToInt().coerceIn(0, 255), midR, midG, midB)
+          canvas.drawLine(twigOriginX, twigOriginY, tx, ty, pulsarStrokePaint)
+          pulsarStrokePaint.strokeWidth = forkCoreStroke * 0.56f
+          pulsarStrokePaint.color = Color.argb((forkCoreAlpha * 0.70f * 255f).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
+          canvas.drawLine(twigOriginX, twigOriginY, tx, ty, pulsarStrokePaint)
+        }
       }
     }
   }
 
   /**
-   * Renders zero-allocation Overwatch-ring 16-step midpoint-displaced jagged electric lightning
-   * with crisp filaments and 3-segment diagonal forks surging along Pulsar's upper/lower forward
-   * railgun prongs and swept port/starboard wing conduits, strictly clamped inside Layer-1 bounds.
-   * Pulses calmly in alternating waves at cruise and surges brighter across all 4 conduits during Burn.
+   * Renders zero-allocation jagged flux-energy lightning bolts and branches coursing outward from
+   * Pulsar's Rift Core into its twin forward railgun prongs, swept port/starboard wings, and mid-aft
+   * hull body, strictly clamped inside Layer-1 bounds and surging brighter during Burn / Afterburner.
    */
   private fun drawPulsarProceduralRailLightning(
     canvas: Canvas,
@@ -2167,24 +2258,24 @@ object RiftPlayfieldEntityRenderer {
       }
     }
 
-    val jitterTick = (timeSec * (14f + 8f * clampedBurn)).toInt()
-    val waveOmega = 2.65f + 1.15f * clampedBurn
+    val jitterTick = (timeSec * (16f + 10f * clampedBurn)).toInt()
+    val waveOmega = 2.85f + 1.35f * clampedBurn
 
-    // 1. Twin forward railgun prongs anchored on the exact core socket rim (coreCx + coreR * 0.95f -> halfBmp * 1.76f)
-    val railStartX = coreCx + coreR * 0.95f
-    val railTipX = halfBmp * 1.76f
+    // 1. Twin forward railgun prongs anchored on the core socket rim (coreCx + coreR * 0.90f -> halfBmp * 1.78f)
+    val railStartX = coreCx + coreR * 0.90f
+    val railTipX = halfBmp * 1.78f
     for (sideIdx in 0..1) {
       val side = if (sideIdx == 0) -1f else 1f
       val wave = 0.5f + 0.5f * sin(timeSec * waveOmega + sideIdx * PI.toFloat())
-      val cruiseIntensity = ((wave - 0.18f) / 0.82f).coerceIn(0f, 1f) * 0.68f
-      val burnIntensity = 0.72f + 0.28f * wave
+      val cruiseIntensity = 0.24f + ((wave - 0.12f) / 0.88f).coerceIn(0f, 1f) * 0.52f
+      val burnIntensity = 0.78f + 0.22f * wave
       val intensity = cruiseIntensity + (burnIntensity - cruiseIntensity) * clampedBurn
-      val reach = (0.74f + 0.16f * wave + 0.12f * clampedBurn).coerceIn(0.65f, 1.0f)
+      val reach = (0.76f + 0.14f * wave + 0.10f * clampedBurn).coerceIn(0.68f, 1.0f)
 
-      val sx = coreCx + coreR * 0.92f
-      val sy = coreCy + side * coreR * 0.65f
+      val sx = coreCx + coreR * 0.88f
+      val sy = coreCy + side * coreR * 0.62f
       val ex = railStartX + (railTipX - railStartX) * reach
-      val ey = coreCy + side * (coreR * 0.66f + halfBmp * 0.045f * reach)
+      val ey = coreCy + side * (coreR * 0.64f + halfBmp * 0.048f * reach)
 
       drawPulsarConduitBolt(
         canvas = canvas,
@@ -2212,15 +2303,15 @@ object RiftPlayfieldEntityRenderer {
     for (sideIdx in 0..1) {
       val side = if (sideIdx == 0) -1f else 1f
       val wave = 0.5f + 0.5f * sin(timeSec * (waveOmega * 0.92f) + 1.57f + sideIdx * PI.toFloat())
-      val cruiseIntensity = ((wave - 0.22f) / 0.78f).coerceIn(0f, 1f) * 0.62f
-      val burnIntensity = 0.68f + 0.32f * wave
+      val cruiseIntensity = 0.22f + ((wave - 0.15f) / 0.85f).coerceIn(0f, 1f) * 0.48f
+      val burnIntensity = 0.74f + 0.26f * wave
       val intensity = cruiseIntensity + (burnIntensity - cruiseIntensity) * clampedBurn
-      val reach = (0.70f + 0.18f * wave + 0.12f * clampedBurn).coerceIn(0.62f, 1.0f)
+      val reach = (0.74f + 0.16f * wave + 0.10f * clampedBurn).coerceIn(0.66f, 1.0f)
 
       val wx0 = wingStartX
-      val wy0 = coreCy + side * coreR * 0.92f
+      val wy0 = coreCy + side * coreR * 0.88f
       val wx1 = wingStartX + (wingTipX - wingStartX) * reach
-      val wy1 = wy0 + side * (halfBmp * 0.46f * reach)
+      val wy1 = wy0 + side * (halfBmp * 0.48f * reach)
 
       drawPulsarConduitBolt(
         canvas = canvas,
@@ -2229,6 +2320,40 @@ object RiftPlayfieldEntityRenderer {
         ex = wx1,
         ey = wy1,
         seed = 233 + sideIdx * 67,
+        jitterTick = jitterTick,
+        intensity = intensity,
+        clampedBurn = clampedBurn,
+        clampedAlpha = clampedAlpha,
+        halfBmp = halfBmp,
+        outerColor = outerColor,
+        midColor = midColor,
+        sisterMidColor = sisterMidColor,
+        coreColor = coreColor,
+        silhouetteMask = silhouetteMask,
+      )
+    }
+
+    // 3. Central body & aft hull flux arcs coursing from the Rift Core back into Pulsar's armored chassis flanks
+    for (sideIdx in 0..1) {
+      val side = if (sideIdx == 0) -1f else 1f
+      val wave = 0.5f + 0.5f * sin(timeSec * (waveOmega * 1.08f) + 0.78f + sideIdx * PI.toFloat())
+      val cruiseIntensity = 0.18f + ((wave - 0.20f) / 0.80f).coerceIn(0f, 1f) * 0.44f
+      val burnIntensity = 0.70f + 0.30f * wave
+      val intensity = cruiseIntensity + (burnIntensity - cruiseIntensity) * clampedBurn
+      val reach = (0.72f + 0.16f * wave + 0.12f * clampedBurn).coerceIn(0.64f, 1.0f)
+
+      val bx0 = coreCx - coreR * 0.68f
+      val by0 = coreCy + side * coreR * 0.54f
+      val bx1 = bx0 - halfBmp * (0.34f * reach)
+      val by1 = by0 + side * (halfBmp * 0.24f * reach)
+
+      drawPulsarConduitBolt(
+        canvas = canvas,
+        sx = bx0,
+        sy = by0,
+        ex = bx1,
+        ey = by1,
+        seed = 389 + sideIdx * 79,
         jitterTick = jitterTick,
         intensity = intensity,
         clampedBurn = clampedBurn,
