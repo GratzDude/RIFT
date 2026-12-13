@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 314
+const val CURRENT_RIFT_BUILD_VERSION = 315
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 315,
+      versionTag = "v1.0.315 // BUILD #315",
+      releaseDate = "Dec 12, 2026",
+      headline = "Deterministic Siege Re-Tap Detonation Audit Test & Build Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Isolated Quasar Siege Air-Burst Audit Test: Hardened the Build #239 Siege Warhead launch, 0.22-second minimum flight guard, and mid-air re-tap detonation test by clearing interfering bots, decoys, anomalies, and obstacles while resetting Quasar's timers and tracking the launched Siege warhead cleanly through detonation.",
+          "Version Lockstep & Cumulative Changelog Sync: Advanced versionCode 315, versionName 1.0.315, and CURRENT_RIFT_BUILD_VERSION in 1:1 lockstep while preserving all historical build notes from Build #1 onward.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 314,
       versionTag = "v1.0.314 // BUILD #314",
       releaseDate = "Dec 12, 2026",
       headline = "5s Flip Cooldown & 5% Flux Cost, Gradual Brake, Pulsar Relief/Scale/Lightning & Quasar .GLB Purge",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PULSAR & BALANCE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

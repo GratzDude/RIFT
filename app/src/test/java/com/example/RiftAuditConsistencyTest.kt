@@ -4466,8 +4466,16 @@ class RiftAuditConsistencyTest {
     assertEquals("Gradual Retro-Brake must zero vy cleanly within ~1.4s", 0f, quasar.vy, 0.01f)
     assertFalse("Progressive Retro-Brake must clear autoBraking once halted", testEngine.autoBraking)
 
+    testEngine.ships.retainAll { it === quasar }
+    testEngine.decoys.clear()
     testEngine.walls.clear()
+    testEngine.anomalies.clear()
     testEngine.bombs.clear()
+    testEngine.isBombCancelActive = false
+    quasar.respawnTimer = 0f
+    quasar.isInStasisBrig = false
+    quasar.empTimer = 0f
+    quasar.inSafeZone = false
     quasar.x = testEngine.arenaCenterX + 1000f
     quasar.y = testEngine.arenaCenterY
     quasar.vx = 0f
@@ -4476,13 +4484,18 @@ class RiftAuditConsistencyTest {
     quasar.bombTimer = 0f
     testEngine.fireSecondaryBomb(quasar, 0f)
     assertEquals("Siege Warhead must launch", 1, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
+    val launchedSiege = testEngine.bombs.single { it.ownerId == quasar.id && it.type == "SIEGE" }
     // Immediate re-tap (< 0.22s flightAgeSec) must NOT detonate airborne Siege bomb
     testEngine.fireSecondaryBomb(quasar, 0f)
     assertEquals("0.22s guard must block immediate Siege air-burst", 1, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
-    // After advancing >= 0.25s, re-tap detonates cleanly
+    assertTrue("Launched Siege bomb must remain airborne during <0.22s guard", testEngine.bombs.any { it === launchedSiege })
+    // After advancing ~0.30s (>= 0.22s flight time), re-tap detonates that airborne Siege bomb cleanly
     repeat(15) { testEngine.stepSimulation(0.02f) }
+    assertTrue("Siege bomb must stay tracked in flight before manual re-tap", testEngine.bombs.any { it === launchedSiege })
+    assertTrue("Siege bomb flightAgeSec must reach >= 0.22s", launchedSiege.flightAgeSec >= 0.22f)
     testEngine.fireSecondaryBomb(quasar, 0f)
-    assertEquals("Siege Warhead must detonate after >= 0.22s flight time", 0, testEngine.bombs.count { it.ownerId == quasar.id && it.type == "SIEGE" })
+    assertTrue("Re-tap after >= 0.22s flight time must detonate launched Siege Warhead", testEngine.bombs.none { it === launchedSiege })
+    assertTrue("No active Siege Warhead should remain after detonation", testEngine.bombs.none { it.type == "SIEGE" })
 
     // 3. Consciousness & Tactical Flow Bot AI: lane roles, spotlight focus lock & 0.45s stall unstick
     testEngine.deployToRankedMode(RankedGameMode.FRACTURE, teamSizeBracket = 5)
@@ -9815,5 +9828,36 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
+  }
+
+  @Test
+  fun build315_siegeRetapGuardIsolation_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 315",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 315,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #314", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 314 })
+    assertTrue("Changelog must preserve Build #315", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 315 })
+    assertNotEquals(
+      "Build #314 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 314 }.badgeLabel,
+    )
   }
 }
