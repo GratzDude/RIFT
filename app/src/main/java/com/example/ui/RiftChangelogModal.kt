@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 320
+const val CURRENT_RIFT_BUILD_VERSION = 321
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 321,
+      versionTag = "v1.0.321 // BUILD #321",
+      releaseDate = "Dec 13, 2026",
+      headline = "3-Layer Authored Ship Rendering for Quasar & Orion (Slugs & Layer 3 Core Sync)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Expanded 3-Layer Authored Ship Pipeline to Pulsar, Quasar & Orion: Generalized the Layer 1 outline, Layer 2 sculpted armor, Layer 3 core/conduit glow, and core socket caches across ship IDs 1 (Pulsar), 4 (Quasar), and 5 (Orion) using canonical slug lookups and a composite Long-keyed Layer 3 glow cache with clean skin tinting across Skins 1-5.",
+          "Unified Playfield 3-Layer Rendering & Burn-Only Layer 3 Surge: Generalized authored Layer 3 rendering and live overlays in the playfield entity renderer so Quasar and Orion share Pulsar's calm normal-mapped Layer 1+2 relief, Burn-only Layer 3 brightness surge, and automatic procedural thruster suppression whenever their authored 3-layer assets are active.",
+          "Zero-Regression Compatibility & Clean Procedural Fallback: Preserved backwards-compatible Pulsar wrappers and O(1) resource presence checks so hulls seamlessly fall back to procedural rendering and live rear thrusters in Low Graphics mode or whenever authored drawables are not yet unpacked.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 320,
       versionTag = "v1.0.320 // BUILD #320",
       releaseDate = "Dec 13, 2026",
       headline = "Top-Left Active Rifts Trigger, Clean Hangar Stage, Compact Stat Compare & Quasar Layer Support",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR & QUASAR",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

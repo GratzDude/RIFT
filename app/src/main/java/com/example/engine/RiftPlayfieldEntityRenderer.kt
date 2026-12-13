@@ -275,6 +275,7 @@ object RiftPlayfieldEntityRenderer {
       xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
   private val shipBevelDepthPaintIndices = intArrayOf(0, 1, 3, 5, 6, 7)
+  private val AUTHORED_3LAYER_SHIP_IDS = intArrayOf(1, 4, 5)
 
   private val stasisContainmentShaderPool: Array<Any?> =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -1517,11 +1518,11 @@ object RiftPlayfieldEntityRenderer {
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
     } else if (hasAuthoredArmorLayer) {
-      // Clean Static 3-Layer Authored Pulsar Render inside exact shared transform:
+      // Clean Static 3-Layer Authored Ship Render (Pulsar 1, Quasar 4, Orion 5) inside exact shared transform:
       // Layer 1 + Layer 2: Calm normal-mapped outline & armor relief (light1Intensity = 0.24f, light2Intensity = 0.14f)
-      // Layer 3: Original static Layer-3 core/accent glow, brightened strictly during Burn / Afterburner
+      // Layer 3: Original static Layer-3 core/conduit glow, brightened strictly during Burn / Afterburner
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
-      val pulsarBundle =
+      val authoredBundle =
         RiftSpriteBaker.getShipRelightBundle(
           shipId = shipId,
           isAllied = true,
@@ -1533,15 +1534,16 @@ object RiftPlayfieldEntityRenderer {
 
       RiftSpriteBaker.drawNormalMappedBitmapLocal(
         canvas = canvas,
-        bundle = pulsarBundle,
+        bundle = authoredBundle,
         paintAlpha = alphaInt.coerceIn(0, 255),
         rimDepth = 1.0f,
         light1Intensity = 0.24f,
         light2Intensity = 0.14f,
       )
 
-      drawAuthoredPulsarLayer3(
+      drawAuthoredShipLayer3(
         canvas = canvas,
+        shipId = shipId,
         skinStyle = skinStyleOverride,
         isAfterburner = isAfterburner,
         speedRatio = speedRatio,
@@ -1657,12 +1659,14 @@ object RiftPlayfieldEntityRenderer {
   }
 
   /**
-   * Renders Pulsar's original static Layer-3 core & accent glow bitmap in bitmap-local space
-   * (`0..256`), and strictly when `isAfterburner == true`, layers a smooth non-strobing Burn
-   * brightness boost exclusively on Layer 3 with zero per-frame allocations.
+   * Renders the static Layer-3 core & conduit glow bitmap for locked 3-layer authored hulls
+   * (`1` Pulsar, `4` Quasar, `5` Orion) in bitmap-local space (`0..256`), and strictly when
+   * `isAfterburner == true`, layers a smooth non-strobing Burn brightness boost exclusively on
+   * Layer 3 with zero per-frame allocations.
    */
-  private fun drawAuthoredPulsarLayer3(
+  fun drawAuthoredShipLayer3(
     canvas: Canvas,
+    shipId: Int,
     skinStyle: Int,
     isAfterburner: Boolean,
     speedRatio: Float,
@@ -1671,7 +1675,7 @@ object RiftPlayfieldEntityRenderer {
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (clampedAlpha <= 0.02f) return
-    val layer3Bmp = RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skinStyle) ?: return
+    val layer3Bmp = RiftSpriteBaker.getAuthoredShipLayer3GlowBitmap(shipId, skinStyle) ?: return
     if (layer3Bmp.isRecycled) return
 
     // Static Layer 3 at calm resting contrast
@@ -1695,12 +1699,33 @@ object RiftPlayfieldEntityRenderer {
     }
   }
 
+  /** Compatibility wrapper delegating to [drawAuthoredShipLayer3] for Pulsar (`shipId == 1`). */
+  fun drawAuthoredPulsarLayer3(
+    canvas: Canvas,
+    skinStyle: Int,
+    isAfterburner: Boolean,
+    speedRatio: Float,
+    timeSec: Float,
+    alphaScale: Float = 1f,
+  ) {
+    drawAuthoredShipLayer3(
+      canvas = canvas,
+      shipId = 1,
+      skinStyle = skinStyle,
+      isAfterburner = isAfterburner,
+      speedRatio = speedRatio,
+      timeSec = timeSec,
+      alphaScale = alphaScale,
+    )
+  }
+
   /**
-   * Renders Pulsar's static Layer-3 core/accent glow and Burn-only Layer-3 brightness surge directly
+   * Renders the static Layer-3 core/conduit glow and Burn-only Layer-3 brightness surge directly
    * in bitmap-local space (`0..baseHullBmp.width`) for live playfield parity with [drawShipWithShadow].
    */
-  fun drawAuthoredPulsarLiveOverlay(
+  fun drawAuthoredShipLiveOverlay(
     canvas: Canvas,
+    shipId: Int = 1,
     baseHullBmp: Bitmap,
     speedRatio: Float,
     isAfterburner: Boolean,
@@ -1710,13 +1735,36 @@ object RiftPlayfieldEntityRenderer {
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (baseHullBmp.isRecycled || baseHullBmp.width < 8 || clampedAlpha <= 0.02f) return
-    drawAuthoredPulsarLayer3(
+    drawAuthoredShipLayer3(
       canvas = canvas,
+      shipId = shipId,
       skinStyle = skinStyle,
       isAfterburner = isAfterburner,
       speedRatio = speedRatio,
       timeSec = timeSec,
       alphaScale = clampedAlpha,
+    )
+  }
+
+  /** Compatibility wrapper delegating to [drawAuthoredShipLiveOverlay] for Pulsar (`shipId == 1`). */
+  fun drawAuthoredPulsarLiveOverlay(
+    canvas: Canvas,
+    baseHullBmp: Bitmap,
+    speedRatio: Float,
+    isAfterburner: Boolean,
+    skinStyle: Int,
+    timeSec: Float,
+    alphaScale: Float = 1f,
+  ) {
+    drawAuthoredShipLiveOverlay(
+      canvas = canvas,
+      shipId = 1,
+      baseHullBmp = baseHullBmp,
+      speedRatio = speedRatio,
+      isAfterburner = isAfterburner,
+      skinStyle = skinStyle,
+      timeSec = timeSec,
+      alphaScale = alphaScale,
     )
   }
 
@@ -1835,11 +1883,12 @@ object RiftPlayfieldEntityRenderer {
    *    Rift Core with zero lines, crossbars, or opaque circles drawn over the core, nose, or wings
    */
   /**
-   * Returns `true` when [shipId] is currently rendered using an authored bitmap sprite rather than
-   * the procedural hull renderer (currently Pulsar in High Graphics mode).
+   * Returns `true` when [shipId] is currently rendered using an authored 3-layer bitmap sprite rather than
+   * the procedural hull renderer (Pulsar `1`, Quasar `4`, and Orion `5` in High Graphics mode whenever
+   * their authored 3-layer assets are active).
    */
   fun isAuthoredShipSpriteActive(shipId: Int, lowGraphics: Boolean): Boolean =
-    shipId == 1 && !lowGraphics
+    !lowGraphics && shipId in AUTHORED_3LAYER_SHIP_IDS && RiftSpriteBaker.hasAuthoredShipAssets(shipId)
 
   fun drawShipLiveHullFx(
     canvas: Canvas,
