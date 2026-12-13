@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 308
+const val CURRENT_RIFT_BUILD_VERSION = 309
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 309,
+      versionTag = "v1.0.309 // BUILD #309",
+      releaseDate = "Dec 12, 2026",
+      headline = "Calm Hull & Core Brightness + Overwatch-Style Midpoint-Displaced Jagged Lightning on Pulsar",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Rich, Non-Glaring Armor Relighting & Deep Abyssal Core: Tuned down authored hull normal-map bevels, specular intensity, orbital key/fill lighting, and central swirling Rift Core glow so Pulsar's dark gunmetal seams and color-separated plates stay crisp without white/pink glare.",
+          "Overwatch-Ring 16-Step Midpoint-Displaced Jagged Lightning on Pulsar: Replaced smooth rail curves with a zero-allocation 16-segment midpoint-displaced bolt solver featuring 3-pass outer sheath, electric body, and white-ice core strokes, intertwined sister strands, and 3-segment diagonal forks across Pulsar's twin railgun prongs and swept wings.",
+          "Calm Alternating Cruise Waves vs. Full Burn Surge: Kept rail and wing arcs crackling calmly in alternating pulses at cruise while surging brighter with fuller fork reach across all four conduits whenever Burn / Afterburner engages.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 308,
       versionTag = "v1.0.308 // BUILD #308",
       releaseDate = "Dec 12, 2026",
       headline = "Purge Layer 3, Procedural Swirling Core + Burn-Reactive Rail Lightning & Consistent Top Hint",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "LAYER 3 PURGE & FX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -9306,20 +9306,14 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 308",
-      308,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 308",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 308,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
-    )
-    assertEquals(
-      "Build #308 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #307", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 307 })
@@ -9374,6 +9368,82 @@ class RiftAuditConsistencyTest {
         )
       }
       assertEquals("Drawing Pulsar across skin overrides must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
+      targetBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build309_calmHullCoreBrightness_andOverwatchMidpointJaggedLightning() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 309",
+      309,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #309 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #308", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 308 })
+    assertNotEquals(
+      "Build #308 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 308 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(targetBmp)
+      val afterburnerStates = booleanArrayOf(false, true)
+      val timestamps = floatArrayOf(0.45f, 1.35f, 2.70f)
+      for (isBurn in afterburnerStates) {
+        for (idx in timestamps.indices) {
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = canvas,
+            bmp = pulsarBmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = idx * 0.9f,
+            drawSize = 180f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = idx % 6,
+            shipId = 1,
+            speedRatio = if (isBurn) 0.95f else 0.45f,
+            isAfterburner = isBurn,
+            isPhaseShieldActive = false,
+            tSec = timestamps[idx],
+            lowGraphics = false,
+            bankRoll = if (isBurn) 0.35f else 0.0f,
+            climbArc = 0.0f,
+            pitchTiltDeg = if (isBurn) 32f else 0f,
+          )
+        }
+      }
+      assertEquals(256, targetBmp.width)
+      assertEquals(256, targetBmp.height)
+      assertEquals("Rendering Pulsar jagged bolts must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
       targetBmp.recycle()
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim

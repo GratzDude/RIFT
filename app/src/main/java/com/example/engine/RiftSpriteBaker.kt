@@ -1386,8 +1386,8 @@ object RiftSpriteBaker {
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
-    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.85f else 2.45f
-    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.78f else specBoost
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 2.35f else 2.45f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.48f else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,
@@ -6401,8 +6401,9 @@ object RiftSpriteBaker {
 
     val spinRate = 1.65f + 0.55f * clampedBurn
     val spinRad = timeSec * spinRate
-    val gentleGlow = (1.35f + 0.52f * clampedBurn) * (0.94f + 0.06f * sin(timeSec * 1.8f))
-    val effectiveRadius = coreRadius * (1.0f + 0.06f * clampedBurn)
+    val gentleGlow = (0.78f + 0.34f * clampedBurn) * (0.94f + 0.06f * sin(timeSec * 1.8f))
+    val coreOpacity = clampedAlpha * 0.86f
+    val effectiveRadius = coreRadius * (1.0f + 0.05f * clampedBurn)
     var drewAgsl = false
     if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
       val slotIdx = (volumetricRiftShaderCursor++ and 0x7FFFFFFF) % volumetricRiftShaderPool.size
@@ -6412,16 +6413,16 @@ object RiftSpriteBaker {
         rt.setFloatUniform("uRadius", effectiveRadius)
         rt.setFloatUniform("uTime", timeSec)
         rt.setFloatUniform("uSpin", spinRad)
-        rt.setFloatUniform("uTurbulence", 1.15f + 0.28f * clampedBurn)
+        rt.setFloatUniform("uTurbulence", 1.12f + 0.24f * clampedBurn)
         rt.setFloatUniform("uGlow", gentleGlow)
-        rt.setFloatUniform("uOpacity", clampedAlpha)
+        rt.setFloatUniform("uOpacity", coreOpacity)
         rt.setFloatUniform("uInwardSign", -1f)
         rt.setFloatUniform("uDeepRGB", Color.red(deepColor) / 255f, Color.green(deepColor) / 255f, Color.blue(deepColor) / 255f)
         rt.setFloatUniform("uMidRGB", Color.red(midColor) / 255f, Color.green(midColor) / 255f, Color.blue(midColor) / 255f)
         rt.setFloatUniform("uBrightRGB", Color.red(brightColor) / 255f, Color.green(brightColor) / 255f, Color.blue(brightColor) / 255f)
         rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
         volumetricRiftShaderPaint.shader = rt
-        val boundR = effectiveRadius * 1.24f
+        val boundR = effectiveRadius * 1.20f
         canvas.drawRect(cx - boundR, cy - boundR, cx + boundR, cy + boundR, volumetricRiftShaderPaint)
         volumetricRiftShaderPaint.shader = null
         drewAgsl = true
@@ -6433,79 +6434,90 @@ object RiftSpriteBaker {
       val stroke = sharedRiftStrokePaint
       // 1. Deep #02040A abyssal void throat strictly centered in the core socket
       sharedCloudMatrix.reset()
-      sharedCloudMatrix.setScale(effectiveRadius * 0.54f, effectiveRadius * 0.54f)
+      sharedCloudMatrix.setScale(effectiveRadius * 0.56f, effectiveRadius * 0.56f)
       sharedCloudMatrix.postTranslate(cx, cy)
       unitAbyssalVoidShader.setLocalMatrix(sharedCloudMatrix)
       fill.shader = unitAbyssalVoidShader
-      fill.alpha = (238f * clampedAlpha).roundToInt().coerceIn(0, 255)
-      canvas.drawCircle(cx, cy, effectiveRadius * 0.54f, fill)
+      fill.alpha = (246f * clampedAlpha).roundToInt().coerceIn(0, 255)
+      canvas.drawCircle(cx, cy, effectiveRadius * 0.56f, fill)
 
-      // 2. Continuously orbiting 360-degree volumetric cloud puffs
+      // 2. Continuously orbiting 360-degree volumetric cloud puffs (rich, non-glaring)
       val twoPi = PI.toFloat() * 2f
       val midShader = getUnitCloudPuffShader(midColor)
       val brightShader = getUnitCloudPuffShader(brightColor)
-      val puffAlphaBoost = 1.0f + 0.22f * clampedBurn
+      val puffAlphaBoost = 0.86f + 0.18f * clampedBurn
       for (i in 0 until 6) {
         val theta = -spinRad + (i.toFloat() / 6f) * twoPi
-        val orbitR = effectiveRadius * (0.48f + 0.14f * sin(timeSec * 1.3f + i * 1.1f))
+        val orbitR = effectiveRadius * (0.50f + 0.12f * sin(timeSec * 1.3f + i * 1.1f))
         val px = cx + cos(theta) * orbitR
         val py = cy + sin(theta) * orbitR
-        val puffR = effectiveRadius * (0.42f + 0.06f * cos(timeSec * 1.5f + i))
+        val puffR = effectiveRadius * (0.38f + 0.05f * cos(timeSec * 1.5f + i))
         val shader = if (i % 2 == 0) brightShader else midShader
         sharedCloudMatrix.reset()
         sharedCloudMatrix.setScale(puffR, puffR)
         sharedCloudMatrix.postTranslate(px, py)
         shader.setLocalMatrix(sharedCloudMatrix)
         fill.shader = shader
-        fill.alpha = ((if (i % 2 == 0) 178f else 152f) * puffAlphaBoost * clampedAlpha).roundToInt().coerceIn(0, 255)
+        fill.alpha = ((if (i % 2 == 0) 142f else 124f) * puffAlphaBoost * coreOpacity).roundToInt().coerceIn(0, 220)
         canvas.drawCircle(px, py, puffR, fill)
       }
       fill.shader = null
       fill.alpha = 255
 
-      // 3. Smoothly rotating spiral vortex arc ribbons (zero strobing, intensifies smoothly under Burn)
+      // 3. Smoothly rotating spiral vortex arc ribbons (zero strobing, controlled non-glaring contrast)
       val spinDeg = (spinRad * (180f / PI.toFloat())) % 360f
       val outerArcR = effectiveRadius * 0.78f
       sharedRiftArcRect.set(cx - outerArcR, cy - outerArcR, cx + outerArcR, cy + outerArcR)
-      stroke.strokeWidth = (effectiveRadius * (0.14f + 0.03f * clampedBurn)).coerceAtLeast(1.4f)
+      stroke.strokeWidth = (effectiveRadius * (0.12f + 0.025f * clampedBurn)).coerceAtLeast(1.3f)
       stroke.color =
         Color.argb(
-          ((185f + 50f * clampedBurn) * clampedAlpha).roundToInt().coerceIn(0, 255),
+          ((152f + 42f * clampedBurn) * coreOpacity).roundToInt().coerceIn(0, 220),
           Color.red(brightColor),
           Color.green(brightColor),
           Color.blue(brightColor),
         )
       for (k in 0 until 3) {
-        canvas.drawArc(sharedRiftArcRect, -spinDeg + k * 120f, 68f + 12f * clampedBurn, false, stroke)
+        canvas.drawArc(sharedRiftArcRect, -spinDeg + k * 120f, 64f + 10f * clampedBurn, false, stroke)
       }
 
-      val innerArcR = effectiveRadius * 0.50f
+      val innerArcR = effectiveRadius * 0.52f
       sharedRiftArcRect.set(cx - innerArcR, cy - innerArcR, cx + innerArcR, cy + innerArcR)
-      stroke.strokeWidth = (effectiveRadius * (0.10f + 0.025f * clampedBurn)).coerceAtLeast(1.1f)
+      stroke.strokeWidth = (effectiveRadius * (0.085f + 0.02f * clampedBurn)).coerceAtLeast(1.0f)
       stroke.color =
         Color.argb(
-          ((205f + 42f * clampedBurn) * clampedAlpha).roundToInt().coerceIn(0, 255),
+          ((162f + 36f * clampedBurn) * coreOpacity).roundToInt().coerceIn(0, 225),
           Color.red(coreColor),
           Color.green(coreColor),
           Color.blue(coreColor),
         )
       for (k in 0 until 2) {
-        canvas.drawArc(sharedRiftArcRect, -spinDeg * 1.45f + k * 180f + 24f, 82f + 14f * clampedBurn, false, stroke)
+        canvas.drawArc(sharedRiftArcRect, -spinDeg * 1.45f + k * 180f + 24f, 76f + 12f * clampedBurn, false, stroke)
       }
     }
 
-    // 4. Calm burn-reactive inner collar resonance glow (zero strobing, zero allocations)
-    if (clampedBurn > 0.04f) {
+    // 4. Subtle deep #02040A throat anchor + restrained burn-reactive inner collar ring (zero glare)
+    val fill = sharedRiftFillPaint
+    sharedCloudMatrix.reset()
+    sharedCloudMatrix.setScale(effectiveRadius * 0.34f, effectiveRadius * 0.34f)
+    sharedCloudMatrix.postTranslate(cx, cy)
+    unitAbyssalVoidShader.setLocalMatrix(sharedCloudMatrix)
+    fill.shader = unitAbyssalVoidShader
+    fill.alpha = (212f * clampedAlpha).roundToInt().coerceIn(0, 235)
+    canvas.drawCircle(cx, cy, effectiveRadius * 0.34f, fill)
+    fill.shader = null
+    fill.alpha = 255
+
+    if (clampedBurn > 0.06f) {
       val stroke = sharedRiftStrokePaint
-      val glowBreath = 0.88f + 0.12f * sin(timeSec * 2.1f)
-      val haloR = effectiveRadius * 0.86f
-      stroke.strokeWidth = (effectiveRadius * (0.09f + 0.04f * clampedBurn)).coerceAtLeast(1.2f)
+      val glowBreath = 0.90f + 0.10f * sin(timeSec * 2.1f)
+      val haloR = effectiveRadius * 0.84f
+      stroke.strokeWidth = (effectiveRadius * (0.07f + 0.03f * clampedBurn)).coerceAtLeast(1.0f)
       stroke.color =
         Color.argb(
-          (96f * clampedBurn * glowBreath * clampedAlpha).roundToInt().coerceIn(0, 140),
-          Color.red(coreColor),
-          Color.green(coreColor),
-          Color.blue(coreColor),
+          (58f * clampedBurn * glowBreath * coreOpacity).roundToInt().coerceIn(0, 92),
+          Color.red(brightColor),
+          Color.green(brightColor),
+          Color.blue(brightColor),
         )
       canvas.drawCircle(cx, cy, haloR, stroke)
     }
