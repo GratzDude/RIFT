@@ -782,8 +782,8 @@ internal fun HangarLeftRosterBay(
               .cockpitReticleSurface(
                 accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                 isSelected = heroIsSelected || heroIsCharged,
-                drawCornerTicks = true,
-                featherAlpha = if (heroIsSelected) 0.50f else 0.36f,
+                drawCornerTicks = heroIsSelected || heroIsCharged,
+                featherAlpha = if (heroIsSelected) 0.46f else 0.30f,
               )
               .clickable { onTapShip(heroShip.id) }
               .padding(horizontal = 8.dp, vertical = 5.dp)
@@ -802,7 +802,7 @@ internal fun HangarLeftRosterBay(
               Text(
                 text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
                 color = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFFFACC15),
-                fontSize = 8.8.sp,
+                fontSize = 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 0.5.sp,
@@ -814,11 +814,12 @@ internal fun HangarLeftRosterBay(
                 Text(
                   text = "EQUIPPED • INSPECT >",
                   color = Color(0xFF00F5D4),
-                  fontSize = 8.4.sp,
+                  fontSize = 8.6.sp,
                   fontWeight = FontWeight.Bold,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f, fill = false),
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
               }
@@ -836,8 +837,8 @@ internal fun HangarLeftRosterBay(
             Text(
               text = cleanShipRoleSummary(heroShip.id),
               color = Color(0xFFCBD5E1),
-              fontSize = 8.6.sp,
-              lineHeight = 10.6.sp,
+              fontSize = 8.8.sp,
+              lineHeight = 10.8.sp,
               fontWeight = FontWeight.SemiBold,
               fontFamily = FontFamily.SansSerif,
               maxLines = 2,
@@ -912,6 +913,7 @@ internal fun HangarLeftRosterBay(
                     }
                   }
                 val isRiftFrameTile = ship.id == 10
+                val isFocusedTile = isSelected || isInCompare
                 val accent =
                   when {
                     isInCompare -> Color(0xFFFFD700)
@@ -929,13 +931,15 @@ internal fun HangarLeftRosterBay(
                       .minimumInteractiveComponentSize()
                       .cockpitReticleSurface(
                         accent = accent,
-                        isSelected = isSelected || isCharged || isInCompare || isRiftFrameTile,
-                        drawCornerTicks = isSelected || isInCompare || isRiftFrameTile,
+                        isSelected = isFocusedTile,
+                        drawCornerTicks = isFocusedTile,
                         featherAlpha =
-                          if (isSelected || isInCompare) 0.48f
-                          else if (isRiftFrameTile) 0.34f
-                          else if (isCharged) 0.30f
-                          else 0.16f,
+                          when {
+                            isFocusedTile -> 0.48f
+                            isRiftFrameTile -> 0.24f
+                            isCharged -> 0.20f
+                            else -> 0.10f
+                          },
                       )
                       .clickable { onTapShip(ship.id) }
                       .padding(horizontal = 3.dp, vertical = 1.dp)
@@ -963,7 +967,14 @@ internal fun HangarLeftRosterBay(
                   ) {
                     Text(
                       text = cellName,
-                      color = if (isSelected) Color.White else if (isInCompare) Color(0xFFFFD700) else Color(0xFFE2E8F0),
+                      color =
+                        when {
+                          isSelected -> Color.White
+                          isInCompare -> Color(0xFFFFD700)
+                          isRiftFrameTile -> Color(0xFFE9D5FF)
+                          isCharged -> Color(0xFFE2E8F0)
+                          else -> Color(0xFFCBD5E1)
+                        },
                       fontSize = 10.0.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
@@ -997,6 +1008,7 @@ internal fun HangarLeftRosterBay(
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                           )
                         }
@@ -1009,6 +1021,8 @@ internal fun HangarLeftRosterBay(
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                           )
                         }
@@ -1021,6 +1035,8 @@ internal fun HangarLeftRosterBay(
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                           )
                         }
@@ -1122,8 +1138,8 @@ internal fun HangarLeftRosterBay(
             .cockpitReticleSurface(
               accent = if (hasCompareSelection) compareAccent else Color(0xFF38BDF8),
               isSelected = hasCompareSelection,
-              drawCornerTicks = true,
-              featherAlpha = if (hasCompareSelection) 0.52f else 0.34f,
+              drawCornerTicks = hasCompareSelection,
+              featherAlpha = if (hasCompareSelection) 0.48f else 0.26f,
             )
             .clickable { onOpenCompare() }
             .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -1169,6 +1185,8 @@ internal fun HangarLeftRosterBay(
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
@@ -2205,7 +2223,7 @@ internal fun HangarRightCosmeticsBay(
         Text(
           text = statusBanner,
           color = Color(0xFF00F5D4),
-          fontSize = 8.8.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -2243,7 +2261,7 @@ internal fun HangarRightCosmeticsBay(
                 accent = if (isActiveTab) tabAccent else Color(0xFF64748B),
                 isSelected = isActiveTab,
                 drawCornerTicks = isActiveTab,
-                featherAlpha = if (isActiveTab) 0.46f else 0.20f,
+                featherAlpha = if (isActiveTab) 0.46f else 0.12f,
               )
               .clickable { selectedCategory = cat }
               .testTag(tag),
@@ -2288,13 +2306,13 @@ internal fun HangarRightCosmeticsBay(
             Text(
               text = sectionHeader,
               color = headerAccent,
-              fontSize = 8.6.sp,
+              fontSize = 9.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               letterSpacing = 0.6.sp,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 3.dp, bottom = 1.dp),
+              modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 5.dp, bottom = 1.dp),
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           } else if (itemOrNull != null) {
@@ -2309,6 +2327,7 @@ internal fun HangarRightCosmeticsBay(
               }
             val equipped = unlocked && equippedForCategory == item.id
             val isPreviewing = previewedIdForCategory == item.id
+            val isRowHighlighted = isPreviewing || equipped
             val rowAccent =
               when {
                 isPreviewing -> Color(0xFF00F5D4)
@@ -2324,9 +2343,14 @@ internal fun HangarRightCosmeticsBay(
                   .minimumInteractiveComponentSize()
                   .cockpitReticleSurface(
                     accent = rowAccent,
-                    isSelected = isPreviewing || equipped,
-                    drawCornerTicks = isPreviewing || equipped,
-                    featherAlpha = if (isPreviewing) 0.48f else if (equipped) 0.38f else 0.22f,
+                    isSelected = isRowHighlighted,
+                    drawCornerTicks = isRowHighlighted,
+                    featherAlpha =
+                      when {
+                        isPreviewing -> 0.46f
+                        equipped -> 0.36f
+                        else -> 0.08f
+                      },
                   )
                   .clickable { onPreviewCosmetic(item) }
                   .padding(horizontal = 5.dp, vertical = 4.dp)
@@ -2341,7 +2365,7 @@ internal fun HangarRightCosmeticsBay(
                   fluxOrbitRad = fluxOrbitRad,
                   isCharged = isTargetShipCharged,
                   isBestShip = false,
-                  isSelected = isPreviewing || equipped,
+                  isSelected = isRowHighlighted,
                   sizeDp = cosmeticPreviewSize,
                   trimStyleOverride = item.id.coerceIn(0, 5),
                 )
@@ -2360,7 +2384,7 @@ internal fun HangarRightCosmeticsBay(
               ) {
                 Text(
                   text = item.name.uppercase(Locale.US),
-                  color = Color.White,
+                  color = if (isRowHighlighted) Color.White else Color(0xFFE2E8F0),
                   fontSize = 9.8.sp,
                   lineHeight = 11.6.sp,
                   fontWeight = FontWeight.Black,
@@ -2373,7 +2397,7 @@ internal fun HangarRightCosmeticsBay(
                   text =
                     when {
                       isPreviewing && isRanked && !unlocked && item.freeAtResonance > 0 ->
-                        "LOCKED • ${formatOverwatchResonance(item.freeAtResonance)}+"
+                        "NEEDS ${formatOverwatchResonance(item.freeAtResonance)}+"
                       isPreviewing -> "PREVIEWING"
                       isPaidPerShip -> "FOR $cleanShipTitle"
                       isRanked && item.freeAtResonance > 0 -> "ALL SHIPS • RANKED"
@@ -2384,11 +2408,12 @@ internal fun HangarRightCosmeticsBay(
                       isPreviewing && isRanked && !unlocked && item.freeAtResonance > 0 -> Color(0xFFFACC15)
                       isPreviewing -> Color(0xFF00F5D4)
                       isPaidPerShip -> Color(0xFF38BDF8)
-                      else -> Color(0xFFCBD5E1)
+                      isRanked && item.freeAtResonance > 0 -> Color(0xFFCBD5E1)
+                      else -> Color(0xFF94A3B8)
                     },
-                  fontSize = 8.4.sp,
-                  lineHeight = 10.2.sp,
-                  fontWeight = FontWeight.Black,
+                  fontSize = 8.8.sp,
+                  lineHeight = 10.6.sp,
+                  fontWeight = FontWeight.Bold,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -2411,9 +2436,14 @@ internal fun HangarRightCosmeticsBay(
                     .minimumInteractiveComponentSize()
                     .cockpitReticleSurface(
                       accent = pillAccent,
-                      isSelected = equipped || actionEnabled,
+                      isSelected = actionEnabled,
                       drawCornerTicks = false,
-                      featherAlpha = if (actionEnabled) 0.44f else 0.24f,
+                      featherAlpha =
+                        when {
+                          equipped -> 0.0f
+                          actionEnabled -> 0.34f
+                          else -> 0.10f
+                        },
                     )
                     .clickable(enabled = actionEnabled) {
                       onEquipOrBuyCosmetic(clampedSid, item)

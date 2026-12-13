@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 317
+const val CURRENT_RIFT_BUILD_VERSION = 318
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 318,
+      versionTag = "v1.0.318 // BUILD #318",
+      releaseDate = "Dec 13, 2026",
+      headline = "Hangar UI Identity, Anti-Slop Clutter Cleanup & Multi-Screen Cohesion",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Cleaner Left-Wing Hangar Roster Hierarchy: Reserved full targeting corner ticks and stronger contrast feathers strictly for the currently selected or compared ship while quieting unselected tiles, keeping the flipped hero ship pod, distinct violet-cyan Rift Frame 100-PT Builder cue, and pinned bottom-left COMPARE pod crisp across phone and tablet viewports.",
+          "Decluttered Right-Wing Cosmetics Bay: Eliminated nested box-in-box styling on unpreviewed rows and active badges, reserving full highlight framing strictly for previewed or equipped cosmetics while keeping the SKINS, FINISH, and HALOS tabs, section order, and 48dp action pills sharp and legible.",
+          "Sharper Center Overwatch Readability & Affordances: Removed dead 1dp compare spacers in ship and weapon inspection, refined stat tile typography hierarchy, widened chord-safe weapon sockets, calmed read-only weapon telemetry cells, and aligned hull/weapon comparison headers with zero bezel clipping across 960x540 phone and 8.8-inch tablet displays.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 317,
       versionTag = "v1.0.317 // BUILD #317",
       releaseDate = "Dec 13, 2026",
       headline = "Static 3-Layer Ship Rendering with Smooth Burn Brightness Surge",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR IDENTITY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

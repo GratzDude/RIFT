@@ -350,6 +350,8 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "hangar_left_roster_bay",
+        "hangar_hero_charged_ship_card",
         "hangar_bay_ship_1",
         "hangar_bay_ship_4",
         "hangar_bay_ship_5",
@@ -359,13 +361,17 @@ class RiftViewportSmokeTest {
         "hangar_bay_ship_9",
         "hangar_bay_ship_10",
         "hangar_compare_button",
-        "overwatch_compare_checkbox",
         "overwatch_ship_charge_button",
         "rift_frame_right_cosmetics_bay",
         "hangar_cosmetic_tab_skins",
         "hangar_cosmetic_tab_finish",
         "hangar_cosmetic_tab_halos",
+        "hangar_cosmetic_action_hull_trim_0",
       ) + allFiveStatTags + hangarSocketAndPreviewTags,
+    )
+    assertTrue(
+      "Dead 1dp overwatch_compare_checkbox spacer must remain removed from ShipInspect",
+      composeTestRule.onAllNodesWithTag("overwatch_compare_checkbox", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()
 
@@ -380,10 +386,16 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "overwatch_weapon_inspect",
-        "overwatch_weapon_compare_checkbox",
-        "overwatch_weapon_open_compare_btn",
         "overwatch_bottom_scoop_done_btn",
       ),
+    )
+    assertTrue(
+      "Dead 1dp overwatch_weapon_compare_checkbox spacer must remain removed from WeaponInspect",
+      composeTestRule.onAllNodesWithTag("overwatch_weapon_compare_checkbox", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertTrue(
+      "Dead 1dp overwatch_weapon_open_compare_btn spacer must remain removed from WeaponInspect",
+      composeTestRule.onAllNodesWithTag("overwatch_weapon_open_compare_btn", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertTrue(
       "Top scoop must show < HANGAR while inspecting a weapon inside Hangar",
@@ -396,25 +408,41 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(allFiveStatTags + hangarSocketAndPreviewTags)
 
-    // 1c. Single-Stat Compare -> Bottom-Scoop DONE
+    // 1c. Single-Stat Compare -> verify 5-stat switcher pills -> Bottom-Scoop DONE
     clickFirstTag("hangar_stat_btn_max_flux")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_bottom_scoop_done_btn"))
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_single_stat_compare",
+        "overwatch_stat_switch_max_flux",
+        "overwatch_stat_switch_regen",
+        "overwatch_stat_switch_max_spd",
+        "overwatch_stat_switch_thrust",
+        "overwatch_stat_switch_turn",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
     // 1d. Right-Side Tabbed Cosmetics Live Preview (never replaces Overwatch ShipInspect)
-    clickFirstTag("hangar_cosmetic_item_hull_trim_1")
-    assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
+    clickFirstTag("hangar_cosmetic_item_hull_trim_1", scrollFirst = true)
+    assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button", "hangar_cosmetic_action_hull_trim_1"))
     assertNoBannedCopyOrEmojis()
 
     clickFirstTag("hangar_cosmetic_tab_finish")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_1") + allFiveStatTags)
+    runCatching {
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_kill_finisher_1", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_1", "hangar_cosmetic_action_kill_finisher_1") + allFiveStatTags)
     clickFirstTag("hangar_cosmetic_item_kill_finisher_1")
     assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
 
     clickFirstTag("hangar_cosmetic_tab_halos")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_1") + allFiveStatTags)
+    runCatching {
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_hvt_halo_1", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_1", "hangar_cosmetic_action_hvt_halo_1") + allFiveStatTags)
     clickFirstTag("hangar_cosmetic_item_hvt_halo_1")
     assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
@@ -468,7 +496,13 @@ class RiftViewportSmokeTest {
         "rift_frame_weapon_tab_sec",
         "rift_frame_compare_weapon_button",
         "overwatch_rift_frame_drydock",
+        "overwatch_drydock_primary_socket",
+        "overwatch_drydock_secondary_socket",
         "drydock_stat_btn_flux",
+        "drydock_stat_btn_regen",
+        "drydock_stat_btn_speed",
+        "drydock_stat_btn_thrust",
+        "drydock_stat_btn_turn",
       ),
     )
     assertNoBannedCopyOrEmojis()
@@ -483,12 +517,11 @@ class RiftViewportSmokeTest {
     clickFirstTag("overwatch_bottom_scoop_done_btn")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
 
-    // 1g. Click-Only Weapon Inspect -> Top-Scoop < RIFT FRAME cancels back to Drydock -> Re-inspect + Compare + Install -> Weapon Compare -> DONE
+    // 1g. Click-Only Weapon Inspect -> Top-Scoop < RIFT FRAME cancels back to Drydock -> Re-inspect + Install -> Weapon Compare -> DONE
     clickFirstTag("rift_frame_pri_heavy_plasma", scrollFirst = true)
     assertAllVisibleTagsInsideRoot(
       listOf(
         "overwatch_weapon_inspect",
-        "overwatch_weapon_compare_checkbox",
         "overwatch_bottom_scoop_install_btn",
       ),
     )
@@ -497,7 +530,6 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
 
     clickFirstTag("rift_frame_pri_heavy_plasma", scrollFirst = true)
-    clickFirstTag("overwatch_weapon_compare_checkbox")
     clickFirstTag("overwatch_bottom_scoop_install_btn")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
 
@@ -785,6 +817,24 @@ class RiftViewportSmokeTest {
       assertTrue(
         "bypassScaling = false must compute 960x540 virtual viewport density cleanly",
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
+      )
+      assertTrue(
+        "CURRENT_RIFT_BUILD_VERSION must be >= 318 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 318,
+      )
+      assertEquals(
+        "Latest changelog entry must match Build #318",
+        318,
+        RIFT_FULL_CHANGELOG.first().buildNumber,
+      )
+      assertEquals(
+        "Build #318 badgeLabel must be LATEST RELEASE",
+        "LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first().badgeLabel,
+      )
+      assertTrue(
+        "Historical Build #1 entry must remain preserved in cumulative changelog",
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
       )
       assertAllVisibleTagsInsideRoot(listOf("rift_changelog_modal", "changelog_btn_continue"))
       assertTrue(

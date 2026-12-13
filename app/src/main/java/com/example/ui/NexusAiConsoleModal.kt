@@ -9100,9 +9100,6 @@ private fun OverwatchCircularGlassPromptOverlay(
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
               }
-              if (!prompt.hideChargeButton) {
-                Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_compare_checkbox"))
-              }
               if (isRiftFrameWithActions) {
                 Box(
                   modifier =
@@ -9164,7 +9161,7 @@ private fun OverwatchCircularGlassPromptOverlay(
 
             // 2. Tappable Primary & Secondary Weapon Sockets Row (Tap for Full Weapon Intel)
             Row(
-              modifier = Modifier.fillMaxWidth(0.84f),
+              modifier = Modifier.fillMaxWidth(0.88f),
               horizontalArrangement = Arrangement.spacedBy(6.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -9191,15 +9188,16 @@ private fun OverwatchCircularGlassPromptOverlay(
                   contentScale = ContentScale.Fit,
                   modifier = Modifier.size(24.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                   Text(
                     text = "PRIMARY • ${ship.primaryPts} PTS >",
                     color = Color(0xFF38BDF8),
-                    fontSize = 9.0.sp,
+                    fontSize = 8.8.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                   Text(
@@ -9237,15 +9235,16 @@ private fun OverwatchCircularGlassPromptOverlay(
                   contentScale = ContentScale.Fit,
                   modifier = Modifier.size(24.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                   Text(
                     text = "SECONDARY • ${ship.secondaryPts} PTS >",
                     color = Color(0xFFC084FC),
-                    fontSize = 9.0.sp,
+                    fontSize = 8.8.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                   Text(
@@ -11076,6 +11075,17 @@ private fun OverwatchRiftFrameDrydockView(
     )
   }
 
+  val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
+  val drydockRingStops =
+    remember {
+      arrayOf(
+        0f to Color(0xFF00F5D4),
+        0.5f to Color(0xFF38BDF8),
+        1f to Color(0xFFFFD700),
+      )
+    }
+  val socketWidth = if (isTabletDeck) 94.dp else 84.dp
+
   Column(
     modifier =
       Modifier.fillMaxWidth(0.90f)
@@ -11084,19 +11094,22 @@ private fun OverwatchRiftFrameDrydockView(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // 1. Top Slot Identity + 100-Point Budget Readout
+    // 1. Top Slot Identity + 100-Point Budget Readout (>= 48dp touch target, chord-safe)
     Row(
       modifier =
-        Modifier.cockpitReticleSurface(
-          accent = Color(0xFF00F5D4),
-          isSelected = true,
-          drawCornerTicks = false,
-          featherAlpha = 0.36f,
-        )
+        Modifier.fillMaxWidth(0.84f)
+          .heightIn(min = 48.dp)
+          .minimumInteractiveComponentSize()
+          .cockpitReticleSurface(
+            accent = Color(0xFF00F5D4),
+            isSelected = true,
+            drawCornerTicks = false,
+            featherAlpha = 0.34f,
+          )
           .clickable { onOpenFrameRenamePrompt() }
-          .padding(horizontal = 12.dp, vertical = 4.dp),
+          .padding(horizontal = 10.dp, vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
       Text(
         text = displayTitle,
@@ -11106,6 +11119,8 @@ private fun OverwatchRiftFrameDrydockView(
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false),
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
       Text(
         text = "$usedPoints/$effectiveBudget PTS",
@@ -11115,6 +11130,7 @@ private fun OverwatchRiftFrameDrydockView(
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
         softWrap = false,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
     }
 
@@ -11127,29 +11143,31 @@ private fun OverwatchRiftFrameDrydockView(
       val priBorderCol = Color(0xFF38BDF8)
       Column(
         modifier =
-          Modifier.width(if (isTabletDeck) 86.dp else 76.dp)
+          Modifier.width(socketWidth)
             .heightIn(min = 48.dp)
             .minimumInteractiveComponentSize()
             .cockpitReticleSurface(
               accent = priBorderCol,
               isSelected = true,
               drawCornerTicks = true,
-              featherAlpha = 0.42f,
+              featherAlpha = 0.40f,
             )
             .clickable { onOpenWeaponInspect(true, primaryOpt.id, 10, true) }
-            .padding(horizontal = 5.dp, vertical = 3.dp)
+            .padding(horizontal = 5.dp, vertical = 4.dp)
             .testTag("overwatch_drydock_primary_socket"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        verticalArrangement = Arrangement.spacedBy(1.5.dp),
       ) {
         Text(
-          text = "PRIMARY",
+          text = "PRIMARY >",
           color = priBorderCol,
-          fontSize = 7.4.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Image(
           bitmap = primaryBmp,
@@ -11160,20 +11178,22 @@ private fun OverwatchRiftFrameDrydockView(
         Text(
           text = primaryOpt.shortLabel.uppercase(Locale.US),
           color = Color.White,
-          fontSize = 8.0.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = "${primaryOpt.pointCost} PTS",
           color = Color(0xFF00F5D4),
-          fontSize = 7.6.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
 
@@ -11194,13 +11214,7 @@ private fun OverwatchRiftFrameDrydockView(
                 style = Stroke(width = 3.0.dp.toPx(), cap = StrokeCap.Round),
               )
               drawArc(
-                brush =
-                  Brush.sweepGradient(
-                    0f to Color(0xFF00F5D4),
-                    0.5f to Color(0xFF38BDF8),
-                    1f to Color(0xFFFFD700),
-                    center = center,
-                  ),
+                brush = Brush.sweepGradient(colorStops = drydockRingStops, center = center),
                 startAngle = 135f,
                 sweepAngle = 270f * budgetFrac,
                 useCenter = false,
@@ -11225,29 +11239,31 @@ private fun OverwatchRiftFrameDrydockView(
       val secBorderCol = Color(0xFFC084FC)
       Column(
         modifier =
-          Modifier.width(if (isTabletDeck) 86.dp else 76.dp)
+          Modifier.width(socketWidth)
             .heightIn(min = 48.dp)
             .minimumInteractiveComponentSize()
             .cockpitReticleSurface(
               accent = secBorderCol,
               isSelected = true,
               drawCornerTicks = true,
-              featherAlpha = 0.42f,
+              featherAlpha = 0.40f,
             )
             .clickable { onOpenWeaponInspect(false, secondaryOpt.id, 10, true) }
-            .padding(horizontal = 5.dp, vertical = 3.dp)
+            .padding(horizontal = 5.dp, vertical = 4.dp)
             .testTag("overwatch_drydock_secondary_socket"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        verticalArrangement = Arrangement.spacedBy(1.5.dp),
       ) {
         Text(
-          text = "SECONDARY",
+          text = "SECONDARY >",
           color = secBorderCol,
-          fontSize = 7.4.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Image(
           bitmap = secondaryBmp,
@@ -11258,20 +11274,22 @@ private fun OverwatchRiftFrameDrydockView(
         Text(
           text = secondaryOpt.shortLabel.uppercase(Locale.US),
           color = Color.White,
-          fontSize = 8.0.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = "${secondaryOpt.pointCost} PTS",
           color = Color(0xFFC084FC),
-          fontSize = 7.6.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
     }
@@ -11704,22 +11722,23 @@ private fun HangarStatTileButton(
         .padding(horizontal = 5.dp, vertical = 3.dp)
         .testTag(testTag),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
+    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
   ) {
     Text(
       text = "$label >",
-      color = Color(0xFF94A3B8),
+      color = Color(0xFFCBD5E1),
       fontSize = 9.0.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
       softWrap = false,
+      overflow = TextOverflow.Ellipsis,
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
     )
     Text(
       text = value,
       color = accent,
-      fontSize = 10.6.sp,
+      fontSize = 11.0.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
@@ -11730,12 +11749,13 @@ private fun HangarStatTileButton(
     if (!pointsText.isNullOrBlank()) {
       Text(
         text = pointsText,
-        color = Color(0xFFCBD5E1),
-        fontSize = 9.0.sp,
+        color = Color(0xFF94A3B8),
+        fontSize = 8.8.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
@@ -11935,7 +11955,7 @@ private fun OverwatchCompareWorkbenchView(
                 accent = if (isSel) tabAccent else Color(0xFF64748B),
                 isSelected = isSel,
                 drawCornerTicks = isSel,
-                featherAlpha = if (isSel) 0.44f else 0.18f,
+                featherAlpha = if (isSel) 0.44f else 0.12f,
               )
               .clickable { activeTab = tabIdx }
               .testTag(tag),
@@ -12001,7 +12021,7 @@ private fun OverwatchCompareWorkbenchView(
                         accent = tileAccent,
                         isSelected = isPicked,
                         drawCornerTicks = isPicked,
-                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                        featherAlpha = if (isPicked) 0.46f else 0.12f,
                       )
                       .clickable { onToggleCompareShip(ship.id) }
                       .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -12074,7 +12094,7 @@ private fun OverwatchCompareWorkbenchView(
                         accent = tileAccent,
                         isSelected = isPicked,
                         drawCornerTicks = isPicked,
-                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                        featherAlpha = if (isPicked) 0.46f else 0.12f,
                       )
                       .clickable { onToggleCompareWeapon(true, pri.id) }
                       .padding(horizontal = 5.dp, vertical = 3.dp)
@@ -12157,7 +12177,7 @@ private fun OverwatchCompareWorkbenchView(
                         accent = tileAccent,
                         isSelected = isPicked,
                         drawCornerTicks = isPicked,
-                        featherAlpha = if (isPicked) 0.46f else 0.20f,
+                        featherAlpha = if (isPicked) 0.46f else 0.12f,
                       )
                       .clickable { onToggleCompareWeapon(false, sec.id) }
                       .padding(horizontal = 5.dp, vertical = 3.dp)
@@ -12295,12 +12315,12 @@ private fun OverwatchSingleStatCompareView(
           Box(
             modifier =
               Modifier.fillMaxWidth()
-                .height(29.dp)
+                .height(32.dp)
                 .cockpitReticleSurface(
                   accent = if (isSel) col else Color(0xFF64748B),
                   isSelected = isSel,
                   drawCornerTicks = isSel,
-                  featherAlpha = if (isSel) 0.44f else 0.16f,
+                  featherAlpha = if (isSel) 0.44f else 0.10f,
                 )
                 .padding(horizontal = 2.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
@@ -12308,11 +12328,12 @@ private fun OverwatchSingleStatCompareView(
             Text(
               text = label,
               color = if (isSel) col else Color(0xFFCBD5E1),
-              fontSize = 8.0.sp,
+              fontSize = 8.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
+              overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           }
@@ -12334,6 +12355,7 @@ private fun OverwatchSingleStatCompareView(
             isCharged -> Color(0xFFFFD700)
             else -> accent
           }
+        val barColors = remember(rowColor) { listOf(rowColor.copy(alpha = 0.85f), Color.White) }
         val cleanName =
           if (s.id == 10) {
             activeCustomSlotName.trim().takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "RIFT FRAME"
@@ -12366,7 +12388,10 @@ private fun OverwatchSingleStatCompareView(
             fontSize = 9.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.width(18.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = cleanName,
@@ -12376,7 +12401,8 @@ private fun OverwatchSingleStatCompareView(
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(80.dp),
+            modifier = Modifier.width(76.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Box(
             modifier =
@@ -12390,7 +12416,7 @@ private fun OverwatchSingleStatCompareView(
                   cap = StrokeCap.Round,
                 )
                 drawLine(
-                  brush = Brush.horizontalGradient(listOf(rowColor.copy(alpha = 0.85f), Color.White)),
+                  brush = Brush.horizontalGradient(barColors),
                   start = Offset(0f, cy),
                   end = Offset(size.width * frac, cy),
                   strokeWidth = 4.2.dp.toPx(),
@@ -12405,8 +12431,11 @@ private fun OverwatchSingleStatCompareView(
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(58.dp),
+            modifier = Modifier.width(62.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
       }
@@ -12461,9 +12490,9 @@ private fun OverwatchShipCompareView(
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth(0.90f),
+      modifier = Modifier.fillMaxWidth(0.78f),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Box(
         modifier =
@@ -12483,7 +12512,7 @@ private fun OverwatchShipCompareView(
         Text(
           text = "< PICK AGAIN",
           color = Color(0xFF38BDF8),
-          fontSize = 8.8.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12494,12 +12523,15 @@ private fun OverwatchShipCompareView(
       Text(
         text = "HULL COMPARE",
         color = Color(0xFFFFD700),
-        fontSize = 10.6.sp,
+        fontSize = 10.4.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.6.sp,
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f),
         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
     }
@@ -12508,7 +12540,11 @@ private fun OverwatchShipCompareView(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
         Spinning25dShipWithOrbitingFlux(
           shipId = shipA.id,
           shipSpinDeg = shipSpinDeg,
@@ -12527,15 +12563,17 @@ private fun OverwatchShipCompareView(
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = "${shipA.primaryShortLabel} • ${shipA.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.4.sp,
+          fontSize = 8.8.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
       Text(
@@ -12544,8 +12582,13 @@ private fun OverwatchShipCompareView(
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
-      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
         Spinning25dShipWithOrbitingFlux(
           shipId = shipB.id,
           shipSpinDeg = shipSpinDeg,
@@ -12564,21 +12607,23 @@ private fun OverwatchShipCompareView(
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = "${shipB.primaryShortLabel} • ${shipB.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.4.sp,
+          fontSize = 8.8.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
     }
 
     Column(
-      modifier = Modifier.fillMaxWidth(0.96f),
+      modifier = Modifier.fillMaxWidth(0.94f),
       verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
       rows.forEach { (label, valA, valB, cmp) ->
@@ -12589,34 +12634,51 @@ private fun OverwatchShipCompareView(
         ) {
           Text(
             text = valA,
-            color = if (cmp > 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+            color =
+              when {
+                cmp > 0 -> Color(0xFF00F5D4)
+                cmp == 0 -> Color(0xFFCBD5E1)
+                else -> Color(0xFF94A3B8)
+              },
             fontSize = 10.4.sp,
             fontWeight = if (cmp > 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = label,
             color = Color(0xFF94A3B8),
-            fontSize = 9.2.sp,
+            fontSize = 9.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(74.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = valB,
-            color = if (cmp < 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+            color =
+              when {
+                cmp < 0 -> Color(0xFF00F5D4)
+                cmp == 0 -> Color(0xFFCBD5E1)
+                else -> Color(0xFF94A3B8)
+              },
             fontSize = 10.4.sp,
             fontWeight = if (cmp < 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Start,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
       }
@@ -12926,6 +12988,7 @@ private fun OverwatchWeaponInspectView(
     verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
     Row(
+      modifier = Modifier.fillMaxWidth(0.86f),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -12935,18 +12998,23 @@ private fun OverwatchWeaponInspectView(
         contentScale = ContentScale.Fit,
         modifier = Modifier.size(38.dp),
       )
-      Column(horizontalAlignment = Alignment.Start) {
+      Column(
+        modifier = Modifier.weight(1f, fill = false),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
         Text(
           text =
             (if (prompt.isPrimary) "PRIMARY WEAPON" else "SECONDARY SYSTEM") +
               " • ${info.pointCost} PTS" +
               (if (isEquippedOnFrame) " • INSTALLED" else ""),
           color = accent,
-          fontSize = 9.2.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          overflow = TextOverflow.Ellipsis,
           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
@@ -12962,18 +13030,7 @@ private fun OverwatchWeaponInspectView(
       }
     }
 
-    // Inline Overwatch compare controls removed; comparison launches via bottom-left Hangar COMPARE pod
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.Center,
-    ) {
-      Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_weapon_compare_checkbox"))
-      if (!prompt.allowInstall) {
-        Spacer(modifier = Modifier.size(1.dp).testTag("overwatch_weapon_open_compare_btn"))
-      }
-    }
-
-    // Real Combat Telemetry Grid
+    // Real Combat Telemetry Grid (calm read-only telemetry cells without false button underlines)
     val chunkedStats = statPairs.chunked(if (prompt.isPrimary) 3 else 2)
     Column(
       modifier = Modifier.fillMaxWidth(0.92f),
@@ -12991,12 +13048,13 @@ private fun OverwatchWeaponInspectView(
                 Modifier.weight(1f)
                   .cockpitReticleSurface(
                     accent = statCol,
-                    isSelected = true,
+                    isSelected = false,
                     drawCornerTicks = false,
-                    featherAlpha = 0.28f,
+                    featherAlpha = 0.16f,
                   )
                   .padding(horizontal = 5.dp, vertical = 4.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
               Text(
                 text = statLabel,
@@ -13006,15 +13064,18 @@ private fun OverwatchWeaponInspectView(
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
               Text(
                 text = statVal,
                 color = statCol,
-                fontSize = if (statVal.length > 10) 9.2.sp else 10.4.sp,
+                fontSize = if (statVal.length > 10) 9.4.sp else 10.6.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
             }
           }
@@ -13130,7 +13191,7 @@ private fun OverwatchWeaponCompareView(
         Text(
           text = "< PICK AGAIN",
           color = Color(0xFF38BDF8),
-          fontSize = 8.8.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -13158,7 +13219,11 @@ private fun OverwatchWeaponCompareView(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
         Image(
           bitmap = iconA,
           contentDescription = infoA.title,
@@ -13173,15 +13238,17 @@ private fun OverwatchWeaponCompareView(
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = ownerA,
           color = Color(0xFF38BDF8),
-          fontSize = 8.2.sp,
+          fontSize = 8.6.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
       Text(
@@ -13190,8 +13257,13 @@ private fun OverwatchWeaponCompareView(
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
-      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
         Image(
           bitmap = iconB,
           contentDescription = infoB.title,
@@ -13206,15 +13278,17 @@ private fun OverwatchWeaponCompareView(
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
         Text(
           text = ownerB,
           color = Color(0xFF38BDF8),
-          fontSize = 8.2.sp,
+          fontSize = 8.6.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
     }
@@ -13231,35 +13305,49 @@ private fun OverwatchWeaponCompareView(
         ) {
           Text(
             text = valA,
-            color = if (cmp > 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
-            fontSize = if (label == "SPEC") 8.2.sp else 9.8.sp,
+            color =
+              when {
+                cmp > 0 -> Color(0xFF00F5D4)
+                cmp == 0 -> Color(0xFFCBD5E1)
+                else -> Color(0xFF94A3B8)
+              },
+            fontSize = if (label == "SPEC") 8.4.sp else 9.8.sp,
             fontWeight = if (cmp > 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = label,
             color = Color(0xFF94A3B8),
-            fontSize = 8.4.sp,
+            fontSize = 8.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(74.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = valB,
-            color = if (cmp < 0) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
-            fontSize = if (label == "SPEC") 8.2.sp else 9.8.sp,
+            color =
+              when {
+                cmp < 0 -> Color(0xFF00F5D4)
+                cmp == 0 -> Color(0xFFCBD5E1)
+                else -> Color(0xFF94A3B8)
+              },
+            fontSize = if (label == "SPEC") 8.4.sp else 9.8.sp,
             fontWeight = if (cmp < 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
       }
