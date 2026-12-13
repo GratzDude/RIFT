@@ -9860,4 +9860,93 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 314 }.badgeLabel,
     )
   }
+
+  @Test
+  fun build316_pulsarCalmAccentPulse_sharpenedRelief_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 316",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 316,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #315", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 315 })
+    assertTrue("Changelog must preserve Build #316", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 316 })
+    assertNotEquals(
+      "Build #315 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 315 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val sharpenedRelief = RiftSpriteBaker.bakeNormalSpecMapFromAlbedo(pulsarBmp, bevelStrength = 4.10f, baseSpec = 0.42f)
+      assertEquals(pulsarBmp.width, sharpenedRelief.width)
+      assertEquals(pulsarBmp.height, sharpenedRelief.height)
+      sharpenedRelief.recycle()
+
+      val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(canvasBmp)
+      for (skin in 0..5) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawPulsarGentleAccentPulse(
+          canvas = canvas,
+          baseHullBmp = pulsarBmp,
+          coreCx = 128f,
+          coreCy = 128f,
+          coreR = 26f,
+          timeSec = 1.4f + skin * 0.5f,
+          skinStyle = skin,
+          burnEnergy = if (skin % 2 == 0) 0.25f else 0.92f,
+          alphaScale = 1f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawAuthoredPulsarLiveOverlay(
+          canvas = canvas,
+          baseHullBmp = pulsarBmp,
+          speedRatio = 0.85f,
+          isAfterburner = skin % 2 == 1,
+          skinStyle = skin,
+          timeSec = 2.1f + skin * 0.4f,
+          alphaScale = 1f,
+        )
+      }
+      com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = canvas,
+        bmp = pulsarBmp,
+        cx = 128f,
+        cy = 128f,
+        headingRad = 0f,
+        drawSize = 180f,
+        skinStyleOverride = 0,
+        shipId = 1,
+        speedRatio = 0.85f,
+        isAfterburner = true,
+        isPhaseShieldActive = false,
+        tSec = 2.5f,
+      )
+      canvasBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }

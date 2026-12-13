@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 315
+const val CURRENT_RIFT_BUILD_VERSION = 316
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 316,
+      versionTag = "v1.0.316 // BUILD #316",
+      releaseDate = "Dec 13, 2026",
+      headline = "Calm Pulsar Accent Pulse, Toned Brightness, Sharper Sculpted Relief & Hangar Pinch-to-Zoom",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Calm Pulsar Accent Pulse & Balanced Metallic Lighting: Removed jagged lightning bolts across Pulsar's hull, lowered orbital key/fill lighting and specular rim sheen so metallic armor never washes out, kept the spinning Rift Core vortex intact inside its containment ring, and added a gentle slow-breathing accent-color trim pulse masked cleanly to Pulsar's armor silhouette.",
+          "Sharpened Topographic Shell Relief: Boosted authored hull bevel slope response and deepened panel-seam grooves in normal-map baking while restraining base specular luster so Pulsar's raised tortoise-shell armor contours read with crisp 3D depth.",
+          "Hangar Pinch-to-Zoom & Pan Inspection: Replaced the Hangar close-up 360-degree drag-spin with smooth pinch-to-zoom (1.0x to 3.2x), proportionally clamped panning, double-tap or zoomed single-tap reset back to centered 1.0x, automatic reset when changing ships or exiting the Hangar, and an updated PINCH ZOOM & PAN top hint.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 315,
       versionTag = "v1.0.315 // BUILD #315",
       releaseDate = "Dec 12, 2026",
       headline = "Deterministic Siege Re-Tap Detonation Audit Test & Build Lockstep",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "AUDIT LOCKSTEP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

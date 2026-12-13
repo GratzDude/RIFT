@@ -1132,6 +1132,7 @@ object RiftSpriteBaker {
     val invMaxDist = 1f / maxDist
 
     val heightField = FloatArray(total)
+    val darkSeamArr = FloatArray(total)
     for (y in 0 until h) {
       val ym3 = max(0, y - 3) * w
       val ym2 = max(0, y - 2) * w
@@ -1156,18 +1157,19 @@ object RiftSpriteBaker {
 
         val aF = alphaNorm[idx]
         val dNorm = (distField[idx] * invMaxDist).coerceIn(0f, 1f)
-        // Convex silhouette-molded carapace dome rising smoothly inward from hull & socket edges
-        val dome = sqrt(dNorm) * (1.0f - 0.14f * dNorm)
-        // Multi-terrace topographic "tortoise-shell" contour bands (4 stepped bevel plateaus)
+        // Convex silhouette-molded carapace dome rising boldly inward from hull & socket edges
+        val dome = sqrt(dNorm) * (1.0f - 0.12f * dNorm)
+        // Sharpened multi-terrace topographic "tortoise-shell" contour bands (4 crisp stepped bevel plateaus)
         val bandCoord = dNorm * 4.0f
         val bandFloor = kotlin.math.floor(bandCoord.toDouble()).toFloat()
         val bandFrac = bandCoord - bandFloor
         val s1 = bandFrac * bandFrac * (3f - 2f * bandFrac)
         val s2 = s1 * s1 * (3f - 2f * s1)
-        val terrace = (bandFloor + s2 * 0.80f + bandFrac * 0.20f) * 0.25f
-        val ridgeRipple = sin(dNorm * PI.toFloat() * 4f) * 0.035f
+        val s3 = s2 * s2 * (3f - 2f * s2)
+        val terrace = (bandFloor + s3 * 0.88f + bandFrac * 0.12f) * 0.25f
+        val ridgeRipple = sin(dNorm * PI.toFloat() * 4f) * 0.052f
 
-        // Dark panel-seam groove extraction comparing pixel luma against 3x3 local neighborhood
+        // Deeper dark panel-seam groove extraction comparing pixel luma against 3x3 local neighborhood
         val xm1 = max(0, x - 1)
         val xp1 = min(w - 1, x + 1)
         val localLumaAvg =
@@ -1175,20 +1177,21 @@ object RiftSpriteBaker {
             lumaArr[y0 + xm1] + lumaArr[y0 + x] + lumaArr[y0 + xp1] +
             lumaArr[yp1 + xm1] + lumaArr[yp1 + x] + lumaArr[yp1 + xp1]) * (1f / 9f)
         val localDip = (localLumaAvg - lumaArr[idx]).coerceAtLeast(0f)
-        val darkSeamDepth = ((0.24f - lumaArr[idx]).coerceAtLeast(0f) * 0.72f + localDip * 2.15f).coerceIn(0f, 0.34f)
+        val darkSeamDepth = ((0.28f - lumaArr[idx]).coerceAtLeast(0f) * 0.96f + localDip * 2.85f).coerceIn(0f, 0.48f)
+        darkSeamArr[idx] = darkSeamDepth
 
         val sculpted =
-          wide * 0.26f +
-            tight * 0.14f +
-            (dome * 0.42f + terrace * 0.36f + ridgeRipple) * aF +
-            lumaArr[idx] * 0.28f * aF -
+          wide * 0.24f +
+            tight * 0.16f +
+            (dome * 0.50f + terrace * 0.46f + ridgeRipple) * aF +
+            lumaArr[idx] * 0.26f * aF -
             darkSeamDepth * aF
         heightField[idx] = sculpted.coerceAtLeast(0f)
       }
     }
 
     val outPixels = IntArray(total)
-    val clampedBevel = bevelStrength.coerceIn(0.6f, 4.5f)
+    val clampedBevel = bevelStrength.coerceIn(0.6f, 5.2f)
     val clampedSpec = baseSpec.coerceIn(0.12f, 1.0f)
 
     for (y in 0 until h) {
@@ -1224,15 +1227,16 @@ object RiftSpriteBaker {
         val rByte = ((nx * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
         val gByte = ((ny * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
 
-        val slopeMag = min(1f, hypot(gx, gy) * 0.48f)
+        val slopeMag = min(1f, hypot(gx, gy) * 0.36f)
         val luma = lumaArr[idx]
         val sat = satArr[idx]
-        val collarBevelBoost = ((1f - tightChamfer[idx]).coerceIn(0f, 1f)) * 0.24f
+        val collarBevelBoost = ((1f - tightChamfer[idx]).coerceIn(0f, 1f)) * 0.18f
         val dNormSpec = (distField[idx] * invMaxDist).coerceIn(0f, 1f)
-        val crownHighlight = dNormSpec * 0.14f
+        val crownHighlight = dNormSpec * 0.10f
+        val seamSpecDamp = (1f - darkSeamArr[idx] * 1.65f).coerceIn(0.28f, 1.0f)
         val specVal =
-          (clampedSpec * (0.38f + 0.72f * luma - 0.14f * sat) + slopeMag * 0.42f + collarBevelBoost + crownHighlight)
-            .coerceIn(0.08f, 1.0f)
+          ((clampedSpec * (0.34f + 0.66f * luma - 0.14f * sat) + slopeMag * 0.30f + collarBevelBoost + crownHighlight) * seamSpecDamp)
+            .coerceIn(0.06f, 0.88f)
         val specByte = (specVal * (aRaw / 255f) * 255f).roundToInt().coerceIn(0, 255)
 
         outPixels[idx] = -0x1000000 or (rByte shl 16) or (gByte shl 8) or specByte
@@ -1473,8 +1477,8 @@ object RiftSpriteBaker {
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
-    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.10f else 2.45f
-    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.64f else specBoost
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 4.10f else 2.45f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.42f else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,

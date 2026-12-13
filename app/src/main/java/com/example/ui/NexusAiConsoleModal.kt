@@ -8808,8 +8808,9 @@ private fun OverwatchCircularGlassPromptOverlay(
         val isRiftFrameWithActions = ship.id == 10 && !prompt.hideChargeButton
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(true) }
-        var closeupHeadingDeg by remember(ship.id) { mutableFloatStateOf(0f) }
-        var closeupPitchDeg by remember(ship.id) { mutableFloatStateOf(0f) }
+        var closeupZoom by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(1.0f) }
+        var closeupPanX by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(0f) }
+        var closeupPanY by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(0f) }
         val closeupAnimTimeState = remember { mutableFloatStateOf(1.25f) }
         LaunchedEffect(isStaticHullCloseup, isHeadless) {
           if (isStaticHullCloseup && !isHeadless) {
@@ -8879,12 +8880,13 @@ private fun OverwatchCircularGlassPromptOverlay(
                 )
               }
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
-            var closeupDragActive by remember(ship.id) { mutableStateOf(false) }
             val closeupCanvasSize =
               (maxHeight * if (isTabletDeck) 0.58f else 0.56f).coerceIn(192.dp, if (isTabletDeck) 268.dp else 232.dp)
+            val closeupTopPad = if (isTabletDeck) 34.dp else if (compactCircle) 26.dp else 30.dp
             Box(
               modifier =
                 Modifier.fillMaxSize()
+                  .clip(CircleShape)
                   .drawBehind {
                     val r = size.minDimension * 0.5f
                     drawCircle(
@@ -8908,68 +8910,79 @@ private fun OverwatchCircularGlassPromptOverlay(
                       center = Offset(center.x, size.height * 0.27f),
                     )
                   }
-                  .pointerInput(ship.id, "closeup_drag_360") {
-                    detectDragGestures(
-                      onDragStart = { closeupDragActive = true },
-                      onDragEnd = { closeupDragActive = false },
-                      onDragCancel = { closeupDragActive = false },
-                    ) { change, dragAmount ->
-                      change.consume()
-                      closeupHeadingDeg = (closeupHeadingDeg + dragAmount.x * 0.65f) % 360f
-                      closeupPitchDeg = (closeupPitchDeg - dragAmount.y * 0.45f).coerceIn(-44f, 44f)
+                  .pointerInput(ship.id, "closeup_pinch_zoom_pan") {
+                    detectTransformGestures(panZoomLock = false) { _, pan, zoom, _ ->
+                      val newZoom = (closeupZoom * zoom).coerceIn(1.0f, 3.2f)
+                      if (newZoom <= 1.01f) {
+                        closeupZoom = 1.0f
+                        closeupPanX = 0f
+                        closeupPanY = 0f
+                      } else {
+                        val maxPanX = size.width * 0.42f * (newZoom - 1.0f)
+                        val maxPanY = size.height * 0.42f * (newZoom - 1.0f)
+                        closeupZoom = newZoom
+                        closeupPanX = (closeupPanX + pan.x).coerceIn(-maxPanX, maxPanX)
+                        closeupPanY = (closeupPanY + pan.y).coerceIn(-maxPanY, maxPanY)
+                      }
                     }
                   }
-                  .pointerInput(ship.id, "closeup_tap_duel") {
+                  .pointerInput(ship.id, "closeup_tap_reset_or_duel") {
                     detectTapGestures(
                       onDoubleTap = {
-                        closeupHeadingDeg = 0f
-                        closeupPitchDeg = 0f
+                        closeupZoom = 1.0f
+                        closeupPanX = 0f
+                        closeupPanY = 0f
                       },
-                      onTap = { if (!closeupDragActive) isStaticHullCloseup = false },
+                      onTap = {
+                        if (closeupZoom > 1.02f || kotlin.math.abs(closeupPanX) > 2f || kotlin.math.abs(closeupPanY) > 2f) {
+                          closeupZoom = 1.0f
+                          closeupPanX = 0f
+                          closeupPanY = 0f
+                        } else {
+                          isStaticHullCloseup = false
+                        }
+                      },
                     )
                   },
             ) {
-              Box(
+              Canvas(
                 modifier =
-                  Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (isTabletDeck) 34.dp else if (compactCircle) 26.dp else 30.dp),
-                contentAlignment = Alignment.Center,
+                  Modifier.fillMaxSize()
+                    .testTag("overwatch_closeup_live_canvas"),
               ) {
-                Canvas(
-                  modifier =
-                    Modifier.size(closeupCanvasSize)
-                      .testTag("overwatch_closeup_live_canvas"),
-                ) {
-                  val liveAnimSec = closeupAnimTimeState.floatValue
-                  val isAuthoredCloseUp =
-                    RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(ship.id, RiftSpriteBaker.lowGraphicsMode)
-                  val baseDrawSz = minOf(size.width, size.height) * 0.89f
-                  val drawSz = if (isAuthoredCloseUp) baseDrawSz * 1.34f else baseDrawSz
-                  drawIntoCanvas { canvas ->
-                    val nc = canvas.nativeCanvas
-                    RiftPlayfieldEntityRenderer.drawShipWithShadow(
-                      canvas = nc,
-                      bmp = closeupShipBmp,
-                      cx = size.width * 0.5f,
-                      cy = size.height * 0.5f,
-                      headingRad = closeupHeadingDeg * (kotlin.math.PI.toFloat() / 180f),
-                      drawSize = drawSz,
-                      skinStyleOverride = activeSkinId.coerceIn(0, 5),
-                      shipId = ship.id,
-                      speedRatio = 0.85f,
-                      isAfterburner = true,
-                      isPhaseShieldActive = false,
-                      tSec = liveAnimSec,
-                      bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.12f,
-                      pitchTiltDeg = closeupPitchDeg,
-                    )
-                  }
+                val liveAnimSec = closeupAnimTimeState.floatValue
+                val isAuthoredCloseUp =
+                  RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(ship.id, RiftSpriteBaker.lowGraphicsMode)
+                val baseCanvasPx = closeupCanvasSize.toPx()
+                val topPadPx = closeupTopPad.toPx()
+                val baseDrawSz = baseCanvasPx * 0.89f
+                val drawSz = (if (isAuthoredCloseUp) baseDrawSz * 1.34f else baseDrawSz) * closeupZoom
+                val baseCenterX = size.width * 0.5f
+                val baseCenterY = topPadPx + baseCanvasPx * 0.5f
+                drawIntoCanvas { canvas ->
+                  val nc = canvas.nativeCanvas
+                  RiftPlayfieldEntityRenderer.drawShipWithShadow(
+                    canvas = nc,
+                    bmp = closeupShipBmp,
+                    cx = baseCenterX + closeupPanX,
+                    cy = baseCenterY + closeupPanY,
+                    headingRad = 0f,
+                    drawSize = drawSz,
+                    skinStyleOverride = activeSkinId.coerceIn(0, 5),
+                    shipId = ship.id,
+                    speedRatio = 0.85f,
+                    isAfterburner = true,
+                    isPhaseShieldActive = false,
+                    tSec = liveAnimSec,
+                    bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.08f,
+                    pitchTiltDeg = 0f,
+                  )
                 }
               }
             }
           }
 
-          // UPPER PREVIEW MODE TOGGLE (Compact >=48dp pill in Close-Up so 360-deg drag is unobstructed; upper hitbox in Live Duel)
+          // UPPER PREVIEW MODE TOGGLE (Compact >=48dp pill in Close-Up so pinch-zoom & pan stay unobstructed; upper hitbox in Live Duel)
           Box(
             modifier =
               if (isStaticHullCloseup) {
@@ -9008,7 +9021,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
               Text(
-                text = if (isStaticHullCloseup) "DRAG SPIN 360°" else "LIVE DUEL",
+                text = if (isStaticHullCloseup) "PINCH ZOOM & PAN" else "LIVE DUEL",
                 color = Color(0xFFCBD5E1),
                 fontSize = 8.6.sp,
                 fontWeight = FontWeight.Bold,
