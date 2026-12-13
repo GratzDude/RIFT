@@ -8701,8 +8701,8 @@ class RiftAuditConsistencyTest {
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
     assertTrue(
-      "CURRENT_RIFT_BUILD_VERSION must be >= 297",
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 297,
+      "CURRENT_RIFT_BUILD_VERSION must be >= 313",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 313,
     )
     val latestEntry = com.example.ui.RIFT_FULL_CHANGELOG.first()
     assertEquals(
@@ -8734,7 +8734,8 @@ class RiftAuditConsistencyTest {
       assertEquals("Ship ID $hullId must map to canonical slug $slug", slug, RiftSpriteBaker.shipSlugForId(hullId))
     }
 
-    // 3. Valid non-empty bitmaps for Pulsar (1) and all procedural-default hulls (4, 5, 6, 7, 8, 9, 10)
+    // 3. Valid non-empty bitmaps for Pulsar (1, authored 2.5D layers), Quasar (4, .glb test path or procedural fallback),
+    //    and strict procedural-default hulls (5, 6, 7, 8, 9, 10)
     val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
     val prevTrim = RiftSpriteBaker.activeHullTrimStyle
@@ -8747,16 +8748,18 @@ class RiftAuditConsistencyTest {
         "invalidateAllVisualTargets must increment spriteVisualRevision",
         RiftSpriteBaker.spriteVisualRevision > revBefore,
       )
-      val pulsarBmp = RiftSpriteBaker.getShipSprite(1, isAllied = true)
-      assertFalse("Pulsar bitmap must not be recycled", pulsarBmp.isRecycled)
-      assertTrue("Pulsar bitmap must be non-empty", pulsarBmp.width > 0 && pulsarBmp.height > 0)
+      for (dedicatedAssetHullId in intArrayOf(1, 4)) {
+        val dedicatedBmp = RiftSpriteBaker.getShipSprite(dedicatedAssetHullId, isAllied = true, trimStyleOverride = 0)
+        assertFalse("Hull $dedicatedAssetHullId bitmap must not be recycled", dedicatedBmp.isRecycled)
+        assertTrue("Hull $dedicatedAssetHullId bitmap must be non-empty", dedicatedBmp.width > 0 && dedicatedBmp.height > 0)
+      }
 
-      val proceduralDefaultIds = intArrayOf(4, 5, 6, 7, 8, 9, 10)
+      val proceduralDefaultIds = intArrayOf(5, 6, 7, 8, 9, 10)
       for (hullId in proceduralDefaultIds) {
         val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
         assertFalse("Procedural-default hull $hullId bitmap must not be recycled", bmp.isRecycled)
         assertTrue("Procedural-default hull $hullId bitmap must be non-empty", bmp.width > 0 && bmp.height > 0)
-        // Verify non-Pulsar hulls resolve to procedural generator even in High Graphics mode
+        // Verify non-authored procedural hulls resolve to procedural generator even in High Graphics mode
         val expectedProc =
           if (hullId == 10) {
             RiftSpriteBaker.getShipSprite(10, isAllied = true, trimStyleOverride = 0)
@@ -8766,7 +8769,7 @@ class RiftAuditConsistencyTest {
         assertNotNull("Procedural-default hull $hullId must have a valid procedural bitmap", expectedProc)
         if (hullId != 10) {
           assertTrue(
-            "Non-Pulsar hull $hullId must default directly to procedural bitmap when trimStyleOverride == 0",
+            "Procedural-default hull $hullId must default directly to procedural bitmap when trimStyleOverride == 0",
             expectedProc === RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 0),
           )
         }
@@ -9670,23 +9673,18 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 312",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 312,
+    )
     assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 312",
-      312,
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
-    )
-    assertEquals(
-      "Latest changelog entry must match Build #312",
-      312,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
-    )
-    assertEquals(
-      "Build #312 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #311", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 311 })
+    assertTrue("Changelog must preserve Build #312", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 312 })
     assertNotEquals(
       "Build #311 badgeLabel must no longer say LATEST RELEASE",
       "LATEST RELEASE",
@@ -9737,5 +9735,36 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
+  }
+
+  @Test
+  fun build313_quasarGlbTestCompatibility_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 313",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 313,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #312", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 312 })
+    assertTrue("Changelog must preserve Build #313", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 313 })
+    assertNotEquals(
+      "Build #312 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 312 }.badgeLabel,
+    )
   }
 }

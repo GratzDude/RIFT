@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 312
+const val CURRENT_RIFT_BUILD_VERSION = 313
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 313,
+      versionTag = "v1.0.313 // BUILD #313",
+      releaseDate = "Dec 12, 2026",
+      headline = "Quasar 3D .GLB Audit Test Compatibility & Build Version Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Quasar .GLB Sprite Path Compatibility in Build #297 Consistency Test: Updated the hull sprite audit check so Pulsar (authored 2.5D layers) and Quasar (3D .glb cached rasterization path with procedural fallback) are both permitted to use their dedicated sprite pipelines while Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame continue to verify strict procedural default generation.",
+          "Version Lockstep & Cumulative Changelog Sync: Synchronized versionCode 313, versionName 1.0.313, and CURRENT_RIFT_BUILD_VERSION while preserving all historical build notes from Build #1 onward.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 312,
       versionTag = "v1.0.312 // BUILD #312",
       releaseDate = "Dec 12, 2026",
       headline = "Crisp Overwatch-Ring Lightning on Pulsar & Layer-1 Silhouette Bounds Clamping",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PULSAR LIGHTNING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
