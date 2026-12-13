@@ -28,6 +28,9 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -4315,6 +4318,479 @@ object RiftSpriteBaker {
     }
   }
 
+  /**
+   * Loads `assets/models/ships/ship_quasar_3d.glb` for Quasar (`normalizedShip == 4`) in High Graphics
+   * mode and software-rasterizes it once at cache-bake time into a shaded 2.5D top-down bitmap.
+   * Returns `null` for non-Quasar ships, Low Graphics mode, or missing/unreadable `.glb` assets.
+   */
+  internal fun tryDecodeAndBakeGlbShipBitmap(
+    normalizedShip: Int,
+    sizePx: Int = 256,
+  ): Bitmap? {
+    if (normalizedShip != 4 || lowGraphicsMode || hubAssetContext == null) return null
+    val glbBytes =
+      runCatching {
+        hubAssetContext?.assets?.open("models/ships/ship_quasar_3d.glb")?.use { it.readBytes() }
+      }.getOrNull() ?: return null
+    if (glbBytes.size < 20) return null
+    return bakeGlbBytesToBitmap(glbBytes, sizePx)
+  }
+
+  /**
+   * Parses a binary glTF 2.0 (`.glb`) payload (`magic == 0x46546C67`, `version == 2`, JSON + BIN
+   * chunks) and software-rasterizes its 3D mesh once onto a `sizePx x sizePx` `ARGB_8888` bitmap
+   * with a depth buffer, 16-degree elevated top-down 2.5D pitch tilt (nose `+X` right at `0°`),
+   * top-left directional key lighting + metallic Fresnel rim, crisp `#38BDF8` / `#F59E0B` silhouette
+   * rim highlight, and glowing central Rift Core.
+   */
+  internal fun bakeGlbBytesToBitmap(
+    glbBytes: ByteArray,
+    sizePx: Int = 256,
+  ): Bitmap? {
+    val edge = sizePx.coerceIn(32, 512)
+    if (glbBytes.size < 20) return null
+
+    return runCatching {
+      val headerBuf = ByteBuffer.wrap(glbBytes).order(ByteOrder.LITTLE_ENDIAN)
+      val magic = headerBuf.getInt(0)
+      val version = headerBuf.getInt(4)
+      val totalLength = headerBuf.getInt(8)
+      if (magic != 0x46546C67 || version != 2 || totalLength < 20 || totalLength > glbBytes.size) {
+        return@runCatching null
+      }
+
+      var jsonText: String? = null
+      var binStart = -1
+      var binLength = 0
+      var offset = 12
+      while (offset + 8 <= totalLength) {
+        val chunkLen = headerBuf.getInt(offset)
+        val chunkType = headerBuf.getInt(offset + 4)
+        val dataStart = offset + 8
+        if (chunkLen < 0 || dataStart + chunkLen > totalLength) break
+        when (chunkType) {
+          0x4E4F534A -> { // JSON
+            jsonText = String(glbBytes, dataStart, chunkLen, Charsets.UTF_8)
+          }
+          0x004E4942 -> { // BIN
+            binStart = dataStart
+            binLength = chunkLen
+          }
+        }
+        offset = dataStart + chunkLen
+      }
+      if (jsonText == null || binStart < 0 || binLength <= 0) return@runCatching null
+
+      val root = JSONObject(jsonText)
+      val meshes = root.optJSONArray("meshes") ?: return@runCatching null
+      val accessors = root.optJSONArray("accessors") ?: return@runCatching null
+      val bufferViews = root.optJSONArray("bufferViews") ?: return@runCatching null
+      val materials = root.optJSONArray("materials")
+      val binEnd = binStart + binLength
+
+      fun readFloatVec(accessorIdx: Int, expectedComps: Int): FloatArray? {
+        if (accessorIdx < 0 || accessorIdx >= accessors.length()) return null
+        val acc = accessors.optJSONObject(accessorIdx) ?: return null
+        if (acc.optInt("componentType", 0) != 5126) return null
+        val count = acc.optInt("count", 0)
+        if (count <= 0) return null
+        val typeStr = acc.optString("type", "")
+        val actualComps =
+          when (typeStr) {
+            "VEC4" -> 4
+            "VEC3" -> 3
+            "VEC2" -> 2
+            "SCALAR" -> 1
+            else -> expectedComps
+          }
+        if (actualComps < expectedComps && !(expectedComps == 4 && actualComps == 3)) return null
+        val bvIdx = acc.optInt("bufferView", -1)
+        if (bvIdx < 0 || bvIdx >= bufferViews.length()) return null
+        val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        val baseOff = binStart + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        val stride = bv.optInt("byteStride", 0).let { if (it > 0) it else actualComps * 4 }
+        if (baseOff < binStart || baseOff + (count - 1) * stride + actualComps * 4 > binEnd) return null
+
+        val out = FloatArray(count * expectedComps)
+        for (i in 0 until count) {
+          val elemOff = baseOff + i * stride
+          for (c in 0 until expectedComps) {
+            out[i * expectedComps + c] =
+              if (c < actualComps) headerBuf.getFloat(elemOff + c * 4) else 1f
+          }
+        }
+        return out
+      }
+
+      fun readIndices(accessorIdx: Int, fallbackVertCount: Int): IntArray? {
+        if (accessorIdx < 0) {
+          return IntArray(fallbackVertCount) { it }
+        }
+        if (accessorIdx >= accessors.length()) return null
+        val acc = accessors.optJSONObject(accessorIdx) ?: return null
+        val compType = acc.optInt("componentType", 0)
+        val count = acc.optInt("count", 0)
+        if (count < 3) return null
+        val bvIdx = acc.optInt("bufferView", -1)
+        if (bvIdx < 0 || bvIdx >= bufferViews.length()) return null
+        val bv = bufferViews.optJSONObject(bvIdx) ?: return null
+        val elemBytes =
+          when (compType) {
+            5125 -> 4 // UNSIGNED_INT
+            5123 -> 2 // UNSIGNED_SHORT
+            5121 -> 1 // UNSIGNED_BYTE
+            else -> return null
+          }
+        val baseOff = binStart + bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        val stride = bv.optInt("byteStride", 0).let { if (it > 0) it else elemBytes }
+        if (baseOff < binStart || baseOff + (count - 1) * stride + elemBytes > binEnd) return null
+
+        val out = IntArray(count)
+        for (i in 0 until count) {
+          val elemOff = baseOff + i * stride
+          out[i] =
+            when (compType) {
+              5125 -> headerBuf.getInt(elemOff)
+              5123 -> headerBuf.getShort(elemOff).toInt() and 0xFFFF
+              else -> glbBytes[elemOff].toInt() and 0xFF
+            }
+        }
+        return out
+      }
+
+      class ParsedPrim(
+        val positions: FloatArray,
+        val normals: FloatArray?,
+        val colors: FloatArray?,
+        val indices: IntArray,
+        val baseR: Float,
+        val baseG: Float,
+        val baseB: Float,
+        val metallic: Float,
+        val roughness: Float,
+      )
+
+      val primList = ArrayList<ParsedPrim>(4)
+      val pitchRad = (16f * PI.toFloat()) / 180f
+      val cosP = cos(pitchRad)
+      val sinP = sin(pitchRad)
+
+      var minU = Float.POSITIVE_INFINITY
+      var maxU = Float.NEGATIVE_INFINITY
+      var minV = Float.POSITIVE_INFINITY
+      var maxV = Float.NEGATIVE_INFINITY
+
+      for (mIdx in 0 until meshes.length()) {
+        val mesh = meshes.optJSONObject(mIdx) ?: continue
+        val prims = mesh.optJSONArray("primitives") ?: continue
+        for (pIdx in 0 until prims.length()) {
+          val prim = prims.optJSONObject(pIdx) ?: continue
+          val attrs = prim.optJSONObject("attributes") ?: continue
+          val posIdx = attrs.optInt("POSITION", -1)
+          if (posIdx < 0) continue
+          val positions = readFloatVec(posIdx, 3) ?: continue
+          val vertCount = positions.size / 3
+          if (vertCount < 3) continue
+          val normals = attrs.optInt("NORMAL", -1).let { if (it >= 0) readFloatVec(it, 3) else null }
+          val colors = attrs.optInt("COLOR_0", -1).let { if (it >= 0) readFloatVec(it, 4) else null }
+          val indices = readIndices(prim.optInt("indices", -1), vertCount) ?: continue
+          if (indices.size < 3) continue
+
+          var baseR = 1f
+          var baseG = 1f
+          var baseB = 1f
+          var metallic = 0.72f
+          var roughness = 0.34f
+          val matIdx = prim.optInt("material", 0)
+          if (materials != null && matIdx in 0 until materials.length()) {
+            val mat = materials.optJSONObject(matIdx)
+            val pbr = mat?.optJSONObject("pbrMetallicRoughness")
+            if (pbr != null) {
+              val bcf = pbr.optJSONArray("baseColorFactor")
+              if (bcf != null && bcf.length() >= 3) {
+                baseR = bcf.optDouble(0, 1.0).toFloat().coerceIn(0f, 1f)
+                baseG = bcf.optDouble(1, 1.0).toFloat().coerceIn(0f, 1f)
+                baseB = bcf.optDouble(2, 1.0).toFloat().coerceIn(0f, 1f)
+              }
+              metallic = pbr.optDouble("metallicFactor", 0.72).toFloat().coerceIn(0f, 1f)
+              roughness = pbr.optDouble("roughnessFactor", 0.34).toFloat().coerceIn(0.05f, 1f)
+            }
+          }
+
+          for (vi in 0 until vertCount) {
+            val vx = positions[vi * 3]
+            val vy = positions[vi * 3 + 1]
+            val vz = positions[vi * 3 + 2]
+            val u = vx
+            val v = vz * cosP - vy * sinP
+            if (u < minU) minU = u
+            if (u > maxU) maxU = u
+            if (v < minV) minV = v
+            if (v > maxV) maxV = v
+          }
+
+          primList.add(ParsedPrim(positions, normals, colors, indices, baseR, baseG, baseB, metallic, roughness))
+        }
+      }
+      if (primList.isEmpty() || !minU.isFinite() || !maxU.isFinite()) return@runCatching null
+
+      val spanU = (maxU - minU).coerceAtLeast(1e-4f)
+      val spanV = (maxV - minV).coerceAtLeast(1e-4f)
+      val maxSpan = max(spanU, spanV)
+      val scale = (edge * 0.86f) / maxSpan
+      val midU = (minU + maxU) * 0.5f
+      val midV = (minV + maxV) * 0.5f
+      val halfPx = edge * 0.5f
+
+      // Directional top-left key light L = normalize(-0.45, 0.82, -0.35) & camera view vector V = (0, cosP, sinP)
+      val rawLx = -0.45f
+      val rawLy = 0.82f
+      val rawLz = -0.35f
+      val invLLen = 1f / sqrt(rawLx * rawLx + rawLy * rawLy + rawLz * rawLz)
+      val lx = rawLx * invLLen
+      val ly = rawLy * invLLen
+      val lz = rawLz * invLLen
+
+      val vxCam = 0f
+      val vyCam = cosP
+      val vzCam = sinP
+      val rawHx = lx + vxCam
+      val rawHy = ly + vyCam
+      val rawHz = lz + vzCam
+      val invHLen = 1f / sqrt(rawHx * rawHx + rawHy * rawHy + rawHz * rawHz).coerceAtLeast(1e-5f)
+      val hx = rawHx * invHLen
+      val hy = rawHy * invHLen
+      val hz = rawHz * invHLen
+
+      val totalPx = edge * edge
+      val pixels = IntArray(totalPx)
+      val zBuffer = FloatArray(totalPx) { Float.NEGATIVE_INFINITY }
+      var renderedCount = 0
+
+      for (prim in primList) {
+        val pos = prim.positions
+        val nrm = prim.normals
+        val col = prim.colors
+        val idxArr = prim.indices
+        val vCount = pos.size / 3
+        val specPow = 16f + (1f - prim.roughness) * 44f
+        val specScale = 0.28f + 0.52f * prim.metallic
+
+        val screenX = FloatArray(vCount)
+        val screenY = FloatArray(vCount)
+        val screenD = FloatArray(vCount)
+        for (vi in 0 until vCount) {
+          val vx = pos[vi * 3]
+          val vy = pos[vi * 3 + 1]
+          val vz = pos[vi * 3 + 2]
+          val u = vx
+          val v = vz * cosP - vy * sinP
+          screenX[vi] = halfPx + (u - midU) * scale
+          screenY[vi] = halfPx + (v - midV) * scale
+          screenD[vi] = vy * cosP + vz * sinP
+        }
+
+        var t = 0
+        while (t + 2 < idxArr.size) {
+          val i0 = idxArr[t]
+          val i1 = idxArr[t + 1]
+          val i2 = idxArr[t + 2]
+          t += 3
+          if (i0 !in 0 until vCount || i1 !in 0 until vCount || i2 !in 0 until vCount) continue
+
+          val sx0 = screenX[i0]
+          val sy0 = screenY[i0]
+          val sd0 = screenD[i0]
+          val sx1 = screenX[i1]
+          val sy1 = screenY[i1]
+          val sd1 = screenD[i1]
+          val sx2 = screenX[i2]
+          val sy2 = screenY[i2]
+          val sd2 = screenD[i2]
+
+          val area = (sx1 - sx0) * (sy2 - sy0) - (sy1 - sy0) * (sx2 - sx0)
+          if (abs(area) < 1e-4f) continue
+          val invArea = 1f / area
+
+          val minX = min(sx0, min(sx1, sx2)).toInt().coerceIn(0, edge - 1)
+          val maxX = (max(sx0, max(sx1, sx2)) + 1f).toInt().coerceIn(0, edge - 1)
+          val minY = min(sy0, min(sy1, sy2)).toInt().coerceIn(0, edge - 1)
+          val maxY = (max(sy0, max(sy1, sy2)) + 1f).toInt().coerceIn(0, edge - 1)
+
+          var nx0: Float
+          var ny0: Float
+          var nz0: Float
+          var nx1: Float
+          var ny1: Float
+          var nz1: Float
+          var nx2: Float
+          var ny2: Float
+          var nz2: Float
+          if (nrm != null && i0 * 3 + 2 < nrm.size && i1 * 3 + 2 < nrm.size && i2 * 3 + 2 < nrm.size) {
+            nx0 = nrm[i0 * 3]; ny0 = nrm[i0 * 3 + 1]; nz0 = nrm[i0 * 3 + 2]
+            nx1 = nrm[i1 * 3]; ny1 = nrm[i1 * 3 + 1]; nz1 = nrm[i1 * 3 + 2]
+            nx2 = nrm[i2 * 3]; ny2 = nrm[i2 * 3 + 1]; nz2 = nrm[i2 * 3 + 2]
+          } else {
+            val e1x = pos[i1 * 3] - pos[i0 * 3]
+            val e1y = pos[i1 * 3 + 1] - pos[i0 * 3 + 1]
+            val e1z = pos[i1 * 3 + 2] - pos[i0 * 3 + 2]
+            val e2x = pos[i2 * 3] - pos[i0 * 3]
+            val e2y = pos[i2 * 3 + 1] - pos[i0 * 3 + 1]
+            val e2z = pos[i2 * 3 + 2] - pos[i0 * 3 + 2]
+            val cxN = e1y * e2z - e1z * e2y
+            val cyN = e1z * e2x - e1x * e2z
+            val czN = e1x * e2y - e1y * e2x
+            val invN = 1f / sqrt(cxN * cxN + cyN * cyN + czN * czN).coerceAtLeast(1e-5f)
+            nx0 = cxN * invN; ny0 = cyN * invN; nz0 = czN * invN
+            nx1 = nx0; ny1 = ny0; nz1 = nz0
+            nx2 = nx0; ny2 = ny0; nz2 = nz0
+          }
+
+          val r0 = (if (col != null && i0 * 4 + 2 < col.size) col[i0 * 4] else 1f) * prim.baseR
+          val g0 = (if (col != null && i0 * 4 + 2 < col.size) col[i0 * 4 + 1] else 1f) * prim.baseG
+          val b0 = (if (col != null && i0 * 4 + 2 < col.size) col[i0 * 4 + 2] else 1f) * prim.baseB
+          val r1 = (if (col != null && i1 * 4 + 2 < col.size) col[i1 * 4] else 1f) * prim.baseR
+          val g1 = (if (col != null && i1 * 4 + 2 < col.size) col[i1 * 4 + 1] else 1f) * prim.baseG
+          val b1 = (if (col != null && i1 * 4 + 2 < col.size) col[i1 * 4 + 2] else 1f) * prim.baseB
+          val r2 = (if (col != null && i2 * 4 + 2 < col.size) col[i2 * 4] else 1f) * prim.baseR
+          val g2 = (if (col != null && i2 * 4 + 2 < col.size) col[i2 * 4 + 1] else 1f) * prim.baseG
+          val b2 = (if (col != null && i2 * 4 + 2 < col.size) col[i2 * 4 + 2] else 1f) * prim.baseB
+
+          for (py in minY..maxY) {
+            val fy = py + 0.5f
+            val rowOff = py * edge
+            for (px in minX..maxX) {
+              val fx = px + 0.5f
+              val w0 = ((sx1 - fx) * (sy2 - fy) - (sy1 - fy) * (sx2 - fx)) * invArea
+              if (w0 < -1e-4f) continue
+              val w1 = ((sx2 - fx) * (sy0 - fy) - (sy2 - fy) * (sx0 - fx)) * invArea
+              if (w1 < -1e-4f) continue
+              val w2 = 1f - w0 - w1
+              if (w2 < -1e-4f) continue
+
+              val depth = w0 * sd0 + w1 * sd1 + w2 * sd2
+              val pIdx = rowOff + px
+              if (depth <= zBuffer[pIdx]) continue
+
+              var nx = w0 * nx0 + w1 * nx1 + w2 * nx2
+              var ny = w0 * ny0 + w1 * ny1 + w2 * ny2
+              var nz = w0 * nz0 + w1 * nz1 + w2 * nz2
+              val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+              if (nLen > 1e-5f) {
+                val invN = 1f / nLen
+                nx *= invN; ny *= invN; nz *= invN
+              } else {
+                nx = 0f; ny = 1f; nz = 0f
+              }
+              if (nx * vxCam + ny * vyCam + nz * vzCam < 0f) {
+                nx = -nx; ny = -ny; nz = -nz
+              }
+
+              val nDotL = (nx * lx + ny * ly + nz * lz).coerceAtLeast(0f)
+              val nDotV = (nx * vxCam + ny * vyCam + nz * vzCam).coerceIn(0f, 1f)
+              val nDotH = (nx * hx + ny * hy + nz * hz).coerceAtLeast(0f)
+              val rim = (1f - nDotV).pow(2.3f)
+              val spec = nDotH.pow(specPow) * specScale
+              val light = 0.26f + 0.80f * nDotL
+
+              val cr = (w0 * r0 + w1 * r1 + w2 * r2).coerceIn(0f, 1f)
+              val cg = (w0 * g0 + w1 * g1 + w2 * g2).coerceIn(0f, 1f)
+              val cb = (w0 * b0 + w1 * b1 + w2 * b2).coerceIn(0f, 1f)
+
+              val outR = ((cr * light + spec * (0.68f + 0.32f * cr) + rim * 0.24f) * 255f).roundToInt().coerceIn(0, 255)
+              val outG = ((cg * light + spec * (0.76f + 0.24f * cg) + rim * 0.36f) * 255f).roundToInt().coerceIn(0, 255)
+              val outB = ((cb * light + spec * (0.88f + 0.12f * cb) + rim * 0.48f) * 255f).roundToInt().coerceIn(0, 255)
+
+              zBuffer[pIdx] = depth
+              pixels[pIdx] = (0xFF shl 24) or (outR shl 16) or (outG shl 8) or outB
+              renderedCount++
+            }
+          }
+        }
+      }
+
+      if (renderedCount == 0) return@runCatching null
+
+      // Silhouette rim pass: crisp #38BDF8 (sky-cyan fore/upper) & #F59E0B (amber-gold aft/lower) contour
+      val outPixels = pixels.copyOf()
+      for (py in 1 until edge - 1) {
+        val rowOff = py * edge
+        val isUpperFore = py < (edge / 2)
+        for (px in 1 until edge - 1) {
+          val pIdx = rowOff + px
+          val curA = (pixels[pIdx] ushr 24) and 0xFF
+          val hasOpaqueNbr =
+            ((pixels[pIdx - 1] ushr 24) and 0xFF) > 0 ||
+              ((pixels[pIdx + 1] ushr 24) and 0xFF) > 0 ||
+              ((pixels[pIdx - edge] ushr 24) and 0xFF) > 0 ||
+              ((pixels[pIdx + edge] ushr 24) and 0xFF) > 0
+          val hasTransNbr =
+            ((pixels[pIdx - 1] ushr 24) and 0xFF) == 0 ||
+              ((pixels[pIdx + 1] ushr 24) and 0xFF) == 0 ||
+              ((pixels[pIdx - edge] ushr 24) and 0xFF) == 0 ||
+              ((pixels[pIdx + edge] ushr 24) and 0xFF) == 0
+
+          val cyanWeight = ((px.toFloat() / edge.toFloat()) * 0.72f + (if (isUpperFore) 0.28f else 0.0f)).coerceIn(0f, 1f)
+          // Blend #38BDF8 (56, 189, 248) and #F59E0B (245, 158, 11)
+          val rimR = (245f + (56f - 245f) * cyanWeight)
+          val rimG = (158f + (189f - 158f) * cyanWeight)
+          val rimB = (11f + (248f - 11f) * cyanWeight)
+
+          if (curA > 0 && hasTransNbr) {
+            val baseR = ((pixels[pIdx] ushr 16) and 0xFF).toFloat()
+            val baseG = ((pixels[pIdx] ushr 8) and 0xFF).toFloat()
+            val baseB = (pixels[pIdx] and 0xFF).toFloat()
+            val rr = (baseR * 0.42f + rimR * 0.58f).roundToInt().coerceIn(0, 255)
+            val rg = (baseG * 0.42f + rimG * 0.58f).roundToInt().coerceIn(0, 255)
+            val rb = (baseB * 0.42f + rimB * 0.58f).roundToInt().coerceIn(0, 255)
+            outPixels[pIdx] = (0xFF shl 24) or (rr shl 16) or (rg shl 8) or rb
+          } else if (curA == 0 && hasOpaqueNbr) {
+            outPixels[pIdx] =
+              (0xC8 shl 24) or
+                (rimR.roundToInt().coerceIn(0, 255) shl 16) or
+                (rimG.roundToInt().coerceIn(0, 255) shl 8) or
+                rimB.roundToInt().coerceIn(0, 255)
+          }
+        }
+      }
+
+      val bmp = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+      bmp.setPixels(outPixels, 0, edge, 0, 0, edge, edge)
+
+      // Glowing central Rift Core overlay so Quasar's 3D .glb test hull pops cleanly over dark space
+      val coreCanvas = Canvas(bmp)
+      val coreCx = halfPx - edge * 0.02f
+      val coreCy = halfPx
+      val coreR = (edge * 0.105f).coerceAtLeast(4f)
+      val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+      corePaint.shader =
+        RadialGradient(
+          coreCx,
+          coreCy,
+          coreR,
+          intArrayOf(
+            0xFFF0F9FF.toInt(),
+            0xEE38BDF8.toInt(),
+            0xBBF59E0B.toInt(),
+            0x00020617,
+          ),
+          floatArrayOf(0f, 0.34f, 0.68f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      coreCanvas.drawCircle(coreCx, coreCy, coreR, corePaint)
+
+      val ringPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          style = Paint.Style.STROKE
+          strokeWidth = (edge * 0.012f).coerceAtLeast(1.2f)
+          color = 0xCC38BDF8.toInt()
+        }
+      coreCanvas.drawCircle(coreCx, coreCy, coreR * 0.72f, ringPaint)
+
+      bmp
+    }.getOrNull()
+  }
+
   fun getShipSprite(
     shipId: Int,
     isAllied: Boolean = true,
@@ -4357,7 +4833,25 @@ object RiftSpriteBaker {
       synchronized(cacheLock) {
         trimmedShipSpriteCache[cacheKey]?.let { return it }
       }
-      val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(normalizedShip, isAllied, effectiveTrim) else null
+      val authored =
+        if (hasAssetCtx) {
+          tryDecodeAuthoredShipBitmap(normalizedShip, isAllied, effectiveTrim)
+            ?: if (normalizedShip == 4 && !lowGraphicsMode) {
+              tryDecodeAndBakeGlbShipBitmap(normalizedShip, 256)?.let { glbBase ->
+                if (effectiveTrim in 1..5) {
+                  val styled = applyAuthoredShipSkinColorLayer(glbBase, effectiveTrim)
+                  if (styled !== glbBase) glbBase.recycle()
+                  styled
+                } else {
+                  glbBase
+                }
+              }
+            } else {
+              null
+            }
+        } else {
+          null
+        }
       val resolved =
         authored
           ?: if (effectiveTrim != 0) {

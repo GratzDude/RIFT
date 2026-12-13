@@ -21,7 +21,7 @@ jobs:
 
       - name: Unpack & File Uploaded 3D Assets into drawable-nodpi
         run: |
-          mkdir -p app/src/main/res/drawable-nodpi
+          mkdir -p app/src/main/res/drawable-nodpi app/src/main/assets/models/ships
           python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow || true
           python3 - <<'PY'
           from __future__ import annotations
@@ -44,6 +44,8 @@ jobs:
 
           dest_dir = pathlib.Path("app/src/main/res/drawable-nodpi")
           dest_dir.mkdir(parents=True, exist_ok=True)
+          glb_dest_dir = pathlib.Path("app/src/main/assets/models/ships")
+          glb_dest_dir.mkdir(parents=True, exist_ok=True)
 
           ALLOWED_PREFIXES = (
               "ic_hub_",
@@ -84,6 +86,16 @@ jobs:
               if not stem or stem[0].isdigit() or stem in RESERVED_IDENTIFIERS:
                   stem = f"img_{stem}"
               return f"{stem}{ext}"
+
+          def sanitize_glb_ship_filename(raw_name: str) -> str | None:
+              raw_stem, raw_ext = os.path.splitext(raw_name)
+              if raw_ext.lower() != ".glb":
+                  return None
+              stem = re.sub(r"[^a-z0-9_]+", "_", raw_stem.lower()).strip("_")
+              stem = re.sub(r"_+", "_", stem).strip("_")
+              if stem.startswith("ship_") and stem.endswith("_3d"):
+                  return f"{stem}.glb"
+              return None
 
           def target_edge_for_stem(stem: str) -> int:
               if stem.startswith("bg_arena_"):
@@ -261,13 +273,17 @@ jobs:
               "*rift_assets*.zip",
               "*ship_assets*.zip",
               "*normal_assets*.zip",
+              "*3d_glb*.zip",
+              "*_glb*.zip",
           )
           zips_to_remove = []
           loose_moved = []
           extracted_count = 0
+          glb_extracted_count = 0
           auto_cutout_count = 0
 
           for zpath in zip_candidates:
+              zip_had_glb = False
               try:
                   with zipfile.ZipFile(zpath, "r") as zf:
                       for member in zf.infolist():
@@ -278,6 +294,16 @@ jobs:
                               continue
                           base = pure_path.name
                           if not base or base.startswith(".") or base.startswith("._"):
+                              continue
+                          clean_glb = sanitize_glb_ship_filename(base)
+                          if clean_glb:
+                              with zf.open(member, "r") as src:
+                                  glb_bytes = src.read()
+                              out_glb = glb_dest_dir / clean_glb
+                              out_glb.write_bytes(glb_bytes)
+                              glb_extracted_count += 1
+                              zip_had_glb = True
+                              print(f"Filed [GLB-3D] {zpath}:{member.filename} -> {out_glb}")
                               continue
                           clean_name = sanitize_drawable_filename(base)
                           if not clean_name:
@@ -296,7 +322,7 @@ jobs:
               is_incoming = zpath.parent.name == "incoming-assets"
               low_name = zpath.name.lower()
               matches_asset_zip = any(fnmatch.fnmatch(low_name, pat) for pat in cleanup_patterns)
-              if is_incoming or matches_asset_zip:
+              if is_incoming or matches_asset_zip or zip_had_glb:
                   zips_to_remove.append(str(zpath))
 
           for folder in (pathlib.Path("incoming-assets"), pathlib.Path(".")):
@@ -310,6 +336,19 @@ jobs:
                           if entry.stat().st_size <= 0:
                               continue
                       except OSError:
+                          continue
+                      clean_glb = sanitize_glb_ship_filename(entry.name)
+                      if clean_glb:
+                          out_glb = glb_dest_dir / clean_glb
+                          out_glb.write_bytes(entry.read_bytes())
+                          if entry.resolve() != out_glb.resolve():
+                              try:
+                                  entry.unlink()
+                              except OSError:
+                                  pass
+                              loose_moved.append(str(entry))
+                          glb_extracted_count += 1
+                          print(f"Moved loose [GLB-3D] {entry} -> {out_glb}")
                           continue
                       clean_name = sanitize_drawable_filename(entry.name)
                       if not clean_name:
@@ -377,8 +416,9 @@ jobs:
           )
           print(
               f"3D & normal-map asset auto-filer complete: extracted={extracted_count}, "
-              f"auto_cutout={auto_cutout_count}, cleanup_zips={len(zips_to_remove)}, "
-              f"loose_moved={len(loose_moved)}, stale_ships_removed={len(stale_dpi_ships)}, pillow={HAS_PIL}"
+              f"glb_models={glb_extracted_count}, auto_cutout={auto_cutout_count}, "
+              f"cleanup_zips={len(zips_to_remove)}, loose_moved={len(loose_moved)}, "
+              f"stale_ships_removed={len(stale_dpi_ships)}, pillow={HAS_PIL}"
           )
           PY
 
@@ -406,15 +446,18 @@ jobs:
             rm -f /tmp/rift_stale_dpi_ships.txt
           fi
 
-          if [ -n "$(git status --porcelain app/src/main/res incoming-assets *.zip *.png *.webp *.jpg *.jpeg 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
+          if [ -n "$(git status --porcelain app/src/main/res app/src/main/assets/models/ships incoming-assets *.zip *.glb *.png *.webp *.jpg *.jpeg 2>/dev/null || true)" ] || [ -n "$(git diff --cached --name-only 2>/dev/null || true)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add -A app/src/main/res/drawable-nodpi
+            if [ -d "app/src/main/assets/models/ships" ]; then
+              git add -A app/src/main/assets/models/ships || true
+            fi
             if [ -d "incoming-assets" ]; then
               git add -A incoming-assets || true
             fi
             git add -u || true
-            git commit -m "chore: auto-file uploaded 3D & normal-map drawable-nodpi assets and clean asset zips [skip ci]" || true
+            git commit -m "chore: auto-file uploaded 3D & normal-map assets (.webp/.glb) and clean asset zips [skip ci]" || true
             git pull --rebase origin main || true
             git push origin HEAD:main || true
           fi

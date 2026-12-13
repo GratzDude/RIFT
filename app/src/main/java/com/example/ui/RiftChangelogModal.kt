@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 310
+const val CURRENT_RIFT_BUILD_VERSION = 312
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 312,
+      versionTag = "v1.0.312 // BUILD #312",
+      releaseDate = "Dec 12, 2026",
+      headline = "Crisp Overwatch-Ring Lightning on Pulsar & Layer-1 Silhouette Bounds Clamping",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Stripped Thick Marker Smear to Crisp Overwatch-Ring Filaments: Removed the wide marker outer stroke on Pulsar's primary and sister lightning strands, replacing it with a delicate low-alpha tinted halo, crisp electric mid-tone filament, razor-thin bright core, and fine 3-segment diagonal forks that surge smoothly during Burn / Afterburner.",
+          "Cached Layer-1 Silhouette Bounds Clamping: Built a once-per-bitmap 1px-dilated silhouette mask from Pulsar's Layer-1 outline and armor plate so a zero-allocation 5-step binary search clamps every jagged bolt vertex, sister filament, and diagonal fork strictly inside Pulsar's outer silhouette.",
+          "Forward-Swept Wing Spar Alignment: Aligned Pulsar's wing lightning conduits directly along its forward-swept wing spars so arcs trace cleanly across the hull armor with zero drift into open space.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 311,
+      versionTag = "v1.0.311 // BUILD #311",
+      releaseDate = "Dec 12, 2026",
+      headline = "Concurrent Quasar 3D .GLB Mesh Loader & Cached Top-Down 2.5D Shaded Rasterizer",
+      badgeLabel = "QUASAR 3D GLB",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Automated CI .GLB Ship Model Routing: Extended the build workflow asset filer to unpack uploaded ship_*_3d.glb 3D models from zips, incoming-assets, or the repository root straight into app/src/main/assets/models/ships/ while keeping drawable-nodpi image filing untouched and removing temporary archives.",
+          "Binary glTF 2.0 Parser & Cached 256x256 2.5D Rasterizer for Quasar: Added a built-in binary glTF 2.0 (.glb) mesh loader and depth-buffered software rasterizer that projects Quasar's 3D hull at a 16-degree elevated top-down tilt once at cache-bake time with directional key lighting, metallic rim highlights, crisp sky-cyan/amber silhouette contour, and a glowing central Rift Core.",
+          "Concurrent Pipeline Alongside Pulsar: Wired Quasar's cached .glb sprite into the High Graphics sprite path with clean Low Graphics cache invalidation and procedural fallback while keeping Pulsar's decoupled 2.5D armor layer, pixel-exact core socket, jagged rail lightning, and Quasar's live procedural thruster plumes 100% intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 310,
       versionTag = "v1.0.310 // BUILD #310",
       releaseDate = "Dec 12, 2026",
       headline = "Pixel-Exact Pulsar Core Socket Detection, Socket-Anchored Jagged Lightning & Sculpted 2.5D/3D Hull Depth",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PULSAR CORE SOCKET",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

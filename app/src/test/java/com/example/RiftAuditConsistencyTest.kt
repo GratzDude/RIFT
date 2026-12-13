@@ -1676,6 +1676,7 @@ class RiftAuditConsistencyTest {
     engine.preMatchObjectiveSplashSec = 0f
     engine.greens.clear()
     engine.anomalies.clear()
+    engine.walls.clear()
     val bot = engine.ships.first { !it.isLocalPlayer && it.respawnTimer <= 0f }
     val safeR = engine.getSafeZoneRadius()
     bot.inSafeZone = false
@@ -9453,23 +9454,18 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 310",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 310,
+    )
     assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 310",
-      310,
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
-    )
-    assertEquals(
-      "Latest changelog entry must match Build #310",
-      310,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
-    )
-    assertEquals(
-      "Build #310 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
     )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #309", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 309 })
+    assertTrue("Changelog must preserve Build #310", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 310 })
     assertNotEquals(
       "Build #309 badgeLabel must no longer say LATEST RELEASE",
       "LATEST RELEASE",
@@ -9537,6 +9533,205 @@ class RiftAuditConsistencyTest {
       assertEquals(256, targetBmp.width)
       assertEquals(256, targetBmp.height)
       assertEquals("Rendering Pulsar socket-anchored FX must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
+      targetBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build311_quasarGlbMeshLoader_25dShadedRasterizer_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 311",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 311,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #310", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 310 })
+    assertTrue("Changelog must preserve Build #311", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 311 })
+    assertNotEquals(
+      "Build #310 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 310 }.badgeLabel,
+    )
+
+    // Keep Pulsar-only authored sprite flag untouched so Quasar keeps live procedural thrusters
+    assertTrue(
+      "Pulsar (shipId=1) must stay authored in High Graphics mode",
+      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 1, lowGraphics = false),
+    )
+    assertFalse(
+      "Quasar (shipId=4) must keep isAuthoredShipSpriteActive == false to retain live procedural thrusters",
+      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = false),
+    )
+
+    // Construct a minimal valid binary glTF 2.0 (.glb) 3D triangle payload in memory
+    fun buildMinimalTriangleGlb(useUint16Indices: Boolean): ByteArray {
+      // 3 vertices: nose (+1.2, 0.15, 0.0), port wing (-0.9, 0.0, -0.85), starboard wing (-0.9, 0.0, +0.85)
+      val positions = floatArrayOf(
+        1.2f, 0.15f, 0.0f,
+        -0.9f, 0.0f, -0.85f,
+        -0.9f, 0.0f, 0.85f,
+      )
+      val normals = floatArrayOf(
+        0.0f, 1.0f, 0.0f,
+        -0.1f, 0.98f, -0.15f,
+        -0.1f, 0.98f, 0.15f,
+      )
+      val colors = floatArrayOf(
+        0.22f, 0.74f, 0.97f, 1.0f,
+        0.96f, 0.62f, 0.04f, 1.0f,
+        0.96f, 0.62f, 0.04f, 1.0f,
+      )
+      val posBytes = positions.size * 4 // 36
+      val nrmBytes = normals.size * 4   // 36
+      val colBytes = colors.size * 4    // 48
+      val idxRawBytes = if (useUint16Indices) 6 else 12
+      val idxOffset = posBytes + nrmBytes + colBytes // 120
+      val rawBinLen = idxOffset + idxRawBytes
+      val binLen = (rawBinLen + 3) and -4
+
+      val binBuf = java.nio.ByteBuffer.allocate(binLen).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      for (f in positions) binBuf.putFloat(f)
+      for (f in normals) binBuf.putFloat(f)
+      for (f in colors) binBuf.putFloat(f)
+      if (useUint16Indices) {
+        binBuf.putShort(0); binBuf.putShort(1); binBuf.putShort(2)
+      } else {
+        binBuf.putInt(0); binBuf.putInt(1); binBuf.putInt(2)
+      }
+      val binBytes = binBuf.array()
+
+      val idxCompType = if (useUint16Indices) 5123 else 5125
+      val jsonStr =
+        """{"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"COLOR_0":2},"indices":3,"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1.0,1.0,1.0,1.0],"metallicFactor":0.72,"roughnessFactor":0.34}}],"buffers":[{"byteLength":$binLen}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":$posBytes},{"buffer":0,"byteOffset":$posBytes,"byteLength":$nrmBytes},{"buffer":0,"byteOffset":${posBytes + nrmBytes},"byteLength":$colBytes},{"buffer":0,"byteOffset":$idxOffset,"byteLength":$idxRawBytes}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":3,"componentType":$idxCompType,"count":3,"type":"SCALAR"}]}"""
+      val rawJsonBytes = jsonStr.toByteArray(Charsets.UTF_8)
+      val jsonLen = (rawJsonBytes.size + 3) and -4
+      val paddedJson = ByteArray(jsonLen) { idx -> if (idx < rawJsonBytes.size) rawJsonBytes[idx] else 0x20.toByte() }
+
+      val totalLen = 12 + 8 + jsonLen + 8 + binLen
+      val glb = java.nio.ByteBuffer.allocate(totalLen).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      glb.putInt(0x46546C67) // "glTF"
+      glb.putInt(2)          // version 2
+      glb.putInt(totalLen)
+      glb.putInt(jsonLen)
+      glb.putInt(0x4E4F534A) // "JSON"
+      glb.put(paddedJson)
+      glb.putInt(binLen)
+      glb.putInt(0x004E4942) // "BIN\0"
+      glb.put(binBytes)
+      return glb.array()
+    }
+
+    for (useU16 in booleanArrayOf(false, true)) {
+      val glbBytes = buildMinimalTriangleGlb(useUint16Indices = useU16)
+      val baked = RiftSpriteBaker.bakeGlbBytesToBitmap(glbBytes, 128)
+      assertNotNull("bakeGlbBytesToBitmap(useU16=$useU16) must return a non-null Bitmap", baked)
+      try {
+        assertEquals(128, baked!!.width)
+        assertEquals(128, baked.height)
+        val px = IntArray(128 * 128)
+        baked.getPixels(px, 0, 128, 0, 0, 128, 128)
+        val opaqueCount = px.count { ((it ushr 24) and 0xFF) > 0 }
+        assertTrue(
+          "Rasterized .glb bitmap (useU16=$useU16) must contain rendered non-transparent pixels, got $opaqueCount",
+          opaqueCount > 400,
+        )
+        assertEquals(
+          "Corner pixel of rasterized .glb bitmap must remain transparent",
+          0,
+          (baked.getPixel(0, 0) ushr 24) and 0xFF,
+        )
+      } finally {
+        baked?.recycle()
+      }
+    }
+
+    // Invalid/corrupt payloads must safely return null instead of throwing
+    assertNull("Invalid GLB bytes must return null safely", RiftSpriteBaker.bakeGlbBytesToBitmap(ByteArray(16), 128))
+    // Non-Quasar ship IDs must never invoke the Quasar .glb path
+    assertNull("Non-Quasar shipId=1 must return null from tryDecodeAndBakeGlbShipBitmap", RiftSpriteBaker.tryDecodeAndBakeGlbShipBitmap(1, 128))
+  }
+
+  @Test
+  fun build312_crispOverwatchLightning_andLayer1SilhouetteClamp() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 312",
+      312,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match Build #312",
+      312,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #312 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #311", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 311 })
+    assertNotEquals(
+      "Build #311 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 311 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(targetBmp)
+      val burnStates = booleanArrayOf(false, true)
+      val times = floatArrayOf(0.25f, 1.15f, 2.40f, 3.85f)
+      for (isBurn in burnStates) {
+        for (i in times.indices) {
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = canvas,
+            bmp = pulsarBmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = i * 0.65f,
+            drawSize = 192f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = i % 6,
+            shipId = 1,
+            speedRatio = if (isBurn) 0.96f else 0.44f,
+            isAfterburner = isBurn,
+            isPhaseShieldActive = false,
+            tSec = times[i],
+            lowGraphics = false,
+            bankRoll = if (isBurn) 0.35f else 0.0f,
+            climbArc = if (isBurn) 0.08f else 0.0f,
+            pitchTiltDeg = if (isBurn) 26f else 0f,
+          )
+        }
+      }
+      assertEquals(256, targetBmp.width)
+      assertEquals(256, targetBmp.height)
+      assertEquals("Rendering clamped Pulsar Overwatch lightning must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
       targetBmp.recycle()
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
