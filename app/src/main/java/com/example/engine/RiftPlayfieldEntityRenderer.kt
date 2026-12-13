@@ -268,49 +268,11 @@ object RiftPlayfieldEntityRenderer {
     }
   private val pulsarPlumePath = Path()
   private val pulsarRect = RectF()
-  // Pre-allocated zero-GC SRC_ATOP paints for Pulsar's calm silhouette-masked accent-trim breathing pulse (skins 0..5)
-  private val pulsarAccentPulseColors =
-    intArrayOf(
-      0xFF00F5D4.toInt(), // 0 = Default Pulsar cyan-mint accent
-      0xFF00F5D4.toInt(), // 1 = Obsidian Ice-Cyan
-      0xFFFACC15.toInt(), // 2 = Sovereign Solar Gold
-      0xFFE879F9.toInt(), // 3 = Rift Singularity Violet
-      0xFFFB7185.toInt(), // 4 = Crimson Forge
-      0xFF38BDF8.toInt(), // 5 = Cryo-Titanium
-    )
-  private val pulsarAccentBurnColors =
-    intArrayOf(
-      0xFF2DD4BF.toInt(), // 0 = Slightly richer cyan-teal Burn warmth
-      0xFF38BDF8.toInt(), // 1 = Deep ice-cyan Burn warmth
-      0xFFF59E0B.toInt(), // 2 = Warm amber-gold Burn richness
-      0xFFF472B6.toInt(), // 3 = Warm magenta-violet Burn richness
-      0xFFF97316.toInt(), // 4 = Ember-crimson Burn warmth
-      0xFF7DD3FC.toInt(), // 5 = Cryo-sky Burn richness
-    )
-  private val pulsarAccentPulsePaints =
-    Array(6) { idx ->
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = PorterDuffColorFilter(pulsarAccentPulseColors[idx], PorterDuff.Mode.SRC_ATOP)
-      }
-    }
-  private val pulsarAccentBurnPulsePaints =
-    Array(6) { idx ->
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = PorterDuffColorFilter(pulsarAccentBurnColors[idx], PorterDuff.Mode.SRC_ATOP)
-      }
-    }
-  // Pre-allocated zero-GC SCREEN-blend paints for smooth, readable Burn / Afterburner brightness surge over ship silhouette
-  private val pulsarBurnSurgeScreenPaints =
-    Array(6) { idx ->
-      Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = PorterDuffColorFilter(pulsarAccentBurnColors[idx], PorterDuff.Mode.SRC_ATOP)
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-      }
-    }
-  private val shipBurnSurgeHighlightPaint =
+  // Pre-allocated zero-GC paints for Pulsar static Layer-3 core/accent & Burn-only Layer-3 brightness surge
+  private val pulsarLayer3StaticPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val pulsarLayer3BurnBoostPaint =
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      colorFilter = PorterDuffColorFilter(Color.argb(255, 226, 252, 255), PorterDuff.Mode.SRC_ATOP)
-      xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+      xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
   private val shipBevelDepthPaintIndices = intArrayOf(0, 1, 3, 5, 6, 7)
 
@@ -1555,106 +1517,90 @@ object RiftPlayfieldEntityRenderer {
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
     } else if (hasAuthoredArmorLayer) {
-      // Clean Static 3-Layer Authored Ship Render inside exact shared transform (zero normal-map over-brightening):
-      // Layer 1: Sculpted silhouette depth chassis (drawn above) + recessed dark inner-socket well
-      // Layer 2: Crisp static armor artwork drawn directly with zero washout
-      // Layer 3: Calm accent-trim breath + smooth Burn/Afterburner brightness surge + swirling Rift Core
-      val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
-      val burnSurge = computeBurnBrightnessSurgeFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
+      // Clean Static 3-Layer Authored Pulsar Render inside exact shared transform:
+      // Layer 1 + Layer 2: Calm normal-mapped outline & armor relief (light1Intensity = 0.24f, light2Intensity = 0.14f)
+      // Layer 3: Original static Layer-3 core/accent glow, brightened strictly during Burn / Afterburner
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
-      val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
-      val coreCx = baseHullBmp.width * socket.centerXFrac
-      val coreCy = baseHullBmp.height * socket.centerYFrac
-      val coreR = baseHullBmp.width * socket.radiusFrac * 0.86f
+      val pulsarBundle =
+        RiftSpriteBaker.getShipRelightBundle(
+          shipId = shipId,
+          isAllied = true,
+          trimStyleOverride = skinStyleOverride,
+        )
 
       canvas.save()
       canvas.concat(shipMatrix)
 
-      // Recessed inner-socket ambient occlusion well underneath the swirling energy vortex
-      pulsarFillPaint.color = Color.argb((198f * clampedAlphaScale).roundToInt().coerceIn(0, 225), 2, 6, 16)
-      canvas.drawCircle(coreCx, coreCy, coreR * 1.02f, pulsarFillPaint)
-
-      // Layer 2: Crisp static authored armor bitmap (no heavy normal-map over-brightening that washes out contrast)
-      shipAlphaPaint.alpha = alphaInt.coerceIn(0, 255)
-      canvas.drawBitmap(baseHullBmp, 0f, 0f, shipAlphaPaint)
-
-      // Subtle tilt-only directional rim catchlight (0 at rest so static 3-layer artwork never washes out)
-      val rimSheenAlpha = (clampedAlphaScale * 14f * tiltMag).roundToInt().coerceIn(0, 14)
-      if (rimSheenAlpha > 2) {
-        shipSpecSheenPaint.alpha = rimSheenAlpha
-        canvas.drawBitmap(baseHullBmp, -1.0f, -1.0f, shipSpecSheenPaint)
-      }
-
-      // Layer 3A: Calm silhouette-masked accent trim pulse + smooth Burn brightness surge
-      drawPulsarGentleAccentPulse(
+      RiftSpriteBaker.drawNormalMappedBitmapLocal(
         canvas = canvas,
-        baseHullBmp = baseHullBmp,
-        coreCx = coreCx,
-        coreCy = coreCy,
-        coreR = coreR,
-        timeSec = fxTimeSec,
+        bundle = pulsarBundle,
+        paintAlpha = alphaInt.coerceIn(0, 255),
+        rimDepth = 1.0f,
+        light1Intensity = 0.24f,
+        light2Intensity = 0.14f,
+      )
+
+      drawAuthoredPulsarLayer3(
+        canvas = canvas,
         skinStyle = skinStyleOverride,
-        burnEnergy = burnEnergy,
+        isAfterburner = isAfterburner,
+        speedRatio = speedRatio,
+        timeSec = fxTimeSec,
         alphaScale = clampedAlphaScale,
       )
-      if (burnSurge > 0.01f) {
-        drawShipBurnBrightnessSurgeLocal(
-          canvas = canvas,
-          hullBmp = baseHullBmp,
-          skinStyle = skinStyleOverride,
-          burnSurge = burnSurge,
-          timeSec = fxTimeSec,
-          alphaScale = clampedAlphaScale,
-        )
-      }
 
-      // Soft recessed inner-socket ambient occlusion collar ring framing the core well
-      pulsarStrokePaint.strokeWidth = (coreR * 0.16f).coerceAtLeast(1.2f)
-      pulsarStrokePaint.color = Color.argb((156f * clampedAlphaScale).roundToInt().coerceIn(0, 185), 2, 6, 18)
-      canvas.drawCircle(coreCx, coreCy, coreR * 0.96f, pulsarStrokePaint)
-
-      // Layer 3B: Tightened pixel-exact swirling volumetric Rift Core vortex locked inside the containment ring
-      RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
-        canvas = canvas,
-        cx = coreCx,
-        cy = coreCy,
-        coreRadius = coreR,
-        timeSec = fxTimeSec,
-        skinStyle = skinStyleOverride,
-        alphaScale = clampedAlphaScale,
-        burnEnergy = burnEnergy,
-      )
       canvas.restore()
     } else {
-      // Single-bitmap render for procedural hulls (4..10) & Low Graphics mode + smooth Burn brightness surge
-      shipAlphaPaint.alpha = alphaInt.coerceIn(0, 255)
-      canvas.drawBitmap(baseHullBmp, shipMatrix, shipAlphaPaint)
+      // Calm normal-mapped / procedural hull render for all other ships (4..10) & Low Graphics (zero full-hull bright wash)
+      val matchedBundle =
+        if (!lowGraphics && shipId in 1..10) {
+          val alliedBundle =
+            RiftSpriteBaker.getShipRelightBundle(
+              shipId = shipId,
+              isAllied = true,
+              trimStyleOverride = skinStyleOverride,
+            )
+          if (alliedBundle.albedoBitmap === baseHullBmp) {
+            alliedBundle
+          } else {
+            val hostileBundle =
+              RiftSpriteBaker.getShipRelightBundle(
+                shipId = shipId,
+                isAllied = false,
+                trimStyleOverride = skinStyleOverride,
+              )
+            if (hostileBundle.albedoBitmap === baseHullBmp) hostileBundle else null
+          }
+        } else {
+          null
+        }
+      if (matchedBundle != null) {
+        canvas.save()
+        canvas.concat(shipMatrix)
+        RiftSpriteBaker.drawNormalMappedBitmapLocal(
+          canvas = canvas,
+          bundle = matchedBundle,
+          paintAlpha = alphaInt.coerceIn(0, 255),
+          rimDepth = 1.0f,
+          light1Intensity = 0.24f,
+          light2Intensity = 0.14f,
+        )
+        canvas.restore()
+      } else {
+        shipAlphaPaint.alpha = alphaInt.coerceIn(0, 255)
+        canvas.drawBitmap(baseHullBmp, shipMatrix, shipAlphaPaint)
+      }
 
       if (applySpherical3dVolume) {
         val tiltSheen =
-          ((1f - abs(cosRoll * cosScreenPitch)) * 0.80f + abs(sinRoll * 0.45f - sinScreenPitch * 0.55f) * 0.45f)
+          ((1f - abs(cosRoll * cosScreenPitch)) * 0.72f + abs(sinRoll * 0.45f - sinScreenPitch * 0.55f) * 0.36f)
             .coerceIn(0f, 1f)
-        val sheenAlpha = ((alphaInt / 255f) * (12f + 32f * tiltSheen)).roundToInt().coerceIn(0, 48)
+        val sheenAlpha = ((alphaInt / 255f) * (8f + 20f * tiltSheen)).roundToInt().coerceIn(0, 30)
         if (sheenAlpha > 2) {
           shipSpecSheenPaint.alpha = sheenAlpha
           shipExtrudeMatrix.set(shipMatrix)
-          shipExtrudeMatrix.postTranslate(sinRoll * 1.35f * depthScale, sinScreenPitch * 1.55f * depthScale)
+          shipExtrudeMatrix.postTranslate(sinRoll * 1.25f * depthScale, sinScreenPitch * 1.40f * depthScale)
           canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, shipSpecSheenPaint)
-        }
-      }
-
-      if (!lowGraphics) {
-        val burnSurge = computeBurnBrightnessSurgeFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
-        if (burnSurge > 0.01f) {
-          drawShipBurnBrightnessSurgeMatrix(
-            canvas = canvas,
-            hullBmp = baseHullBmp,
-            matrix = shipMatrix,
-            skinStyle = skinStyleOverride,
-            burnSurge = burnSurge,
-            timeSec = fxTimeSec,
-            alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
-          )
         }
       }
     }
@@ -1711,146 +1657,47 @@ object RiftPlayfieldEntityRenderer {
   }
 
   /**
-   * Renders a calm, zero-allocation accent-color pulse (`#00F5D4` default or active skin accent)
-   * breathing smoothly at `0.5f + 0.5f * sin(timeSec * 2.1f)` with restrained opacity (`<= 48`
-   * alpha, slightly warmer/richer during Burn / Afterburner without strobing), masked strictly
-   * inside Pulsar's armor silhouette via pre-allocated `PorterDuff.Mode.SRC_ATOP` paints.
+   * Renders Pulsar's original static Layer-3 core & accent glow bitmap in bitmap-local space
+   * (`0..256`), and strictly when `isAfterburner == true`, layers a smooth non-strobing Burn
+   * brightness boost exclusively on Layer 3 with zero per-frame allocations.
    */
-  fun drawPulsarGentleAccentPulse(
+  private fun drawAuthoredPulsarLayer3(
     canvas: Canvas,
-    baseHullBmp: Bitmap,
-    coreCx: Float,
-    coreCy: Float,
-    coreR: Float,
-    timeSec: Float,
     skinStyle: Int,
-    burnEnergy: Float,
+    isAfterburner: Boolean,
+    speedRatio: Float,
+    timeSec: Float,
     alphaScale: Float = 1f,
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
-    if (baseHullBmp.isRecycled || baseHullBmp.width < 8 || clampedAlpha <= 0.02f) return
-    val skinIdx = skinStyle.coerceIn(0, 5)
-    val clampedBurn = burnEnergy.coerceIn(0f, 1f)
-    val wave = 0.5f + 0.5f * sin(timeSec * 2.1f)
+    if (clampedAlpha <= 0.02f) return
+    val layer3Bmp = RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skinStyle) ?: return
+    if (layer3Bmp.isRecycled) return
 
-    // Primary calm silhouette-masked trim pulse (10..28 alpha at idle/cruise, up to 34 during Burn)
-    val basePulseAlpha =
-      ((10f + 18f * wave + 6f * clampedBurn * wave) * clampedAlpha).roundToInt().coerceIn(0, 34)
-    if (basePulseAlpha > 1) {
-      val basePaint = pulsarAccentPulsePaints[skinIdx]
-      basePaint.alpha = basePulseAlpha
-      canvas.drawBitmap(baseHullBmp, 0f, 0f, basePaint)
-    }
+    // Static Layer 3 at calm resting contrast
+    pulsarLayer3StaticPaint.alpha = (255f * clampedAlpha).roundToInt().coerceIn(0, 255)
+    canvas.drawBitmap(layer3Bmp, 0f, 0f, pulsarLayer3StaticPaint)
 
-    // Subtle warmer/richer harmonic wash during Burn / Afterburner (total combined opacity capped <= 48)
-    if (clampedBurn > 0.12f) {
-      val maxWarmBudget = (48 - basePulseAlpha).coerceAtLeast(0)
-      val warmPulseAlpha =
-        ((6f + 12f * wave) * clampedBurn * clampedAlpha).roundToInt().coerceIn(0, maxWarmBudget)
-      if (warmPulseAlpha > 1) {
-        val warmPaint = pulsarAccentBurnPulsePaints[skinIdx]
-        warmPaint.alpha = warmPulseAlpha
-        canvas.drawBitmap(baseHullBmp, 0f, 0f, warmPaint)
+    // Burn-only Layer 3 brightness surge (strictly gated on isAfterburner == true; zero full-hull wash)
+    if (isAfterburner) {
+      val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = true, speedRatio = speedRatio)
+      val smoothBreath = 0.88f + 0.12f * sin(timeSec * 2.2f)
+      val boostAlpha = ((148f + 64f * burnEnergy) * smoothBreath * clampedAlpha).roundToInt().coerceIn(0, 216)
+      if (boostAlpha > 1) {
+        pulsarLayer3BurnBoostPaint.alpha = boostAlpha
+        canvas.drawBitmap(layer3Bmp, 0f, 0f, pulsarLayer3BurnBoostPaint)
+      }
+      val peakLiftAlpha = ((48f * burnEnergy) * smoothBreath * clampedAlpha).roundToInt().coerceIn(0, 64)
+      if (peakLiftAlpha > 1) {
+        pulsarLayer3BurnBoostPaint.alpha = peakLiftAlpha
+        canvas.drawBitmap(layer3Bmp, 0f, 0f, pulsarLayer3BurnBoostPaint)
       }
     }
-
-    // Gentle synchronized accent breath along the inner core containment rim
-    val accentCol = if (clampedBurn > 0.45f) pulsarAccentBurnColors[skinIdx] else pulsarAccentPulseColors[skinIdx]
-    val rimPulseAlpha = ((10f + 22f * wave + 8f * clampedBurn) * clampedAlpha).roundToInt().coerceIn(0, 40)
-    if (rimPulseAlpha > 1 && coreR > 2f) {
-      pulsarStrokePaint.strokeWidth = (coreR * 0.10f).coerceAtLeast(1.0f)
-      pulsarStrokePaint.color =
-        Color.argb(rimPulseAlpha, Color.red(accentCol), Color.green(accentCol), Color.blue(accentCol))
-      canvas.drawCircle(coreCx, coreCy, coreR * 0.99f, pulsarStrokePaint)
-    }
   }
 
   /**
-   * Computes a smooth `[0f..1f]` Burn / Afterburner brightness surge factor that activates
-   * cleanly when `isAfterburner` is true or `speedRatio > 0.78f` so burning ships produce a
-   * clear, non-strobing top/accent highlight lift at playfield scale.
-   */
-  fun computeBurnBrightnessSurgeFactor(
-    isAfterburner: Boolean,
-    speedRatio: Float,
-  ): Float {
-    val clampedSpeed = speedRatio.coerceIn(0f, 1.4f)
-    return when {
-      isAfterburner -> (0.68f + (clampedSpeed / 1.35f).coerceIn(0f, 1f) * 0.32f).coerceIn(0.68f, 1.0f)
-      clampedSpeed > 0.78f -> (((clampedSpeed - 0.78f) / 0.42f).coerceIn(0f, 1f) * 0.62f)
-      else -> 0f
-    }
-  }
-
-  /**
-   * Draws a zero-allocation, smooth non-strobing top/accent brightness surge over a ship silhouette
-   * in bitmap-local space (`0..hullBmp.width`) using pre-allocated `SCREEN` paints.
-   */
-  private fun drawShipBurnBrightnessSurgeLocal(
-    canvas: Canvas,
-    hullBmp: Bitmap,
-    skinStyle: Int,
-    burnSurge: Float,
-    timeSec: Float,
-    alphaScale: Float,
-  ) {
-    val clampedSurge = burnSurge.coerceIn(0f, 1f)
-    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
-    if (clampedSurge <= 0.01f || clampedAlpha <= 0.02f || hullBmp.isRecycled) return
-    val skinIdx = skinStyle.coerceIn(0, 5)
-    val gentleBreath = 0.90f + 0.10f * sin(timeSec * 2.1f)
-
-    val accentAlpha = (clampedSurge * gentleBreath * 92f * clampedAlpha).roundToInt().coerceIn(0, 96)
-    if (accentAlpha > 1) {
-      val accentPaint = pulsarBurnSurgeScreenPaints[skinIdx]
-      accentPaint.alpha = accentAlpha
-      canvas.drawBitmap(hullBmp, 0f, 0f, accentPaint)
-    }
-
-    val topHighlightAlpha = (clampedSurge * gentleBreath * 52f * clampedAlpha).roundToInt().coerceIn(0, 56)
-    if (topHighlightAlpha > 1) {
-      shipBurnSurgeHighlightPaint.alpha = topHighlightAlpha
-      canvas.drawBitmap(hullBmp, 0f, 0f, shipBurnSurgeHighlightPaint)
-    }
-  }
-
-  /**
-   * Draws a zero-allocation, smooth non-strobing top/accent brightness surge over a ship silhouette
-   * transformed by [matrix] using pre-allocated `SCREEN` paints.
-   */
-  private fun drawShipBurnBrightnessSurgeMatrix(
-    canvas: Canvas,
-    hullBmp: Bitmap,
-    matrix: Matrix,
-    skinStyle: Int,
-    burnSurge: Float,
-    timeSec: Float,
-    alphaScale: Float,
-  ) {
-    val clampedSurge = burnSurge.coerceIn(0f, 1f)
-    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
-    if (clampedSurge <= 0.01f || clampedAlpha <= 0.02f || hullBmp.isRecycled) return
-    val skinIdx = skinStyle.coerceIn(0, 5)
-    val gentleBreath = 0.90f + 0.10f * sin(timeSec * 2.1f)
-
-    val accentAlpha = (clampedSurge * gentleBreath * 84f * clampedAlpha).roundToInt().coerceIn(0, 88)
-    if (accentAlpha > 1) {
-      val accentPaint = pulsarBurnSurgeScreenPaints[skinIdx]
-      accentPaint.alpha = accentAlpha
-      canvas.drawBitmap(hullBmp, matrix, accentPaint)
-    }
-
-    val topHighlightAlpha = (clampedSurge * gentleBreath * 46f * clampedAlpha).roundToInt().coerceIn(0, 50)
-    if (topHighlightAlpha > 1) {
-      shipBurnSurgeHighlightPaint.alpha = topHighlightAlpha
-      canvas.drawBitmap(hullBmp, matrix, shipBurnSurgeHighlightPaint)
-    }
-  }
-
-  /**
-   * Renders Pulsar's calm silhouette-masked accent pulse, smooth Burn brightness surge, and
-   * tightened swirling Rift Core vortex directly in bitmap-local space (`0..baseHullBmp.width`)
-   * for live playfield parity.
+   * Renders Pulsar's static Layer-3 core/accent glow and Burn-only Layer-3 brightness surge directly
+   * in bitmap-local space (`0..baseHullBmp.width`) for live playfield parity with [drawShipWithShadow].
    */
   fun drawAuthoredPulsarLiveOverlay(
     canvas: Canvas,
@@ -1863,48 +1710,13 @@ object RiftPlayfieldEntityRenderer {
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (baseHullBmp.isRecycled || baseHullBmp.width < 8 || clampedAlpha <= 0.02f) return
-    val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
-    val coreCx = baseHullBmp.width * socket.centerXFrac
-    val coreCy = baseHullBmp.height * socket.centerYFrac
-    val coreR = baseHullBmp.width * socket.radiusFrac * 0.86f
-    val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
-    val burnSurge = computeBurnBrightnessSurgeFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
-
-    drawPulsarGentleAccentPulse(
+    drawAuthoredPulsarLayer3(
       canvas = canvas,
-      baseHullBmp = baseHullBmp,
-      coreCx = coreCx,
-      coreCy = coreCy,
-      coreR = coreR,
-      timeSec = timeSec,
       skinStyle = skinStyle,
-      burnEnergy = burnEnergy,
-      alphaScale = clampedAlpha,
-    )
-    if (burnSurge > 0.01f) {
-      drawShipBurnBrightnessSurgeLocal(
-        canvas = canvas,
-        hullBmp = baseHullBmp,
-        skinStyle = skinStyle,
-        burnSurge = burnSurge,
-        timeSec = timeSec,
-        alphaScale = clampedAlpha,
-      )
-    }
-
-    pulsarStrokePaint.strokeWidth = (coreR * 0.16f).coerceAtLeast(1.2f)
-    pulsarStrokePaint.color = Color.argb((148f * clampedAlpha).roundToInt().coerceIn(0, 180), 2, 6, 18)
-    canvas.drawCircle(coreCx, coreCy, coreR * 0.96f, pulsarStrokePaint)
-
-    RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
-      canvas = canvas,
-      cx = coreCx,
-      cy = coreCy,
-      coreRadius = coreR,
+      isAfterburner = isAfterburner,
+      speedRatio = speedRatio,
       timeSec = timeSec,
-      skinStyle = skinStyle,
       alphaScale = clampedAlpha,
-      burnEnergy = burnEnergy,
     )
   }
 

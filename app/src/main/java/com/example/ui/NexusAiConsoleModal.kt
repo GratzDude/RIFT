@@ -6092,6 +6092,14 @@ private fun OrbitalHubSpatialStage(
         onChargeHangarShip = { sid ->
           triggerChargeShipWithSurge(sid.coerceIn(1, 10))
         },
+        onOpenActiveRiftsFromHangar = {
+          isActiveRiftsConduitOpen = false
+          hangarPreviewSkinId = null
+          hangarPreviewFinisherId = null
+          hangarPreviewHaloId = null
+          onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+          onChangeSideBayMode(RiftHubSideBayMode.GAME_MODES_BAY)
+        },
         onToggleOverwatchInspectBay = {
           onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
           if (sideBayMode == RiftHubSideBayMode.OVERWATCH_INSPECT_BAY) {
@@ -7574,7 +7582,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   overwatchZoom: Float,
   liveRemainingSec: Int,
   liveAvgResonance: Int,
-  @Suppress("UNUSED_PARAMETER") activeShipTitle: String,
+  activeShipTitle: String,
   @Suppress("UNUSED_PARAMETER") activeShipState: String,
   sideBayMode: RiftHubSideBayMode,
   overwatchPrompt: OverwatchCircularPrompt,
@@ -7588,7 +7596,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   @Suppress("UNUSED_PARAMETER") onSelectOverwatchKey: (String) -> Unit,
   @Suppress("UNUSED_PARAMETER") onToggleFavoriteOverwatchKey: (String) -> Unit = {},
   onResetOverwatchCamera: () -> Unit,
-  onQuickZoneIntoOverwatch: (OverwatchRiftInstance) -> Unit,
+  @Suppress("UNUSED_PARAMETER") onQuickZoneIntoOverwatch: (OverwatchRiftInstance) -> Unit,
   onReturnToHub: () -> Unit = {},
   onReturnToActiveRifts: () -> Unit = {},
   onLaunchConduitMission: () -> Unit = {},
@@ -7597,6 +7605,7 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
   onBottomScoopInstallWeapon: (OverwatchCircularPrompt.WeaponInspect) -> Unit = {},
   onBottomScoopDone: () -> Unit = {},
   onChargeHangarShip: (Int) -> Unit = {},
+  onOpenActiveRiftsFromHangar: () -> Unit = {},
   onToggleOverwatchInspectBay: () -> Unit = {},
   @Suppress("UNUSED_PARAMETER") onToggleAllModesBay: () -> Unit,
   @Suppress("UNUSED_PARAMETER") onBottomLeftBackOrCancel: () -> Unit,
@@ -7665,77 +7674,138 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> "< HANGAR"
         else -> "< RIFT HUB"
       }
-    Box(
+    val showTopHangarEnterRift =
+      sideBayMode == RiftHubSideBayMode.HANGAR_BAY && !isHangarSubPrompt && (chargedShipId in 1..10 || activeShipTitle.isNotBlank())
+    val topChargedHullLabel = activeShipTitle.trim().ifBlank { "PULSAR" }.uppercase(Locale.US)
+    Row(
       modifier =
         Modifier.align(Alignment.Center)
           .offset(y = topScoopOffsetY)
-          .zIndex(3f)
-          .minimumInteractiveComponentSize()
-          .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-          .drawBehind {
-            val w = size.width
-            val h = size.height
-            if (w <= 8f || h <= 8f) return@drawBehind
-            val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
-            val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
-            val baseR = maxOf(w, h) * 0.66f
-            scale(scaleX = sx, scaleY = sy, pivot = center) {
-              drawCircle(
-                brush =
-                  Brush.radialGradient(
-                    colorStops =
-                      arrayOf(
-                        0.00f to Color(0xCC020816),
-                        0.58f to Color(0x6C041022),
-                        1.00f to Color.Transparent,
-                      ),
-                    center = center,
-                    radius = baseR,
-                  ),
-                radius = baseR,
-                center = center,
+          .zIndex(3f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .drawBehind {
+              val w = size.width
+              val h = size.height
+              if (w <= 8f || h <= 8f) return@drawBehind
+              val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
+              val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
+              val baseR = maxOf(w, h) * 0.66f
+              scale(scaleX = sx, scaleY = sy, pivot = center) {
+                drawCircle(
+                  brush =
+                    Brush.radialGradient(
+                      colorStops =
+                        arrayOf(
+                          0.00f to Color(0xCC020816),
+                          0.58f to Color(0x6C041022),
+                          1.00f to Color.Transparent,
+                        ),
+                      center = center,
+                      radius = baseR,
+                    ),
+                  radius = baseR,
+                  center = center,
+                )
+              }
+            }
+            .clickable {
+              when {
+                isConduitTrackScoop -> onReturnToActiveRifts()
+                isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
+                isHangarSubPrompt -> onBottomScoopDone()
+                sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
+                else -> onReturnToHub()
+              }
+            }
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+            .testTag("nexus_scoop_window_identifier"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+          Text(
+            text = topScoopKicker,
+            color = Color(0xFF38BDF8),
+            fontSize = 9.2.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 1.1.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+          Text(
+            text = windowTitle,
+            color = Color.White,
+            fontSize = 12.2.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
+
+      if (showTopHangarEnterRift) {
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .sizeIn(minWidth = 96.dp, minHeight = 48.dp)
+              .cockpitReticleSurface(
+                accent = Color(0xFF00F5D4),
+                isSelected = true,
+                drawCornerTicks = true,
+                featherAlpha = 0.58f,
+              )
+              .clickable { onOpenActiveRiftsFromHangar() }
+              .padding(horizontal = 14.dp, vertical = 3.dp)
+              .testTag("overwatch_hangar_enter_rift_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              FluxToroidIcon(sizeDp = 9.dp)
+              Text(
+                text = if (chargedShipId in 1..10) "$topChargedHullLabel • CHARGED" else topChargedHullLabel,
+                color = Color(0xFFCBD5E1),
+                fontSize = 8.6.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.7.sp,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
             }
+            Text(
+              text = "ENTER RIFT >",
+              color = Color(0xFF00F5D4),
+              fontSize = 11.2.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.9.sp,
+              maxLines = 1,
+              softWrap = false,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
           }
-          .clickable {
-            when {
-              isConduitTrackScoop -> onReturnToActiveRifts()
-              isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
-              isHangarSubPrompt -> onBottomScoopDone()
-              sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
-              else -> onReturnToHub()
-            }
-          }
-          .padding(horizontal = 14.dp, vertical = 2.dp)
-          .testTag("nexus_scoop_window_identifier"),
-      contentAlignment = Alignment.Center,
-    ) {
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-      ) {
-        Text(
-          text = topScoopKicker,
-          color = Color(0xFF38BDF8),
-          fontSize = 9.2.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          letterSpacing = 1.1.sp,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Text(
-          text = windowTitle,
-          color = Color.White,
-          fontSize = 12.2.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.8.sp,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+        }
       }
     }
 
@@ -7838,73 +7908,37 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         val isAlreadyCharged = chargedShipId == chargeTargetSid
         val actionFontSp = 10.6.sp
         val fluxExactDp = with(density) { actionFontSp.toDp() }
-        val showHangarEnterRift = sideBayMode == RiftHubSideBayMode.HANGAR_BAY && isAlreadyCharged
         Row(
           modifier =
             Modifier.align(Alignment.Center)
               .offset(y = bottomScoopOffsetY)
-              .zIndex(3f),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Row(
-            modifier =
-              Modifier.minimumInteractiveComponentSize()
-                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .cockpitReticleSurface(
-                  accent = if (isAlreadyCharged) Color(0xFF00F5D4) else Color(0xFFFFD700),
-                  isSelected = true,
-                  drawCornerTicks = true,
-                  featherAlpha = 0.56f,
-                )
-                .clickable { onChargeHangarShip(chargeTargetSid) }
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .testTag("overwatch_ship_charge_button"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            Text(
-              text = if (isAlreadyCharged) "CHARGED" else "CHARGE",
-              color = Color.White,
-              fontSize = actionFontSp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.9.sp,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            FluxToroidIcon(sizeDp = fluxExactDp)
-          }
-          if (showHangarEnterRift) {
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .sizeIn(minWidth = 88.dp, minHeight = 48.dp)
-                  .cockpitReticleSurface(
-                    accent = Color(0xFF00F5D4),
-                    isSelected = true,
-                    drawCornerTicks = true,
-                    featherAlpha = 0.62f,
-                  )
-                  .clickable { onQuickZoneIntoOverwatch(activeInstance) }
-                  .padding(horizontal = 16.dp, vertical = 6.dp)
-                  .testTag("overwatch_hangar_enter_rift_btn"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "ENTER RIFT >",
-                color = Color(0xFF00F5D4),
-                fontSize = actionFontSp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.9.sp,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              .zIndex(3f)
+              .minimumInteractiveComponentSize()
+              .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+              .cockpitReticleSurface(
+                accent = if (isAlreadyCharged) Color(0xFF00F5D4) else Color(0xFFFFD700),
+                isSelected = true,
+                drawCornerTicks = true,
+                featherAlpha = 0.56f,
               )
-            }
-          }
+              .clickable { onChargeHangarShip(chargeTargetSid) }
+              .padding(horizontal = 16.dp, vertical = 6.dp)
+              .testTag("overwatch_ship_charge_button"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Text(
+            text = if (isAlreadyCharged) "CHARGED" else "CHARGE",
+            color = Color.White,
+            fontSize = actionFontSp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.9.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+          FluxToroidIcon(sizeDp = fluxExactDp)
         }
       }
     } else if (isConduitTrackScoop) {
@@ -8970,8 +9004,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                     drawSize = drawSz,
                     skinStyleOverride = activeSkinId.coerceIn(0, 5),
                     shipId = ship.id,
-                    speedRatio = 0.85f,
-                    isAfterburner = true,
+                    speedRatio = 0.22f,
+                    isAfterburner = false,
                     isPhaseShieldActive = false,
                     tSec = liveAnimSec,
                     bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.08f,

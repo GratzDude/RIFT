@@ -9096,11 +9096,12 @@ class RiftAuditConsistencyTest {
 
       // 2. Relight bundle for Pulsar in High Graphics uses decoupled Layer-2 armor bitmap
       val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
+      val outlineAndArmorBmp = RiftSpriteBaker.getAuthoredShipOutlineAndArmorBitmap(1, 0)
       assertNotNull("Pulsar Layer-2 armor bitmap must be non-null in High Graphics", armorBmp)
       val relightBundle = RiftSpriteBaker.getShipRelightBundle(1, isAllied = true, trimStyleOverride = 0)
       assertTrue(
-        "Pulsar relight bundle must use the decoupled Layer-2 armor bitmap as albedo",
-        relightBundle.albedoBitmap === armorBmp,
+        "Pulsar relight bundle must use the authored Layer-1+2 or Layer-2 armor bitmap as albedo",
+        relightBundle.albedoBitmap === armorBmp || relightBundle.albedoBitmap === outlineAndArmorBmp,
       )
 
       // 3. Draw Pulsar across multiple timestamps & spherical 3D tilt angles cleanly without mutating trim style
@@ -9908,17 +9909,6 @@ class RiftAuditConsistencyTest {
       val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
       val canvas = android.graphics.Canvas(canvasBmp)
       for (skin in 0..5) {
-        com.example.engine.RiftPlayfieldEntityRenderer.drawPulsarGentleAccentPulse(
-          canvas = canvas,
-          baseHullBmp = pulsarBmp,
-          coreCx = 128f,
-          coreCy = 128f,
-          coreR = 26f,
-          timeSec = 1.4f + skin * 0.5f,
-          skinStyle = skin,
-          burnEnergy = if (skin % 2 == 0) 0.25f else 0.92f,
-          alphaScale = 1f,
-        )
         com.example.engine.RiftPlayfieldEntityRenderer.drawAuthoredPulsarLiveOverlay(
           canvas = canvas,
           baseHullBmp = pulsarBmp,
@@ -9980,23 +9970,6 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 316 }.badgeLabel,
     )
 
-    // Burn brightness surge curve: 0 at cruise <= 0.78, smooth positive ramp > 0.78, stronger when afterburning
-    val cruiseSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
-      isAfterburner = false,
-      speedRatio = 0.60f,
-    )
-    val highSpeedSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
-      isAfterburner = false,
-      speedRatio = 0.96f,
-    )
-    val activeBurnSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
-      isAfterburner = true,
-      speedRatio = 0.96f,
-    )
-    assertEquals("Cruise speed <= 0.78 without afterburner must have 0 surge", 0f, cruiseSurge, 0.0001f)
-    assertTrue("Speed > 0.78 must ramp Burn brightness surge smoothly", highSpeedSurge > 0.15f && highSpeedSurge < activeBurnSurge)
-    assertTrue("Active Burn/Afterburner must deliver strong readable surge", activeBurnSurge in 0.68f..1.0f)
-
     val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
     val prevTrim = RiftSpriteBaker.activeHullTrimStyle
     try {
@@ -10049,6 +10022,99 @@ class RiftAuditConsistencyTest {
           isPhaseShieldActive = false,
           tSec = 1.8f,
         )
+      }
+      canvasBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build319_staticThreeLayerPulsar_burnOnlyLayer3Surge_reliefDefinition_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 319",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 319,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #318", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 318 })
+    assertTrue("Changelog must preserve Build #319", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 319 })
+    assertNotEquals(
+      "Build #318 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 318 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      // Verify static 3-layer Pulsar stack + cached zero-allocation Layer-3 glow across skins 0..5
+      val outlineBmp = RiftSpriteBaker.getAuthoredShipOutlineLayerBitmap(1)
+      assertNotNull("Pulsar Layer 1 outline bitmap must decode cleanly", outlineBmp)
+      assertTrue("Pulsar Layer 1 outline must be cached on repeated access", outlineBmp === RiftSpriteBaker.getAuthoredShipOutlineLayerBitmap(1))
+
+      for (skin in 0..5) {
+        val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, skin)
+        val compositeBase = RiftSpriteBaker.getAuthoredShipOutlineAndArmorBitmap(1, skin)
+        val layer3Glow = RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skin)
+        assertNotNull("Pulsar Layer 2 armor bitmap must decode for skin $skin", armorBmp)
+        assertNotNull("Pulsar Layer 1+2 composite base must build for skin $skin", compositeBase)
+        assertNotNull("Pulsar Layer 3 glow bitmap must decode/extract for skin $skin", layer3Glow)
+        assertTrue(
+          "Pulsar Layer 3 glow bitmap must be cached per skin $skin with zero per-frame re-extraction",
+          layer3Glow === RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skin),
+        )
+        assertEquals(256, layer3Glow!!.width)
+        assertEquals(256, layer3Glow.height)
+      }
+
+      // Verify sharpened relief normal-spec map generation & calm drawShipWithShadow across Pulsar & procedural hulls
+      val pulsarBundle = RiftSpriteBaker.getShipRelightBundle(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      assertEquals(256, pulsarBundle.normalSpecBitmap.width)
+      assertEquals(256, pulsarBundle.normalSpecBitmap.height)
+
+      val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(canvasBmp)
+
+      val testShipIds = intArrayOf(1, 4, 7, 10)
+      for (sid in testShipIds) {
+        val hullBmp = RiftSpriteBaker.getShipSprite(shipId = sid, isAllied = true, trimStyleOverride = 0)
+        for (burning in booleanArrayOf(false, true)) {
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = canvas,
+            bmp = hullBmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = 0.25f,
+            drawSize = 180f,
+            skinStyleOverride = if (sid == 1) 2 else 0,
+            shipId = sid,
+            speedRatio = if (burning) 1.05f else 0.25f,
+            isAfterburner = burning,
+            isPhaseShieldActive = false,
+            tSec = 2.25f,
+          )
+        }
       }
       canvasBmp.recycle()
     } finally {

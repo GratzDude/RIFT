@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 318
+const val CURRENT_RIFT_BUILD_VERSION = 319
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 319,
+      versionTag = "v1.0.319 // BUILD #319",
+      releaseDate = "Dec 13, 2026",
+      headline = "Static 3-Layer Ship Relief, Burn-Only Layer 3 Glow & Top-Aligned Hangar Enter Rift",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Static 3-Layer Pulsar Stack with Burn-Only Layer 3 Brightness Surge: Restored Pulsar's clean static Layer 1 outline, sculpted normal-mapped Layer 2 armor, and cached original Layer 3 core/accent glow across all 6 skins with zero accent-wash pulses, swirling core overrides, or full-hull SCREEN brightness washes—brightening Layer 3 exclusively when Burn / Afterburner is engaged.",
+          "Crisper 2.5D Surface Relief & Calm Ambient Contrast Across All Hulls: Sharpened carapace dome bevels and recessed panel-seam grooves in the normal-map baker while tuning directional PBR shading to calm resting contrast so every ship reads cleanly without over-brightening in both Hangar close-up and live arena combat.",
+          "Top-Aligned Hangar ENTER RIFT > to Active Rifts: Moved the Hangar ENTER RIFT > action out of the bottom scoop into the top Charged Ship header bar beside HANGAR DECK with a 48dp touch target, wiring it straight to the Active Rifts mode selection view while keeping the bottom inspection stage focused on CHARGE / CHARGED.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 318,
       versionTag = "v1.0.318 // BUILD #318",
       releaseDate = "Dec 13, 2026",
       headline = "Hangar UI Identity, Anti-Slop Clutter Cleanup & Multi-Screen Cohesion",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR IDENTITY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

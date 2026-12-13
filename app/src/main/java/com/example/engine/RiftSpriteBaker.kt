@@ -177,11 +177,11 @@ private const val PBR_RELIGHT_AGSL =
     float facingRim = max(dot(nDir2D, lDir2D), 0.0);
     float fresnelEdge = pow(clamp(1.0 - N.z, 0.0, 1.0), 1.50) * (0.25 + 0.75 * facingRim);
 
-    float diffTerm = ndotl * (0.34 + 0.24 * (1.0 - specMask));
-    float specSharp = pow(ndoth, 28.0) * 0.92;
-    float specBroad = pow(ndoth, 7.0) * 0.34;
-    float specTerm = (specSharp + specBroad) * (0.28 + 0.96 * specMask);
-    float rimTerm = fresnelEdge * (0.50 + 0.50 * specMask) * rimScale;
+    float diffTerm = ndotl * (0.24 + 0.18 * (1.0 - specMask));
+    float specSharp = pow(ndoth, 34.0) * 0.72;
+    float specBroad = pow(ndoth, 8.0) * 0.22;
+    float specTerm = (specSharp + specBroad) * (0.24 + 0.82 * specMask);
+    float rimTerm = fresnelEdge * (0.36 + 0.42 * specMask) * rimScale;
 
     float3 metalTint = mix(lightRGB, lightRGB * (0.52 + 0.68 * baseRGB), 0.34 * specMask);
     return (baseRGB * lightRGB * diffTerm + metalTint * (specTerm + rimTerm)) * (intensity * intraFalloff);
@@ -206,10 +206,18 @@ private const val PBR_RELIGHT_AGSL =
     float2 halfSize = max(uSpriteSize * 0.5, float2(1.0));
     float2 localPos = (fragCoord - halfSize) / halfSize;
 
+    // Subtle directional relief & seam-cavity depth so bevels read crisply without washing out base hull contrast
+    float2 d1 = uLight1LocalXY - localPos;
+    float3 keyDir = normalize(float3(d1.x, d1.y, 0.78));
+    float keySlope = dot(N, keyDir);
+    float reliefDepth = clamp(0.88 + (keySlope - 0.36) * 0.20, 0.80, 1.06);
+    float seamCavity = mix(0.86, 1.0, clamp(nz * 0.62 + specMask * 0.52, 0.0, 1.0));
+    float reliefScale = mix(1.0, reliefDepth * seamCavity, clamp((uLight1Intensity + uLight2Intensity) * 1.45, 0.0, 1.0));
+
     float3 c1 = evalRelightLobe(localPos, N, baseRGB, specMask, uLight1LocalXY, uLight1RGB, uLight1Intensity, rimScale);
     float3 c2 = evalRelightLobe(localPos, N, baseRGB, specMask, uLight2LocalXY, uLight2RGB, uLight2Intensity, rimScale);
 
-    float3 litRGB = baseRGB + c1 + c2;
+    float3 litRGB = baseRGB * reliefScale + c1 + c2;
     float peak = max(litRGB.r, max(litRGB.g, litRGB.b));
     if (peak > 0.98) {
       float compressed = 0.98 + 0.02 * (1.0 - exp(-(peak - 0.98) * 3.0));
@@ -237,7 +245,10 @@ object RiftSpriteBaker {
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipOutlineLayerCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipArmorLayerCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipCompositeBaseCache = mutableMapOf<Int, Bitmap>()
+  private val authoredPulsarLayer3GlowCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipCoreSocketCache = mutableMapOf<Int, AuthoredCoreSocket>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
@@ -410,7 +421,10 @@ object RiftSpriteBaker {
         field = clamped
         synchronized(cacheLock) {
           trimmedShipSpriteCache.clear()
+          authoredShipOutlineLayerCache.clear()
           authoredShipArmorLayerCache.clear()
+          authoredShipCompositeBaseCache.clear()
+          authoredPulsarLayer3GlowCache.clear()
           authoredShipCoreSocketCache.clear()
           shipRelightBundleCache.clear()
         }
@@ -643,7 +657,10 @@ object RiftSpriteBaker {
       hubAuthoredDrawablePresent.clear()
       drawableResIdCache.clear()
       trimmedShipSpriteCache.clear()
+      authoredShipOutlineLayerCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCompositeBaseCache.clear()
+      authoredPulsarLayer3GlowCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
@@ -671,7 +688,10 @@ object RiftSpriteBaker {
       riftShardIconBitmap = bake3dRiftShardIcon(64)
       riftAnomalyIconBitmaps = buildRiftAnomalyIconMap()
       trimmedShipSpriteCache.clear()
+      authoredShipOutlineLayerCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCompositeBaseCache.clear()
+      authoredPulsarLayer3GlowCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
@@ -687,7 +707,10 @@ object RiftSpriteBaker {
     lowGraphicsMode = enabled
     synchronized(cacheLock) {
       trimmedShipSpriteCache.clear()
+      authoredShipOutlineLayerCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCompositeBaseCache.clear()
+      authoredPulsarLayer3GlowCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
@@ -1177,15 +1200,15 @@ object RiftSpriteBaker {
             lumaArr[y0 + xm1] + lumaArr[y0 + x] + lumaArr[y0 + xp1] +
             lumaArr[yp1 + xm1] + lumaArr[yp1 + x] + lumaArr[yp1 + xp1]) * (1f / 9f)
         val localDip = (localLumaAvg - lumaArr[idx]).coerceAtLeast(0f)
-        val darkSeamDepth = ((0.28f - lumaArr[idx]).coerceAtLeast(0f) * 0.96f + localDip * 2.85f).coerceIn(0f, 0.48f)
+        val darkSeamDepth = ((0.30f - lumaArr[idx]).coerceAtLeast(0f) * 1.15f + localDip * 3.45f).coerceIn(0f, 0.58f)
         darkSeamArr[idx] = darkSeamDepth
 
         val sculpted =
-          wide * 0.24f +
-            tight * 0.16f +
-            (dome * 0.50f + terrace * 0.46f + ridgeRipple) * aF +
-            lumaArr[idx] * 0.26f * aF -
-            darkSeamDepth * aF
+          wide * 0.28f +
+            tight * 0.22f +
+            (dome * 0.56f + terrace * 0.44f + ridgeRipple) * aF +
+            lumaArr[idx] * 0.30f * aF -
+            darkSeamDepth * 1.14f * aF
         heightField[idx] = sculpted.coerceAtLeast(0f)
       }
     }
@@ -1443,7 +1466,8 @@ object RiftSpriteBaker {
       !lowGraphicsMode && RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(normalizedShip, lowGraphicsMode)
     val albedo =
       if (isAuthoredHighGfx) {
-        getAuthoredShipArmorLayerBitmap(normalizedShip, effectiveTrim)
+        getAuthoredShipOutlineAndArmorBitmap(normalizedShip, effectiveTrim)
+          ?: getAuthoredShipArmorLayerBitmap(normalizedShip, effectiveTrim)
           ?: getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
       } else {
         getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
@@ -1473,12 +1497,12 @@ object RiftSpriteBaker {
       )
     val specBoost =
       when (effectiveTrim) {
-        2, 5 -> 0.74f // Sovereign Solar Gold & Cryo-Titanium high-luster chrome/gold finish
-        1, 3, 4 -> 0.66f
-        else -> 0.60f
+        2, 5 -> 0.58f // Sovereign Solar Gold & Cryo-Titanium refined metallic luster without washout
+        1, 3, 4 -> 0.52f
+        else -> 0.48f
       }
-    val effectiveBevelStrength = if (isAuthoredHighGfx) 4.10f else 2.45f
-    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.42f else specBoost
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 4.55f else 3.15f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.44f else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,
@@ -1603,8 +1627,8 @@ object RiftSpriteBaker {
     val w = bundle.albedoBitmap.width.toFloat().coerceAtLeast(1f)
     val h = bundle.albedoBitmap.height.toFloat().coerceAtLeast(1f)
     val halfDraw = max(drawSize * 0.5f, 1f)
-    val i1 = light1Intensity.coerceIn(0f, 1.85f)
-    val i2 = light2Intensity.coerceIn(0f, 1.85f)
+    val i1 = (light1Intensity.coerceIn(0f, 1.35f) * 0.56f).coerceIn(0f, 0.76f)
+    val i2 = (light2Intensity.coerceIn(0f, 1.35f) * 0.44f).coerceIn(0f, 0.58f)
     val totalLight = i1 + i2
 
     val rotDeg = (rotationRad * (180f / PI.toFloat()))
@@ -4391,6 +4415,295 @@ object RiftSpriteBaker {
       authoredShipArmorLayerCache[cacheKey] = skinned
       return skinned
     }
+  }
+
+  /**
+   * Returns the cached Layer-1 dark sculpted silhouette outline bitmap (`ship_${slug}_layer1_outline_3d`)
+   * for authored hulls (`normalizedShip == 1` Pulsar when `!lowGraphicsMode`). Zero per-frame allocations.
+   */
+  fun getAuthoredShipOutlineLayerBitmap(shipId: Int): Bitmap? {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    synchronized(cacheLock) {
+      authoredShipOutlineLayerCache[normalizedShip]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+    val slug = shipSlugForId(normalizedShip)
+    val outline = tryDecodeAuthoredDrawable(listOf("ship_${slug}_layer1_outline_3d"), 256) ?: return null
+    synchronized(cacheLock) {
+      authoredShipOutlineLayerCache[normalizedShip]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (outline !== existing) outline.recycle()
+          return existing
+        }
+      }
+      authoredShipOutlineLayerCache[normalizedShip] = outline
+      return outline
+    }
+  }
+
+  /**
+   * Returns the cached static Layer-1 outline + Layer-2 armor composite bitmap for Pulsar (`shipId == 1`)
+   * with Skins `1..5` applied cleanly to Layer 2 armor. Preserves calm resting contrast with zero washout.
+   */
+  fun getAuthoredShipOutlineAndArmorBitmap(
+    shipId: Int,
+    trimStyleOverride: Int = activeHullTrimStyle,
+  ): Bitmap? {
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    val cacheKey = (normalizedShip shl 8) or effectiveTrim
+    synchronized(cacheLock) {
+      authoredShipCompositeBaseCache[cacheKey]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+    val armor = getAuthoredShipArmorLayerBitmap(normalizedShip, effectiveTrim) ?: return null
+    val outline = getAuthoredShipOutlineLayerBitmap(normalizedShip)
+    val composite =
+      if (outline != null && !outline.isRecycled) {
+        val out = Bitmap.createBitmap(armor.width, armor.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawBitmap(outline, null, RectF(0f, 0f, armor.width.toFloat(), armor.height.toFloat()), drawPaint)
+        c.drawBitmap(armor, 0f, 0f, drawPaint)
+        out
+      } else {
+        armor
+      }
+    synchronized(cacheLock) {
+      authoredShipCompositeBaseCache[cacheKey]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (composite !== existing && composite !== armor) composite.recycle()
+          return existing
+        }
+      }
+      authoredShipCompositeBaseCache[cacheKey] = composite
+      return composite
+    }
+  }
+
+  /**
+   * Decodes or extracts Pulsar's original static Layer-3 core & accent glow bitmap once per skin style
+   * (`0..5`) and caches it for zero-allocation rendering (static at rest, brightened strictly during
+   * Burn / Afterburner in [RiftPlayfieldEntityRenderer]).
+   */
+  fun getAuthoredPulsarLayer3GlowBitmap(
+    trimStyleOverride: Int = activeHullTrimStyle,
+  ): Bitmap? {
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    if (lowGraphicsMode || hubAssetContext == null) return null
+    synchronized(cacheLock) {
+      authoredPulsarLayer3GlowCache[effectiveTrim]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+
+    val rawLayer3: Bitmap? =
+      tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer3_glow_3d", "ship_pulsar_layer3_3d"), 256)
+        ?: run {
+          val full3 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_3d"), 256) ?: return null
+          val armor2 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer2_armor_3d"), 256)
+          val outline1 = tryDecodeAuthoredDrawable(listOf("ship_pulsar_layer1_outline_3d"), 256)
+          if (armor2 == null) {
+            outline1?.recycle()
+            return@run full3
+          }
+          val w = full3.width
+          val h = full3.height
+          val total = w * h
+          val p3Arr = IntArray(total)
+          val p2Arr = IntArray(total)
+          full3.getPixels(p3Arr, 0, w, 0, 0, w, h)
+          if (armor2.width == w && armor2.height == h) {
+            armor2.getPixels(p2Arr, 0, w, 0, 0, w, h)
+          } else {
+            val scaled2 = Bitmap.createScaledBitmap(armor2, w, h, true)
+            scaled2.getPixels(p2Arr, 0, w, 0, 0, w, h)
+            if (scaled2 !== armor2) scaled2.recycle()
+          }
+          val p1Arr =
+            if (outline1 != null) {
+              IntArray(total).also { arr ->
+                if (outline1.width == w && outline1.height == h) {
+                  outline1.getPixels(arr, 0, w, 0, 0, w, h)
+                } else {
+                  val scaled1 = Bitmap.createScaledBitmap(outline1, w, h, true)
+                  scaled1.getPixels(arr, 0, w, 0, 0, w, h)
+                  if (scaled1 !== outline1) scaled1.recycle()
+                }
+              }
+            } else {
+              null
+            }
+          full3.recycle()
+          armor2.recycle()
+          outline1?.recycle()
+
+          val outPixels = IntArray(total)
+          for (i in 0 until total) {
+            val p3 = p3Arr[i]
+            val a3 = (p3 ushr 24) and 0xFF
+            if (a3 < 12) continue
+            val r3 = (p3 ushr 16) and 0xFF
+            val g3 = (p3 ushr 8) and 0xFF
+            val b3 = p3 and 0xFF
+            val p2 = p2Arr[i]
+            val a2 = (p2 ushr 24) and 0xFF
+            val r2 = (p2 ushr 16) and 0xFF
+            val g2 = (p2 ushr 8) and 0xFF
+            val b2 = p2 and 0xFF
+            if (a2 < 48) {
+              val luma3 = (r3 * 299 + g3 * 587 + b3 * 114) / 1000
+              val maxC3 = max(r3, max(g3, b3))
+              val minC3 = min(r3, min(g3, b3))
+              val chroma3 = maxC3 - minC3
+              val a1 = if (p1Arr != null) (p1Arr[i] ushr 24) and 0xFF else 0
+              val isDarkOutlineOnly = a1 >= 80 && luma3 < 70 && chroma3 < 44
+              if (!isDarkOutlineOnly && (luma3 >= 40 || chroma3 >= 30)) {
+                outPixels[i] = (a3 shl 24) or (r3 shl 16) or (g3 shl 8) or b3
+              }
+            } else {
+              val dr = (r3 - r2).coerceAtLeast(0)
+              val dg = (g3 - g2).coerceAtLeast(0)
+              val db = (b3 - b2).coerceAtLeast(0)
+              val maxDelta = max(dr, max(dg, db))
+              val sumDelta = dr + dg + db
+              if (maxDelta >= 16 || sumDelta >= 32) {
+                val glowAlpha = (((maxDelta - 10) * 255) / 74).coerceIn(0, a3)
+                if (glowAlpha >= 8) {
+                  outPixels[i] = (glowAlpha shl 24) or (r3 shl 16) or (g3 shl 8) or b3
+                }
+              }
+            }
+          }
+          Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setPixels(outPixels, 0, w, 0, 0, w, h)
+          }
+        }
+
+    val finalLayer3 =
+      if (rawLayer3 != null && effectiveTrim in 1..5) {
+        val skinGlowHex =
+          when (effectiveTrim) {
+            1 -> 0x67E8F9 // Obsidian Ice-Cyan
+            2 -> 0xFDE047 // Sovereign Solar Gold
+            3 -> 0xF472B6 // Rift Singularity Violet
+            4 -> 0xFB7185 // Crimson Forge
+            5 -> 0x7DD3FC // Cryo-Titanium
+            else -> 0x00F5D4
+          }
+        val tr = ((skinGlowHex ushr 16) and 0xFF) / 255f
+        val tg = ((skinGlowHex ushr 8) and 0xFF) / 255f
+        val tb = (skinGlowHex and 0xFF) / 255f
+        val w = rawLayer3.width
+        val h = rawLayer3.height
+        val px = IntArray(w * h)
+        rawLayer3.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+          val p = px[i]
+          val a = (p ushr 24) and 0xFF
+          if (a < 4) continue
+          val rf = ((p ushr 16) and 0xFF) / 255f
+          val gf = ((p ushr 8) and 0xFF) / 255f
+          val bf = (p and 0xFF) / 255f
+          val luma = (0.299f * rf + 0.587f * gf + 0.114f * bf).coerceIn(0f, 1f)
+          val whiteHot = ((luma - 0.74f) / 0.26f).coerceIn(0f, 1f)
+          val outR = (((tr * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+          val outG = (((tg * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+          val outB = (((tb * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+          px[i] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+        }
+        val tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        tinted.setPixels(px, 0, w, 0, 0, w, h)
+        rawLayer3.recycle()
+        tinted
+      } else {
+        rawLayer3
+      }
+
+    if (finalLayer3 == null) return null
+    synchronized(cacheLock) {
+      authoredPulsarLayer3GlowCache[effectiveTrim]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (finalLayer3 !== existing) finalLayer3.recycle()
+          return existing
+        }
+      }
+      authoredPulsarLayer3GlowCache[effectiveTrim] = finalLayer3
+      return finalLayer3
+    }
+  }
+
+  /**
+   * Draws a [RelightableSpriteBundle] directly in bitmap-local space (`0..w`, `0..h`) under the
+   * caller's active matrix transform using calm ambient directional normal-map relighting
+   * (`light1Intensity` ~ `0.24f`, `light2Intensity` ~ `0.14f`) with zero per-frame heap allocations.
+   */
+  fun drawNormalMappedBitmapLocal(
+    canvas: Canvas,
+    bundle: RelightableSpriteBundle,
+    paintAlpha: Int = 255,
+    rimDepth: Float = 1.0f,
+    light1LocalX: Float = -0.82f,
+    light1LocalY: Float = -0.92f,
+    light1Color: Int = Color.WHITE,
+    light1Intensity: Float = 0.24f,
+    light2LocalX: Float = 0.88f,
+    light2LocalY: Float = 0.76f,
+    light2Color: Int = Color.rgb(168, 226, 255),
+    light2Intensity: Float = 0.14f,
+  ) {
+    val clampedAlpha = paintAlpha.coerceIn(0, 255)
+    if (clampedAlpha <= 1 || bundle.albedoBitmap.isRecycled) return
+    val w = bundle.albedoBitmap.width.toFloat().coerceAtLeast(1f)
+    val h = bundle.albedoBitmap.height.toFloat().coerceAtLeast(1f)
+    val i1 = light1Intensity.coerceIn(0f, 0.45f)
+    val i2 = light2Intensity.coerceIn(0f, 0.35f)
+    if (
+      !lowGraphicsMode &&
+        (i1 + i2) > 0.04f &&
+        Build.VERSION.SDK_INT >= 33 &&
+        canvas.isHardwareAccelerated &&
+        pbrRelightShaderCursor < pbrRelightShaderPool.size
+    ) {
+      val shader = pbrRelightShaderPool[pbrRelightShaderCursor] as? RuntimeShader
+      if (shader != null) {
+        pbrRelightShaderCursor++
+        shader.setInputBuffer("uAlbedo", bundle.albedoShader)
+        shader.setInputBuffer("uNormalSpec", bundle.normalSpecShader)
+        shader.setFloatUniform("uSpriteSize", w, h)
+        shader.setFloatUniform("uLight1LocalXY", light1LocalX, light1LocalY)
+        shader.setFloatUniform(
+          "uLight1RGB",
+          Color.red(light1Color) / 255f,
+          Color.green(light1Color) / 255f,
+          Color.blue(light1Color) / 255f,
+        )
+        shader.setFloatUniform("uLight1Intensity", i1)
+        shader.setFloatUniform("uLight2LocalXY", light2LocalX, light2LocalY)
+        shader.setFloatUniform(
+          "uLight2RGB",
+          Color.red(light2Color) / 255f,
+          Color.green(light2Color) / 255f,
+          Color.blue(light2Color) / 255f,
+        )
+        shader.setFloatUniform("uLight2Intensity", i2)
+        shader.setFloatUniform("uRimDepth", rimDepth.coerceIn(0.25f, 2.0f))
+
+        pbrRelightShaderPaint.shader = shader
+        if (clampedAlpha != 255) pbrRelightShaderPaint.alpha = clampedAlpha
+        canvas.drawRect(0f, 0f, w, h, pbrRelightShaderPaint)
+        pbrRelightShaderPaint.shader = null
+        if (clampedAlpha != 255) pbrRelightShaderPaint.alpha = 255
+        return
+      }
+    }
+    if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = clampedAlpha
+    canvas.drawBitmap(bundle.albedoBitmap, 0f, 0f, pbrFallbackBasePaint)
+    if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = 255
   }
 
   fun getShipSprite(
@@ -10783,7 +11096,10 @@ object RiftSpriteBaker {
         drawableResIdCache.clear()
         brawl3dMenuIconCache.clear()
         trimmedShipSpriteCache.clear()
+        authoredShipOutlineLayerCache.clear()
         authoredShipArmorLayerCache.clear()
+        authoredShipCompositeBaseCache.clear()
+        authoredPulsarLayer3GlowCache.clear()
         authoredShipCoreSocketCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()

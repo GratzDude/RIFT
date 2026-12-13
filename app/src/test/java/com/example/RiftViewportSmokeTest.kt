@@ -823,12 +823,12 @@ class RiftViewportSmokeTest {
         CURRENT_RIFT_BUILD_VERSION >= 318,
       )
       assertEquals(
-        "Latest changelog entry must match Build #318",
-        318,
+        "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+        CURRENT_RIFT_BUILD_VERSION,
         RIFT_FULL_CHANGELOG.first().buildNumber,
       )
       assertEquals(
-        "Build #318 badgeLabel must be LATEST RELEASE",
+        "Latest changelog entry badgeLabel must be LATEST RELEASE",
         "LATEST RELEASE",
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
