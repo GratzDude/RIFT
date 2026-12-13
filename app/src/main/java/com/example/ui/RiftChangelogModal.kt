@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 322
+const val CURRENT_RIFT_BUILD_VERSION = 323
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 323,
+      versionTag = "v1.0.323 // BUILD #323",
+      releaseDate = "Dec 13, 2026",
+      headline = "Fix Build 302 Quasar 3-Layer Test Assertion & Version Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Updated Legacy Ship Sprite Assertions for Active Quasar & Orion 3-Layer Assets: Updated stale unit test expectations from earlier Pulsar-only builds so Quasar (shipId 4) and Orion (shipId 5) are verified as authored 3-layer hulls in High Graphics with clean procedural fallback in Low Graphics, while procedural hulls (shipIds 6-10) continue verifying null authored armor layers and active procedural thrusters.",
+          "Locked Build 323 Version Consistency & Quasar Authored Armor Verification: Synchronized versionCode 323, versionName 1.0.323, and the append-only patch log with a new automated test confirming Quasar 256x256 sprite decoding and authored armor layer availability.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 322,
       versionTag = "v1.0.322 // BUILD #322",
       releaseDate = "Dec 13, 2026",
       headline = "Allow Quasar & Orion 3-Layer Drawables in CI NoDPI Purge List",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "NODPI ALLOWLIST",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

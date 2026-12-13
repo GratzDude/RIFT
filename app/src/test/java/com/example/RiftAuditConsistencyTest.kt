@@ -8770,16 +8770,18 @@ class RiftAuditConsistencyTest {
         "invalidateAllVisualTargets must increment spriteVisualRevision",
         RiftSpriteBaker.spriteVisualRevision > revBefore,
       )
-      val pulsarBmp = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
-      assertFalse("Pulsar bitmap must not be recycled", pulsarBmp.isRecycled)
-      assertTrue("Pulsar bitmap must be non-empty", pulsarBmp.width > 0 && pulsarBmp.height > 0)
+      for (authoredId in intArrayOf(1, 4, 5)) {
+        val authoredBmp = RiftSpriteBaker.getShipSprite(authoredId, isAllied = true, trimStyleOverride = 0)
+        assertFalse("Authored hull $authoredId bitmap must not be recycled", authoredBmp.isRecycled)
+        assertTrue("Authored hull $authoredId bitmap must be non-empty", authoredBmp.width > 0 && authoredBmp.height > 0)
+      }
 
-      val proceduralDefaultIds = intArrayOf(4, 5, 6, 7, 8, 9, 10)
+      val proceduralDefaultIds = intArrayOf(6, 7, 8, 9, 10)
       for (hullId in proceduralDefaultIds) {
         val bmp = RiftSpriteBaker.getShipSprite(hullId, isAllied = true)
         assertFalse("Procedural-default hull $hullId bitmap must not be recycled", bmp.isRecycled)
         assertTrue("Procedural-default hull $hullId bitmap must be non-empty", bmp.width > 0 && bmp.height > 0)
-        // Verify all non-Pulsar hulls (including Quasar after .glb purge) resolve directly to procedural defaults
+        // Verify remaining procedural-default hulls resolve directly to procedural defaults
         val expectedProc =
           if (hullId == 10) {
             RiftSpriteBaker.getShipSprite(10, isAllied = true, trimStyleOverride = 0)
@@ -8886,16 +8888,18 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #300", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 300 })
     assertTrue("Changelog must preserve Build #301", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 301 })
 
-    // 2. Build #298: Authored ship sprite thruster suppression guard
+    // 2. Build #298: Authored ship sprite thruster suppression guard (Pulsar 1, Quasar 4, Orion 5)
     assertTrue(
       "Authored Pulsar in High Graphics must suppress procedural thruster plumes",
       com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = false),
     )
-    assertFalse(
-      "Pulsar in Low Graphics must keep procedural fallback plumes",
-      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = true),
-    )
-    for (procHull in listOf(4, 5, 6, 7, 8, 9, 10)) {
+    for (authoredHull in listOf(1, 4, 5)) {
+      assertFalse(
+        "Authored hull #$authoredHull in Low Graphics must keep procedural fallback plumes",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(authoredHull, lowGraphics = true),
+      )
+    }
+    for (procHull in listOf(6, 7, 8, 9, 10)) {
       assertFalse(
         "Procedural hull #$procHull must keep procedural thruster plumes",
         com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(procHull, lowGraphics = false),
@@ -9018,7 +9022,13 @@ class RiftAuditConsistencyTest {
 
       val armorSkin1 = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 1)
       assertNotNull("Pulsar Skin 1 Armor bitmap must decode non-null in High Graphics", armorSkin1)
-      assertNull("Procedural hull #4 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
+      if (RiftSpriteBaker.hasAuthoredShipAssets(4)) {
+        assertNotNull(
+          "Quasar Layer-2 Armor bitmap must decode non-null in High Graphics when authored drawables exist",
+          RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0),
+        )
+      }
+      assertNull("Procedural hull #7 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
 
       // Snapshot center & rim armor pixels before spherical 3D render to confirm immutability
       val armorBmp = armorDefault!!
@@ -9056,6 +9066,7 @@ class RiftAuditConsistencyTest {
       // 4. Low Graphics mode must cleanly return null for authored layer bitmaps
       RiftSpriteBaker.setLowGraphicsModeEnabled(true)
       assertNull("Pulsar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
+      assertNull("Quasar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
@@ -9593,16 +9604,7 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 310 }.badgeLabel,
     )
 
-    // Keep Pulsar-only authored sprite flag untouched and verify Quasar uses standard procedural hull after .glb purge
-    assertTrue(
-      "Pulsar (shipId=1) must stay authored in High Graphics mode",
-      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 1, lowGraphics = false),
-    )
-    assertFalse(
-      "Quasar (shipId=4) must keep isAuthoredShipSpriteActive == false to retain live procedural thrusters",
-      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = false),
-    )
-
+    // Verify authored hulls (Pulsar 1, Quasar 4) in High vs Low Graphics and procedural hull #7 thruster retention
     val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
     val prevTrim = RiftSpriteBaker.activeHullTrimStyle
     try {
@@ -9610,10 +9612,35 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(false)
       RiftSpriteBaker.activeHullTrimStyle = 0
       RiftSpriteBaker.invalidateAllVisualTargets()
+
+      assertTrue(
+        "Pulsar (shipId=1) must stay authored in High Graphics mode",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 1, lowGraphics = false),
+      )
+      assertEquals(
+        "Quasar (shipId=4) active authored sprite flag must match authored asset availability in High Graphics",
+        RiftSpriteBaker.hasAuthoredShipAssets(4),
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = false),
+      )
+      assertFalse(
+        "Quasar (shipId=4) must fall back to procedural thrusters in Low Graphics",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = true),
+      )
+      assertFalse(
+        "Procedural hull #7 must keep isAuthoredShipSpriteActive == false to retain live procedural thrusters",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 7, lowGraphics = false),
+      )
+
+      val quasarHigh = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0)
+      assertFalse("Quasar bitmap must not be recycled", quasarHigh.isRecycled)
+      assertEquals("Quasar bitmap width must be 256", 256, quasarHigh.width)
+      assertEquals("Quasar bitmap height must be 256", 256, quasarHigh.height)
+
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
       val quasarProc = RiftSpriteBaker.alliedShipBitmaps[4]
       assertNotNull("Quasar procedural bitmap must exist", quasarProc)
       assertTrue(
-        "Quasar (shipId=4) must cleanly resolve to standard procedural hull with zero .glb test override",
+        "Quasar (shipId=4) must cleanly resolve to standard procedural hull in Low Graphics with zero .glb override",
         quasarProc === RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0),
       )
     } finally {
@@ -9800,12 +9827,18 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
       RiftSpriteBaker.invalidateAllVisualTargets()
 
+      val quasarBmp = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0)
+      assertFalse("Quasar bitmap must not be recycled", quasarBmp.isRecycled)
+      assertEquals(256, quasarBmp.width)
+      assertEquals(256, quasarBmp.height)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
       val quasarProc = RiftSpriteBaker.alliedShipBitmaps[4]
       assertNotNull(quasarProc)
       assertTrue(
-        "Quasar must use standard procedural hull with zero .glb test override",
+        "Quasar must fall back to standard procedural hull in Low Graphics with zero .glb test override",
         quasarProc === RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0),
       )
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
 
       val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
       val normalSpec = RiftSpriteBaker.bakeNormalSpecMapFromAlbedo(pulsarBmp)
@@ -10272,6 +10305,72 @@ class RiftAuditConsistencyTest {
         ".github/workflows/build-apk.yml ALLOWED_NODPI_SHIP_SPRITES must include $spriteName",
         workflowText.contains("\"$spriteName\""),
       )
+    }
+  }
+
+  @Test
+  fun build323_versionLockstep_andQuasarAuthoredArmorTest() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 323",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 323,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #322", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 322 })
+    assertTrue("Changelog must preserve Build #323", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 323 })
+    assertNotEquals(
+      "Build #322 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 322 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val quasarBmp = RiftSpriteBaker.getShipSprite(4, isAllied = true, trimStyleOverride = 0)
+      assertFalse("Quasar 256x256 bitmap must not be recycled", quasarBmp.isRecycled)
+      assertEquals("Quasar bitmap width must be 256", 256, quasarBmp.width)
+      assertEquals("Quasar bitmap height must be 256", 256, quasarBmp.height)
+
+      val quasarArmor = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0)
+      assertNotNull("Quasar Layer-2 Armor bitmap must decode non-null in High Graphics", quasarArmor)
+      assertFalse("Quasar Layer-2 Armor bitmap must not be recycled", quasarArmor!!.isRecycled)
+      assertEquals(256, quasarArmor.width)
+      assertEquals(256, quasarArmor.height)
+
+      val orionArmor = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(5, 0)
+      assertNotNull("Orion Layer-2 Armor bitmap must decode non-null in High Graphics", orionArmor)
+      assertFalse("Orion Layer-2 Armor bitmap must not be recycled", orionArmor!!.isRecycled)
+      assertEquals(256, orionArmor.width)
+      assertEquals(256, orionArmor.height)
+
+      assertNull("Procedural hull #7 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
+
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Quasar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
+      assertNull("Orion Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(5, 0))
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
 }
