@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 316
+const val CURRENT_RIFT_BUILD_VERSION = 317
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 317,
+      versionTag = "v1.0.317 // BUILD #317",
+      releaseDate = "Dec 13, 2026",
+      headline = "Static 3-Layer Ship Rendering with Smooth Burn Brightness Surge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Crisp Static 3-Layer Authored Ship Rendering: Replaced heavy normal-map over-brightening in authored ship rendering with direct, unwashed static 3-layer artwork (beveled silhouette chassis depth, crisp armor plate bitmap, and calm core/accent finish) so hull contours stay sharp and readable at playfield scale.",
+          "Smooth Burn / Afterburner Brightness Surge: Added a zero-allocation, non-strobing screen-blended top/accent highlight surge over the ship silhouette whenever Burn / Afterburner is active or speed exceeds 78% of cruise, giving a clear, readable brightness surge in both arena combat and Hangar inspection.",
+          "Version Lockstep & Audit Coverage: Synchronized versionCode 317, versionName 1.0.317, and CURRENT_RIFT_BUILD_VERSION while adding unit test verification for idle vs. Burn rendering and preserving all historical build notes from Build #1 onward.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 316,
       versionTag = "v1.0.316 // BUILD #316",
       releaseDate = "Dec 13, 2026",
       headline = "Calm Pulsar Accent Pulse, Toned Brightness, Sharper Sculpted Relief & Hangar Pinch-to-Zoom",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PULSAR & HANGAR",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

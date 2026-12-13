@@ -9949,4 +9949,111 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build317_staticThreeLayerShip_burnBrightnessSurge_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 317",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 317,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #316", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 316 })
+    assertTrue("Changelog must preserve Build #317", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 317 })
+    assertNotEquals(
+      "Build #316 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 316 }.badgeLabel,
+    )
+
+    // Burn brightness surge curve: 0 at cruise <= 0.78, smooth positive ramp > 0.78, stronger when afterburning
+    val cruiseSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
+      isAfterburner = false,
+      speedRatio = 0.60f,
+    )
+    val highSpeedSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
+      isAfterburner = false,
+      speedRatio = 0.96f,
+    )
+    val activeBurnSurge = com.example.engine.RiftPlayfieldEntityRenderer.computeBurnBrightnessSurgeFactor(
+      isAfterburner = true,
+      speedRatio = 0.96f,
+    )
+    assertEquals("Cruise speed <= 0.78 without afterburner must have 0 surge", 0f, cruiseSurge, 0.0001f)
+    assertTrue("Speed > 0.78 must ramp Burn brightness surge smoothly", highSpeedSurge > 0.15f && highSpeedSurge < activeBurnSurge)
+    assertTrue("Active Burn/Afterburner must deliver strong readable surge", activeBurnSurge in 0.68f..1.0f)
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val quasarBmp = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0)
+      val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(canvasBmp)
+
+      for (burning in booleanArrayOf(false, true)) {
+        val speed = if (burning) 1.05f else 0.45f
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas,
+          bmp = pulsarBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = 0f,
+          drawSize = 180f,
+          skinStyleOverride = 0,
+          shipId = 1,
+          speedRatio = speed,
+          isAfterburner = burning,
+          isPhaseShieldActive = false,
+          tSec = 1.8f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawAuthoredPulsarLiveOverlay(
+          canvas = canvas,
+          baseHullBmp = pulsarBmp,
+          speedRatio = speed,
+          isAfterburner = burning,
+          skinStyle = 0,
+          timeSec = 1.8f,
+          alphaScale = 1f,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas,
+          bmp = quasarBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = 0.5f,
+          drawSize = 160f,
+          skinStyleOverride = 2,
+          shipId = 4,
+          speedRatio = speed,
+          isAfterburner = burning,
+          isPhaseShieldActive = false,
+          tSec = 1.8f,
+        )
+      }
+      canvasBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
