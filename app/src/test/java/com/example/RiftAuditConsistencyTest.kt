@@ -9382,23 +9382,18 @@ class RiftAuditConsistencyTest {
       BuildConfig.VERSION_CODE,
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
     )
-    assertEquals(
-      "CURRENT_RIFT_BUILD_VERSION must equal 309",
-      309,
-      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 309",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 309,
     )
     assertEquals(
       "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
       com.example.ui.CURRENT_RIFT_BUILD_VERSION,
       com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
     )
-    assertEquals(
-      "Build #309 badgeLabel must say LATEST RELEASE",
-      "LATEST RELEASE",
-      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
-    )
     assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
     assertTrue("Changelog must preserve Build #308", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 308 })
+    assertTrue("Changelog must preserve Build #309", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 309 })
     assertNotEquals(
       "Build #308 badgeLabel must no longer say LATEST RELEASE",
       "LATEST RELEASE",
@@ -9444,6 +9439,104 @@ class RiftAuditConsistencyTest {
       assertEquals(256, targetBmp.width)
       assertEquals(256, targetBmp.height)
       assertEquals("Rendering Pulsar jagged bolts must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
+      targetBmp.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build310_pixelExactCoreSocket_socketAnchoredLightning_andSculpted3dHullDepth() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "CURRENT_RIFT_BUILD_VERSION must equal 310",
+      310,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertEquals(
+      "Latest changelog entry must match Build #310",
+      310,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #310 badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #309", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 309 })
+    assertNotEquals(
+      "Build #309 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 309 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      // Trigger Layer-2 decode + pixel-exact socket detection
+      val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+      val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId = 1)
+      assertTrue(
+        "Pulsar core socket must sit in rear-mid cavity (centerXFrac < 0.48f), got ${socket.centerXFrac}",
+        socket.centerXFrac < 0.48f,
+      )
+      assertTrue(
+        "Pulsar core socket centerXFrac must be within [0.20f, 0.48f], got ${socket.centerXFrac}",
+        socket.centerXFrac in 0.20f..0.48f,
+      )
+      assertTrue(
+        "Pulsar core socket centerYFrac must be within [0.32f, 0.68f], got ${socket.centerYFrac}",
+        socket.centerYFrac in 0.32f..0.68f,
+      )
+      assertTrue(
+        "Pulsar core socket radiusFrac must be clamped within [0.065f, 0.115f], got ${socket.radiusFrac}",
+        socket.radiusFrac in 0.065f..0.115f,
+      )
+
+      val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(targetBmp)
+      val states = arrayOf(
+        Triple(false, 0.0f, 0.0f),   // Cruise at rest (bevel depth visible at rest)
+        Triple(false, 0.25f, 18.0f), // Cruise tilted
+        Triple(true, 0.0f, 0.0f),    // Burn at rest
+        Triple(true, 0.42f, 34.0f),  // Burn steeply tilted
+      )
+      for (i in states.indices) {
+        val (isBurn, bank, pitch) = states[i]
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas,
+          bmp = pulsarBmp,
+          cx = 128f,
+          cy = 128f,
+          headingRad = i * 0.8f,
+          drawSize = 186f,
+          alphaInt = 255,
+          isCloaked = false,
+          skinStyleOverride = i % 6,
+          shipId = 1,
+          speedRatio = if (isBurn) 0.96f else 0.42f,
+          isAfterburner = isBurn,
+          isPhaseShieldActive = false,
+          tSec = 0.75f + i * 0.95f,
+          lowGraphics = false,
+          bankRoll = bank,
+          climbArc = if (isBurn) 0.12f else 0.0f,
+          pitchTiltDeg = pitch,
+        )
+      }
+      assertEquals(256, targetBmp.width)
+      assertEquals(256, targetBmp.height)
+      assertEquals("Rendering Pulsar socket-anchored FX must not mutate activeHullTrimStyle", 0, RiftSpriteBaker.activeHullTrimStyle)
       targetBmp.recycle()
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim

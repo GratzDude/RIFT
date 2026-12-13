@@ -275,6 +275,7 @@ object RiftPlayfieldEntityRenderer {
   private val pulsarSisterX = FloatArray(17)
   private val pulsarSisterY = FloatArray(17)
   private val pulsarForkNodes = intArrayOf(4, 8, 12)
+  private val shipBevelDepthPaintIndices = intArrayOf(0, 1, 3, 5, 6, 7)
 
   private val stasisContainmentShaderPool: Array<Any?> =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -1475,21 +1476,38 @@ object RiftPlayfieldEntityRenderer {
       } else {
         0f
       }
-    if (applySpherical3dVolume) {
-      // Multi-step 8-layer 3D extruded hull wall stack shifted along inverse 3D tilt normal (zero allocations)
+    if (!isCloaked && !lowGraphics && (hasAuthoredArmorLayer || applySpherical3dVolume)) {
+      // Sculpted 2.5D/3D beveled chassis thickness stack (active even at rest for Pulsar so armor reads
+      // with tangible 3D depth at every spin/tilt angle; zero per-frame allocations)
       val cosHeading = cos(headingRad)
       val sinHeading = sin(headingRad)
-      val extrudeDx = (-sinRoll * 14f - sinScreenPitch * cosHeading * 9f) * depthScale
-      val extrudeDy = (-sinScreenPitch * 16f + effectiveClimb * 8f - sinRoll * sinHeading * 8f) * depthScale
       val alphaNorm = alphaInt.coerceIn(0, 255) / 255f
-      for (step in 0 until 8) {
-        val frac = (8 - step) * 0.125f
-        val rimPaint = shipExtrudeRimPaints[step]
-        val stepAlpha = (alphaNorm * (162f + 86f * tiltMag) * (0.72f + 0.04f * step)).roundToInt().coerceIn(0, 245)
-        rimPaint.alpha = stepAlpha
-        shipExtrudeMatrix.set(shipMatrix)
-        shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
-        canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
+      if (hasAuthoredArmorLayer) {
+        val extrudeDx = (-2.8f - sinRoll * 11f - sinScreenPitch * cosHeading * 5f) * depthScale
+        val extrudeDy = (3.4f - sinScreenPitch * 13f + effectiveClimb * 6f - sinRoll * sinHeading * 5f) * depthScale
+        for (step in 0 until 6) {
+          val frac = (6 - step) / 6f
+          val rimPaint = shipExtrudeRimPaints[shipBevelDepthPaintIndices[step]]
+          val stepAlpha =
+            (alphaNorm * (174f + 68f * tiltMag) * (0.74f + 0.045f * step)).roundToInt().coerceIn(0, 242)
+          rimPaint.alpha = stepAlpha
+          shipExtrudeMatrix.set(shipMatrix)
+          shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
+          canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
+        }
+      } else {
+        val extrudeDx = (-sinRoll * 14f - sinScreenPitch * cosHeading * 9f) * depthScale
+        val extrudeDy = (-sinScreenPitch * 16f + effectiveClimb * 8f - sinRoll * sinHeading * 8f) * depthScale
+        for (step in 0 until 8) {
+          val frac = (8 - step) * 0.125f
+          val rimPaint = shipExtrudeRimPaints[step]
+          val stepAlpha =
+            (alphaNorm * (162f + 86f * tiltMag) * (0.72f + 0.04f * step)).roundToInt().coerceIn(0, 245)
+          rimPaint.alpha = stepAlpha
+          shipExtrudeMatrix.set(shipMatrix)
+          shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
+          canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
+        }
       }
     }
 
@@ -1502,8 +1520,9 @@ object RiftPlayfieldEntityRenderer {
     } else if (hasAuthoredArmorLayer) {
       // Authored High-Graphics Render inside exact shared transform (Layer 3 purged; FX 100% procedural):
       // Pass A: Normal-mapped orbital-relit Layer-2 Armor Hull (`PBR_RELIGHT_AGSL` / zero-GC fallback)
-      // Pass B1: Strictly centered 360-degree swirling volumetric Rift Core inside open armor socket
-      // Pass B2: Periodic, repeating burn-reactive branching railgun & wing conduit lightning
+      //         + subtle upper-left directional rim specular sheen
+      // Pass B1: Recessed socket ambient occlusion well + pixel-exact swirling volumetric Rift Core
+      // Pass B2: Socket-anchored Overwatch-style 16-step midpoint-displaced jagged rail & wing lightning
       val relightBundle =
         RiftSpriteBaker.getShipRelightBundle(
           shipId = shipId,
@@ -1519,9 +1538,19 @@ object RiftPlayfieldEntityRenderer {
 
       val burnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
+      val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+      val coreCx = baseHullBmp.width * socket.centerXFrac
+      val coreCy = baseHullBmp.height * socket.centerYFrac
+      val coreR = baseHullBmp.width * socket.radiusFrac * 1.12f
 
       canvas.save()
       canvas.concat(shipMatrix)
+
+      // Recessed inner-socket ambient occlusion well underneath the swirling energy vortex
+      pulsarFillPaint.color = Color.argb((198f * clampedAlphaScale).roundToInt().coerceIn(0, 225), 2, 6, 16)
+      canvas.drawCircle(coreCx, coreCy, coreR * 1.06f, pulsarFillPaint)
+
+      // Pass A: Normal-mapped orbital-relit Layer-2 Armor Hull
       RiftSpriteBaker.drawNormalMappedSprite(
         canvas = canvas,
         bundle = relightBundle,
@@ -1541,22 +1570,37 @@ object RiftPlayfieldEntityRenderer {
         light2Intensity = (orbitalBoost * 0.65f).coerceIn(0.24f, 0.42f),
       )
 
-      // Pass B1: Strictly centered swirling volumetric Rift Core vortex (zero off-center drift)
+      // Subtle upper-left directional rim specular sheen giving armor plates crisp 3D elevation
+      val rimSheenAlpha = (clampedAlphaScale * (20f + 22f * tiltMag)).roundToInt().coerceIn(0, 44)
+      if (rimSheenAlpha > 2) {
+        shipSpecSheenPaint.alpha = rimSheenAlpha
+        canvas.drawBitmap(baseHullBmp, -1.15f, -1.15f, shipSpecSheenPaint)
+      }
+
+      // Soft recessed inner-socket ambient occlusion collar ring framing the core well
+      pulsarStrokePaint.strokeWidth = (coreR * 0.18f).coerceAtLeast(1.4f)
+      pulsarStrokePaint.color = Color.argb((156f * clampedAlphaScale).roundToInt().coerceIn(0, 185), 2, 6, 18)
+      canvas.drawCircle(coreCx, coreCy, coreR * 0.98f, pulsarStrokePaint)
+
+      // Pass B1: Pixel-exact swirling volumetric Rift Core vortex locked inside the hollow armor socket
       RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
         canvas = canvas,
-        cx = halfBmp,
-        cy = halfBmp,
-        coreRadius = halfBmp * 0.215f,
+        cx = coreCx,
+        cy = coreCy,
+        coreRadius = coreR,
         timeSec = fxTimeSec,
         skinStyle = skinStyleOverride,
         alphaScale = clampedAlphaScale,
         burnEnergy = burnEnergy,
       )
 
-      // Pass B2: Periodic branching electric lightning arcs along Pulsar's twin railgun prongs & wings
+      // Pass B2: Socket-anchored Overwatch-style jagged lightning surging along railgun prongs & swept wings
       drawPulsarProceduralRailLightning(
         canvas = canvas,
         halfBmp = halfBmp,
+        coreCx = coreCx,
+        coreCy = coreCy,
+        coreR = coreR,
         timeSec = fxTimeSec,
         skinStyle = skinStyleOverride,
         burnEnergy = burnEnergy,
@@ -1896,6 +1940,9 @@ object RiftPlayfieldEntityRenderer {
   private fun drawPulsarProceduralRailLightning(
     canvas: Canvas,
     halfBmp: Float,
+    coreCx: Float,
+    coreCy: Float,
+    coreR: Float,
     timeSec: Float,
     skinStyle: Int,
     burnEnergy: Float,
@@ -1952,7 +1999,9 @@ object RiftPlayfieldEntityRenderer {
     val baseStroke = (halfBmp * (0.014f + 0.006f * clampedBurn)).coerceAtLeast(1.0f)
     val waveOmega = 2.65f + 1.15f * clampedBurn
 
-    // 1. Twin forward railgun prongs (upper & lower +X conduits)
+    // 1. Twin forward railgun prongs anchored on the exact core socket rim (coreCx + coreR * 0.95f -> halfBmp * 1.78f)
+    val railStartX = coreCx + coreR * 0.95f
+    val railTipX = halfBmp * 1.78f
     for (sideIdx in 0..1) {
       val side = if (sideIdx == 0) -1f else 1f
       val wave = 0.5f + 0.5f * sin(timeSec * waveOmega + sideIdx * PI.toFloat())
@@ -1961,10 +2010,10 @@ object RiftPlayfieldEntityRenderer {
       val intensity = cruiseIntensity + (burnIntensity - cruiseIntensity) * clampedBurn
       val reach = (0.74f + 0.16f * wave + 0.12f * clampedBurn).coerceIn(0.65f, 1.0f)
 
-      val sx = halfBmp + halfBmp * 0.17f
-      val sy = halfBmp + side * halfBmp * 0.090f
-      val ex = halfBmp + halfBmp * (0.17f + 0.63f * reach)
-      val ey = halfBmp + side * halfBmp * (0.090f + 0.048f * reach)
+      val sx = coreCx + coreR * 0.92f
+      val sy = coreCy + side * coreR * 0.62f
+      val ex = railStartX + (railTipX - railStartX) * reach
+      val ey = coreCy + side * (coreR * 0.68f + halfBmp * 0.055f * reach)
 
       drawPulsarConduitBolt(
         canvas = canvas,
@@ -1986,7 +2035,9 @@ object RiftPlayfieldEntityRenderer {
       )
     }
 
-    // 2. Swept port & starboard wing conduits
+    // 2. Swept port & starboard wing conduits anchored on the socket rim (coreCx - 0.04*half -> coreCx - 0.42*half)
+    val wingStartX = coreCx - halfBmp * 0.04f
+    val wingTipX = coreCx - halfBmp * 0.42f
     for (sideIdx in 0..1) {
       val side = if (sideIdx == 0) -1f else 1f
       val wave = 0.5f + 0.5f * sin(timeSec * (waveOmega * 0.92f) + 1.57f + sideIdx * PI.toFloat())
@@ -1995,10 +2046,10 @@ object RiftPlayfieldEntityRenderer {
       val intensity = cruiseIntensity + (burnIntensity - cruiseIntensity) * clampedBurn
       val reach = (0.70f + 0.18f * wave + 0.12f * clampedBurn).coerceIn(0.62f, 1.0f)
 
-      val wx0 = halfBmp - halfBmp * 0.04f
-      val wy0 = halfBmp + side * halfBmp * 0.17f
-      val wx1 = halfBmp - halfBmp * (0.04f + 0.36f * reach)
-      val wy1 = halfBmp + side * halfBmp * (0.17f + 0.48f * reach)
+      val wx0 = wingStartX
+      val wy0 = coreCy + side * coreR * 0.92f
+      val wx1 = wingStartX + (wingTipX - wingStartX) * reach
+      val wy1 = wy0 + side * (halfBmp * 0.48f * reach)
 
       drawPulsarConduitBolt(
         canvas = canvas,

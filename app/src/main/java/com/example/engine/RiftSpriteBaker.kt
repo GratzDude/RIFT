@@ -226,11 +226,19 @@ class RelightableSpriteBundle(
   val normalSpecShader: BitmapShader,
 )
 
+data class AuthoredCoreSocket(
+  val centerXFrac: Float,
+  val centerYFrac: Float,
+  val radiusFrac: Float,
+)
+
 object RiftSpriteBaker {
+  private val DEFAULT_PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.365f, 0.500f, 0.088f)
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipArmorLayerCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipCoreSocketCache = mutableMapOf<Int, AuthoredCoreSocket>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
   private val brawl3dMenuIconCache = HashMap<String, Bitmap>()
@@ -403,6 +411,7 @@ object RiftSpriteBaker {
         synchronized(cacheLock) {
           trimmedShipSpriteCache.clear()
           authoredShipArmorLayerCache.clear()
+          authoredShipCoreSocketCache.clear()
           shipRelightBundleCache.clear()
         }
         customShip9Version++
@@ -635,6 +644,7 @@ object RiftSpriteBaker {
       drawableResIdCache.clear()
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
     }
@@ -662,6 +672,7 @@ object RiftSpriteBaker {
       riftAnomalyIconBitmaps = buildRiftAnomalyIconMap()
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
       prebakeWeaponEmblemCachesLocked()
@@ -677,6 +688,7 @@ object RiftSpriteBaker {
     synchronized(cacheLock) {
       trimmedShipSpriteCache.clear()
       authoredShipArmorLayerCache.clear()
+      authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
       obstacleRelightBundleCache.clear()
@@ -1140,11 +1152,12 @@ object RiftSpriteBaker {
         val rByte = ((nx * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
         val gByte = ((ny * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
 
-        val slopeMag = min(1f, hypot(gx, gy) * 0.38f)
+        val slopeMag = min(1f, hypot(gx, gy) * 0.44f)
         val luma = lumaArr[idx]
         val sat = satArr[idx]
+        val collarBevelBoost = ((1f - tightChamfer[idx]).coerceIn(0f, 1f)) * 0.22f
         val specVal =
-          (clampedSpec * (0.42f + 0.74f * luma - 0.16f * sat) + slopeMag * 0.34f)
+          (clampedSpec * (0.40f + 0.72f * luma - 0.14f * sat) + slopeMag * 0.38f + collarBevelBoost)
             .coerceIn(0.08f, 1.0f)
         val specByte = (specVal * (aRaw / 255f) * 255f).roundToInt().coerceIn(0, 255)
 
@@ -1386,8 +1399,8 @@ object RiftSpriteBaker {
         1, 3, 4 -> 0.66f
         else -> 0.60f
       }
-    val effectiveBevelStrength = if (isAuthoredHighGfx) 2.35f else 2.45f
-    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.48f else specBoost
+    val effectiveBevelStrength = if (isAuthoredHighGfx) 3.10f else 2.45f
+    val effectiveBaseSpec = if (isAuthoredHighGfx) 0.64f else specBoost
     val bundle =
       createRelightableBundle(
         albedo = albedo,
@@ -3814,6 +3827,7 @@ object RiftSpriteBaker {
   internal fun applyAuthoredShipSkinColorLayer(
     source: Bitmap,
     trimStyle: Int,
+    socket: AuthoredCoreSocket? = null,
   ): Bitmap {
     if (trimStyle !in 1..5) return source
     val w = source.width
@@ -3889,9 +3903,14 @@ object RiftSpriteBaker {
     val pixels = IntArray(pixelCount)
     source.getPixels(pixels, 0, w, 0, 0, w, h)
 
-    val cx = w * 0.5f
-    val cy = h * 0.5f
-    val coreRadius = min(w, h) * 0.185f
+    val cx = w * (socket?.centerXFrac ?: 0.50f)
+    val cy = h * (socket?.centerYFrac ?: 0.50f)
+    val coreRadius =
+      if (socket != null) {
+        min(w, h) * (socket.radiusFrac * 1.45f).coerceIn(0.115f, 0.185f)
+      } else {
+        min(w, h) * 0.185f
+      }
     val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
 
     // Pass 1: Find dominant saturated hull plate hue across opaque non-core pixels (36 buckets x 10 deg)
@@ -4107,9 +4126,10 @@ object RiftSpriteBaker {
         ?: return null
 
     // 2. Apply luminance-preserving, core-preserving multi-tone skin recolor pass for skins 1..5
+    val detectedSocket = detectCoreSocketFromArmorBitmap(rawBitmap)
     val skinned =
       if (effectiveTrim in 1..5) {
-        applyAuthoredShipSkinColorLayer(rawBitmap, effectiveTrim)
+        applyAuthoredShipSkinColorLayer(rawBitmap, effectiveTrim, detectedSocket)
       } else {
         rawBitmap
       }
@@ -4118,6 +4138,133 @@ object RiftSpriteBaker {
     val enhanced = enhancePlayfieldShipContrast(skinned, isAllied, shipAccentColor)
     if (enhanced !== skinned) skinned.recycle()
     return enhanced
+  }
+
+  /**
+   * Scans the decoded Layer-2 armor bitmap once at load time via bounded 4-neighbor BFS starting
+   * from the transparent (`alpha < 32`) pixel nearest `(0.36 * w, 0.50 * h)` inside the rear-mid
+   * hull region (`x` in `0.22..0.52`, `y` in `0.34..0.66`) to locate the enclosed hollow Rift Core
+   * socket without touching the bitmap border.
+   */
+  private fun detectCoreSocketFromArmorBitmap(bmp: Bitmap): AuthoredCoreSocket {
+    val w = bmp.width
+    val h = bmp.height
+    if (w < 16 || h < 16) return DEFAULT_PULSAR_CORE_SOCKET
+    val total = w * h
+    val pixels = IntArray(total)
+    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    val minX = (w * 0.22f).toInt().coerceIn(1, w - 2)
+    val maxX = (w * 0.52f).toInt().coerceIn(minX, w - 2)
+    val minY = (h * 0.34f).toInt().coerceIn(1, h - 2)
+    val maxY = (h * 0.66f).toInt().coerceIn(minY, h - 2)
+    val targetX = w * 0.36f
+    val targetY = h * 0.50f
+
+    val visited = BooleanArray(total)
+    val queue = IntArray(total)
+
+    while (true) {
+      var seedIdx = -1
+      var bestDistSq = Float.MAX_VALUE
+      for (y in minY..maxY) {
+        val rowOff = y * w
+        val dy = y.toFloat() - targetY
+        for (x in minX..maxX) {
+          val idx = rowOff + x
+          if (visited[idx]) continue
+          val alpha = (pixels[idx] ushr 24) and 0xFF
+          if (alpha >= 32) continue
+          val dx = x.toFloat() - targetX
+          val dSq = dx * dx + dy * dy
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq
+            seedIdx = idx
+          }
+        }
+      }
+      if (seedIdx < 0) return DEFAULT_PULSAR_CORE_SOCKET
+
+      var head = 0
+      var tail = 0
+      visited[seedIdx] = true
+      queue[tail++] = seedIdx
+      var touchesBorder = false
+      var count = 0
+      var sumX = 0L
+      var sumY = 0L
+
+      while (head < tail) {
+        val cur = queue[head++]
+        val cx = cur % w
+        val cy = cur / w
+        if (cx == 0 || cx == w - 1 || cy == 0 || cy == h - 1) {
+          touchesBorder = true
+        }
+        count++
+        sumX += cx.toLong()
+        sumY += cy.toLong()
+
+        if (cx > 0) {
+          val n = cur - 1
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) < 32) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cx < w - 1) {
+          val n = cur + 1
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) < 32) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cy > 0) {
+          val n = cur - w
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) < 32) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cy < h - 1) {
+          val n = cur + w
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) < 32) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+      }
+
+      if (!touchesBorder && count >= 16) {
+        val meanXFrac = (sumX.toFloat() / count.toFloat()) / w.toFloat()
+        val meanYFrac = (sumY.toFloat() / count.toFloat()) / h.toFloat()
+        val equivRadiusFrac = (kotlin.math.sqrt(count.toFloat() / PI.toFloat()) / w.toFloat()).coerceIn(0.065f, 0.115f)
+        return AuthoredCoreSocket(
+          centerXFrac = meanXFrac.coerceIn(0.20f, 0.54f),
+          centerYFrac = meanYFrac.coerceIn(0.32f, 0.68f),
+          radiusFrac = equivRadiusFrac,
+        )
+      }
+    }
+  }
+
+  /**
+   * Returns the cached pixel-exact hollow Rift Core socket descriptor for authored hulls
+   * (`shipId == 1` Pulsar). Computed once on Layer-2 armor decode with zero per-frame work.
+   */
+  fun getAuthoredShipCoreSocket(shipId: Int): AuthoredCoreSocket {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip != 1) return DEFAULT_PULSAR_CORE_SOCKET
+    synchronized(cacheLock) {
+      authoredShipCoreSocketCache[normalizedShip]?.let { return it }
+    }
+    if (!lowGraphicsMode && hubAssetContext != null) {
+      getAuthoredShipArmorLayerBitmap(normalizedShip, 0)
+      synchronized(cacheLock) {
+        authoredShipCoreSocketCache[normalizedShip]?.let { return it }
+      }
+    }
+    return DEFAULT_PULSAR_CORE_SOCKET
   }
 
   /**
@@ -4141,9 +4288,17 @@ object RiftSpriteBaker {
     }
     val slug = shipSlugForId(normalizedShip)
     val rawArmor = tryDecodeAuthoredDrawable(listOf("ship_${slug}_layer2_armor_3d"), 256) ?: return null
+    val detectedSocket =
+      synchronized(cacheLock) {
+        authoredShipCoreSocketCache[normalizedShip]
+      } ?: detectCoreSocketFromArmorBitmap(rawArmor).also { found ->
+        synchronized(cacheLock) {
+          authoredShipCoreSocketCache[normalizedShip] = found
+        }
+      }
     val skinned =
       if (effectiveTrim in 1..5) {
-        applyAuthoredShipSkinColorLayer(rawArmor, effectiveTrim)
+        applyAuthoredShipSkinColorLayer(rawArmor, effectiveTrim, detectedSocket)
       } else {
         rawArmor
       }
@@ -10549,6 +10704,7 @@ object RiftSpriteBaker {
         brawl3dMenuIconCache.clear()
         trimmedShipSpriteCache.clear()
         authoredShipArmorLayerCache.clear()
+        authoredShipCoreSocketCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()
         obstacleRelightBundleCache.clear()

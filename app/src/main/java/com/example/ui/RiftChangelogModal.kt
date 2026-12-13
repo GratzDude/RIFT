@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 309
+const val CURRENT_RIFT_BUILD_VERSION = 310
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 310,
+      versionTag = "v1.0.310 // BUILD #310",
+      releaseDate = "Dec 12, 2026",
+      headline = "Pixel-Exact Pulsar Core Socket Detection, Socket-Anchored Jagged Lightning & Sculpted 2.5D/3D Hull Depth",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Pixel-Exact Pulsar Core Socket Detection: Automatically locates the transparent central core cutout on Pulsar's armor plate at decode time so the swirling volumetric Rift Core and skin-tint core mask align directly inside the real hull cavity with zero forward drift.",
+          "Socket-Anchored Jagged Lightning Conduits: Anchored all four 16-segment midpoint-displaced railgun and wing lightning bolts to the true perimeter of Pulsar's rear-mid core socket, arcing outward along both forward rail prongs and swept wings with surging Burn / Afterburner forks.",
+          "Sculpted 2.5D/3D Hull Depth & Bevel Sheen: Upgraded Pulsar's normal-map relief, added a 6-slice dark-gunmetal-to-cyan-bevel 3D chassis thickness stack visible even at rest and during bank/pitch, and added a recessed inner-socket shadow well with directional metallic rim sheen.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 309,
       versionTag = "v1.0.309 // BUILD #309",
       releaseDate = "Dec 12, 2026",
       headline = "Calm Hull & Core Brightness + Overwatch-Style Midpoint-Displaced Jagged Lightning on Pulsar",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CALM GLOW & BOLTS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
