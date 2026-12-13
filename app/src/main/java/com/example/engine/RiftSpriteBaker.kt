@@ -249,6 +249,7 @@ object RiftSpriteBaker {
   private val authoredShipArmorLayerCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipCompositeBaseCache = mutableMapOf<Int, Bitmap>()
   private val authoredPulsarLayer3GlowCache = mutableMapOf<Int, Bitmap>()
+  private val authoredShipLayer3CoreFxCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipCoreSocketCache = mutableMapOf<Int, AuthoredCoreSocket>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
@@ -425,6 +426,7 @@ object RiftSpriteBaker {
           authoredShipArmorLayerCache.clear()
           authoredShipCompositeBaseCache.clear()
           authoredPulsarLayer3GlowCache.clear()
+          authoredShipLayer3CoreFxCache.clear()
           authoredShipCoreSocketCache.clear()
           shipRelightBundleCache.clear()
         }
@@ -661,6 +663,7 @@ object RiftSpriteBaker {
       authoredShipArmorLayerCache.clear()
       authoredShipCompositeBaseCache.clear()
       authoredPulsarLayer3GlowCache.clear()
+      authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
@@ -692,6 +695,7 @@ object RiftSpriteBaker {
       authoredShipArmorLayerCache.clear()
       authoredShipCompositeBaseCache.clear()
       authoredPulsarLayer3GlowCache.clear()
+      authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
@@ -711,6 +715,7 @@ object RiftSpriteBaker {
       authoredShipArmorLayerCache.clear()
       authoredShipCompositeBaseCache.clear()
       authoredPulsarLayer3GlowCache.clear()
+      authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
@@ -3941,47 +3946,41 @@ object RiftSpriteBaker {
     val primaryPlateHex: Int
     val secondaryBevelHex: Int
     val tertiaryTrimHex: Int
-    val lightningGlowHex: Int
     when (trimStyle) {
-      1 -> { // Obsidian Ice-Cyan: midnight-obsidian gunmetal, electric cyan-teal plates, solar-gold bevels, cobalt trim, bright ice-cyan lightning
+      1 -> { // Obsidian Ice-Cyan: midnight-obsidian gunmetal, electric cyan-teal plates, solar-gold bevels, cobalt trim
         armorShadowHex = 0x0B1526
         armorHighlightHex = 0x263D59
         primaryPlateHex = 0x00D4C8
         secondaryBevelHex = 0xFACC15
         tertiaryTrimHex = 0x38BDF8
-        lightningGlowHex = 0x67E8F9
       }
-      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, sapphire-cyan bevels, molten amber trim, radiant gold lightning
+      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, sapphire-cyan bevels, molten amber trim
         armorShadowHex = 0x1E1409
         armorHighlightHex = 0x543B18
         primaryPlateHex = 0xF59E0B
         secondaryBevelHex = 0x0EA5E9
         tertiaryTrimHex = 0xF97316
-        lightningGlowHex = 0xFDE047
       }
-      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, electric mint-cyan bevels, solar-gold trim, neon magenta lightning
+      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, electric mint-cyan bevels, solar-gold trim
         armorShadowHex = 0x140A29
         armorHighlightHex = 0x371E66
         primaryPlateHex = 0xA855F7
         secondaryBevelHex = 0x00F5D4
         tertiaryTrimHex = 0xFACC15
-        lightningGlowHex = 0xF472B6
       }
-      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, molten crimson plates, ice-cyan bevels, forged amber trim, bright ember-rose lightning
+      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, molten crimson plates, ice-cyan bevels, forged amber trim
         armorShadowHex = 0x220911
         armorHighlightHex = 0x521828
         primaryPlateHex = 0xEF4444
         secondaryBevelHex = 0x38BDF8
         tertiaryTrimHex = 0xF59E0B
-        lightningGlowHex = 0xFB7185
       }
-      else -> { // 5 = Cryo-Titanium: brushed arctic titanium, glacial sky-blue plates, sovereign-gold bevels, cryo-indigo trim, bright cryo-mint lightning
+      else -> { // 5 = Cryo-Titanium: brushed arctic titanium, glacial sky-blue plates, sovereign-gold bevels, cryo-indigo trim
         armorShadowHex = 0x1E293B
         armorHighlightHex = 0x94A3B8
         primaryPlateHex = 0x38BDF8
         secondaryBevelHex = 0xFACC15
         tertiaryTrimHex = 0x6366F1
-        lightningGlowHex = 0x5EEAD4
       }
     }
 
@@ -3995,11 +3994,9 @@ object RiftSpriteBaker {
     val primHsv = FloatArray(3)
     val farHsv = FloatArray(3)
     val nearHsv = FloatArray(3)
-    val glowHsv = FloatArray(3)
     Color.colorToHSV(0xFF000000.toInt() or primaryPlateHex, primHsv)
     Color.colorToHSV(0xFF000000.toInt() or secondaryBevelHex, farHsv)
     Color.colorToHSV(0xFF000000.toInt() or tertiaryTrimHex, nearHsv)
-    Color.colorToHSV(0xFF000000.toInt() or lightningGlowHex, glowHsv)
 
     val pixelCount = w * h
     val pixels = IntArray(pixelCount)
@@ -4108,9 +4105,10 @@ object RiftSpriteBaker {
       val styledB: Float
       val blendStrength: Float
 
-      // Detect bright white-hot neon lightning filaments (elevated minimum RGB floor) separately from saturated hull plates
-      val isLightningFilament = (value >= 0.86f && cMin >= 0.28f && sat >= 0.14f)
-      if (sat < 0.24f && !isLightningFilament) {
+      // Keep Layer 3 / luminous core & energy channels strictly untouched; recolor armor plates only
+      val isEnergyCoreChannel = (value >= 0.86f && cMin >= 0.28f && sat >= 0.14f)
+      if (isEnergyCoreChannel) continue
+      if (sat < 0.24f) {
         // Role A: Neutral Metallic Armor Plating -> crisp two-tone shaded armor gradient
         val gradT = ((value - 0.16f) / 0.74f).coerceIn(0f, 1f)
         val bevelBoost = if (gradT > 0.70f) (gradT - 0.70f) * 0.42f else 0f
@@ -4119,7 +4117,7 @@ object RiftSpriteBaker {
         styledB = (shB + (hiB - shB) * gradT + bevelBoost).coerceIn(0f, 1f)
         blendStrength = (guard * 0.84f).coerceIn(0f, 0.84f)
       } else {
-        // Role B/C/D: Primary Plates vs. Contrasting Secondary Bevels vs. Mid Trim vs. Neon Lightning
+        // Role B/C/D: Primary Armor Plates vs. Contrasting Secondary Bevels vs. Mid Trim
         var hue =
           when {
             delta < 0.0001f -> 0f
@@ -4134,25 +4132,14 @@ object RiftSpriteBaker {
 
         val targetHsv =
           when {
-            isLightningFilament && hueDist < 94f -> glowHsv
             hueDist <= 42f -> primHsv
             hueDist >= 94f -> farHsv
             else -> nearHsv
           }
 
         val targetH = targetHsv[0]
-        val targetS =
-          if (isLightningFilament) {
-            (targetHsv[1] * (0.48f + 0.45f * sat)).coerceIn(0.28f, 0.92f)
-          } else {
-            (targetHsv[1] * (0.72f + 0.28f * sat)).coerceIn(0.36f, 1f)
-          }
-        val targetV =
-          if (isLightningFilament) {
-            (value * 1.05f).coerceIn(0.84f, 1f)
-          } else {
-            (value * (0.90f + 0.14f * targetHsv[2])).coerceIn(0.16f, 1f)
-          }
+        val targetS = (targetHsv[1] * (0.72f + 0.28f * sat)).coerceIn(0.36f, 1f)
+        val targetV = (value * (0.90f + 0.14f * targetHsv[2])).coerceIn(0.16f, 1f)
 
         // Inline HSV -> RGB conversion (zero allocations)
         val c = targetV * targetS
@@ -4197,7 +4184,7 @@ object RiftSpriteBaker {
         styledR = (r1 + m).coerceIn(0f, 1f)
         styledG = (g1 + m).coerceIn(0f, 1f)
         styledB = (b1 + m).coerceIn(0f, 1f)
-        blendStrength = (guard * (if (isLightningFilament) 0.88f else 0.92f)).coerceIn(0f, 0.92f)
+        blendStrength = (guard * 0.92f).coerceIn(0f, 0.92f)
       }
 
       val outR = ((rf + (styledR - rf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
@@ -4216,18 +4203,83 @@ object RiftSpriteBaker {
     isAllied: Boolean,
     effectiveTrim: Int,
   ): Bitmap? {
-    // Allow authored bitmap decoding ONLY for Pulsar (shipId == 1) in High Graphics mode;
-    // all other ships (Quasar, Orion, Umbra, Solaris, Manta, Eclipse, Rift Frame) default 100%
-    // to the procedural ship generator.
-    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    // Support authored bitmap decoding for Pulsar (shipId == 1) and Quasar (shipId == 4) in High Graphics mode;
+    // when Low Graphics mode is active or authored Quasar drawables are absent, fall back seamlessly to procedural hulls.
+    if ((normalizedShip != 1 && normalizedShip != 4) || lowGraphicsMode || hubAssetContext == null) return null
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
 
-    // 1. Decode ship_pulsar_3d, or fall back to ship_pulsar_layer2_armor_3d (Layer 3 purged; core FX is procedural)
+    if (normalizedShip == 4) {
+      // Quasar layered pipeline: skins 1..5 recolor ONLY Layer 2 armor while Layer 1 outline & Layer 3 core/energy remain untouched
+      val rawArmor = tryDecodeAuthoredDrawable(listOf("ship_quasar_layer2_armor_3d"), 256)
+      if (rawArmor != null) {
+        val detectedSocket =
+          synchronized(cacheLock) {
+            authoredShipCoreSocketCache[4]
+          } ?: detectCoreSocketFromArmorBitmap(rawArmor).also { found ->
+            synchronized(cacheLock) {
+              authoredShipCoreSocketCache[4] = found
+            }
+          }
+        val skinnedArmor =
+          if (effectiveTrim in 1..5) {
+            applyAuthoredShipSkinColorLayer(rawArmor, effectiveTrim, detectedSocket)
+          } else {
+            rawArmor
+          }
+        if (skinnedArmor !== rawArmor) rawArmor.recycle()
+
+        val outline = tryDecodeAuthoredDrawable(listOf("ship_quasar_layer1_outline_3d"), 256)
+        val coreFx =
+          tryDecodeAuthoredDrawable(
+            listOf("ship_quasar_layer3_core_fx_3d", "ship_quasar_layer3_glow_3d", "ship_quasar_layer3_3d"),
+            256,
+          )
+        val assembled =
+          if (outline != null || coreFx != null) {
+            val out = Bitmap.createBitmap(skinnedArmor.width, skinnedArmor.height, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val dst = RectF(0f, 0f, skinnedArmor.width.toFloat(), skinnedArmor.height.toFloat())
+            val crispPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            if (outline != null) {
+              c.drawBitmap(outline, null, dst, crispPaint)
+              outline.recycle()
+            }
+            c.drawBitmap(skinnedArmor, null, dst, crispPaint)
+            if (coreFx != null) {
+              c.drawBitmap(coreFx, null, dst, crispPaint)
+              coreFx.recycle()
+            }
+            skinnedArmor.recycle()
+            out
+          } else {
+            skinnedArmor
+          }
+        val enhanced = enhancePlayfieldShipContrast(assembled, isAllied, shipAccentColor)
+        if (enhanced !== assembled) assembled.recycle()
+        return enhanced
+      }
+
+      // Single-sheet Quasar authored fallback (`ship_quasar_3d`) with armor-only skin recolor protecting core/energy channels
+      val rawQuasar = tryDecodeAuthoredDrawable(listOf("ship_quasar_3d"), 256) ?: return null
+      val detectedSocket = detectCoreSocketFromArmorBitmap(rawQuasar)
+      val skinned =
+        if (effectiveTrim in 1..5) {
+          applyAuthoredShipSkinColorLayer(rawQuasar, effectiveTrim, detectedSocket)
+        } else {
+          rawQuasar
+        }
+      if (skinned !== rawQuasar) rawQuasar.recycle()
+      val enhanced = enhancePlayfieldShipContrast(skinned, isAllied, shipAccentColor)
+      if (enhanced !== skinned) skinned.recycle()
+      return enhanced
+    }
+
+    // Pulsar: decode ship_pulsar_3d, or fall back to ship_pulsar_layer2_armor_3d
     val rawBitmap: Bitmap =
       tryDecodeAuthoredDrawable(listOf("ship_pulsar_3d", "ship_pulsar_layer2_armor_3d"), 256)
         ?: return null
 
-    // 2. Apply luminance-preserving, core-preserving multi-tone skin recolor pass for skins 1..5
+    // Apply luminance-preserving, core-preserving multi-tone armor skin recolor pass for skins 1..5
     val detectedSocket = detectCoreSocketFromArmorBitmap(rawBitmap)
     val skinned =
       if (effectiveTrim in 1..5) {
@@ -4352,11 +4404,11 @@ object RiftSpriteBaker {
 
   /**
    * Returns the cached pixel-exact hollow Rift Core socket descriptor for authored hulls
-   * (`shipId == 1` Pulsar). Computed once on Layer-2 armor decode with zero per-frame work.
+   * (`shipId == 1` Pulsar, `shipId == 4` Quasar). Computed once on Layer-2 armor decode with zero per-frame work.
    */
   fun getAuthoredShipCoreSocket(shipId: Int): AuthoredCoreSocket {
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (normalizedShip != 1) return DEFAULT_PULSAR_CORE_SOCKET
+    if (normalizedShip != 1 && normalizedShip != 4) return DEFAULT_PULSAR_CORE_SOCKET
     synchronized(cacheLock) {
       authoredShipCoreSocketCache[normalizedShip]?.let { return it }
     }
@@ -4371,9 +4423,9 @@ object RiftSpriteBaker {
 
   /**
    * Returns the cached Layer-2 solid armor & border bitmap (`ship_${slug}_layer2_armor_3d`) for
-   * authored hulls (`normalizedShip == 1` Pulsar when `!lowGraphicsMode`), with Skins `1..5`
-   * applied strictly to the armor layer so the outer border and plates shift cleanly without
-   * muddying the central procedural Rift Core. Returns `null` in Low Graphics mode or for procedural hulls.
+   * authored hulls (`normalizedShip == 1` Pulsar or `normalizedShip == 4` Quasar when `!lowGraphicsMode`),
+   * with Skins `1..5` applied strictly to armor plates without recoloring core/energy channels.
+   * Returns `null` in Low Graphics mode or when no authored armor drawable exists.
    */
   fun getAuthoredShipArmorLayerBitmap(
     shipId: Int,
@@ -4381,7 +4433,7 @@ object RiftSpriteBaker {
   ): Bitmap? {
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    if ((normalizedShip != 1 && normalizedShip != 4) || lowGraphicsMode || hubAssetContext == null) return null
     val cacheKey = (normalizedShip shl 8) or effectiveTrim
     synchronized(cacheLock) {
       authoredShipArmorLayerCache[cacheKey]?.let { cached ->
@@ -4419,11 +4471,11 @@ object RiftSpriteBaker {
 
   /**
    * Returns the cached Layer-1 dark sculpted silhouette outline bitmap (`ship_${slug}_layer1_outline_3d`)
-   * for authored hulls (`normalizedShip == 1` Pulsar when `!lowGraphicsMode`). Zero per-frame allocations.
+   * for authored hulls (`normalizedShip == 1` Pulsar or `normalizedShip == 4` Quasar when `!lowGraphicsMode`).
    */
   fun getAuthoredShipOutlineLayerBitmap(shipId: Int): Bitmap? {
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    if ((normalizedShip != 1 && normalizedShip != 4) || lowGraphicsMode || hubAssetContext == null) return null
     synchronized(cacheLock) {
       authoredShipOutlineLayerCache[normalizedShip]?.let { cached ->
         if (!cached.isRecycled) return cached
@@ -4444,8 +4496,39 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Returns the cached static Layer-1 outline + Layer-2 armor composite bitmap for Pulsar (`shipId == 1`)
-   * with Skins `1..5` applied cleanly to Layer 2 armor. Preserves calm resting contrast with zero washout.
+   * Returns the cached untouched Layer-3 core/energy bitmap (`ship_${slug}_layer3_core_fx_3d` /
+   * `ship_${slug}_layer3_glow_3d`) for authored hulls (`shipId == 1` Pulsar or `shipId == 4` Quasar).
+   * Never passed through armor skin recoloring.
+   */
+  fun getAuthoredShipLayer3CoreFxBitmap(shipId: Int): Bitmap? {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if ((normalizedShip != 1 && normalizedShip != 4) || lowGraphicsMode || hubAssetContext == null) return null
+    synchronized(cacheLock) {
+      authoredShipLayer3CoreFxCache[normalizedShip]?.let { cached ->
+        if (!cached.isRecycled) return cached
+      }
+    }
+    val slug = shipSlugForId(normalizedShip)
+    val coreFx =
+      tryDecodeAuthoredDrawable(
+        listOf("ship_${slug}_layer3_core_fx_3d", "ship_${slug}_layer3_glow_3d", "ship_${slug}_layer3_3d"),
+        256,
+      ) ?: return null
+    synchronized(cacheLock) {
+      authoredShipLayer3CoreFxCache[normalizedShip]?.let { existing ->
+        if (!existing.isRecycled) {
+          if (coreFx !== existing) coreFx.recycle()
+          return existing
+        }
+      }
+      authoredShipLayer3CoreFxCache[normalizedShip] = coreFx
+      return coreFx
+    }
+  }
+
+  /**
+   * Returns the cached static Layer-1 outline + Layer-2 armor composite bitmap for authored hulls
+   * (`shipId == 1` Pulsar or `shipId == 4` Quasar) with Skins `1..5` applied cleanly to Layer 2 armor.
    */
   fun getAuthoredShipOutlineAndArmorBitmap(
     shipId: Int,
@@ -4453,7 +4536,7 @@ object RiftSpriteBaker {
   ): Bitmap? {
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (normalizedShip != 1 || lowGraphicsMode || hubAssetContext == null) return null
+    if ((normalizedShip != 1 && normalizedShip != 4) || lowGraphicsMode || hubAssetContext == null) return null
     val cacheKey = (normalizedShip shl 8) or effectiveTrim
     synchronized(cacheLock) {
       authoredShipCompositeBaseCache[cacheKey]?.let { cached ->
@@ -11100,6 +11183,7 @@ object RiftSpriteBaker {
         authoredShipArmorLayerCache.clear()
         authoredShipCompositeBaseCache.clear()
         authoredPulsarLayer3GlowCache.clear()
+        authoredShipLayer3CoreFxCache.clear()
         authoredShipCoreSocketCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()

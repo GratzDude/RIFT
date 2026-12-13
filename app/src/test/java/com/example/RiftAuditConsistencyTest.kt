@@ -10122,4 +10122,93 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build320_quasarLayerSupport_armorOnlySkinRecolor_andVersionLockstep() {
+    // 1. Version lockstep & cumulative append-only changelog (BUILD #1..#320)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 320",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 320,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #319", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 319 })
+    assertTrue("Changelog must preserve Build #320", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 320 })
+    assertNotEquals(
+      "Build #319 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 319 }.badgeLabel,
+    )
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+
+      // 2. Quasar (shipId == 4) returns valid non-empty 256x256 sprites in High and Low Graphics across skins 0..5
+      for (lowGfx in booleanArrayOf(false, true)) {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(lowGfx)
+        RiftSpriteBaker.invalidateAllVisualTargets()
+        for (skin in 0..5) {
+          val quasarBmp = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = skin)
+          assertFalse("Quasar bitmap must not be recycled (lowGfx=$lowGfx, skin=$skin)", quasarBmp.isRecycled)
+          assertEquals("Quasar bitmap width must be 256 (lowGfx=$lowGfx, skin=$skin)", 256, quasarBmp.width)
+          assertEquals("Quasar bitmap height must be 256 (lowGfx=$lowGfx, skin=$skin)", 256, quasarBmp.height)
+        }
+        val layer3 = RiftSpriteBaker.getAuthoredShipLayer3CoreFxBitmap(4)
+        if (lowGfx) {
+          assertNull("Low Graphics mode must bypass authored Layer 3 core/energy bitmap for Quasar", layer3)
+        } else if (layer3 != null) {
+          assertFalse("Authored Quasar Layer 3 bitmap must not be recycled", layer3.isRecycled)
+          assertEquals(256, layer3.width)
+          assertEquals(256, layer3.height)
+        }
+      }
+
+      // 3. applyAuthoredShipSkinColorLayer recolors armor plates strictly while leaving luminous energy/core channels untouched
+      val synthetic = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val armorPixel = android.graphics.Color.argb(255, 64, 140, 175) // mid-tone armor plate outside core radius
+      val energyChannelPixel = android.graphics.Color.argb(255, 110, 245, 255) // luminous core/energy filament (v>=0.86, cMin>=0.28, sat>=0.14)
+      val centerCorePixel = android.graphics.Color.argb(255, 0, 220, 210) // central Rift Core pixel
+      synthetic.setPixel(6, 6, armorPixel)
+      synthetic.setPixel(56, 6, energyChannelPixel)
+      synthetic.setPixel(32, 32, centerCorePixel)
+
+      val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(synthetic, trimStyle = 2, socket = null)
+      assertNotEquals(
+        "Armor plate pixel must be recolored by Skin 2 (Sovereign Solar Gold)",
+        armorPixel,
+        skinned.getPixel(6, 6),
+      )
+      assertEquals(
+        "Luminous Layer-3 energy channel pixel must remain untouched by armor skin recoloring",
+        energyChannelPixel,
+        skinned.getPixel(56, 6),
+      )
+      assertEquals(
+        "Central Rift Core pixel must remain untouched by armor skin recoloring",
+        centerCorePixel,
+        skinned.getPixel(32, 32),
+      )
+      skinned.recycle()
+      synthetic.recycle()
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }

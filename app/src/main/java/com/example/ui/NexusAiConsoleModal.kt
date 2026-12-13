@@ -7569,9 +7569,9 @@ internal fun HubDigitizedReturnBar(
  */
 @Composable
 private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
-  @Suppress("UNUSED_PARAMETER") openCornerAnchorDp: Dp,
+  openCornerAnchorDp: Dp,
   @Suppress("UNUSED_PARAMETER") openCornerMaxWidthDp: Dp,
-  @Suppress("UNUSED_PARAMETER") topLeftCornerMaxWidthDp: Dp = openCornerMaxWidthDp,
+  topLeftCornerMaxWidthDp: Dp = openCornerMaxWidthDp,
   overwatchRadiusDp: Dp = 180.dp,
   stageHeightDp: Dp = 540.dp,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
@@ -7674,138 +7674,139 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
         sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> "< HANGAR"
         else -> "< RIFT HUB"
       }
-    val showTopHangarEnterRift =
+    val showTopHangarActiveRifts =
       sideBayMode == RiftHubSideBayMode.HANGAR_BAY && !isHangarSubPrompt && (chargedShipId in 1..10 || activeShipTitle.isNotBlank())
     val topChargedHullLabel = activeShipTitle.trim().ifBlank { "PULSAR" }.uppercase(Locale.US)
-    Row(
-      modifier =
-        Modifier.align(Alignment.Center)
-          .offset(y = topScoopOffsetY)
-          .zIndex(3f),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+
+    if (showTopHangarActiveRifts) {
       Box(
         modifier =
-          Modifier.minimumInteractiveComponentSize()
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .drawBehind {
-              val w = size.width
-              val h = size.height
-              if (w <= 8f || h <= 8f) return@drawBehind
-              val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
-              val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
-              val baseR = maxOf(w, h) * 0.66f
-              scale(scaleX = sx, scaleY = sy, pivot = center) {
-                drawCircle(
-                  brush =
-                    Brush.radialGradient(
-                      colorStops =
-                        arrayOf(
-                          0.00f to Color(0xCC020816),
-                          0.58f to Color(0x6C041022),
-                          1.00f to Color.Transparent,
-                        ),
-                      center = center,
-                      radius = baseR,
-                    ),
-                  radius = baseR,
-                  center = center,
-                )
-              }
-            }
-            .clickable {
-              when {
-                isConduitTrackScoop -> onReturnToActiveRifts()
-                isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
-                isHangarSubPrompt -> onBottomScoopDone()
-                sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
-                else -> onReturnToHub()
-              }
-            }
-            .padding(horizontal = 14.dp, vertical = 2.dp)
-            .testTag("nexus_scoop_window_identifier"),
+          Modifier.align(Alignment.TopStart)
+            .padding(start = openCornerAnchorDp, top = 4.dp)
+            .zIndex(3f)
+            .widthIn(min = 104.dp, max = topLeftCornerMaxWidthDp.coerceAtMost(142.dp))
+            .minimumInteractiveComponentSize()
+            .sizeIn(minWidth = 104.dp, minHeight = 48.dp)
+            .cockpitReticleSurface(
+              accent = Color(0xFF00F5D4),
+              isSelected = true,
+              drawCornerTicks = true,
+              featherAlpha = 0.56f,
+            )
+            .clickable { onOpenActiveRiftsFromHangar() }
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .testTag("hangar_top_active_rifts_btn"),
         contentAlignment = Alignment.Center,
       ) {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            FluxToroidIcon(sizeDp = 8.dp)
+            Text(
+              text = topChargedHullLabel,
+              color = Color(0xFFCBD5E1),
+              fontSize = 8.2.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.6.sp,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          }
           Text(
-            text = topScoopKicker,
-            color = Color(0xFF38BDF8),
-            fontSize = 9.2.sp,
+            text = "ACTIVE RIFTS >",
+            color = Color(0xFF00F5D4),
+            fontSize = 10.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.1.sp,
+            letterSpacing = 0.7.sp,
             maxLines = 1,
             softWrap = false,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
-          Text(
-            text = windowTitle,
-            color = Color.White,
-            fontSize = 12.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
       }
+    }
 
-      if (showTopHangarEnterRift) {
-        Box(
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .sizeIn(minWidth = 96.dp, minHeight = 48.dp)
-              .cockpitReticleSurface(
-                accent = Color(0xFF00F5D4),
-                isSelected = true,
-                drawCornerTicks = true,
-                featherAlpha = 0.58f,
-              )
-              .clickable { onOpenActiveRiftsFromHangar() }
-              .padding(horizontal = 14.dp, vertical = 3.dp)
-              .testTag("overwatch_hangar_enter_rift_btn"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              FluxToroidIcon(sizeDp = 9.dp)
-              Text(
-                text = if (chargedShipId in 1..10) "$topChargedHullLabel • CHARGED" else topChargedHullLabel,
-                color = Color(0xFFCBD5E1),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.7.sp,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+    Box(
+      modifier =
+        Modifier.align(Alignment.Center)
+          .offset(y = topScoopOffsetY)
+          .zIndex(3f)
+          .minimumInteractiveComponentSize()
+          .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+          .drawBehind {
+            val w = size.width
+            val h = size.height
+            if (w <= 8f || h <= 8f) return@drawBehind
+            val sx = if (w >= h) 1f else (w / h).coerceIn(0.4f, 1f)
+            val sy = if (w >= h) (h / w).coerceIn(0.4f, 1f) else 1f
+            val baseR = maxOf(w, h) * 0.66f
+            scale(scaleX = sx, scaleY = sy, pivot = center) {
+              drawCircle(
+                brush =
+                  Brush.radialGradient(
+                    colorStops =
+                      arrayOf(
+                        0.00f to Color(0xCC020816),
+                        0.58f to Color(0x6C041022),
+                        1.00f to Color.Transparent,
+                      ),
+                    center = center,
+                    radius = baseR,
+                  ),
+                radius = baseR,
+                center = center,
               )
             }
-            Text(
-              text = "ENTER RIFT >",
-              color = Color(0xFF00F5D4),
-              fontSize = 11.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.9.sp,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
           }
-        }
+          .clickable {
+            when {
+              isConduitTrackScoop -> onReturnToActiveRifts()
+              isRiftFrameSubPrompt -> onResetToRiftFrameDrydock()
+              isHangarSubPrompt -> onBottomScoopDone()
+              sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY -> onReturnToHangar()
+              else -> onReturnToHub()
+            }
+          }
+          .padding(horizontal = 14.dp, vertical = 2.dp)
+          .testTag("nexus_scoop_window_identifier"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
+        Text(
+          text = topScoopKicker,
+          color = Color(0xFF38BDF8),
+          fontSize = 9.2.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 1.1.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+        Text(
+          text = windowTitle,
+          color = Color.White,
+          fontSize = 12.2.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.8.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
       }
     }
 
@@ -8842,9 +8843,6 @@ private fun OverwatchCircularGlassPromptOverlay(
         val isRiftFrameWithActions = ship.id == 10 && !prompt.hideChargeButton
         val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 6f) }
         var isStaticHullCloseup by remember(ship.id) { mutableStateOf(true) }
-        var closeupZoom by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(1.0f) }
-        var closeupPanX by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(0f) }
-        var closeupPanY by remember(ship.id, isStaticHullCloseup) { mutableFloatStateOf(0f) }
         val closeupAnimTimeState = remember { mutableFloatStateOf(1.25f) }
         LaunchedEffect(isStaticHullCloseup, isHeadless) {
           if (isStaticHullCloseup && !isHeadless) {
@@ -8944,40 +8942,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                       center = Offset(center.x, size.height * 0.27f),
                     )
                   }
-                  .pointerInput(ship.id, "closeup_pinch_zoom_pan") {
-                    detectTransformGestures(panZoomLock = false) { _, pan, zoom, _ ->
-                      val newZoom = (closeupZoom * zoom).coerceIn(1.0f, 3.2f)
-                      if (newZoom <= 1.01f) {
-                        closeupZoom = 1.0f
-                        closeupPanX = 0f
-                        closeupPanY = 0f
-                      } else {
-                        val maxPanX = size.width * 0.42f * (newZoom - 1.0f)
-                        val maxPanY = size.height * 0.42f * (newZoom - 1.0f)
-                        closeupZoom = newZoom
-                        closeupPanX = (closeupPanX + pan.x).coerceIn(-maxPanX, maxPanX)
-                        closeupPanY = (closeupPanY + pan.y).coerceIn(-maxPanY, maxPanY)
-                      }
-                    }
-                  }
-                  .pointerInput(ship.id, "closeup_tap_reset_or_duel") {
-                    detectTapGestures(
-                      onDoubleTap = {
-                        closeupZoom = 1.0f
-                        closeupPanX = 0f
-                        closeupPanY = 0f
-                      },
-                      onTap = {
-                        if (closeupZoom > 1.02f || kotlin.math.abs(closeupPanX) > 2f || kotlin.math.abs(closeupPanY) > 2f) {
-                          closeupZoom = 1.0f
-                          closeupPanX = 0f
-                          closeupPanY = 0f
-                        } else {
-                          isStaticHullCloseup = false
-                        }
-                      },
-                    )
-                  },
+                  .clickable { isStaticHullCloseup = false },
             ) {
               Canvas(
                 modifier =
@@ -8990,7 +8955,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 val baseCanvasPx = closeupCanvasSize.toPx()
                 val topPadPx = closeupTopPad.toPx()
                 val baseDrawSz = baseCanvasPx * 0.89f
-                val drawSz = (if (isAuthoredCloseUp) baseDrawSz * 1.34f else baseDrawSz) * closeupZoom
+                val drawSz = if (isAuthoredCloseUp) baseDrawSz * 1.34f else baseDrawSz
                 val baseCenterX = size.width * 0.5f
                 val baseCenterY = topPadPx + baseCanvasPx * 0.5f
                 drawIntoCanvas { canvas ->
@@ -8998,8 +8963,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                   RiftPlayfieldEntityRenderer.drawShipWithShadow(
                     canvas = nc,
                     bmp = closeupShipBmp,
-                    cx = baseCenterX + closeupPanX,
-                    cy = baseCenterY + closeupPanY,
+                    cx = baseCenterX,
+                    cy = baseCenterY,
                     headingRad = 0f,
                     drawSize = drawSz,
                     skinStyleOverride = activeSkinId.coerceIn(0, 5),
@@ -9008,7 +8973,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                     isAfterburner = false,
                     isPhaseShieldActive = false,
                     tSec = liveAnimSec,
-                    bankRoll = kotlin.math.sin(liveAnimSec * 1.35f) * 0.08f,
+                    bankRoll = 0f,
                     pitchTiltDeg = 0f,
                   )
                 }
@@ -9016,51 +8981,36 @@ private fun OverwatchCircularGlassPromptOverlay(
             }
           }
 
-          // UPPER PREVIEW MODE TOGGLE (Compact >=48dp pill in Close-Up so pinch-zoom & pan stay unobstructed; upper hitbox in Live Duel)
+          // UPPER PREVIEW MODE TOGGLE (Clean single-line stationary close-up <-> live duel toggle, >=48dp touch target)
           Box(
             modifier =
-              if (isStaticHullCloseup) {
-                Modifier.align(Alignment.TopCenter)
-                  .fillMaxWidth(0.78f)
-                  .heightIn(min = 48.dp)
-                  .clickable { isStaticHullCloseup = false }
-                  .testTag("overwatch_preview_toggle_closeup")
-              } else {
-                Modifier.align(Alignment.TopCenter)
-                  .fillMaxWidth()
-                  .fillMaxHeight(0.44f)
-                  .clickable { isStaticHullCloseup = true }
-                  .testTag("overwatch_preview_toggle_closeup")
-              },
+              Modifier.align(Alignment.TopCenter)
+                .fillMaxWidth(if (isStaticHullCloseup) 0.72f else 1f)
+                .then(
+                  if (isStaticHullCloseup) {
+                    Modifier.heightIn(min = 48.dp)
+                  } else {
+                    Modifier.fillMaxHeight(0.44f)
+                  }
+                )
+                .clickable { isStaticHullCloseup = !isStaticHullCloseup }
+                .testTag("overwatch_preview_toggle_closeup"),
             contentAlignment = Alignment.TopCenter,
           ) {
-            Column(
+            Box(
               modifier =
                 Modifier.padding(top = if (compactCircle) 8.dp else 10.dp)
                   .background(Color(0x99020816), RoundedCornerShape(10.dp))
-                  .padding(horizontal = 10.dp, vertical = 3.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(1.dp),
+                  .padding(horizontal = 10.dp, vertical = 4.dp),
+              contentAlignment = Alignment.Center,
             ) {
               Text(
-                text = if (isStaticHullCloseup) "TAP FOR DUEL" else "TAP TO INSPECT",
+                text = if (isStaticHullCloseup) "TAP FOR LIVE DUEL" else "TAP FOR CLOSE-UP",
                 color = Color(0xFF00F5D4),
-                fontSize = 9.4.sp,
+                fontSize = 9.2.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 0.6.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-              Text(
-                text = if (isStaticHullCloseup) "PINCH ZOOM & PAN" else "LIVE DUEL",
-                color = Color(0xFFCBD5E1),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.5.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -12313,16 +12263,16 @@ private fun OverwatchSingleStatCompareView(
 
   Column(
     modifier =
-      Modifier.fillMaxWidth(0.86f)
-        .padding(top = 12.dp, bottom = 10.dp)
+      Modifier.fillMaxWidth(0.84f)
+        .padding(top = 4.dp, bottom = 4.dp)
         .testTag("overwatch_single_stat_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(2.dp),
+    verticalArrangement = Arrangement.spacedBy(1.dp),
   ) {
     Text(
       text = statTitle,
       color = accent,
-      fontSize = 11.4.sp,
+      fontSize = 10.6.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
       maxLines = 1,
@@ -12331,7 +12281,7 @@ private fun OverwatchSingleStatCompareView(
     )
     // Compact 5-Stat Switcher Row (FLUX | REGEN | SPD | THRUST | TURN) with >= 48dp touch targets
     Row(
-      modifier = Modifier.fillMaxWidth(0.96f),
+      modifier = Modifier.fillMaxWidth(0.95f),
       horizontalArrangement = Arrangement.spacedBy(3.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -12349,20 +12299,20 @@ private fun OverwatchSingleStatCompareView(
           Box(
             modifier =
               Modifier.fillMaxWidth()
-                .height(32.dp)
+                .height(28.dp)
                 .cockpitReticleSurface(
                   accent = if (isSel) col else Color(0xFF64748B),
                   isSelected = isSel,
                   drawCornerTicks = isSel,
                   featherAlpha = if (isSel) 0.44f else 0.10f,
                 )
-                .padding(horizontal = 2.dp, vertical = 2.dp),
+                .padding(horizontal = 2.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = label,
               color = if (isSel) col else Color(0xFFCBD5E1),
-              fontSize = 8.8.sp,
+              fontSize = 8.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -12376,7 +12326,7 @@ private fun OverwatchSingleStatCompareView(
     }
     Column(
       modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
+      verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
       ranked.forEachIndexed { idx, s ->
         val rawVal = valueOf(s)
@@ -12396,11 +12346,11 @@ private fun OverwatchSingleStatCompareView(
           } else {
             s.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
           }
-        val edgeInset = if (idx == 0 || idx == ranked.lastIndex) 10.dp else 2.dp
+        val edgeInset = if (idx == 0 || idx == ranked.lastIndex) 8.dp else 2.dp
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .padding(horizontal = edgeInset, vertical = 1.dp)
+              .padding(horizontal = edgeInset, vertical = 0.5.dp)
               .then(
                 if (isFocus) {
                   Modifier.cockpitReticleSurface(
@@ -12408,52 +12358,52 @@ private fun OverwatchSingleStatCompareView(
                     isSelected = true,
                     drawCornerTicks = false,
                     featherAlpha = 0.28f,
-                  ).padding(horizontal = 4.dp, vertical = 1.dp)
+                  ).padding(horizontal = 3.dp, vertical = 0.5.dp)
                 } else {
                   Modifier
                 }
               ),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
             text = "${idx + 1}.",
             color = if (isFocus || isCharged) rowColor else Color(0xFF94A3B8),
-            fontSize = 9.6.sp,
+            fontSize = 9.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.width(18.dp),
+            modifier = Modifier.width(16.dp),
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = cleanName,
             color = if (isFocus || isCharged) Color.White else Color(0xFFCBD5E1),
-            fontSize = 9.8.sp,
+            fontSize = 9.2.sp,
             fontWeight = if (isFocus || isCharged) FontWeight.Black else FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(76.dp),
+            modifier = Modifier.width(72.dp),
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Box(
             modifier =
-              Modifier.weight(1f).height(8.dp).drawBehind {
+              Modifier.weight(1f).height(6.dp).drawBehind {
                 val cy = size.height * 0.5f
                 drawLine(
                   color = rowColor.copy(alpha = 0.22f),
                   start = Offset(0f, cy),
                   end = Offset(size.width, cy),
-                  strokeWidth = 3.dp.toPx(),
+                  strokeWidth = 2.4.dp.toPx(),
                   cap = StrokeCap.Round,
                 )
                 drawLine(
                   brush = Brush.horizontalGradient(barColors),
                   start = Offset(0f, cy),
                   end = Offset(size.width * frac, cy),
-                  strokeWidth = 4.2.dp.toPx(),
+                  strokeWidth = 3.4.dp.toPx(),
                   cap = StrokeCap.Round,
                 )
               },
@@ -12461,14 +12411,14 @@ private fun OverwatchSingleStatCompareView(
           Text(
             text = formatOf(rawVal),
             color = rowColor,
-            fontSize = 9.8.sp,
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(62.dp),
+            modifier = Modifier.width(56.dp),
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
@@ -12517,11 +12467,11 @@ private fun OverwatchShipCompareView(
 
   Column(
     modifier =
-      Modifier.fillMaxWidth(0.86f)
-        .padding(top = 18.dp, bottom = 14.dp)
+      Modifier.fillMaxWidth(0.84f)
+        .padding(top = 6.dp, bottom = 6.dp)
         .testTag("overwatch_ship_compare"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(0.78f),
@@ -12539,14 +12489,14 @@ private fun OverwatchShipCompareView(
               featherAlpha = 0.34f,
             )
             .clickable { onPickAgain() }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
             .testTag("overwatch_compare_pick_again_btn"),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = "< PICK AGAIN",
           color = Color(0xFF38BDF8),
-          fontSize = 9.0.sp,
+          fontSize = 8.8.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12557,7 +12507,7 @@ private fun OverwatchShipCompareView(
       Text(
         text = "HULL COMPARE",
         color = Color(0xFFFFD700),
-        fontSize = 10.4.sp,
+        fontSize = 10.0.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         letterSpacing = 0.6.sp,
@@ -12586,13 +12536,13 @@ private fun OverwatchShipCompareView(
           isCharged = false,
           isBestShip = false,
           isSelected = true,
-          sizeDp = 46.dp,
+          sizeDp = 40.dp,
           trimStyleOverride = resolveShipSkin(shipA.id),
         )
         Text(
           text = nameA,
           color = Color.White,
-          fontSize = 11.2.sp,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12602,7 +12552,7 @@ private fun OverwatchShipCompareView(
         Text(
           text = "${shipA.primaryShortLabel} • ${shipA.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.8.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12613,7 +12563,7 @@ private fun OverwatchShipCompareView(
       Text(
         text = "VS",
         color = Color(0xFFFFD700),
-        fontSize = 11.5.sp,
+        fontSize = 10.8.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -12630,13 +12580,13 @@ private fun OverwatchShipCompareView(
           isCharged = false,
           isBestShip = false,
           isSelected = true,
-          sizeDp = 46.dp,
+          sizeDp = 40.dp,
           trimStyleOverride = resolveShipSkin(shipB.id),
         )
         Text(
           text = nameB,
           color = Color.White,
-          fontSize = 11.2.sp,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12646,7 +12596,7 @@ private fun OverwatchShipCompareView(
         Text(
           text = "${shipB.primaryShortLabel} • ${shipB.secondaryShortLabel}",
           color = Color(0xFF38BDF8),
-          fontSize = 8.8.sp,
+          fontSize = 8.4.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -12658,11 +12608,11 @@ private fun OverwatchShipCompareView(
 
     Column(
       modifier = Modifier.fillMaxWidth(0.94f),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
+      verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
       rows.forEach { (label, valA, valB, cmp) ->
         Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+          modifier = Modifier.fillMaxWidth().padding(vertical = 0.5.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -12674,7 +12624,7 @@ private fun OverwatchShipCompareView(
                 cmp == 0 -> Color(0xFFCBD5E1)
                 else -> Color(0xFF94A3B8)
               },
-            fontSize = 10.4.sp,
+            fontSize = 9.8.sp,
             fontWeight = if (cmp > 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
@@ -12687,13 +12637,13 @@ private fun OverwatchShipCompareView(
           Text(
             text = label,
             color = Color(0xFF94A3B8),
-            fontSize = 9.0.sp,
+            fontSize = 8.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(74.dp),
+            modifier = Modifier.width(68.dp),
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
@@ -12704,7 +12654,7 @@ private fun OverwatchShipCompareView(
                 cmp == 0 -> Color(0xFFCBD5E1)
                 else -> Color(0xFF94A3B8)
               },
-            fontSize = 10.4.sp,
+            fontSize = 9.8.sp,
             fontWeight = if (cmp < 0) FontWeight.Black else FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Start,

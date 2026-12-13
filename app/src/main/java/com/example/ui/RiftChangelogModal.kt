@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 319
+const val CURRENT_RIFT_BUILD_VERSION = 320
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 320,
+      versionTag = "v1.0.320 // BUILD #320",
+      releaseDate = "Dec 13, 2026",
+      headline = "Top-Left Active Rifts Trigger, Clean Hangar Stage, Compact Stat Compare & Quasar Layer Support",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top-Left Hangar ACTIVE RIFTS Action: Placed a dedicated 48dp ACTIVE RIFTS trigger right next to the top-left Charged Ship header in the Hangar so pilots can jump straight to the Active Rifts mode selector without leaving the Hangar or dropping into a random match, while keeping HANGAR DECK centered above the Overwatch ring.",
+          "Clean Stationary Hangar Center Stage: Removed pinch-to-zoom, panning, and 360-degree drag-spin gestures from the Hangar close-up aperture so every hull stays crisp, centered, and stationary with a single clean tap toggle into Live Duel.",
+          "Compact Circular Overwatch Stat Comparison: Tightened vertical padding, row spacing, and comparison bar thickness in both single-stat and head-to-head hull compare views inside the circular Overwatch lens while preserving 48dp stat switcher touch targets.",
+          "Quasar Authored 3-Layer Sprite Support with Armor-Only Skin Recoloring: Extended the ship sprite baker to support authored Quasar Layer 1 outline, Layer 2 armor, and Layer 3 core/energy drawables with crisp bilinear filtering and seamless procedural fallback, ensuring Skins 1-5 recolor armor plates only without tinting core or energy channels.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 319,
       versionTag = "v1.0.319 // BUILD #319",
       releaseDate = "Dec 13, 2026",
       headline = "Static 3-Layer Ship Relief, Burn-Only Layer 3 Glow & Top-Aligned Hangar Enter Rift",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3-LAYER RELIEF",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
