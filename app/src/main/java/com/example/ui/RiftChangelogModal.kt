@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 321
+const val CURRENT_RIFT_BUILD_VERSION = 322
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 322,
+      versionTag = "v1.0.322 // BUILD #322",
+      releaseDate = "Dec 13, 2026",
+      headline = "Allow Quasar & Orion 3-Layer Drawables in CI NoDPI Purge List",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Whitelisted Quasar & Orion 3-Layer Ship Sprites in CI Asset Filing: Expanded ALLOWED_NODPI_SHIP_SPRITES in the build workflow so unpacked Pulsar, Quasar, and Orion Layer 1 outline, Layer 2 armor, Layer 3 core, composite, and numeric fallback WebP sprites remain preserved in drawable-nodpi while stale or duplicate ship assets in density buckets are still purged automatically.",
+          "Locked Build 322 Version Consistency & Automated Allowlist Guard: Synchronized versionCode 322, versionName 1.0.322, and the append-only patch log with a unit test verifying both version lockstep and Quasar/Orion 3-layer sprite preservation in the CI workflow.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 321,
       versionTag = "v1.0.321 // BUILD #321",
       releaseDate = "Dec 13, 2026",
       headline = "3-Layer Authored Ship Rendering for Quasar & Orion (Slugs & Layer 3 Core Sync)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3-LAYER SLUGS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -371,6 +371,17 @@ jobs:
               "ship_pulsar_3d.webp",
               "ship_pulsar_layer1_outline_3d.webp",
               "ship_pulsar_layer2_armor_3d.webp",
+              "ship_pulsar_layer3_core_3d.webp",
+              "ship_quasar_3d.webp",
+              "ship_quasar_layer1_outline_3d.webp",
+              "ship_quasar_layer2_armor_3d.webp",
+              "ship_quasar_layer3_core_3d.webp",
+              "ship_4_3d.webp",
+              "ship_orion_3d.webp",
+              "ship_orion_layer1_outline_3d.webp",
+              "ship_orion_layer2_armor_3d.webp",
+              "ship_orion_layer3_core_3d.webp",
+              "ship_5_3d.webp",
           }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")

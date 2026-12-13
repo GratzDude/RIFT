@@ -10211,4 +10211,67 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build322_versionLockstep_andQuasarOrionDrawableAllowlist() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 322",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 322,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #321", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 321 })
+    assertTrue("Changelog must preserve Build #322", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 322 })
+    assertNotEquals(
+      "Build #321 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 321 }.badgeLabel,
+    )
+
+    val workflowFile =
+      listOf(
+          java.io.File("../.github/workflows/build-apk.yml"),
+          java.io.File(".github/workflows/build-apk.yml"),
+        )
+        .firstOrNull { it.isFile }
+    assertNotNull(".github/workflows/build-apk.yml must exist in repository", workflowFile)
+    val workflowText = workflowFile!!.readText()
+    val requiredAllowlistSprites =
+      listOf(
+        "ship_pulsar_3d.webp",
+        "ship_pulsar_layer1_outline_3d.webp",
+        "ship_pulsar_layer2_armor_3d.webp",
+        "ship_pulsar_layer3_core_3d.webp",
+        "ship_quasar_3d.webp",
+        "ship_quasar_layer1_outline_3d.webp",
+        "ship_quasar_layer2_armor_3d.webp",
+        "ship_quasar_layer3_core_3d.webp",
+        "ship_4_3d.webp",
+        "ship_orion_3d.webp",
+        "ship_orion_layer1_outline_3d.webp",
+        "ship_orion_layer2_armor_3d.webp",
+        "ship_orion_layer3_core_3d.webp",
+        "ship_5_3d.webp",
+      )
+    for (spriteName in requiredAllowlistSprites) {
+      assertTrue(
+        ".github/workflows/build-apk.yml ALLOWED_NODPI_SHIP_SPRITES must include $spriteName",
+        workflowText.contains("\"$spriteName\""),
+      )
+    }
+  }
 }
