@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 324
+const val CURRENT_RIFT_BUILD_VERSION = 325
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 325,
+      versionTag = "v1.0.325 // BUILD #325",
+      releaseDate = "Dec 14, 2026",
+      headline = "2-Layer Asset Allowlist, Legacy Stacked Pulsar Purge, Multi-Tone Zone Skins & Swirling Center Rift Core",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "24-Sprite 2-Layer CI Asset Allowlist & Legacy Purge: Updated the asset auto-filer allowlist to preserve all 24 canonical 2-layer ship sprites across all 8 hulls (Layer 1 base, Layer 2 flux harness, and composite preview), purge stale 3-layer and numeric legacy sprites so old artwork never stacks, and resize transparent ship images cleanly to 256x256 lossless WebP without double-rotating.",
+          "Clean 2-Layer Decoding & Centered Core Socket Detection: Removed legacy 3-layer fallback stacking in ship decoding so missing 2-layer hulls render cleanly with procedural hulls until unpacked, and updated hollow core socket detection to locate centered open containment rings up to 0.26 radius.",
+          "True 3-Zone Multi-Tone Layer-1 Skins: Upgraded Skins 1-5 to independently recolor primary armor plates, contrasting secondary trim/bevels, and neutral metallic plating while keeping dark panel seams crisp and allowing bright Layer-1 armor plates to recolor cleanly.",
+          "Live Swirling Center Rift Core Across All 8 Hulls: Added continuous seizure-safe volumetric Rift Core rotation inside each authored ship's open center socket between Layer 1 armor and Layer 2 flux, mapped to each ship's signature Rift palette on Skin 0 and the equipped skin palette on Skins 1-5.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 324,
       versionTag = "v1.0.324 // BUILD #324",
       releaseDate = "Dec 13, 2026",
       headline = "2-Layer Ship Assets, Smooth Burn Flux Surge, Void/Kinetic/Stasis Rifts & Dynamic Rift Growth",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2-LAYER RIFTS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

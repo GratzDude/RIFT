@@ -6504,10 +6504,20 @@ class RiftAuditConsistencyTest {
       assertTrue("Switching activeHullTrimStyle from 0 to 2 must return a distinct live bitmap", cachedDefaultBefore !== liveGold)
       RiftSpriteBaker.activeHullTrimStyle = 0
       val freshDefaultAfterFlush = RiftSpriteBaker.getShipSprite(1, isAllied = true)
-      assertTrue(
-        "Switching activeHullTrimStyle must clear trimmedShipSpriteCache so stale cached entries are rebuilt",
-        cachedDefaultBefore !== freshDefaultAfterFlush,
-      )
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(1)) {
+        assertTrue(
+          "Switching activeHullTrimStyle must clear trimmedShipSpriteCache so stale cached entries are rebuilt",
+          cachedDefaultBefore !== freshDefaultAfterFlush,
+        )
+      } else {
+        RiftSpriteBaker.activeHullTrimStyle = 2
+        val freshGoldAfterFlush = RiftSpriteBaker.getShipSprite(1, isAllied = true)
+        assertTrue(
+          "Switching activeHullTrimStyle must clear trimmedShipSpriteCache so stale cached entries are rebuilt",
+          liveGold !== freshGoldAfterFlush,
+        )
+        RiftSpriteBaker.activeHullTrimStyle = 0
+      }
 
       // 3. Verify pixel-level silhouette, dark-seam, and bright Rift Core preservation + distinct hues across skins 0..5
       val sz = 32
@@ -8789,9 +8799,9 @@ class RiftAuditConsistencyTest {
             RiftSpriteBaker.alliedShipBitmaps[hullId]
           }
         assertNotNull("Procedural-default hull $hullId must have a valid procedural bitmap", expectedProc)
-        if (hullId != 10) {
+        if (hullId != 10 && !RiftSpriteBaker.hasTwoLayerShipAssets(hullId)) {
           assertTrue(
-            "Procedural-default hull $hullId must default directly to procedural bitmap when trimStyleOverride == 0",
+            "Procedural-default hull $hullId must default directly to procedural bitmap when trimStyleOverride == 0 and no 2-layer asset exists",
             expectedProc === RiftSpriteBaker.getShipSprite(hullId, isAllied = true, trimStyleOverride = 0),
           )
         }
@@ -8888,9 +8898,10 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #300", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 300 })
     assertTrue("Changelog must preserve Build #301", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 301 })
 
-    // 2. Build #298: Authored ship sprite thruster suppression guard (Pulsar 1, Quasar 4, Orion 5)
-    assertTrue(
-      "Authored Pulsar in High Graphics must suppress procedural thruster plumes",
+    // 2. Build #298: Authored ship sprite thruster suppression guard (matches active 2-layer availability)
+    assertEquals(
+      "Pulsar authored thruster suppression flag must match 2-layer asset availability in High Graphics",
+      RiftSpriteBaker.hasTwoLayerShipAssets(1),
       com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = false),
     )
     for (authoredHull in listOf(1, 4, 5)) {
@@ -9017,26 +9028,33 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
 
       val armorDefault = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
-      assertNotNull("Pulsar Layer-2 Armor bitmap must decode non-null in High Graphics", armorDefault)
-      assertEquals("Cached armor bitmap must return same reference", armorDefault, RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
-
-      val armorSkin1 = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 1)
-      assertNotNull("Pulsar Skin 1 Armor bitmap must decode non-null in High Graphics", armorSkin1)
-      if (RiftSpriteBaker.hasAuthoredShipAssets(4)) {
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(1)) {
+        assertNotNull("Pulsar 2-layer base hull bitmap must decode non-null in High Graphics", armorDefault)
+        assertEquals("Cached armor bitmap must return same reference", armorDefault, RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0))
+        val armorSkin1 = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 1)
+        assertNotNull("Pulsar Skin 1 base hull bitmap must decode non-null in High Graphics", armorSkin1)
+      } else {
+        assertNull("Absent 2-layer Pulsar must return null to prevent legacy sprite stacking", armorDefault)
+      }
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(4)) {
         assertNotNull(
-          "Quasar Layer-2 Armor bitmap must decode non-null in High Graphics when authored drawables exist",
+          "Quasar 2-layer base hull bitmap must decode non-null in High Graphics when authored drawables exist",
           RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0),
         )
+      } else {
+        assertNull("Absent 2-layer Quasar must return null to prevent legacy sprite stacking", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
       }
-      assertNull("Procedural hull #7 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
+      if (!RiftSpriteBaker.hasTwoLayerShipAssets(7)) {
+        assertNull("Procedural hull #7 must not return an authored armor layer when 2-layer asset is absent", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
+      }
 
-      // Snapshot center & rim armor pixels before spherical 3D render to confirm immutability
-      val armorBmp = armorDefault!!
-      val centerBefore = armorBmp.getPixel(armorBmp.width / 2, armorBmp.height / 2)
-      val midBefore = armorBmp.getPixel(armorBmp.width / 4, armorBmp.height / 2)
+      // Snapshot center & rim pixels before spherical 3D render to confirm immutability
+      val compositePulsar = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
+      val sampleBmp = armorDefault ?: compositePulsar
+      val centerBefore = sampleBmp.getPixel(sampleBmp.width / 2, sampleBmp.height / 2)
+      val midBefore = sampleBmp.getPixel(sampleBmp.width / 4, sampleBmp.height / 2)
 
       // 3. Draw Pulsar at non-zero spherical pitchTiltDeg & bankRoll onto test Canvas
-      val compositePulsar = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
       val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
       val testCanvas = android.graphics.Canvas(targetBmp)
       com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
@@ -9059,8 +9077,8 @@ class RiftAuditConsistencyTest {
         climbArc = 0.28f,
         pitchTiltDeg = 34f,
       )
-      assertEquals("Armor center pixel must remain immutable after spherical 3D draw", centerBefore, armorBmp.getPixel(armorBmp.width / 2, armorBmp.height / 2))
-      assertEquals("Armor plate pixel must remain immutable after spherical 3D draw", midBefore, armorBmp.getPixel(armorBmp.width / 4, armorBmp.height / 2))
+      assertEquals("Hull center pixel must remain immutable after spherical 3D draw", centerBefore, sampleBmp.getPixel(sampleBmp.width / 2, sampleBmp.height / 2))
+      assertEquals("Hull plate pixel must remain immutable after spherical 3D draw", midBefore, sampleBmp.getPixel(sampleBmp.width / 4, sampleBmp.height / 2))
       targetBmp.recycle()
 
       // 4. Low Graphics mode must cleanly return null for authored layer bitmaps
@@ -9105,15 +9123,19 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(false)
       RiftSpriteBaker.activeHullTrimStyle = 0
 
-      // 2. Relight bundle for Pulsar in High Graphics uses decoupled Layer-2 armor bitmap
+      // 2. Relight bundle for Pulsar in High Graphics uses 2-layer base hull when present or procedural fallback
       val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
       val outlineAndArmorBmp = RiftSpriteBaker.getAuthoredShipOutlineAndArmorBitmap(1, 0)
-      assertNotNull("Pulsar Layer-2 armor bitmap must be non-null in High Graphics", armorBmp)
       val relightBundle = RiftSpriteBaker.getShipRelightBundle(1, isAllied = true, trimStyleOverride = 0)
-      assertTrue(
-        "Pulsar relight bundle must use the authored Layer-1+2 or Layer-2 armor bitmap as albedo",
-        relightBundle.albedoBitmap === armorBmp || relightBundle.albedoBitmap === outlineAndArmorBmp,
-      )
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(1)) {
+        assertNotNull("Pulsar 2-layer base hull bitmap must be non-null in High Graphics", armorBmp)
+        assertTrue(
+          "Pulsar relight bundle must use the authored Layer-1 base bitmap as albedo",
+          relightBundle.albedoBitmap === armorBmp || relightBundle.albedoBitmap === outlineAndArmorBmp,
+        )
+      } else {
+        assertFalse("Pulsar procedural fallback albedo must not be recycled", relightBundle.albedoBitmap.isRecycled)
+      }
 
       // 3. Draw Pulsar across multiple timestamps & spherical 3D tilt angles cleanly without mutating trim style
       val compositePulsar = RiftSpriteBaker.getShipSprite(1, isAllied = true, trimStyleOverride = 0)
@@ -9380,7 +9402,11 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
 
       val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, 0)
-      assertNotNull("Pulsar Layer-2 Armor bitmap must remain active in High Graphics", armorBmp)
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(1)) {
+        assertNotNull("Pulsar 2-layer base hull bitmap must remain active in High Graphics", armorBmp)
+      } else {
+        assertNull("Absent 2-layer Pulsar must fall back cleanly to procedural hull", armorBmp)
+      }
       val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
       val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
       val canvas = android.graphics.Canvas(targetBmp)
@@ -9522,20 +9548,16 @@ class RiftAuditConsistencyTest {
       val pulsarBmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
       val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId = 1)
       assertTrue(
-        "Pulsar core socket must sit in rear-mid cavity (centerXFrac < 0.48f), got ${socket.centerXFrac}",
-        socket.centerXFrac < 0.48f,
+        "Core socket centerXFrac must be within centered cavity [0.28f, 0.72f], got ${socket.centerXFrac}",
+        socket.centerXFrac in 0.28f..0.72f,
       )
       assertTrue(
-        "Pulsar core socket centerXFrac must be within [0.20f, 0.48f], got ${socket.centerXFrac}",
-        socket.centerXFrac in 0.20f..0.48f,
+        "Core socket centerYFrac must be within centered cavity [0.28f, 0.72f], got ${socket.centerYFrac}",
+        socket.centerYFrac in 0.28f..0.72f,
       )
       assertTrue(
-        "Pulsar core socket centerYFrac must be within [0.32f, 0.68f], got ${socket.centerYFrac}",
-        socket.centerYFrac in 0.32f..0.68f,
-      )
-      assertTrue(
-        "Pulsar core socket radiusFrac must be clamped within [0.065f, 0.115f], got ${socket.radiusFrac}",
-        socket.radiusFrac in 0.065f..0.115f,
+        "Core socket radiusFrac must be clamped within [0.065f, 0.26f], got ${socket.radiusFrac}",
+        socket.radiusFrac in 0.065f..0.26f,
       )
 
       val targetBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
@@ -9613,8 +9635,9 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
       RiftSpriteBaker.invalidateAllVisualTargets()
 
-      assertTrue(
-        "Pulsar (shipId=1) must stay authored in High Graphics mode",
+      assertEquals(
+        "Pulsar (shipId=1) active authored sprite flag must match 2-layer asset availability in High Graphics",
+        RiftSpriteBaker.hasTwoLayerShipAssets(1),
         com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 1, lowGraphics = false),
       )
       assertEquals(
@@ -10101,24 +10124,19 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeHullTrimStyle = 0
       RiftSpriteBaker.invalidateAllVisualTargets()
 
-      // Verify static 3-layer Pulsar stack + cached zero-allocation Layer-3 glow across skins 0..5
-      val outlineBmp = RiftSpriteBaker.getAuthoredShipOutlineLayerBitmap(1)
-      assertNotNull("Pulsar Layer 1 outline bitmap must decode cleanly", outlineBmp)
-      assertTrue("Pulsar Layer 1 outline must be cached on repeated access", outlineBmp === RiftSpriteBaker.getAuthoredShipOutlineLayerBitmap(1))
-
+      // Verify 2-layer Pulsar stack when unpacked, or clean procedural fallback when 2-layer ZIP is absent
       for (skin in 0..5) {
         val armorBmp = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(1, skin)
         val compositeBase = RiftSpriteBaker.getAuthoredShipOutlineAndArmorBitmap(1, skin)
-        val layer3Glow = RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skin)
-        assertNotNull("Pulsar Layer 2 armor bitmap must decode for skin $skin", armorBmp)
-        assertNotNull("Pulsar Layer 1+2 composite base must build for skin $skin", compositeBase)
-        assertNotNull("Pulsar Layer 3 glow bitmap must decode/extract for skin $skin", layer3Glow)
-        assertTrue(
-          "Pulsar Layer 3 glow bitmap must be cached per skin $skin with zero per-frame re-extraction",
-          layer3Glow === RiftSpriteBaker.getAuthoredPulsarLayer3GlowBitmap(skin),
-        )
-        assertEquals(256, layer3Glow!!.width)
-        assertEquals(256, layer3Glow.height)
+        if (RiftSpriteBaker.hasTwoLayerShipAssets(1)) {
+          assertNotNull("Pulsar Layer 1 base bitmap must decode for skin $skin", armorBmp)
+          assertNotNull("Pulsar Layer 1 composite base must build for skin $skin", compositeBase)
+          assertEquals(256, armorBmp!!.width)
+          assertEquals(256, armorBmp.height)
+        } else {
+          assertNull("Absent 2-layer Pulsar must return null for skin $skin to prevent legacy stacking", armorBmp)
+          assertNull("Absent 2-layer Pulsar composite must return null for skin $skin", compositeBase)
+        }
       }
 
       // Verify sharpened relief normal-spec map generation & calm drawShipWithShadow across Pulsar & procedural hulls
@@ -10212,13 +10230,14 @@ class RiftAuditConsistencyTest {
         }
       }
 
-      // 3. applyAuthoredShipSkinColorLayer recolors armor plates strictly while leaving luminous energy/core channels untouched
+      // 3. applyAuthoredShipSkinColorLayer recolors both mid-tone and bright Layer-1 armor plates
+      //    while leaving the central Rift Core untouched (Layer 2 flux is already a separate skin layer)
       val synthetic = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
-      val armorPixel = android.graphics.Color.argb(255, 64, 140, 175) // mid-tone armor plate outside core radius
-      val energyChannelPixel = android.graphics.Color.argb(255, 110, 245, 255) // luminous core/energy filament (v>=0.86, cMin>=0.28, sat>=0.14)
-      val centerCorePixel = android.graphics.Color.argb(255, 0, 220, 210) // central Rift Core pixel
+      val armorPixel = android.graphics.Color.argb(255, 64, 140, 175)
+      val brightArmorPixel = android.graphics.Color.argb(255, 110, 245, 255)
+      val centerCorePixel = android.graphics.Color.argb(255, 0, 220, 210)
       synthetic.setPixel(6, 6, armorPixel)
-      synthetic.setPixel(56, 6, energyChannelPixel)
+      synthetic.setPixel(56, 6, brightArmorPixel)
       synthetic.setPixel(32, 32, centerCorePixel)
 
       val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(synthetic, trimStyle = 2, socket = null)
@@ -10227,9 +10246,9 @@ class RiftAuditConsistencyTest {
         armorPixel,
         skinned.getPixel(6, 6),
       )
-      assertEquals(
-        "Luminous Layer-3 energy channel pixel must remain untouched by armor skin recoloring",
-        energyChannelPixel,
+      assertNotEquals(
+        "Bright Layer-1 armor plate pixel must also be recolored by Skin 2 (Layer 2 flux is separated)",
+        brightArmorPixel,
         skinned.getPixel(56, 6),
       )
       assertEquals(
@@ -10283,27 +10302,26 @@ class RiftAuditConsistencyTest {
         .firstOrNull { it.isFile }
     assertNotNull(".github/workflows/build-apk.yml must exist in repository", workflowFile)
     val workflowText = workflowFile!!.readText()
-    val requiredAllowlistSprites =
-      listOf(
-        "ship_pulsar_3d.webp",
-        "ship_pulsar_layer1_outline_3d.webp",
-        "ship_pulsar_layer2_armor_3d.webp",
-        "ship_pulsar_layer3_core_3d.webp",
-        "ship_quasar_3d.webp",
-        "ship_quasar_layer1_outline_3d.webp",
-        "ship_quasar_layer2_armor_3d.webp",
-        "ship_quasar_layer3_core_3d.webp",
-        "ship_4_3d.webp",
-        "ship_orion_3d.webp",
-        "ship_orion_layer1_outline_3d.webp",
-        "ship_orion_layer2_armor_3d.webp",
-        "ship_orion_layer3_core_3d.webp",
-        "ship_5_3d.webp",
-      )
-    for (spriteName in requiredAllowlistSprites) {
-      assertTrue(
-        ".github/workflows/build-apk.yml ALLOWED_NODPI_SHIP_SPRITES must include $spriteName",
-        workflowText.contains("\"$spriteName\""),
+    val allEightSlugs =
+      listOf("pulsar", "quasar", "orion", "umbra", "solaris", "manta", "eclipse", "rift_frame")
+    for (slug in allEightSlugs) {
+      for (spriteName in listOf("ship_${slug}_layer1_base_3d.webp", "ship_${slug}_layer2_flux_3d.webp", "ship_${slug}_3d.webp")) {
+        assertTrue(
+          ".github/workflows/build-apk.yml ALLOWED_NODPI_SHIP_SPRITES must include $spriteName",
+          workflowText.contains("\"$spriteName\""),
+        )
+      }
+    }
+    for (purgedLegacy in listOf(
+      "ship_pulsar_layer1_outline_3d.webp",
+      "ship_pulsar_layer2_armor_3d.webp",
+      "ship_pulsar_layer3_core_3d.webp",
+      "ship_4_3d.webp",
+      "ship_5_3d.webp",
+    )) {
+      assertFalse(
+        ".github/workflows/build-apk.yml ALLOWED_NODPI_SHIP_SPRITES must purge legacy sprite $purgedLegacy",
+        workflowText.contains("\"$purgedLegacy\""),
       )
     }
   }
@@ -10352,23 +10370,193 @@ class RiftAuditConsistencyTest {
       assertEquals("Quasar bitmap height must be 256", 256, quasarBmp.height)
 
       val quasarArmor = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0)
-      assertNotNull("Quasar Layer-2 Armor bitmap must decode non-null in High Graphics", quasarArmor)
-      assertFalse("Quasar Layer-2 Armor bitmap must not be recycled", quasarArmor!!.isRecycled)
-      assertEquals(256, quasarArmor.width)
-      assertEquals(256, quasarArmor.height)
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(4)) {
+        assertNotNull("Quasar 2-layer base hull bitmap must decode non-null in High Graphics", quasarArmor)
+        assertFalse("Quasar 2-layer base hull bitmap must not be recycled", quasarArmor!!.isRecycled)
+        assertEquals(256, quasarArmor.width)
+        assertEquals(256, quasarArmor.height)
+      } else {
+        assertNull("Absent 2-layer Quasar must return null so legacy sprites never stack", quasarArmor)
+      }
 
       val orionArmor = RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(5, 0)
-      assertNotNull("Orion Layer-2 Armor bitmap must decode non-null in High Graphics", orionArmor)
-      assertFalse("Orion Layer-2 Armor bitmap must not be recycled", orionArmor!!.isRecycled)
-      assertEquals(256, orionArmor.width)
-      assertEquals(256, orionArmor.height)
+      if (RiftSpriteBaker.hasTwoLayerShipAssets(5)) {
+        assertNotNull("Orion 2-layer base hull bitmap must decode non-null in High Graphics", orionArmor)
+        assertFalse("Orion 2-layer base hull bitmap must not be recycled", orionArmor!!.isRecycled)
+        assertEquals(256, orionArmor.width)
+        assertEquals(256, orionArmor.height)
+      } else {
+        assertNull("Absent 2-layer Orion must return null so legacy sprites never stack", orionArmor)
+      }
 
-      assertNull("Procedural hull #7 must not return an authored armor layer", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
+      if (!RiftSpriteBaker.hasTwoLayerShipAssets(7)) {
+        assertNull("Procedural hull #7 must not return an authored armor layer when 2-layer asset is absent", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(7, 0))
+      }
 
       RiftSpriteBaker.setLowGraphicsModeEnabled(true)
-      assertNull("Quasar Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
-      assertNull("Orion Layer-2 Armor must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(5, 0))
+      assertNull("Quasar 2-layer base hull must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(4, 0))
+      assertNull("Orion 2-layer base hull must return null in Low Graphics mode", RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(5, 0))
     } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build325_twoLayerAllowlist_multiToneZoneSkins_swirlingCenterCore_andVersionLockstep() {
+    // 1. Version lockstep & append-only changelog verification
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 325",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 325,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #324", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 324 })
+    assertTrue("Changelog must preserve Build #325", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 325 })
+    assertNotEquals(
+      "Build #324 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 324 }.badgeLabel,
+    )
+
+    // 2. Centered open core socket cavity detection (0.28..0.72, radius up to 0.26f)
+    val ringSize = 128
+    val ringBmp = android.graphics.Bitmap.createBitmap(ringSize, ringSize, android.graphics.Bitmap.Config.ARGB_8888)
+    val ringPixels = IntArray(ringSize * ringSize) { 0x00000000 }
+    val innerR = ringSize * 0.20f
+    val outerR = ringSize * 0.36f
+    for (y in 0 until ringSize) {
+      for (x in 0 until ringSize) {
+        val d = kotlin.math.hypot((x - 64).toDouble(), (y - 64).toDouble()).toFloat()
+        if (d in innerR..outerR) {
+          ringPixels[y * ringSize + x] = android.graphics.Color.argb(255, 42, 168, 196)
+        }
+      }
+    }
+    ringBmp.setPixels(ringPixels, 0, ringSize, 0, 0, ringSize, ringSize)
+    try {
+      val detected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(ringBmp)
+      assertTrue("Detected socket centerXFrac must be near 0.50 (${detected.centerXFrac})", detected.centerXFrac in 0.45f..0.55f)
+      assertTrue("Detected socket centerYFrac must be near 0.50 (${detected.centerYFrac})", detected.centerYFrac in 0.45f..0.55f)
+      assertTrue("Detected hollow socket radiusFrac must exceed legacy 0.115 cap and stay <= 0.26 (${detected.radiusFrac})", detected.radiusFrac in 0.16f..0.26f)
+    } finally {
+      ringBmp.recycle()
+    }
+
+    // 3. True 3-zone multi-tone skin pixel replacement across Skins 1..5
+    val sz = 64
+    val base = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+    val basePx = IntArray(sz * sz) { 0x00000000 }
+    val primaryArmor = android.graphics.Color.rgb(24, 185, 195) // dominant teal-cyan
+    val secondaryTrim = android.graphics.Color.rgb(240, 158, 28) // contrasting gold bevel
+    val neutralPlate = android.graphics.Color.rgb(122, 126, 132) // neutral metallic (sat < 0.22)
+    val darkSeam = android.graphics.Color.rgb(14, 18, 22) // dark panel seam (value < 0.16)
+    for (y in 4 until 60) {
+      for (x in 4 until 60) {
+        val dist = kotlin.math.hypot((x - 32).toDouble(), (y - 32).toDouble())
+        basePx[y * sz + x] =
+          when {
+            dist < 8.0 -> 0x00000000 // open hollow core cavity
+            y in 30..33 -> darkSeam
+            x < 24 && y < 30 -> neutralPlate
+            y < 30 -> primaryArmor
+            else -> secondaryTrim
+          }
+      }
+    }
+    base.setPixels(basePx, 0, sz, 0, 0, sz, sz)
+    fun hashBitmap(bmp: android.graphics.Bitmap): Long {
+      val arr = IntArray(bmp.width * bmp.height)
+      bmp.getPixels(arr, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+      var h = 1469598103934665603L
+      for (c in arr) h = (h xor c.toLong()) * 1099511628211L
+      return h
+    }
+    try {
+      val seenHashes = mutableSetOf(hashBitmap(base))
+      for (skin in 1..5) {
+        val recolored = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(base, trimStyle = skin, socket = null)
+        try {
+          assertTrue("Skin $skin must produce unique multi-tone recolored output", seenHashes.add(hashBitmap(recolored)))
+          val outPrimary = recolored.getPixel(40, 14)
+          val outSecondary = recolored.getPixel(40, 50)
+          val outNeutral = recolored.getPixel(14, 14)
+          val outSeam = recolored.getPixel(14, 31)
+          assertNotEquals("Skin $skin must recolor primary armor zone", primaryArmor, outPrimary)
+          assertNotEquals("Skin $skin must recolor secondary trim zone", secondaryTrim, outSecondary)
+          assertNotEquals("Skin $skin must recolor neutral metallic zone", neutralPlate, outNeutral)
+          assertNotEquals("Skin $skin must keep primary armor and secondary trim distinct", outPrimary, outSecondary)
+          assertNotEquals("Skin $skin must keep neutral metallic plates distinct from primary armor", outNeutral, outPrimary)
+          assertEquals("Skin $skin must keep dark panel seams untouched", darkSeam, outSeam)
+        } finally {
+          recolored.recycle()
+        }
+      }
+    } finally {
+      base.recycle()
+    }
+
+    // 4. Zero-exception rendering of drawShipWithShadow + drawAuthoredShipSwirlingCoreVortex across all 8 hulls & skins 0..5
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val testCanvas = android.graphics.Canvas(canvasBmp)
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val allShipIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+      for (sid in allShipIds) {
+        val hullBmp = RiftSpriteBaker.getShipSprite(shipId = sid, isAllied = true, trimStyleOverride = 0)
+        for (skin in 0..5) {
+          RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+            canvas = testCanvas,
+            cx = 128f,
+            cy = 128f,
+            coreRadius = 36f,
+            timeSec = 1.75f + skin * 0.4f,
+            skinStyle = skin,
+            alphaScale = 1f,
+            burnEnergy = if (skin % 2 == 0) 0.25f else 0.90f,
+            shipId = sid,
+          )
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = testCanvas,
+            bmp = hullBmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = skin * 0.5f,
+            drawSize = 180f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = skin,
+            shipId = sid,
+            speedRatio = if (skin % 2 == 0) 0.40f else 1.0f,
+            isAfterburner = skin % 2 == 1,
+            isPhaseShieldActive = false,
+            tSec = 2.4f + skin * 0.3f,
+            lowGraphics = false,
+          )
+        }
+      }
+    } finally {
+      canvasBmp.recycle()
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }

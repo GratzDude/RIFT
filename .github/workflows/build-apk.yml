@@ -193,10 +193,20 @@ jobs:
               ]
               already_transparent = ext in (".png", ".webp") and any(c[3] < 245 for c in corners)
               if already_transparent:
-                  if stem.startswith("ship_") and ext != ".webp":
+                  if stem.startswith("ship_"):
+                      target_edge = target_edge_for_stem(stem)
+                      resample_lanczos = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
                       out_name = f"{stem}.webp"
                       out_path = dest_dir / out_name
-                      img.save(out_path, format="WEBP", lossless=True, quality=100)
+                      if w != target_edge or h != target_edge or ext != ".webp":
+                          resized = (
+                              img.resize((target_edge, target_edge), resample_lanczos)
+                              if (w != target_edge or h != target_edge)
+                              else img
+                          )
+                          resized.save(out_path, format="WEBP", lossless=True, quality=100)
+                      else:
+                          out_path.write_bytes(raw_bytes)
                       remove_duplicate_stems(stem, out_name)
                       return out_path, False
                   out_path = dest_dir / clean_name
@@ -368,20 +378,30 @@ jobs:
                       print(f"Moved loose [{tag}] {entry} -> {out_path}")
 
           ALLOWED_NODPI_SHIP_SPRITES = {
+              "ship_pulsar_layer1_base_3d.webp",
+              "ship_pulsar_layer2_flux_3d.webp",
               "ship_pulsar_3d.webp",
-              "ship_pulsar_layer1_outline_3d.webp",
-              "ship_pulsar_layer2_armor_3d.webp",
-              "ship_pulsar_layer3_core_3d.webp",
+              "ship_quasar_layer1_base_3d.webp",
+              "ship_quasar_layer2_flux_3d.webp",
               "ship_quasar_3d.webp",
-              "ship_quasar_layer1_outline_3d.webp",
-              "ship_quasar_layer2_armor_3d.webp",
-              "ship_quasar_layer3_core_3d.webp",
-              "ship_4_3d.webp",
+              "ship_orion_layer1_base_3d.webp",
+              "ship_orion_layer2_flux_3d.webp",
               "ship_orion_3d.webp",
-              "ship_orion_layer1_outline_3d.webp",
-              "ship_orion_layer2_armor_3d.webp",
-              "ship_orion_layer3_core_3d.webp",
-              "ship_5_3d.webp",
+              "ship_umbra_layer1_base_3d.webp",
+              "ship_umbra_layer2_flux_3d.webp",
+              "ship_umbra_3d.webp",
+              "ship_solaris_layer1_base_3d.webp",
+              "ship_solaris_layer2_flux_3d.webp",
+              "ship_solaris_3d.webp",
+              "ship_manta_layer1_base_3d.webp",
+              "ship_manta_layer2_flux_3d.webp",
+              "ship_manta_3d.webp",
+              "ship_eclipse_layer1_base_3d.webp",
+              "ship_eclipse_layer2_flux_3d.webp",
+              "ship_eclipse_3d.webp",
+              "ship_rift_frame_layer1_base_3d.webp",
+              "ship_rift_frame_layer2_flux_3d.webp",
+              "ship_rift_frame_3d.webp",
           }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")

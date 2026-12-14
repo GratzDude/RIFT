@@ -1520,9 +1520,10 @@ object RiftPlayfieldEntityRenderer {
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
     } else if (hasAuthoredArmorLayer) {
-      // Clean 2-Layer (base hull + flux harness) or Legacy 3-Layer Authored Ship Render inside shared transform:
-      // Layer 1: Calm normal-mapped base hull relief (light1Intensity = 0.24f, light2Intensity = 0.14f)
-      // Layer 2: Skin-recolorable rift flux harness, smoothly brightening during Burn / Afterburner (zero strobing)
+      // Clean 2-Layer Authored Ship Render inside shared shipMatrix local transform (0..baseHullBmp.width):
+      // 1) Layer 1: Calm normal-mapped base hull relief (light1Intensity = 0.24f, light2Intensity = 0.14f)
+      // 2) Live Swirling Center Rift Core: continuously rotating volumetric vortex inside the open core socket
+      // 3) Layer 2: Skin-recolorable rift flux harness, smoothly brightening during Burn / Afterburner (zero strobing)
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
       val authoredBundle =
         RiftSpriteBaker.getShipRelightBundle(
@@ -1530,6 +1531,10 @@ object RiftPlayfieldEntityRenderer {
           isAllied = true,
           trimStyleOverride = skinStyleOverride,
         )
+      val coreSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+      val baseW = baseHullBmp.width.toFloat()
+      val baseH = baseHullBmp.height.toFloat()
+      val coreBurnEnergy = computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
 
       canvas.save()
       canvas.concat(shipMatrix)
@@ -1541,6 +1546,18 @@ object RiftPlayfieldEntityRenderer {
         rimDepth = 1.0f,
         light1Intensity = 0.24f,
         light2Intensity = 0.14f,
+      )
+
+      RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+        canvas = canvas,
+        cx = coreSocket.centerXFrac * baseW,
+        cy = coreSocket.centerYFrac * baseH,
+        coreRadius = baseW * coreSocket.radiusFrac * 0.94f,
+        timeSec = fxTimeSec,
+        skinStyle = skinStyleOverride,
+        alphaScale = clampedAlphaScale,
+        burnEnergy = coreBurnEnergy,
+        shipId = shipId,
       )
 
       drawAuthoredShipFluxLayer(
