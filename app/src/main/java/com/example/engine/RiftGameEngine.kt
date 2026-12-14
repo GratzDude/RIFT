@@ -327,6 +327,11 @@ data class ShipEntity(
   var blackHoleImmunityTimer: Float = 0f,
   var phaseRiftCooldownTimer: Float = 0f,
   var plasmaRiftTickTimer: Float = 0f,
+  var voidRiftCloakTimer: Float = 0f,
+  var voidRiftCloakCooldownTimer: Float = 0f,
+  var wasInsideVoidRift: Boolean = false,
+  var insideVoidRiftThisStep: Boolean = false,
+  var kineticRiftLaunchCooldownTimer: Float = 0f,
   var missileLockWarningTimer: Float = 0f,
   var missileBeepCooldown: Float = 0f,
   var safeZoneStayTimer: Float = 0f,
@@ -477,6 +482,10 @@ data class BulletEntity(
   val weaponLabel: String = "Primary Blaster",
   val triggeredByShipId: String = "",
   val primaryArchetype: String = "",
+  var kineticRiftCooldownTimer: Float = 0f,
+  var kineticRiftBoosted: Boolean = false,
+  var trappedInStasisRiftId: String = "",
+  var stasisRiftBounced: Boolean = false,
 )
 
 data class BombEntity(
@@ -510,6 +519,7 @@ data class BombEntity(
   val shipsInsideRadiusPrevStep: MutableSet<String> = mutableSetOf(),
   val recentHitShipTimers: MutableMap<String, Float> = mutableMapOf(),
   var flightAgeSec: Float = 0f,
+  var kineticRiftCooldownTimer: Float = 0f,
 )
 
 enum class AnomalyType {
@@ -520,6 +530,15 @@ enum class AnomalyType {
   PHASE_RIFT_B,
   CHRONO_RIFT,
 }
+
+enum class PlayfieldRiftKind {
+  STANDARD,
+  VOID_RIFT,
+  KINETIC_RIFT,
+  STASIS_RIFT,
+}
+
+const val STASIS_RIFT_MAX_RADIUS = 380f
 
 data class SpatialAnomalyEntity(
   val id: String,
@@ -537,6 +556,13 @@ data class SpatialAnomalyEntity(
   var lastIngressTimer: Float = 0f,
   var secondaryIngressAngle: Float = 0f,
   var secondaryIngressTimer: Float = 0f,
+  var riftKind: PlayfieldRiftKind = PlayfieldRiftKind.STANDARD,
+  var basePhysicalRadius: Float = physicalRadius,
+  var dynamicGrowthBonus: Float = 0f,
+  var dynamicGrowthTargetBonus: Float = 0f,
+  var effectActivityTimerSec: Float = 0f,
+  var stasisDamageGrowthRadius: Float = 0f,
+  var dynamicGrowthScale: Float = 1.0f,
 ) {
   fun recordBoundaryIngress(angleRad: Float, durationSec: Float = 0.56f) {
     if (lastIngressTimer > 0.08f && kotlin.math.abs(atan2(sin(angleRad - lastIngressAngle), cos(angleRad - lastIngressAngle))) > 0.28f) {
@@ -545,6 +571,17 @@ data class SpatialAnomalyEntity(
     }
     lastIngressAngle = angleRad
     lastIngressTimer = max(lastIngressTimer, durationSec)
+  }
+
+  fun registerEffectPulse(bonusDeltaPx: Float, holdSec: Float = 0.85f, maxDynamicBonusPx: Float = 64f) {
+    val maxCap =
+      if (riftKind == PlayfieldRiftKind.STASIS_RIFT) {
+        min(maxDynamicBonusPx, (STASIS_RIFT_MAX_RADIUS - basePhysicalRadius - stasisDamageGrowthRadius).coerceAtLeast(0f))
+      } else {
+        maxDynamicBonusPx
+      }
+    dynamicGrowthTargetBonus = (dynamicGrowthTargetBonus + bonusDeltaPx).coerceIn(0f, maxCap)
+    effectActivityTimerSec = max(effectActivityTimerSec, holdSec)
   }
 }
 
@@ -1758,13 +1795,19 @@ class RiftGameEngine(
       PracticeTutorialStep.PLAYFIELD_RIFT -> {
         val anom = anomalies.minByOrNull { hypot(it.x - px, it.y - py) } ?: return null
         val riftTitle =
-          when (anom.type) {
-            AnomalyType.GRAVITY_RIFT -> "GRAVITY RIFT"
-            AnomalyType.PLASMA_RIFT -> "PLASMA RIFT"
-            AnomalyType.REPULSOR_RIFT -> "REPULSOR RIFT"
-            AnomalyType.CHRONO_RIFT -> "CHRONO RIFT"
-            AnomalyType.PHASE_RIFT_A,
-            AnomalyType.PHASE_RIFT_B -> "PHASE RIFT"
+          when (anom.riftKind) {
+            PlayfieldRiftKind.VOID_RIFT -> "VOID RIFT"
+            PlayfieldRiftKind.KINETIC_RIFT -> "KINETIC RIFT"
+            PlayfieldRiftKind.STASIS_RIFT -> "STASIS RIFT"
+            PlayfieldRiftKind.STANDARD ->
+              when (anom.type) {
+                AnomalyType.GRAVITY_RIFT -> "GRAVITY RIFT"
+                AnomalyType.PLASMA_RIFT -> "PLASMA RIFT"
+                AnomalyType.REPULSOR_RIFT -> "REPULSOR RIFT"
+                AnomalyType.CHRONO_RIFT -> "CHRONO RIFT"
+                AnomalyType.PHASE_RIFT_A,
+                AnomalyType.PHASE_RIFT_B -> "PHASE RIFT"
+              }
           }
         PracticeHighlightWorldTarget(
           x = anom.x,
@@ -5242,7 +5285,11 @@ class RiftGameEngine(
     return (arenaCenterX - maxAnomR * 0.55f) to (arenaCenterY - maxAnomR * 0.55f)
   }
 
-  fun spawnSingleAnomaly(type: AnomalyType, partnerId: String = ""): SpatialAnomalyEntity {
+  fun spawnSingleAnomaly(
+    type: AnomalyType,
+    partnerId: String = "",
+    riftKind: PlayfieldRiftKind = PlayfieldRiftKind.STANDARD,
+  ): SpatialAnomalyEntity {
     val pos = findRandomAnomalyPosition(anomalies)
     val id = "anomaly_${nextAnomalyId++}"
     val lifespan = RiftCalibrationState.riftLifespanSec
@@ -5256,10 +5303,23 @@ class RiftGameEngine(
       life = lifespan,
       maxLife = lifespan,
       partnerId = partnerId,
+      riftKind = riftKind,
+      basePhysicalRadius = rad,
     )
     anomalies.add(anomaly)
     relocateOverlappingCrates()
     return anomaly
+  }
+
+  fun spawnRiftByKind(kind: PlayfieldRiftKind): SpatialAnomalyEntity {
+    val carrierType =
+      when (kind) {
+        PlayfieldRiftKind.VOID_RIFT -> AnomalyType.GRAVITY_RIFT
+        PlayfieldRiftKind.KINETIC_RIFT -> AnomalyType.REPULSOR_RIFT
+        PlayfieldRiftKind.STASIS_RIFT -> AnomalyType.CHRONO_RIFT
+        PlayfieldRiftKind.STANDARD -> AnomalyType.PLASMA_RIFT
+      }
+    return spawnSingleAnomaly(type = carrierType, riftKind = kind)
   }
 
   fun spawnPhaseRiftPair() {
@@ -5277,6 +5337,7 @@ class RiftGameEngine(
       life = lifespan,
       maxLife = lifespan,
       partnerId = idB,
+      basePhysicalRadius = rad,
     )
     anomalies.add(a)
 
@@ -5290,6 +5351,7 @@ class RiftGameEngine(
       life = lifespan,
       maxLife = lifespan,
       partnerId = idA,
+      basePhysicalRadius = rad,
     )
     anomalies.add(b)
     relocateOverlappingCrates()
@@ -5303,6 +5365,9 @@ class RiftGameEngine(
     spawnSingleAnomaly(AnomalyType.GRAVITY_RIFT)
     spawnSingleAnomaly(AnomalyType.CHRONO_RIFT)
     spawnPhaseRiftPair()
+    spawnRiftByKind(PlayfieldRiftKind.VOID_RIFT)
+    spawnRiftByKind(PlayfieldRiftKind.KINETIC_RIFT)
+    spawnRiftByKind(PlayfieldRiftKind.STASIS_RIFT)
   }
 
   internal fun chronoFieldRadius(anom: SpatialAnomalyEntity): Float = anom.physicalRadius * 1.45f
@@ -5310,11 +5375,14 @@ class RiftGameEngine(
   private fun isPointInsideChronoRift(px: Float, py: Float): Boolean {
     for (i in 0 until anomalies.size) {
       val anom = anomalies[i]
-      if (!anom.isUnstableMergedRift && anom.type == AnomalyType.CHRONO_RIFT) {
+      if (!anom.isUnstableMergedRift && anom.type == AnomalyType.CHRONO_RIFT && anom.riftKind == PlayfieldRiftKind.STANDARD) {
         val fieldR = chronoFieldRadius(anom)
         val dx = px - anom.x
         val dy = py - anom.y
-        if (dx * dx + dy * dy <= fieldR * fieldR) return true
+        if (dx * dx + dy * dy <= fieldR * fieldR) {
+          anom.registerEffectPulse(4.5f, 0.50f)
+          return true
+        }
       }
     }
     return false
@@ -7252,6 +7320,8 @@ class RiftGameEngine(
     ship.canFire = false
     ship.weaponState = "DISARMED"
     ship.isCloaked = false
+    ship.voidRiftCloakTimer = 0f
+    ship.wasInsideVoidRift = false
     if (ship.isLocalPlayer && safeZoneToastCooldown <= 0f) {
       safeZoneToastCooldown = 0.85f
       sfx.playMutedClick()
@@ -12153,6 +12223,9 @@ class RiftGameEngine(
     target.safeZoneStayTimer = 0f
     target.isIdleDraining = false
     target.isCloaked = false
+    target.voidRiftCloakTimer = 0f
+    target.wasInsideVoidRift = false
+    target.kineticRiftLaunchCooldownTimer = 0f
     target.overchargeActiveTimerSec = 0f
     target.flipActiveTimerSec = 0f
     target.flipClimbArc = 0f
@@ -12255,6 +12328,9 @@ class RiftGameEngine(
     target.isIdleDraining = false
     target.shotgunWavesRemaining = 0
     target.isCloaked = false
+    target.voidRiftCloakTimer = 0f
+    target.wasInsideVoidRift = false
+    target.kineticRiftLaunchCooldownTimer = 0f
     target.overchargeActiveTimerSec = 0f
     target.flipActiveTimerSec = 0f
     target.flipClimbArc = 0f
@@ -12589,8 +12665,8 @@ class RiftGameEngine(
       val dangerR =
         when {
           anom.isUnstableMergedRift -> anom.physicalRadius * 2.25f
-          anom.type == AnomalyType.GRAVITY_RIFT && anom.physicalRadius >= 240f -> anom.physicalRadius * 1.45f
-          anom.type == AnomalyType.PLASMA_RIFT -> anom.physicalRadius * 1.25f
+          anom.riftKind == PlayfieldRiftKind.STANDARD && anom.type == AnomalyType.GRAVITY_RIFT && anom.physicalRadius >= 240f -> anom.physicalRadius * 1.45f
+          anom.riftKind == PlayfieldRiftKind.STANDARD && anom.type == AnomalyType.PLASMA_RIFT -> anom.physicalRadius * 1.25f
           else -> 0f
         }
       if (dangerR <= 0f) continue
@@ -15248,22 +15324,29 @@ class RiftGameEngine(
         }
       }
 
-      // Step Disruptor Stealth Cloak continuous drain
+      // Step Disruptor Stealth Cloak continuous drain (Void Rift cloak is timed 2.0s at zero Flux cost)
       if (s.isCloaked) {
-        val cloakCostMult = customWeaponFluxCostScaleMultiplier()
-        val cloakDrain = RiftCalibrationState.cloakDrainPerSec * cloakCostMult * dt
-        if (cloakDrain > 0f) {
-          selfDrainFlux(s, cloakDrain)
-        }
-        val cloakSafetyFloor = 150f * cloakCostMult
-        if ((cloakSafetyFloor > 0.5f && s.flux <= cloakSafetyFloor) || isInsideSafeZone(s.x, s.y)) {
-          s.isCloaked = false
-          if (s.spec.bombType == "CLOAK_EMP") {
-            s.bombTimer = max(s.bombTimer, 2.0f)
+        if (s.voidRiftCloakTimer > 0f) {
+          if (isInsideSafeZone(s.x, s.y)) {
+            s.isCloaked = false
+            s.voidRiftCloakTimer = 0f
           }
-          if (s.isLocalPlayer) {
-            buffVersion++
-            onPrizeToast("STEALTH CLOAK DEACTIVATED (FLUX SAFETY FLOOR)")
+        } else {
+          val cloakCostMult = customWeaponFluxCostScaleMultiplier()
+          val cloakDrain = RiftCalibrationState.cloakDrainPerSec * cloakCostMult * dt
+          if (cloakDrain > 0f) {
+            selfDrainFlux(s, cloakDrain)
+          }
+          val cloakSafetyFloor = 150f * cloakCostMult
+          if ((cloakSafetyFloor > 0.5f && s.flux <= cloakSafetyFloor) || isInsideSafeZone(s.x, s.y)) {
+            s.isCloaked = false
+            if (s.spec.bombType == "CLOAK_EMP") {
+              s.bombTimer = max(s.bombTimer, 2.0f)
+            }
+            if (s.isLocalPlayer) {
+              buffVersion++
+              onPrizeToast("STEALTH CLOAK DEACTIVATED (FLUX SAFETY FLOOR)")
+            }
           }
         }
       }
@@ -15477,10 +15560,13 @@ class RiftGameEngine(
       val baseMaxSp =
         (if (s.afterburning) s.spec.afterburnerSpeed else s.spec.topSpeed) * speedSurgeMult * rocketSpeedMult
       val maxSp =
-        if (s.phaseDashTimer > 0f) {
-          max(baseMaxSp, max(s.spec.afterburnerSpeed * 1.42f, RiftCalibrationState.phaseDashImpulse))
-        } else {
-          baseMaxSp
+        when {
+          s.kineticRiftLaunchCooldownTimer > 0f ->
+            max(baseMaxSp, max(s.spec.afterburnerSpeed * 2.05f, s.spec.topSpeed * 2.25f) * speedSurgeMult)
+          s.phaseDashTimer > 0f ->
+            max(baseMaxSp, max(s.spec.afterburnerSpeed * 1.42f, RiftCalibrationState.phaseDashImpulse))
+          else ->
+            baseMaxSp
         }
       val isRemoteHumanShip = s.isHuman && !s.isLocalPlayer
       val isNetworkInterpolatedShip =
@@ -16197,6 +16283,70 @@ class RiftGameEngine(
           break
         }
       }
+      // STASIS RIFT: Main attack bullets get trapped inside with +5 bounces and reflect off inner perimeter
+      var removedByStasisExhaustion = false
+      if (!reflectedByBubble) {
+        var matchedTrappedStasis = false
+        for (aIdx in 0 until anomalies.size) {
+          val anom = anomalies[aIdx]
+          if (anom.isUnstableMergedRift || anom.riftKind != PlayfieldRiftKind.STASIS_RIFT) continue
+          val nextDist = hypot(nx - anom.x, ny - anom.y)
+          if (b.trappedInStasisRiftId == anom.id) {
+            matchedTrappedStasis = true
+            if (nextDist >= anom.physicalRadius) {
+              if (b.bouncesLeft > 0) {
+                b.bouncesLeft--
+                b.bouncesUsed++
+                b.stasisRiftBounced = true
+                val dSafe = nextDist.coerceAtLeast(0.001f)
+                val rnx = (nx - anom.x) / dSafe
+                val rny = (ny - anom.y) / dSafe
+                b.x = anom.x + rnx * (anom.physicalRadius - 2.5f)
+                b.y = anom.y + rny * (anom.physicalRadius - 2.5f)
+                val dot = b.vx * rnx + b.vy * rny
+                if (dot > 0f) {
+                  b.vx -= 2f * dot * rnx
+                  b.vy -= 2f * dot * rny
+                }
+                anom.recordBoundaryIngress(atan2(rny, rnx), 0.44f)
+                anom.registerEffectPulse(6.0f, 0.70f)
+                spawnDropletReactionBurst(
+                  originX = b.x,
+                  originY = b.y,
+                  targetOrWakeX = b.x + b.vx * 0.06f,
+                  targetOrWakeY = b.y + b.vy * 0.06f,
+                  pullInward = true,
+                  crystalCount = 2,
+                  filamentCount = 2,
+                  outerColor = Color.rgb(45, 212, 191),
+                  midColor = Color.rgb(250, 204, 21),
+                  coreColor = Color.WHITE,
+                  baseCrystalRadius = 4.0f,
+                  durationSec = 0.36f,
+                )
+                reflectedByBubble = true
+                break
+              } else {
+                bullets.removeAt(i)
+                removedByStasisExhaustion = true
+                break
+              }
+            }
+          } else if (b.trappedInStasisRiftId.isEmpty() && nextDist <= anom.physicalRadius) {
+            b.trappedInStasisRiftId = anom.id
+            b.bouncesLeft += 5
+            b.life = max(b.life, 4.5f)
+            matchedTrappedStasis = true
+            anom.recordBoundaryIngress(atan2(ny - anom.y, nx - anom.x), 0.46f)
+            anom.registerEffectPulse(8.5f, 0.85f)
+            break
+          }
+        }
+        if (removedByStasisExhaustion) continue
+        if (b.trappedInStasisRiftId.isNotEmpty() && !matchedTrappedStasis) {
+          b.trappedInStasisRiftId = ""
+        }
+      }
       if (!reflectedByBubble) {
         b.x = nx
         b.y = ny
@@ -16298,6 +16448,8 @@ class RiftGameEngine(
         if (!(isInLobbyStaging && s.isLocalPlayer) && !isBulletAlliedWithShip(b, s) && s.respawnTimer <= 0f) {
           if (hypot(s.x - b.x, s.y - b.y) < s.radius + bulletHitPadding) {
             val incAngle = atan2(b.y - s.y, b.x - s.x)
+            val fluxBeforeHit = s.flux
+            val wasAliveBeforeHit = s.respawnTimer <= 0f
             val canApplyNanites =
               b.primaryArchetype == "NANITE_SWARM" &&
                 s.phaseShieldTimer <= 0f &&
@@ -16316,6 +16468,37 @@ class RiftGameEngine(
               stationTriggeredByShipId = b.triggeredByShipId,
               isBankShot = b.bouncesUsed > 0,
             )
+            // STASIS RIFT GROWTH: grows larger when a player takes damage inside from bounded bouncing bullets (strictly capped below Gravity Rift max 440f)
+            val dealtActualDamage = wasAliveBeforeHit && (s.flux < fluxBeforeHit || s.respawnTimer > 0f)
+            if (dealtActualDamage && (b.trappedInStasisRiftId.isNotEmpty() || b.stasisRiftBounced)) {
+              for (aIdx in 0 until anomalies.size) {
+                val stasisAnom = anomalies[aIdx]
+                if (stasisAnom.isUnstableMergedRift || stasisAnom.riftKind != PlayfieldRiftKind.STASIS_RIFT) continue
+                val matchesRift =
+                  b.trappedInStasisRiftId == stasisAnom.id ||
+                    hypot(s.x - stasisAnom.x, s.y - stasisAnom.y) <= stasisAnom.physicalRadius + s.radius
+                if (matchesRift && hypot(s.x - stasisAnom.x, s.y - stasisAnom.y) <= stasisAnom.physicalRadius + s.radius) {
+                  val maxPermGrowth = (STASIS_RIFT_MAX_RADIUS - stasisAnom.basePhysicalRadius).coerceAtLeast(0f)
+                  val prevPerm = stasisAnom.stasisDamageGrowthRadius
+                  val nextPerm = (prevPerm + 24f).coerceAtMost(maxPermGrowth)
+                  val addedPerm = (nextPerm - prevPerm).coerceAtLeast(0f)
+                  stasisAnom.stasisDamageGrowthRadius = nextPerm
+                  stasisAnom.physicalRadius = (stasisAnom.physicalRadius + addedPerm).coerceAtMost(STASIS_RIFT_MAX_RADIUS)
+                  stasisAnom.registerEffectPulse(18f, 1.50f)
+                  stasisAnom.recordBoundaryIngress(atan2(s.y - stasisAnom.y, s.x - stasisAnom.x), 0.62f)
+                  shockwaves.add(
+                    ShockwaveEntity(
+                      stasisAnom.x,
+                      stasisAnom.y,
+                      stasisAnom.physicalRadius * 0.40f,
+                      stasisAnom.physicalRadius * 1.12f,
+                      Color.parseColor("#2DD4BF"),
+                    )
+                  )
+                  break
+                }
+              }
+            }
             if (canApplyNanites && s.respawnTimer <= 0f) {
               applyNaniteHitStack(
                 target = s,
@@ -18704,6 +18887,7 @@ class RiftGameEngine(
   private fun stepSpatialAnomalies(dt: Float, rawDt: Float) {
     // 1. Update cooldown timers on all ships & entities
     for (s in ships) {
+      s.insideVoidRiftThisStep = false
       if (s.blackHoleImmunityTimer > 0f) {
         s.blackHoleImmunityTimer = max(0f, s.blackHoleImmunityTimer - dt)
       }
@@ -18713,15 +18897,33 @@ class RiftGameEngine(
       if (s.chronoFctCooldownTimer > 0f) {
         s.chronoFctCooldownTimer = max(0f, s.chronoFctCooldownTimer - dt)
       }
+      if (s.voidRiftCloakTimer > 0f) {
+        s.voidRiftCloakTimer = max(0f, s.voidRiftCloakTimer - dt)
+        if (s.voidRiftCloakTimer <= 0f) {
+          s.isCloaked = false
+        }
+      }
+      if (s.voidRiftCloakCooldownTimer > 0f) {
+        s.voidRiftCloakCooldownTimer = max(0f, s.voidRiftCloakCooldownTimer - dt)
+      }
+      if (s.kineticRiftLaunchCooldownTimer > 0f) {
+        s.kineticRiftLaunchCooldownTimer = max(0f, s.kineticRiftLaunchCooldownTimer - dt)
+      }
     }
     for (b in bullets) {
       if (b.phaseRiftCooldownTimer > 0f) {
         b.phaseRiftCooldownTimer = max(0f, b.phaseRiftCooldownTimer - dt)
       }
+      if (b.kineticRiftCooldownTimer > 0f) {
+        b.kineticRiftCooldownTimer = max(0f, b.kineticRiftCooldownTimer - dt)
+      }
     }
     for (bm in bombs) {
       if (bm.phaseRiftCooldownTimer > 0f) {
         bm.phaseRiftCooldownTimer = max(0f, bm.phaseRiftCooldownTimer - dt)
+      }
+      if (bm.kineticRiftCooldownTimer > 0f) {
+        bm.kineticRiftCooldownTimer = max(0f, bm.kineticRiftCooldownTimer - dt)
       }
     }
     for (d in decoys) {
@@ -18793,6 +18995,7 @@ class RiftGameEngine(
     // 2. Step anomaly life, rotation, physics fields & Unstable Rift Convergence Detonation
     val expiredPairsToRespawn = mutableListOf<AnomalyType>()
     val expiredSinglesToRespawn = mutableListOf<AnomalyType>()
+    val expiredKindsToRespawn = mutableListOf<PlayfieldRiftKind>()
     var unstableDetonatedThisStep = false
 
     for (aIdx in anomalies.indices.reversed()) {
@@ -19101,29 +19304,44 @@ class RiftGameEngine(
         continue
       }
 
-      val spinSpeed = when (anom.type) {
-        AnomalyType.PLASMA_RIFT -> 2.2f
-        AnomalyType.REPULSOR_RIFT -> 1.8f
-        AnomalyType.GRAVITY_RIFT -> -1.4f
-        AnomalyType.CHRONO_RIFT -> 1.15f
-        AnomalyType.PHASE_RIFT_A -> 2.5f
-        AnomalyType.PHASE_RIFT_B -> -2.5f
-      }
+      val spinSpeed =
+        when (anom.riftKind) {
+          PlayfieldRiftKind.VOID_RIFT -> -0.95f
+          PlayfieldRiftKind.KINETIC_RIFT -> 2.15f
+          PlayfieldRiftKind.STASIS_RIFT -> 0.85f
+          PlayfieldRiftKind.STANDARD ->
+            when (anom.type) {
+              AnomalyType.PLASMA_RIFT -> 2.2f
+              AnomalyType.REPULSOR_RIFT -> 1.8f
+              AnomalyType.GRAVITY_RIFT -> -1.4f
+              AnomalyType.CHRONO_RIFT -> 1.15f
+              AnomalyType.PHASE_RIFT_A -> 2.5f
+              AnomalyType.PHASE_RIFT_B -> -2.5f
+            }
+        }
       anom.spinAngle = (anom.spinAngle + spinSpeed * dt) % (PI.toFloat() * 2f)
 
       // Ambient accretion disk particles
       if (Random.nextFloat() < 0.35f && particles.size < 95) {
         val pAngle = Random.nextFloat() * (PI.toFloat() * 2f)
         val pDist = anom.physicalRadius * (0.35f + Random.nextFloat() * 0.75f)
-        val pColor = when (anom.type) {
-          AnomalyType.PLASMA_RIFT -> if (Random.nextBoolean()) Color.parseColor("#EF4444") else Color.parseColor("#D946EF")
-          AnomalyType.REPULSOR_RIFT -> if (Random.nextBoolean()) Color.parseColor("#7DD3FC") else Color.parseColor("#0EA5E9")
-          AnomalyType.GRAVITY_RIFT -> if (Random.nextBoolean()) Color.parseColor("#C084FC") else Color.parseColor("#6366F1")
-          AnomalyType.CHRONO_RIFT -> if (Random.nextBoolean()) Color.parseColor("#FACC15") else Color.parseColor("#F59E0B")
-          else -> if (Random.nextBoolean()) Color.parseColor("#2DD4BF") else Color.parseColor("#38BDF8")
-        }
-        val swirlVx = -sin(pAngle) * 55f * (if (anom.type == AnomalyType.GRAVITY_RIFT) -1f else 1f)
-        val swirlVy = cos(pAngle) * 55f * (if (anom.type == AnomalyType.GRAVITY_RIFT) -1f else 1f)
+        val pColor =
+          when (anom.riftKind) {
+            PlayfieldRiftKind.VOID_RIFT -> if (Random.nextBoolean()) Color.parseColor("#6366F1") else Color.parseColor("#312E81")
+            PlayfieldRiftKind.KINETIC_RIFT -> if (Random.nextBoolean()) Color.parseColor("#38BDF8") else Color.parseColor("#F59E0B")
+            PlayfieldRiftKind.STASIS_RIFT -> if (Random.nextBoolean()) Color.parseColor("#2DD4BF") else Color.parseColor("#FDE047")
+            PlayfieldRiftKind.STANDARD ->
+              when (anom.type) {
+                AnomalyType.PLASMA_RIFT -> if (Random.nextBoolean()) Color.parseColor("#EF4444") else Color.parseColor("#D946EF")
+                AnomalyType.REPULSOR_RIFT -> if (Random.nextBoolean()) Color.parseColor("#7DD3FC") else Color.parseColor("#0EA5E9")
+                AnomalyType.GRAVITY_RIFT -> if (Random.nextBoolean()) Color.parseColor("#C084FC") else Color.parseColor("#6366F1")
+                AnomalyType.CHRONO_RIFT -> if (Random.nextBoolean()) Color.parseColor("#FACC15") else Color.parseColor("#F59E0B")
+                else -> if (Random.nextBoolean()) Color.parseColor("#2DD4BF") else Color.parseColor("#38BDF8")
+              }
+          }
+        val inwardSwirl = anom.type == AnomalyType.GRAVITY_RIFT || anom.riftKind == PlayfieldRiftKind.KINETIC_RIFT
+        val swirlVx = -sin(pAngle) * 55f * (if (inwardSwirl) -1f else 1f)
+        val swirlVy = cos(pAngle) * 55f * (if (inwardSwirl) -1f else 1f)
         particles.add(
           ParticleEntity(
             x = anom.x + cos(pAngle) * pDist,
@@ -19140,15 +19358,27 @@ class RiftGameEngine(
 
       // Check lifespan expiration (45s) — skipped when following authoritative remote world host
       if (anom.life <= 0f && !isFollowingRemoteWorldHost(currentAuthenticatedUid)) {
-        spawnExplosion(anom.x, anom.y, when (anom.type) {
-          AnomalyType.PLASMA_RIFT -> Color.parseColor("#EF4444")
-          AnomalyType.REPULSOR_RIFT -> Color.parseColor("#7DD3FC")
-          AnomalyType.GRAVITY_RIFT -> Color.parseColor("#818CF8")
-          AnomalyType.CHRONO_RIFT -> Color.parseColor("#FACC15")
-          else -> Color.parseColor("#2DD4BF")
-        })
+        spawnExplosion(
+          anom.x,
+          anom.y,
+          when (anom.riftKind) {
+            PlayfieldRiftKind.VOID_RIFT -> Color.parseColor("#6366F1")
+            PlayfieldRiftKind.KINETIC_RIFT -> Color.parseColor("#38BDF8")
+            PlayfieldRiftKind.STASIS_RIFT -> Color.parseColor("#2DD4BF")
+            PlayfieldRiftKind.STANDARD ->
+              when (anom.type) {
+                AnomalyType.PLASMA_RIFT -> Color.parseColor("#EF4444")
+                AnomalyType.REPULSOR_RIFT -> Color.parseColor("#7DD3FC")
+                AnomalyType.GRAVITY_RIFT -> Color.parseColor("#818CF8")
+                AnomalyType.CHRONO_RIFT -> Color.parseColor("#FACC15")
+                else -> Color.parseColor("#2DD4BF")
+              }
+          }
+        )
         anomalies.removeAt(aIdx)
-        if (anom.type == AnomalyType.PHASE_RIFT_A || anom.type == AnomalyType.PHASE_RIFT_B) {
+        if (anom.riftKind != PlayfieldRiftKind.STANDARD) {
+          expiredKindsToRespawn.add(anom.riftKind)
+        } else if (anom.type == AnomalyType.PHASE_RIFT_A || anom.type == AnomalyType.PHASE_RIFT_B) {
           if (!expiredPairsToRespawn.contains(AnomalyType.PHASE_RIFT_A)) {
             expiredPairsToRespawn.add(AnomalyType.PHASE_RIFT_A)
           }
@@ -19158,8 +19388,222 @@ class RiftGameEngine(
         continue
       }
 
-      // Physics fields per Rift type (100% live-wired to RiftCalibrationState)
-      when (anom.type) {
+      // Physics fields per Rift kind / type (100% live-wired to RiftCalibrationState)
+      if (anom.riftKind != PlayfieldRiftKind.STANDARD) {
+        when (anom.riftKind) {
+          PlayfieldRiftKind.VOID_RIFT -> {
+            // Void Rift: Entering grants a 2.0s cloak on a 15.0s cooldown; never blocks entry; requires full exit & re-entry to trigger again
+            for (s in ships) {
+              if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+              val dist = hypot(s.x - anom.x, s.y - anom.y)
+              if (dist <= anom.physicalRadius) {
+                s.insideVoidRiftThisStep = true
+                if (!s.wasInsideVoidRift) {
+                  if (s.voidRiftCloakCooldownTimer <= 0f) {
+                    s.isCloaked = true
+                    s.voidRiftCloakTimer = 2.0f
+                    s.voidRiftCloakCooldownTimer = 15.0f
+                    anom.recordBoundaryIngress(atan2(s.y - anom.y, s.x - anom.x), 0.65f)
+                    anom.registerEffectPulse(30f, 1.45f)
+                    spawnDropletReactionBurst(
+                      originX = s.x,
+                      originY = s.y,
+                      targetOrWakeX = anom.x,
+                      targetOrWakeY = anom.y,
+                      pullInward = true,
+                      crystalCount = 4,
+                      filamentCount = 3,
+                      outerColor = Color.rgb(99, 102, 241),
+                      midColor = Color.rgb(129, 140, 248),
+                      coreColor = Color.rgb(199, 210, 254),
+                      baseCrystalRadius = 5.4f,
+                      durationSec = 0.50f,
+                    )
+                    if (s.isLocalPlayer) {
+                      sfx.playWarp()
+                      spawnPooledFct("VOID RIFT CLOAK (2.0s)", s.x, s.y - 30f, Color.parseColor("#818CF8"))
+                    }
+                  } else {
+                    anom.recordBoundaryIngress(atan2(s.y - anom.y, s.x - anom.x), 0.38f)
+                    anom.registerEffectPulse(8f, 0.55f)
+                  }
+                }
+              }
+            }
+          }
+
+          PlayfieldRiftKind.KINETIC_RIFT -> {
+            // Kinetic Rift: Pulls ships & shots toward center like Gravity Rift, then blasts shots out at 2x speed along their incoming path & ships out at 2x ship speed
+            val baseRadius = RiftCalibrationState.riftPhysicalRadius.coerceAtLeast(120f)
+            val growthRatio = (anom.physicalRadius / baseRadius).coerceIn(1f, 2.2f)
+            val pullRadius = RiftCalibrationState.gravityPullRadius * growthRatio
+            val pullStrength = RiftCalibrationState.gravityPullForce * (0.85f + 0.15f * growthRatio)
+            val launchCoreRadius = anom.physicalRadius * 0.54f
+            val customSpd = currentCustomGame?.speedMult ?: 1.0f
+
+            fun sweptDistToKineticCore(x0: Float, y0: Float, x1: Float, y1: Float): Float {
+              val sx = x1 - x0
+              val sy = y1 - y0
+              val segLenSq = sx * sx + sy * sy
+              if (segLenSq <= 1e-4f) return hypot(anom.x - x1, anom.y - y1)
+              val t = (((anom.x - x0) * sx + (anom.y - y0) * sy) / segLenSq).coerceIn(0f, 1f)
+              val cx = x0 + sx * t
+              val cy = y0 + sy * t
+              return hypot(anom.x - cx, anom.y - cy)
+            }
+
+            for (s in ships) {
+              if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+              if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
+              if (s.kineticRiftLaunchCooldownTimer > 0f) continue
+              val dx = anom.x - s.x
+              val dy = anom.y - s.y
+              val dist = hypot(dx, dy).coerceAtLeast(0.01f)
+              if (dist < launchCoreRadius) {
+                val curSp = hypot(s.vx, s.vy)
+                val dirX: Float
+                val dirY: Float
+                if (curSp > 25f) {
+                  dirX = s.vx / curSp
+                  dirY = s.vy / curSp
+                } else {
+                  dirX = cos(s.angle)
+                  dirY = sin(s.angle)
+                }
+                val baseShipSpeed = max(curSp, s.spec.topSpeed * customSpd)
+                val launchSpeed = (baseShipSpeed * 2.0f).coerceAtMost(s.spec.afterburnerSpeed * 2.05f * customSpd)
+                s.vx = dirX * launchSpeed
+                s.vy = dirY * launchSpeed
+                s.kineticRiftLaunchCooldownTimer = 0.75f
+                s.rocketBoostTimer = max(s.rocketBoostTimer, 0.55f)
+                anom.recordBoundaryIngress(atan2(dirY, dirX), 0.62f)
+                anom.registerEffectPulse(32f, 1.40f)
+                spawnDropletReactionBurst(
+                  originX = anom.x + dirX * (anom.physicalRadius * 0.65f),
+                  originY = anom.y + dirY * (anom.physicalRadius * 0.65f),
+                  targetOrWakeX = s.x + s.vx * 0.14f,
+                  targetOrWakeY = s.y + s.vy * 0.14f,
+                  pullInward = false,
+                  crystalCount = 5,
+                  filamentCount = 4,
+                  outerColor = Color.rgb(56, 189, 248),
+                  midColor = Color.rgb(245, 158, 11),
+                  coreColor = Color.WHITE,
+                  baseCrystalRadius = 6.2f,
+                  durationSec = 0.58f,
+                )
+                shockwaves.add(ShockwaveEntity(anom.x, anom.y, 18f, anom.physicalRadius * 1.20f, Color.parseColor("#38BDF8")))
+                if (s.isLocalPlayer) {
+                  sfx.playBounce()
+                  spawnPooledFct("KINETIC RIFT 2X BLAST!", s.x, s.y - 30f, Color.parseColor("#38BDF8"))
+                }
+              } else if (dist < pullRadius) {
+                val nx = dx / dist
+                val ny = dy / dist
+                val pullMag = pullStrength * (1f - dist / pullRadius).coerceIn(0.16f, 1f)
+                s.vx += nx * pullMag * dt
+                s.vy += ny * pullMag * dt
+                anom.registerEffectPulse(4.5f, 0.45f)
+              }
+            }
+
+            for (b in bullets) {
+              if (b.kineticRiftCooldownTimer > 0f) continue
+              val prevX = b.x - b.vx * dt
+              val prevY = b.y - b.vy * dt
+              val sweptDist = sweptDistToKineticCore(prevX, prevY, b.x, b.y)
+              val dx = anom.x - b.x
+              val dy = anom.y - b.y
+              val dist = hypot(dx, dy).coerceAtLeast(0.01f)
+              if (sweptDist <= launchCoreRadius) {
+                val inSp = hypot(b.vx, b.vy).coerceAtLeast(320f)
+                val dirX = b.vx / inSp
+                val dirY = b.vy / inSp
+                val boostedSp = (inSp * 2.0f).coerceAtMost(2800f)
+                b.vx = dirX * boostedSp
+                b.vy = dirY * boostedSp
+                b.kineticRiftCooldownTimer = 0.65f
+                b.kineticRiftBoosted = true
+                b.life = max(b.life, 1.65f)
+                anom.recordBoundaryIngress(atan2(dirY, dirX), 0.48f)
+                anom.registerEffectPulse(14f, 0.95f)
+                spawnDropletReactionBurst(
+                  originX = b.x,
+                  originY = b.y,
+                  targetOrWakeX = b.x + dirX * 42f,
+                  targetOrWakeY = b.y + dirY * 42f,
+                  pullInward = false,
+                  crystalCount = 3,
+                  filamentCount = 2,
+                  outerColor = Color.rgb(56, 189, 248),
+                  midColor = Color.rgb(250, 204, 21),
+                  coreColor = Color.WHITE,
+                  baseCrystalRadius = 4.6f,
+                  durationSec = 0.42f,
+                )
+              } else if (dist < pullRadius * 0.90f) {
+                val nx = dx / dist
+                val ny = dy / dist
+                val sp = hypot(b.vx, b.vy).coerceAtLeast(320f)
+                b.vx += nx * (pullStrength * 2.2f) * dt
+                b.vy += ny * (pullStrength * 2.2f) * dt
+                val newSp = hypot(b.vx, b.vy).coerceAtLeast(1f)
+                b.vx = (b.vx / newSp) * sp
+                b.vy = (b.vy / newSp) * sp
+                anom.registerEffectPulse(3.0f, 0.40f)
+              }
+            }
+
+            for (bm in bombs) {
+              if (bm.kineticRiftCooldownTimer > 0f) continue
+              val prevX = bm.x - bm.vx * dt
+              val prevY = bm.y - bm.vy * dt
+              val sweptDist = sweptDistToKineticCore(prevX, prevY, bm.x, bm.y)
+              val dx = anom.x - bm.x
+              val dy = anom.y - bm.y
+              val dist = hypot(dx, dy).coerceAtLeast(0.01f)
+              if (sweptDist <= launchCoreRadius) {
+                val inSp = hypot(bm.vx, bm.vy).coerceAtLeast(220f)
+                val dirX = bm.vx / inSp
+                val dirY = bm.vy / inSp
+                val boostedSp = (inSp * 2.0f).coerceAtMost(2200f)
+                bm.vx = dirX * boostedSp
+                bm.vy = dirY * boostedSp
+                bm.kineticRiftCooldownTimer = 0.75f
+                bm.life = max(bm.life, 2.0f)
+                anom.recordBoundaryIngress(atan2(dirY, dirX), 0.56f)
+                anom.registerEffectPulse(18f, 1.05f)
+                shockwaves.add(ShockwaveEntity(anom.x, anom.y, 14f, anom.physicalRadius * 1.10f, Color.parseColor("#38BDF8")))
+              } else if (dist < pullRadius * 0.90f) {
+                val nx = dx / dist
+                val ny = dy / dist
+                val sp = hypot(bm.vx, bm.vy).coerceAtLeast(200f)
+                bm.vx += nx * (pullStrength * 1.9f) * dt
+                bm.vy += ny * (pullStrength * 1.9f) * dt
+                val newSp = hypot(bm.vx, bm.vy).coerceAtLeast(1f)
+                bm.vx = (bm.vx / newSp) * sp
+                bm.vy = (bm.vy / newSp) * sp
+                anom.registerEffectPulse(3.5f, 0.45f)
+              }
+            }
+          }
+
+          PlayfieldRiftKind.STASIS_RIFT -> {
+            // Stasis Rift: Players travel through freely; main attack bullets are trapped inside (+5 bounces) in the bullet step loop
+            var trappedCount = 0
+            for (bIdx in 0 until bullets.size) {
+              if (bullets[bIdx].trappedInStasisRiftId == anom.id) {
+                trappedCount++
+              }
+            }
+            if (trappedCount > 0) {
+              anom.registerEffectPulse((trappedCount * 1.8f).coerceAtMost(10f), 0.50f)
+            }
+          }
+
+          PlayfieldRiftKind.STANDARD -> Unit
+        }
+      } else when (anom.type) {
         AnomalyType.PLASMA_RIFT -> {
           val tearRadius = anom.physicalRadius
           val dmgPct = RiftCalibrationState.plasmaRiftDamagePct
@@ -19182,6 +19626,7 @@ class RiftGameEngine(
                 )
               )
               anom.recordBoundaryIngress(atan2(s.y - anom.y, s.x - anom.x), 0.56f)
+              anom.registerEffectPulse(18f, 1.15f)
               spawnDropletReactionBurst(
                 originX = s.x,
                 originY = s.y,
@@ -19276,6 +19721,7 @@ class RiftGameEngine(
                 s.vy = ny * catapultSpeed
                 s.rocketBoostTimer = max(s.rocketBoostTimer, 0.45f)
                 anom.recordBoundaryIngress(atan2(dy, dx), 0.60f)
+                anom.registerEffectPulse(28f, 1.25f)
                 spawnDropletReactionBurst(
                   originX = anom.x + nx * (anom.physicalRadius * 0.72f),
                   originY = anom.y + ny * (anom.physicalRadius * 0.72f),
@@ -19300,6 +19746,7 @@ class RiftGameEngine(
                 val forceMag = (baseRepulse + slingshotBonus) * (1f - dist / fieldRadius).coerceIn(0.28f, 1f)
                 s.vx += nx * forceMag * dt
                 s.vy += ny * forceMag * dt
+                anom.registerEffectPulse(5.0f, 0.50f)
               }
 
               val maxAllowed = s.spec.afterburnerSpeed * 1.48f * customSpd
@@ -19403,6 +19850,7 @@ class RiftGameEngine(
                 s.vy = 0f
                 s.blackHoleImmunityTimer = RiftCalibrationState.gravityStopImmunitySec
                 anom.recordBoundaryIngress(atan2(s.y - anom.y, s.x - anom.x), 0.62f)
+                anom.registerEffectPulse(22f, 1.10f)
                 spawnDropletReactionBurst(
                   originX = s.x,
                   originY = s.y,
@@ -19429,6 +19877,7 @@ class RiftGameEngine(
                 val pullMag = pullStrength * (1f - dist / pullRadius).coerceIn(0.15f, 1f)
                 s.vx += nx * pullMag * dt
                 s.vy += ny * pullMag * dt
+                anom.registerEffectPulse(4.0f, 0.45f)
               }
             }
           }
@@ -19886,6 +20335,8 @@ class RiftGameEngine(
                 val exitAng = atan2(s.vy, s.vx)
                 anom.recordBoundaryIngress(entryAng, 0.60f)
                 partner.recordBoundaryIngress(exitAng, 0.60f)
+                anom.registerEffectPulse(24f, 1.15f)
+                partner.registerEffectPulse(24f, 1.15f)
                 s.x = partner.x
                 s.y = partner.y
                 s.phaseRiftCooldownTimer = phaseCd
@@ -19962,6 +20413,7 @@ class RiftGameEngine(
             if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
             val dist = hypot(s.x - anom.x, s.y - anom.y)
             if (dist <= fieldR) {
+              anom.registerEffectPulse(5.0f, 0.55f)
               if (s.bombTimer > 0f) {
                 s.bombTimer = max(0f, s.bombTimer - dt * 0.50f)
                 if (s.isLocalPlayer && s.chronoFctCooldownTimer <= 0f) {
@@ -19981,6 +20433,40 @@ class RiftGameEngine(
           }
         }
       }
+
+      // Unified Dynamic Rift Growth: smoothly expand while exerting effects, settle calmly when idle
+      if (anom.effectActivityTimerSec > 0f) {
+        anom.effectActivityTimerSec = max(0f, anom.effectActivityTimerSec - rawDt)
+      } else {
+        anom.dynamicGrowthTargetBonus = max(0f, anom.dynamicGrowthTargetBonus - 28f * rawDt)
+      }
+      val maxTotalRadiusCap =
+        when {
+          anom.riftKind == PlayfieldRiftKind.STASIS_RIFT -> STASIS_RIFT_MAX_RADIUS
+          anom.type == AnomalyType.GRAVITY_RIFT && anom.riftKind == PlayfieldRiftKind.STANDARD -> 440f
+          else -> (anom.basePhysicalRadius + 72f).coerceAtMost(320f)
+        }
+      val prevBonus = anom.dynamicGrowthBonus
+      val maxBonusRoom = (maxTotalRadiusCap - (anom.physicalRadius - prevBonus)).coerceAtLeast(0f)
+      val clampedTarget = anom.dynamicGrowthTargetBonus.coerceIn(0f, min(68f, maxBonusRoom))
+      val growthRate = if (clampedTarget >= prevBonus) 5.5f else 2.6f
+      val lerpAlpha = (growthRate * rawDt).coerceIn(0f, 1f)
+      val nextBonus = prevBonus + (clampedTarget - prevBonus) * lerpAlpha
+      val appliedDelta = nextBonus - prevBonus
+      anom.dynamicGrowthBonus = nextBonus
+      val baselineMin =
+        if (anom.riftKind == PlayfieldRiftKind.STASIS_RIFT) {
+          (anom.basePhysicalRadius + anom.stasisDamageGrowthRadius).coerceAtMost(STASIS_RIFT_MAX_RADIUS)
+        } else {
+          anom.basePhysicalRadius
+        }
+      anom.physicalRadius = (anom.physicalRadius + appliedDelta).coerceIn(baselineMin, maxTotalRadiusCap)
+      anom.dynamicGrowthScale = (anom.physicalRadius / anom.basePhysicalRadius.coerceAtLeast(1f)).coerceIn(1.0f, 2.5f)
+    }
+
+    // Update Void Rift full-exit tracking across all ships
+    for (s in ships) {
+      s.wasInsideVoidRift = s.insideVoidRiftThisStep
     }
 
     // Cleanly respawn expired Rifts on 45s cycles & replenish sector Rifts after Unstable Rift Collapse (Host-authoritative when following remote host)
@@ -19988,14 +20474,22 @@ class RiftGameEngine(
       for (singleType in expiredSinglesToRespawn) {
         spawnSingleAnomaly(singleType)
       }
+      for (kind in expiredKindsToRespawn) {
+        spawnRiftByKind(kind)
+      }
       if (expiredPairsToRespawn.isNotEmpty()) {
         anomalies.removeAll { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) }
         spawnPhaseRiftPair()
       }
       if (unstableDetonatedThisStep) {
         for (reqType in listOf(AnomalyType.PLASMA_RIFT, AnomalyType.REPULSOR_RIFT, AnomalyType.GRAVITY_RIFT, AnomalyType.CHRONO_RIFT)) {
-          if (anomalies.none { !it.isUnstableMergedRift && it.type == reqType }) {
+          if (anomalies.none { !it.isUnstableMergedRift && it.riftKind == PlayfieldRiftKind.STANDARD && it.type == reqType }) {
             spawnSingleAnomaly(reqType)
+          }
+        }
+        for (reqKind in listOf(PlayfieldRiftKind.VOID_RIFT, PlayfieldRiftKind.KINETIC_RIFT, PlayfieldRiftKind.STASIS_RIFT)) {
+          if (anomalies.none { !it.isUnstableMergedRift && it.riftKind == reqKind }) {
+            spawnRiftByKind(reqKind)
           }
         }
         val activePhaseNodes = anomalies.count { !it.isUnstableMergedRift && (it.type == AnomalyType.PHASE_RIFT_A || it.type == AnomalyType.PHASE_RIFT_B) && it.partnerId.isNotEmpty() }

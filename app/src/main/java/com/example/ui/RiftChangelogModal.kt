@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 323
+const val CURRENT_RIFT_BUILD_VERSION = 324
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 324,
+      versionTag = "v1.0.324 // BUILD #324",
+      releaseDate = "Dec 13, 2026",
+      headline = "2-Layer Ship Assets, Smooth Burn Flux Surge, Void/Kinetic/Stasis Rifts & Dynamic Rift Growth",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "2-Layer Ship Asset & Dual-Layer Skin Pipeline for All 8 Hulls: Wired canonical Layer 1 base hull and Layer 2 rift flux harness assets across all 8 cosmic hulls (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) with skin recoloring on both layers, High Graphics priority, and clean procedural fallback in Low Graphics.",
+          "Seizure-Safe Smooth Burn Flux Surge: Replaced rapid flickers with calm idle flux breathing and a smooth Layer 2 rift flux harness brightness surge during Afterburner Burn, keeping hull lighting steady with zero per-frame allocations.",
+          "New Playfield Rifts — Void Rift, Kinetic Rift & Stasis Rift: Added Void Rift (entering grants a 2.0-second cloak on a 15.0-second cooldown without blocking entry, requiring full exit and re-entry to re-trigger), Kinetic Rift (pulls ships and shots inward like Gravity Rift, then launches shots out at 2x speed along their incoming path and blasts ships out at 2x speed), and Stasis Rift (ships fly through freely while main attack bullets get trapped inside with +5 bounces and swell the rift whenever a player takes damage inside from bouncing shots, capped strictly below Gravity Rift max size).",
+          "Unified Dynamic Rift Growth Across All Playfield Rifts: Every playfield rift now smoothly expands as it actively exerts its effect (pulling, launching, trapping, cloaking, warping, or shifting time) up to a safe cap and calmly settles back to baseline when idle.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 323,
       versionTag = "v1.0.323 // BUILD #323",
       releaseDate = "Dec 13, 2026",
       headline = "Fix Build 302 Quasar 3-Layer Test Assertion & Version Lockstep",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "QUASAR TEST SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
