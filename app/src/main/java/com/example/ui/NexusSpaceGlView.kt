@@ -82,8 +82,8 @@ val NEXUS_3D_RIFT_TEARS: List<RiftTearWorldSpec> =
       worldX = 0.00f,
       worldY = 0.04f,
       worldZ = 0.08f,
-      halfWidthWorld = 0.92f,
-      halfHeightWorld = 0.92f,
+      halfWidthWorld = 0.94f,
+      halfHeightWorld = 0.94f,
       tiltRad = -0.14f,
       lipColorA = Color(0xFF00F5D4),
       lipColorB = Color(0xFF38BDF8),
@@ -235,7 +235,7 @@ private const val BASE_CAMERA_Z = 3.16f
 private const val STATION_CENTER_X = 0.00f
 private const val STATION_CENTER_Y = 0.05f
 private const val STATION_CENTER_Z = 0.08f
-private const val SANCTUARY_SHIELD_RADIUS = 0.92f
+private const val SANCTUARY_SHIELD_RADIUS = 0.94f
 private const val SANCTUARY_PITCH_X_RAD = 0.46f
 private const val SANCTUARY_ROLL_Z_RAD = -0.14f
 
@@ -1929,14 +1929,14 @@ class NexusSpaceGlView(context: Context) :
       GLES30.glUniform1f(GLES30.glGetUniformLocation(progStation, "uAspect"), basis.aspect)
       GLES30.glUniform1f(GLES30.glGetUniformLocation(progStation, "uTime"), timeSec)
 
-      // 1. Central Octagonal Command Spire (slow regal rotation)
-      drawStationMeshGroup(vaoSpire, countSpire, spinRad = timeSec * 0.14f)
+      // 1. Central Octagonal Command Spire (smooth regal rotation)
+      drawStationMeshGroup(vaoSpire, countSpire, spinRad = timeSec * 0.28f)
       // 2. Outer Sovereign Docking Ring (R = 0.44f)
-      drawStationMeshGroup(vaoOuterRing, countOuterRing, spinRad = timeSec * 0.30f)
+      drawStationMeshGroup(vaoOuterRing, countOuterRing, spinRad = timeSec * 0.62f)
       // 3. Inner Counter-Rotating Gyro Ring (R = 0.28f with subtle secondary gimbal cant)
-      drawStationMeshGroup(vaoInnerRing, countInnerRing, spinRad = -timeSec * 0.52f, extraPitchX = 0.11f * sin(timeSec * 0.35f))
-      // 4. 3D Containment Shield Ring (R = 0.92f) + 8 Golden-Cyan 3D Stabilizer Beams + 8 Outward Emitter Chevrons
-      drawStationMeshGroup(vaoContainment, countContainment, spinRad = timeSec * 0.045f)
+      drawStationMeshGroup(vaoInnerRing, countInnerRing, spinRad = -timeSec * 1.10f, extraPitchX = 0.11f * sin(timeSec * 0.55f))
+      // 4. 3D Containment Shield Ring (R = 0.94f) + 8 Golden-Cyan 3D Stabilizer Beams + 8 Outward Emitter Chevrons
+      drawStationMeshGroup(vaoContainment, countContainment, spinRad = timeSec * 0.10f)
 
       GLES30.glBindVertexArray(0)
     }
@@ -2142,7 +2142,7 @@ class NexusSpaceGlView(context: Context) :
 
       val f = DEFAULT_SANCTUARY_FRAME
       val focusGain = if (!isSplashMode && (focusedTearIndex == 0 || activeDiveTearIdx >= 0)) 1.16f else 1.0f
-      val spinPhase = timeSec * 0.045f
+      val spinPhase = timeSec * 0.10f
       val cs = cos(spinPhase)
       val ss = sin(spinPhase)
       val planeUx = f.ux * cs + f.vx * ss
@@ -2680,23 +2680,36 @@ void main() {
             float insideMask = 1.0 - smoothstep(shieldR - 0.035, shieldR + 0.035, r);
             float outsideMask = smoothstep(shieldR - 0.015, shieldR + 0.065, r);
 
-            // 1. INSIDE SANCTUARY (r < shieldR): Calm Abyssal-Garden Clarity + Low-Intensity Cyan/Sapphire Caustics
+            // 1. INSIDE CENTRAL RIFT PORTAL (r < shieldR): Full-aperture 0.94r fast swirling volumetric Rift vortex
             if (insideMask > 0.002) {
-                float c1 = causticPattern(q * 1.45, uTime);
-                float c2 = causticPattern(q * 2.55 + vec2(1.3, -0.8), uTime * 1.18);
+                float portalNormR = clamp(r / max(shieldR, 0.001), 0.0, 1.0);
+                float portalTurb = 1.45;
+                float portalSpin = uTime * 0.88 + (1.0 - portalNormR) * 2.35 * portalTurb;
+                float pc = cos(portalSpin);
+                float ps = sin(portalSpin);
+                vec2 swirlQ = vec2(q.x * pc - q.y * ps, q.x * ps + q.y * pc);
+
+                float swirlA = fbm4(vec3(swirlQ * (2.65 * portalTurb), uTime * 0.58));
+                float swirlB = fbm4(vec3(swirlQ * (4.10 * portalTurb) + vec2(swirlA * 1.45, -swirlA * 1.25), -uTime * 0.66));
+                float vortexCloud = clamp(swirlA * 0.55 + swirlB * 0.55, 0.0, 1.0);
+                float outerCloudMask = smoothstep(0.14, 0.38, portalNormR) * (1.0 - smoothstep(0.84, 0.98, portalNormR));
+
+                float c1 = causticPattern(swirlQ * 1.65, uTime * 2.15);
+                float c2 = causticPattern(swirlQ * 2.85 + vec2(1.3, -0.8), uTime * 2.45);
                 float caustic = (c1 * 0.65 + c2 * 0.35);
 
+                vec3 deepIndigo  = vec3(0.014, 0.055, 0.145);
                 vec3 sapphireCol = vec3(0.055, 0.647, 0.914); // #0EA5E9
                 vec3 cyanCol     = vec3(0.000, 0.961, 0.831); // #00F5D4
 
-                // Strictly subtle 0.10..0.21 caustic shimmer + soft volumetric light shafts + gentle station heart aura
-                float radialCalm = smoothstep(shieldR, 0.15, r);
-                vec3 causticGlow = mix(sapphireCol, cyanCol, 0.42) * (0.09 + 0.12 * caustic) * (0.45 + 0.55 * radialCalm);
-                vec3 godRays = mix(sapphireCol, cyanCol, 0.35) * (shaftBands * shaftTopFade * 0.13);
-                float stationHalo = exp(-r * r * 6.5) * 0.16;
+                float radialCalm = smoothstep(shieldR, 0.14, r);
+                vec3 swirlRibbons = mix(deepIndigo, mix(sapphireCol, cyanCol, 0.54), smoothstep(0.28, 0.84, vortexCloud)) * (0.28 * outerCloudMask);
+                vec3 causticGlow = mix(sapphireCol, cyanCol, 0.44) * (0.10 + 0.16 * caustic) * (0.48 + 0.52 * radialCalm);
+                vec3 godRays = mix(sapphireCol, cyanCol, 0.35) * (shaftBands * shaftTopFade * 0.12);
+                float stationHalo = exp(-r * r * 5.8) * 0.16;
                 vec3 heartGlow = mix(vec3(0.012, 0.412, 0.631), cyanCol, 0.38) * stationHalo;
 
-                col += (causticGlow + godRays + heartGlow) * insideMask * focusGain;
+                col += (swirlRibbons + causticGlow + godRays + heartGlow) * insideMask * focusGain;
             }
 
             // 2. BRACED CONTAINMENT PERIMETER (r ~ shieldR): Crisp #00F5D4 / #38BDF8 Barrier + Outward Deflection Waves
@@ -2713,7 +2726,7 @@ void main() {
 
             // Outward-pushing deflection ripples (r = shieldR -> shieldR + 0.18)
             float outwardZone = smoothstep(-0.01, 0.02, distFromShield) * exp(-max(distFromShield, 0.0) * 11.5);
-            float outwardRipple = pow(0.5 + 0.5 * sin(distFromShield * 44.0 - uTime * 3.6), 3.0) * outwardZone;
+            float outwardRipple = pow(0.5 + 0.5 * sin(distFromShield * 44.0 - uTime * 4.8), 3.0) * outwardZone;
 
             vec3 rimCyan = vec3(0.000, 0.961, 0.831);
             vec3 rimSky  = vec3(0.220, 0.741, 0.973);
@@ -2723,32 +2736,37 @@ void main() {
                 rimGold * (rimCore * pow(max(0.0, cos8Theta), 3.0) * 0.34);
             col += barrierGlow * focusGain;
 
-            // 3. OUTSIDE PERIMETER (r > shieldR): Dark Billowing Abyssal Storm Clouds Pressing Inward & Held Back!
+            // 3. OUTSIDE PERIMETER (r > shieldR): Faster Swirling Abyssal Storm Clouds (2.2x advection, 1.45 turbulence)
             if (outsideMask > 0.002) {
-                float safeR = max(r, shieldR * 0.95);
+                float safeR = max(r, shieldR * 0.94);
                 float logR = log(safeR);
-                // +uTime in radial coordinate advects storm clouds INWARD until they pile up against shieldR!
-                float stormA = fbm4(vec3(dir * 3.2, logR * 2.8 + uTime * 0.38));
-                float stormB = fbm4(vec3(dir * 6.4 + vec2(3.1, -2.4), logR * 4.2 + uTime * 0.54 - stormA * 1.4));
+                float stormTurb = 1.45;
+                float outerTwist = uTime * 0.24;
+                float oc = cos(outerTwist);
+                float os = sin(outerTwist);
+                vec2 swirlDir = vec2(dir.x * oc - dir.y * os, dir.x * os + dir.y * oc);
+                // +uTime in radial coordinate advects storm clouds INWARD (~2.2x faster) until they pile up against shieldR!
+                float stormA = fbm4(vec3(swirlDir * (3.2 * stormTurb), logR * 2.9 + uTime * 0.84));
+                float stormB = fbm4(vec3(swirlDir * (6.2 * stormTurb) + vec2(3.1, -2.4), logR * 4.4 + uTime * 1.18 - stormA * (1.45 * stormTurb)));
 
-                // Storm compression pile-up right against the outer side of shieldR
-                float pileUp = exp(-max(distFromShield, 0.0) * 3.2);
-                float farFade = exp(-max(distFromShield - 0.55, 0.0) * 0.95);
+                // Storm compression pile-up right against the outer side of shieldR (0.94r)
+                float pileUp = exp(-max(distFromShield, 0.0) * 3.0);
+                float farFade = exp(-max(distFromShield - 0.58, 0.0) * 0.92);
 
                 vec3 stormVoid  = vec3(0.020, 0.035, 0.078); // #050914 dark abyssal storm shadow
                 vec3 stormSlate = vec3(0.043, 0.098, 0.180); // #0B192E heavy storm cloud body
                 vec3 stormRidge = vec3(0.118, 0.227, 0.373); // #1E3A5F muted deep-cobalt ridge
                 vec3 stormSteel = vec3(0.008, 0.518, 0.780); // #0284C7 muted storm-crest highlight
 
-                float billow = smoothstep(0.32, 0.78, stormA * 0.65 + stormB * 0.35);
+                float billow = smoothstep(0.30, 0.78, stormA * 0.62 + stormB * 0.38);
                 vec3 stormCloud = mix(stormVoid, stormSlate, billow);
                 stormCloud = mix(stormCloud, stormRidge, pow(billow, 2.2) * (0.45 + 0.55 * pileUp));
-                stormCloud += stormSteel * (pow(stormB, 3.4) * pileUp * 0.28);
+                stormCloud += stormSteel * (pow(stormB, 3.4) * pileUp * 0.30);
 
-                // Occasional fine ice-cyan electric filaments crackling along outer storm ridges
-                float filament = max(0.0, 1.0 - abs(stormA - stormB) * 5.2);
-                float sparkFlicker = 0.55 + 0.45 * sin(uTime * 6.4 + dot(dir, vec2(8.3, -6.7)));
-                vec3 iceFilament = vec3(0.55, 0.86, 1.0) * (pow(filament, 4.4) * pileUp * sparkFlicker * 0.68);
+                // Smooth non-strobing ice-cyan filaments drifting along outer storm ridges (seizure-safe)
+                float filament = max(0.0, 1.0 - abs(stormA - stormB) * 5.0);
+                float calmGlow = 0.82 + 0.18 * sin(uTime * 1.8 + dot(swirlDir, vec2(4.2, -3.5)));
+                vec3 iceFilament = vec3(0.55, 0.86, 1.0) * (pow(filament, 4.2) * pileUp * calmGlow * 0.58);
 
                 vec3 outerTotal = (stormCloud + iceFilament) * farFade;
                 col = mix(col, outerTotal + barrierGlow * 0.65, outsideMask * 0.92);

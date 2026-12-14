@@ -32,11 +32,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,8 +53,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +83,7 @@ import com.example.engine.CustomShipLoadoutSlot
 import com.example.engine.FrameSlotGateInfo
 import com.example.engine.PrimaryWeaponOption
 import com.example.engine.RiftCodex
+import com.example.engine.RiftPlayfieldEntityRenderer
 import com.example.engine.RiftProgressionCatalog
 import com.example.engine.RiftSpriteBaker
 import com.example.engine.RiftVisualForgeState
@@ -522,6 +527,20 @@ internal fun HangarStationaryDockingVisual(
     RiftSpriteBaker.initHubAssetContext(context)
     true
   }
+  val isHeadless = remember { isHeadlessGlEnvironment() }
+  val animTimeState = remember { mutableFloatStateOf(1.25f) }
+  LaunchedEffect(isHeadless) {
+    if (!isHeadless) {
+      val baseSec = animTimeState.floatValue
+      var startNs = 0L
+      while (true) {
+        withFrameNanos { frameNs ->
+          if (startNs == 0L) startNs = frameNs
+          animTimeState.floatValue = baseSec + ((frameNs - startNs) / 1_000_000_000.0).toFloat()
+        }
+      }
+    }
+  }
   val clampedId = shipId.coerceIn(1, 10)
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val customRev = RiftSpriteBaker.customShip9Version
@@ -531,14 +550,14 @@ internal fun HangarStationaryDockingVisual(
     remember(spriteRev) {
       RiftSpriteBaker.getHubMenu3dAssetBitmap("HANGAR_PAD", 256).asImageBitmap()
     }
-  val shipBmp =
+  val shipRawBmp =
     remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
       RiftSpriteBaker.getShipSprite(
         shipId = clampedId,
         isAllied = true,
         isHitFlashing = false,
         trimStyleOverride = effectiveTrim,
-      ).asImageBitmap()
+      )
     }
   val density = LocalDensity.current
   val liftUpPx = with(density) { (sizeDp * 0.025f).toPx() }
@@ -566,18 +585,142 @@ internal fun HangarStationaryDockingVisual(
         size = Size(size.width * 0.88f, size.height * 0.68f),
       )
     }
-    Image(
-      bitmap = shipBmp,
-      contentDescription = "Docked hangar ship",
-      contentScale = ContentScale.Fit,
-      filterQuality = FilterQuality.High,
-      modifier =
-        Modifier.size(sizeDp * 0.62f)
-          .graphicsLayer {
-            rotationZ = -90f
-            translationY = -liftUpPx
-          },
-    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val drawSz = size.minDimension * 0.62f
+      if (drawSz <= 4f) return@Canvas
+      val liveSec = animTimeState.floatValue
+      drawIntoCanvas { canvas ->
+        RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas.nativeCanvas,
+          bmp = shipRawBmp,
+          cx = center.x,
+          cy = center.y - liftUpPx,
+          headingRad = -(PI.toFloat() * 0.5f),
+          drawSize = drawSz,
+          skinStyleOverride = effectiveTrim,
+          shipId = clampedId,
+          speedRatio = 0.75f,
+          isAfterburner = false,
+          isPhaseShieldActive = false,
+          tSec = liveSec,
+          lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun LiveCoreSpinning25dShipCard(
+  shipId: Int,
+  shipSpinDeg: Float,
+  fluxOrbitRad: Float,
+  isCharged: Boolean,
+  isBestShip: Boolean = false,
+  isSelected: Boolean = false,
+  sizeDp: Dp = 54.dp,
+  trimStyleOverride: Int? = null,
+) {
+  val clampedId = shipId.coerceIn(1, 10)
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customRev = RiftSpriteBaker.customShip9Version
+  val visualRev = RiftVisualForgeState.visualRevision
+  val effectiveTrim = (trimStyleOverride ?: RiftSpriteBaker.activeHullTrimStyle).coerceIn(0, 5)
+  val shipRawBmp =
+    remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
+      RiftSpriteBaker.getShipSprite(
+        shipId = clampedId,
+        isAllied = true,
+        isHitFlashing = false,
+        trimStyleOverride = effectiveTrim,
+      )
+    }
+  val hullFraction = if (isCharged) 0.82f else 0.85f
+  val socketColors =
+    remember(isCharged, isBestShip) {
+      when {
+        isCharged -> listOf(Color(0xFF102E4A), Color(0xFF060D1A), Color(0xFF02050B))
+        isBestShip -> listOf(Color(0xFF241E0A), Color(0xFF091528), Color(0xFF02050B))
+        else -> listOf(Color(0xFF0B192E), Color(0xFF060D1A), Color(0xFF02050B))
+      }
+    }
+  val rimColors =
+    remember(isCharged, isBestShip, isSelected) {
+      val rimColor =
+        when {
+          isCharged -> Color(0xFF00F5D4)
+          isBestShip -> Color(0xFFFFD700)
+          isSelected -> Color(0xFF38BDF8)
+          else -> Color(0xFF38BDF8).copy(alpha = 0.52f)
+        }
+      listOf(Color.White.copy(alpha = 0.42f), rimColor, Color(0xFF02050B))
+    }
+
+  Box(
+    modifier = Modifier.size(sizeDp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val minDim = size.minDimension
+      if (minDim <= 6f) return@Canvas
+      val cx = center.x
+      val cy = center.y
+      val socketR = minDim * 0.45f
+
+      drawCircle(
+        color = Color(0xD9010308),
+        radius = socketR,
+        center = Offset(cx, cy + 1.4.dp.toPx()),
+      )
+      drawCircle(
+        brush = Brush.radialGradient(colors = socketColors, center = center, radius = socketR),
+        radius = socketR,
+        center = center,
+      )
+      drawCircle(
+        brush = Brush.verticalGradient(rimColors),
+        radius = socketR,
+        center = center,
+        style = Stroke(width = if (isCharged || isBestShip || isSelected) 1.45.dp.toPx() else 1.0.dp.toPx()),
+      )
+
+      if (isBestShip && !isCharged) {
+        val crownR = socketR * 0.92f
+        val crownTopLeft = Offset(cx - crownR, cy - crownR)
+        val crownSize = Size(crownR * 2f, crownR * 2f)
+        val crownStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        for (k in 0 until 4) {
+          drawArc(
+            color = Color(0xFFFFD700),
+            startAngle = k * 90f - 14f,
+            sweepAngle = 28f,
+            useCenter = false,
+            topLeft = crownTopLeft,
+            size = crownSize,
+            style = crownStroke,
+          )
+        }
+      }
+
+      val headingRad = (shipSpinDeg + clampedId * 18f) * (PI.toFloat() / 180f)
+      drawIntoCanvas { canvas ->
+        RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = canvas.nativeCanvas,
+          bmp = shipRawBmp,
+          cx = cx,
+          cy = cy,
+          headingRad = headingRad,
+          drawSize = minDim * hullFraction,
+          skinStyleOverride = effectiveTrim,
+          shipId = clampedId,
+          speedRatio = if (isSelected || isCharged) 0.75f else 0.45f,
+          isAfterburner = isCharged,
+          isPhaseShieldActive = false,
+          tSec = fluxOrbitRad * 0.65f,
+          lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+        )
+      }
+    }
   }
 }
 
@@ -874,7 +1017,7 @@ internal fun HangarLeftRosterBay(
               }
             }
           }
-          Spinning25dShipWithOrbitingFlux(
+          LiveCoreSpinning25dShipCard(
             shipId = heroShip.id,
             shipSpinDeg = shipSpinDeg,
             fluxOrbitRad = fluxOrbitRad,
@@ -949,7 +1092,7 @@ internal fun HangarLeftRosterBay(
                     modifier = Modifier.align(Alignment.TopCenter),
                     contentAlignment = Alignment.Center,
                   ) {
-                    Spinning25dShipWithOrbitingFlux(
+                    LiveCoreSpinning25dShipCard(
                       shipId = ship.id,
                       shipSpinDeg = shipSpinDeg,
                       fluxOrbitRad = fluxOrbitRad,
@@ -2359,7 +2502,7 @@ internal fun HangarRightCosmeticsBay(
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               if (item.category == "HULL_TRIM") {
-                Spinning25dShipWithOrbitingFlux(
+                LiveCoreSpinning25dShipCard(
                   shipId = clampedSid,
                   shipSpinDeg = shipSpinDeg,
                   fluxOrbitRad = fluxOrbitRad,
@@ -2834,7 +2977,7 @@ internal fun ShardStoreLeftTreasuryBay(
           minHeightDp = if (isSpotlightSkin) 114.dp else 54.dp,
           testTag = "shard_store_skin_${skin.id}",
           visualContent = { visualDp ->
-            Spinning25dShipWithOrbitingFlux(
+            LiveCoreSpinning25dShipCard(
               shipId = indicatedShipId,
               shipSpinDeg = shipSpinDeg,
               fluxOrbitRad = fluxOrbitRad,

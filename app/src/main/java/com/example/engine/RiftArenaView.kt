@@ -1603,21 +1603,32 @@ class RiftArenaView(
       canvas.drawBitmap(buffBmp, null, nebulaDstRect, null)
     }
 
-    // 6b. 4-Layer 3D Playfield Rift Obstacles + Multicolored Unstable Merged Rift (10.0s Collapse)
-    for (anom in engine.anomalies) {
-      val r = anom.physicalRadius * RiftCalibrationState.anomalyScale
+    // 6b. 4-Layer 3D Playfield Rift Obstacles (Standard + Void/Kinetic/Stasis + Unstable Merged Rift)
+    val anomaliesList = engine.anomalies
+    for (anomIdx in 0 until anomaliesList.size) {
+      val anom = anomaliesList[anomIdx]
+      val visualScale =
+        RiftPlayfieldEntityRenderer.computeDynamicRiftVisualScale(
+          currentRadius = anom.physicalRadius,
+          baseRadius = anom.basePhysicalRadius,
+          effectActivityTimerSec = anom.effectActivityTimerSec,
+        )
+      val r =
+        if (anom.isUnstableMergedRift) {
+          anom.physicalRadius * RiftCalibrationState.anomalyScale
+        } else {
+          (anom.basePhysicalRadius * visualScale * RiftCalibrationState.anomalyScale).coerceAtLeast(16f)
+        }
       val cullMargin = if (anom.isUnstableMergedRift) r * 2.35f else r * 1.65f
       if (anom.x + cullMargin < viewLeft || anom.x - cullMargin > viewRight || anom.y + cullMargin < viewTop || anom.y - cullMargin > viewBottom) {
         continue
       }
       val safeScale = worldScale.coerceAtLeast(0.15f)
-      val riftParallaxX = 0f
-      val riftParallaxY = 0f
       if (anom.isUnstableMergedRift) {
         val lifeFrac = (anom.life / anom.maxLife.coerceAtLeast(1f)).coerceIn(0f, 1f)
         if (anom.life <= 4.0f) {
-          val warnPulse = 0.5f + 0.5f * sin(monoTimeSec * 14f)
-          buffGlowPaint.alpha = (52 + (68 * warnPulse).toInt()).coerceIn(24, 130)
+          val warnPulse = 0.5f + 0.5f * sin(monoTimeSec * 4.2f)
+          buffGlowPaint.alpha = (52 + (58 * warnPulse).toInt()).coerceIn(24, 120)
           val warnR = anom.physicalRadius * 2.15f
           nebulaDstRect.set(anom.x - warnR, anom.y - warnR, anom.x + warnR, anom.y + warnR)
           canvas.drawBitmap(RiftSpriteBaker.amberGlowStamp, null, nebulaDstRect, buffGlowPaint)
@@ -1681,155 +1692,234 @@ class RiftArenaView(
 
       val fadeAlpha = (anom.life / 2.0f).coerceIn(0f, 1f)
       val baseAlphaInt = (255 * fadeAlpha).toInt().coerceIn(0, 255)
-      val (ingOuter, ingMid, ingCore) =
-        when (anom.type) {
-          AnomalyType.PLASMA_RIFT -> Triple(Color.rgb(239, 68, 68), Color.rgb(217, 70, 239), Color.rgb(255, 228, 230))
-          AnomalyType.REPULSOR_RIFT -> Triple(Color.rgb(14, 165, 233), Color.rgb(125, 211, 252), Color.rgb(240, 249, 255))
-          AnomalyType.GRAVITY_RIFT -> Triple(Color.rgb(168, 85, 247), Color.rgb(124, 58, 237), Color.rgb(243, 232, 255))
-          AnomalyType.CHRONO_RIFT -> Triple(Color.rgb(217, 119, 6), Color.rgb(250, 204, 21), Color.rgb(254, 249, 195))
-          else -> Triple(Color.rgb(45, 212, 191), Color.rgb(56, 189, 248), Color.rgb(240, 253, 250))
+      val ingOuter: Int
+      val ingMid: Int
+      val ingCore: Int
+      when (anom.riftKind) {
+        PlayfieldRiftKind.VOID_RIFT -> {
+          ingOuter = Color.rgb(124, 58, 237)
+          ingMid = Color.rgb(236, 72, 153)
+          ingCore = Color.rgb(251, 207, 232)
         }
-      val effRimR = if (anom.type == AnomalyType.PHASE_RIFT_A || anom.type == AnomalyType.PHASE_RIFT_B) r * 0.85f * 0.88f else r * 0.88f
-
-      when (anom.type) {
-        AnomalyType.PLASMA_RIFT -> {
-          RiftSpriteBaker.draw3dPlayfieldRift(
-            canvas = canvas,
-            type = AnomalyType.PLASMA_RIFT,
-            cx = anom.x,
-            cy = anom.y,
-            radius = r,
-            spinAngle = anom.spinAngle,
-            fadeAlpha = fadeAlpha,
-            parallaxOffsetX = riftParallaxX,
-            parallaxOffsetY = riftParallaxY,
-          )
-          drawWorldOverheadBanner(
-            canvas = canvas,
-            text = "PLASMA RIFT • ${anom.life.toInt()}s",
-            worldX = anom.x,
-            worldY = anom.y - r - 18f,
-            fillColor = Color.parseColor("#FB7185"),
-            worldScale = worldScale,
-            sizeMultiplier = 1.15f,
-            alpha = baseAlphaInt,
-          )
+        PlayfieldRiftKind.KINETIC_RIFT -> {
+          ingOuter = Color.rgb(20, 184, 166)
+          ingMid = Color.rgb(190, 242, 100)
+          ingCore = Color.rgb(254, 240, 138)
         }
-
-        AnomalyType.REPULSOR_RIFT -> {
-          RiftSpriteBaker.draw3dPlayfieldRift(
-            canvas = canvas,
-            type = AnomalyType.REPULSOR_RIFT,
-            cx = anom.x,
-            cy = anom.y,
-            radius = r,
-            spinAngle = anom.spinAngle,
-            fadeAlpha = fadeAlpha,
-            parallaxOffsetX = riftParallaxX,
-            parallaxOffsetY = riftParallaxY,
-          )
-          drawWorldOverheadBanner(
-            canvas = canvas,
-            text = "REPULSOR RIFT • ${anom.life.toInt()}s",
-            worldX = anom.x,
-            worldY = anom.y - r - 18f,
-            fillColor = Color.parseColor("#7DD3FC"),
-            worldScale = worldScale,
-            sizeMultiplier = 1.15f,
-            alpha = baseAlphaInt,
-          )
+        PlayfieldRiftKind.STASIS_RIFT -> {
+          ingOuter = Color.rgb(147, 51, 234)
+          ingMid = Color.rgb(103, 232, 249)
+          ingCore = Color.rgb(224, 242, 254)
         }
-
-        AnomalyType.GRAVITY_RIFT -> {
-          RiftSpriteBaker.draw3dPlayfieldRift(
-            canvas = canvas,
-            type = AnomalyType.GRAVITY_RIFT,
-            cx = anom.x,
-            cy = anom.y,
-            radius = r,
-            spinAngle = anom.spinAngle,
-            absorbedCount = anom.absorbedWeaponCount,
-            fadeAlpha = fadeAlpha,
-            parallaxOffsetX = riftParallaxX,
-            parallaxOffsetY = riftParallaxY,
-          )
-          val baseOffset = 18f / safeScale
-          drawWorldOverheadBanner(
-            canvas = canvas,
-            text = "GRAVITY RIFT • ${anom.life.toInt()}s",
-            worldX = anom.x,
-            worldY = anom.y - r - baseOffset,
-            fillColor = Color.parseColor("#C084FC"),
-            worldScale = worldScale,
-            sizeMultiplier = 1.15f,
-            alpha = baseAlphaInt,
-          )
-          if (anom.absorbedWeaponCount > 0) {
-            val growthPct = ((anom.physicalRadius / RiftCalibrationState.riftPhysicalRadius.coerceAtLeast(120f)) * 100f).toInt()
-            val maxTag = if (anom.physicalRadius >= 395f) " // MAX PULL" else ""
-            drawWorldOverheadBanner(
-              canvas = canvas,
-              text = "MASS ${growthPct}% (+${anom.absorbedWeaponCount} ABSORBED)$maxTag",
-              worldX = anom.x,
-              worldY = anom.y - r - baseOffset - (22f / safeScale),
-              fillColor = Color.parseColor("#E9D5FF"),
-              worldScale = worldScale,
-              sizeMultiplier = 1.05f,
-              alpha = baseAlphaInt,
-            )
+        PlayfieldRiftKind.STANDARD -> {
+          when (anom.type) {
+            AnomalyType.PLASMA_RIFT -> {
+              ingOuter = Color.rgb(239, 68, 68)
+              ingMid = Color.rgb(217, 70, 239)
+              ingCore = Color.rgb(255, 228, 230)
+            }
+            AnomalyType.REPULSOR_RIFT -> {
+              ingOuter = Color.rgb(14, 165, 233)
+              ingMid = Color.rgb(125, 211, 252)
+              ingCore = Color.rgb(240, 249, 255)
+            }
+            AnomalyType.GRAVITY_RIFT -> {
+              ingOuter = Color.rgb(168, 85, 247)
+              ingMid = Color.rgb(124, 58, 237)
+              ingCore = Color.rgb(243, 232, 255)
+            }
+            AnomalyType.CHRONO_RIFT -> {
+              ingOuter = Color.rgb(217, 119, 6)
+              ingMid = Color.rgb(250, 204, 21)
+              ingCore = Color.rgb(254, 249, 195)
+            }
+            else -> {
+              ingOuter = Color.rgb(45, 212, 191)
+              ingMid = Color.rgb(56, 189, 248)
+              ingCore = Color.rgb(240, 253, 250)
+            }
           }
         }
+      }
+      val isPhaseStandard =
+        anom.riftKind == PlayfieldRiftKind.STANDARD &&
+          (anom.type == AnomalyType.PHASE_RIFT_A || anom.type == AnomalyType.PHASE_RIFT_B)
+      val effRimR = if (isPhaseStandard) r * 0.85f * 0.88f else r * 0.88f
 
-        AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> {
-          val isNodeA = anom.type == AnomalyType.PHASE_RIFT_A
-          RiftSpriteBaker.draw3dPlayfieldRift(
+      when (anom.riftKind) {
+        PlayfieldRiftKind.VOID_RIFT -> {
+          RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
             canvas = canvas,
-            type = anom.type,
-            cx = anom.x,
-            cy = anom.y,
-            radius = r * 0.85f,
-            spinAngle = anom.spinAngle,
+            anom = anom,
+            anomalyScale = RiftCalibrationState.anomalyScale,
             fadeAlpha = fadeAlpha,
-            parallaxOffsetX = riftParallaxX * 0.85f,
-            parallaxOffsetY = riftParallaxY * 0.85f,
           )
           drawWorldOverheadBanner(
             canvas = canvas,
-            text = "PHASE RIFT ${if (isNodeA) "A" else "B"} • ${anom.life.toInt()}s",
+            text = "VOID RIFT • 2S CLOAK • ${anom.life.toInt()}s",
             worldX = anom.x,
-            worldY = anom.y - r * 0.85f - 18f,
-            fillColor = Color.parseColor("#2DD4BF"),
+            worldY = anom.y - r - (18f / safeScale),
+            fillColor = Color.parseColor("#F472B6"),
             worldScale = worldScale,
             sizeMultiplier = 1.15f,
             alpha = baseAlphaInt,
           )
         }
 
-        AnomalyType.CHRONO_RIFT -> {
-          val fieldR = engine.chronoFieldRadius(anom)
-          chronoFieldRingPaint.color = Color.argb((48 * fadeAlpha).toInt().coerceIn(0, 72), 250, 204, 21)
-          canvas.drawCircle(anom.x, anom.y, fieldR, chronoFieldRingPaint)
-          RiftSpriteBaker.draw3dPlayfieldRift(
+        PlayfieldRiftKind.KINETIC_RIFT -> {
+          RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
             canvas = canvas,
-            type = AnomalyType.CHRONO_RIFT,
-            cx = anom.x,
-            cy = anom.y,
-            radius = r,
-            spinAngle = anom.spinAngle,
+            anom = anom,
+            anomalyScale = RiftCalibrationState.anomalyScale,
             fadeAlpha = fadeAlpha,
-            parallaxOffsetX = riftParallaxX,
-            parallaxOffsetY = riftParallaxY,
           )
           drawWorldOverheadBanner(
             canvas = canvas,
-            text = "CHRONO RIFT • 45% BULLET TIME • 1.5X CD • ${anom.life.toInt()}s",
+            text = "KINETIC RIFT • 2X SLINGSHOT • ${anom.life.toInt()}s",
             worldX = anom.x,
-            worldY = anom.y - r - 18f,
-            fillColor = Color.parseColor("#FACC15"),
+            worldY = anom.y - r - (18f / safeScale),
+            fillColor = Color.parseColor("#BEF264"),
             worldScale = worldScale,
             sizeMultiplier = 1.15f,
             alpha = baseAlphaInt,
           )
+        }
+
+        PlayfieldRiftKind.STASIS_RIFT -> {
+          RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+            canvas = canvas,
+            anom = anom,
+            anomalyScale = RiftCalibrationState.anomalyScale,
+            fadeAlpha = fadeAlpha,
+          )
+          drawWorldOverheadBanner(
+            canvas = canvas,
+            text = "STASIS RIFT • +5 BOUNCE TRAP • ${anom.life.toInt()}s",
+            worldX = anom.x,
+            worldY = anom.y - r - (18f / safeScale),
+            fillColor = Color.parseColor("#67E8F9"),
+            worldScale = worldScale,
+            sizeMultiplier = 1.15f,
+            alpha = baseAlphaInt,
+          )
+        }
+
+        PlayfieldRiftKind.STANDARD -> {
+          when (anom.type) {
+            AnomalyType.PLASMA_RIFT -> {
+              RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+                canvas = canvas,
+                anom = anom,
+                anomalyScale = RiftCalibrationState.anomalyScale,
+                fadeAlpha = fadeAlpha,
+              )
+              drawWorldOverheadBanner(
+                canvas = canvas,
+                text = "PLASMA RIFT • ${anom.life.toInt()}s",
+                worldX = anom.x,
+                worldY = anom.y - r - 18f,
+                fillColor = Color.parseColor("#FB7185"),
+                worldScale = worldScale,
+                sizeMultiplier = 1.15f,
+                alpha = baseAlphaInt,
+              )
+            }
+
+            AnomalyType.REPULSOR_RIFT -> {
+              RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+                canvas = canvas,
+                anom = anom,
+                anomalyScale = RiftCalibrationState.anomalyScale,
+                fadeAlpha = fadeAlpha,
+              )
+              drawWorldOverheadBanner(
+                canvas = canvas,
+                text = "REPULSOR RIFT • ${anom.life.toInt()}s",
+                worldX = anom.x,
+                worldY = anom.y - r - 18f,
+                fillColor = Color.parseColor("#7DD3FC"),
+                worldScale = worldScale,
+                sizeMultiplier = 1.15f,
+                alpha = baseAlphaInt,
+              )
+            }
+
+            AnomalyType.GRAVITY_RIFT -> {
+              RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+                canvas = canvas,
+                anom = anom,
+                anomalyScale = RiftCalibrationState.anomalyScale,
+                fadeAlpha = fadeAlpha,
+              )
+              val baseOffset = 18f / safeScale
+              drawWorldOverheadBanner(
+                canvas = canvas,
+                text = "GRAVITY RIFT • ${anom.life.toInt()}s",
+                worldX = anom.x,
+                worldY = anom.y - r - baseOffset,
+                fillColor = Color.parseColor("#C084FC"),
+                worldScale = worldScale,
+                sizeMultiplier = 1.15f,
+                alpha = baseAlphaInt,
+              )
+              if (anom.absorbedWeaponCount > 0) {
+                val growthPct = ((anom.physicalRadius / RiftCalibrationState.riftPhysicalRadius.coerceAtLeast(120f)) * 100f).toInt()
+                val maxTag = if (anom.physicalRadius >= 395f) " // MAX PULL" else ""
+                drawWorldOverheadBanner(
+                  canvas = canvas,
+                  text = "MASS ${growthPct}% (+${anom.absorbedWeaponCount} ABSORBED)$maxTag",
+                  worldX = anom.x,
+                  worldY = anom.y - r - baseOffset - (22f / safeScale),
+                  fillColor = Color.parseColor("#E9D5FF"),
+                  worldScale = worldScale,
+                  sizeMultiplier = 1.05f,
+                  alpha = baseAlphaInt,
+                )
+              }
+            }
+
+            AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> {
+              val isNodeA = anom.type == AnomalyType.PHASE_RIFT_A
+              RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+                canvas = canvas,
+                anom = anom,
+                anomalyScale = RiftCalibrationState.anomalyScale * 0.85f,
+                fadeAlpha = fadeAlpha,
+              )
+              drawWorldOverheadBanner(
+                canvas = canvas,
+                text = "PHASE RIFT ${if (isNodeA) "A" else "B"} • ${anom.life.toInt()}s",
+                worldX = anom.x,
+                worldY = anom.y - r * 0.85f - 18f,
+                fillColor = Color.parseColor("#2DD4BF"),
+                worldScale = worldScale,
+                sizeMultiplier = 1.15f,
+                alpha = baseAlphaInt,
+              )
+            }
+
+            AnomalyType.CHRONO_RIFT -> {
+              val fieldR = engine.chronoFieldRadius(anom)
+              chronoFieldRingPaint.color = Color.argb((48 * fadeAlpha).toInt().coerceIn(0, 72), 250, 204, 21)
+              canvas.drawCircle(anom.x, anom.y, fieldR, chronoFieldRingPaint)
+              RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+                canvas = canvas,
+                anom = anom,
+                anomalyScale = RiftCalibrationState.anomalyScale,
+                fadeAlpha = fadeAlpha,
+              )
+              drawWorldOverheadBanner(
+                canvas = canvas,
+                text = "CHRONO RIFT • 45% BULLET TIME • 1.5X CD • ${anom.life.toInt()}s",
+                worldX = anom.x,
+                worldY = anom.y - r - 18f,
+                fillColor = Color.parseColor("#FACC15"),
+                worldScale = worldScale,
+                sizeMultiplier = 1.15f,
+                alpha = baseAlphaInt,
+              )
+            }
+          }
         }
       }
 
@@ -5410,12 +5500,18 @@ class RiftArenaView(
           val phase = 0.5f + 0.5f * sin(monoTimeSec * 2.6f + anom.x * 0.002f)
           blendColorsInt(Color.rgb(0, 245, 212), Color.rgb(192, 132, 252), phase)
         } else {
-          when (anom.type) {
-            AnomalyType.PLASMA_RIFT -> Color.rgb(251, 113, 133)
-            AnomalyType.REPULSOR_RIFT -> Color.rgb(125, 211, 252)
-            AnomalyType.GRAVITY_RIFT -> Color.rgb(192, 132, 252)
-            AnomalyType.CHRONO_RIFT -> Color.rgb(250, 204, 21)
-            AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> Color.rgb(0, 245, 212)
+          when (anom.riftKind) {
+            PlayfieldRiftKind.VOID_RIFT -> Color.rgb(236, 72, 153)
+            PlayfieldRiftKind.KINETIC_RIFT -> Color.rgb(190, 242, 100)
+            PlayfieldRiftKind.STASIS_RIFT -> Color.rgb(103, 232, 249)
+            PlayfieldRiftKind.STANDARD ->
+              when (anom.type) {
+                AnomalyType.PLASMA_RIFT -> Color.rgb(251, 113, 133)
+                AnomalyType.REPULSOR_RIFT -> Color.rgb(125, 211, 252)
+                AnomalyType.GRAVITY_RIFT -> Color.rgb(192, 132, 252)
+                AnomalyType.CHRONO_RIFT -> Color.rgb(250, 204, 21)
+                AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> Color.rgb(0, 245, 212)
+              }
           }
         }
       val baseInt = (if (anom.isUnstableMergedRift) 1.48f else 1.24f) * masterGain

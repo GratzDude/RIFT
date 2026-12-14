@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 326
+const val CURRENT_RIFT_BUILD_VERSION = 327
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 327,
+      versionTag = "v1.0.327 // BUILD #327",
+      releaseDate = "Dec 14, 2026",
+      headline = "Distinct Void/Kinetic/Stasis Rifts, Dynamic Rift Growth, Main-Hub Ship Core & Faster Center Rift",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True-Centered Ship Rift Cores & Faster Full-Aperture Vortex: Locked all 8 containment-ring hulls cleanly to center (0.50, 0.50) at 0.215 radius so swirling ship cores never drift off-center during rotation, boosted core vortex spin (~1.8x) and turbulence smoothly without strobing, and accelerated the central Hub Rift portal swirl (~2.2x) and 0.94r storm-cloud aperture.",
+          "Distinct Void, Kinetic & Stasis Playfield Rifts with Dynamic Growth: Wired all playfield rifts through dynamic effect-driven scaling so rifts visibly expand while active and settle calmly when idle, giving Void Rift deep void-indigo/neon-violet/hot-magenta styling and a 2S CLOAK banner, Kinetic Rift copper-bronze/seafoam-aqua/lime-gold styling and a 2X SLINGSHOT banner, and Stasis Rift titanium-slate/amethyst/ice-cyan styling and a +5 BOUNCE TRAP banner.",
+          "Live Swirling Rift Core on Main Hub & Hangar Ship Cards: Upgraded the Main Rift Hub docked ship pod and Hangar/Cosmetic/Store ship cards to render through the live 2-layer ship renderer with continuously swirling central Rift Cores and active flux harnesses.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 326,
       versionTag = "v1.0.326 // BUILD #326",
       releaseDate = "Dec 14, 2026",
       headline = "Align Thruster-Guard Tests with All-8 2-Layer Ship Assets & Lock Green Build",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2-LAYER ALL-8",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

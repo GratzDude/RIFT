@@ -242,7 +242,7 @@ data class AuthoredCoreSocket(
 
 object RiftSpriteBaker {
   private val ALL_AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
-  private val DEFAULT_PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.145f)
+  private val DEFAULT_PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.215f)
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
@@ -492,6 +492,8 @@ object RiftSpriteBaker {
       0x3730A3, 0x7C3AED, 0xA855F7, 0xF3E8FF,
       0x0F766E, 0x06B6D4, 0x00F5D4, 0xCCFBF1,
       0x38BDF8, 0xFACC15, 0xF43F5E,
+      0x14082E, 0xFBCFE8, 0x78350F, 0x14B8A6, 0xBEF264, 0xFEF08A,
+      0x334155, 0x9333EA, 0x67E8F9, 0xE0F2FE,
     ).forEach { getUnitCloudPuffShader(it) }
 
     fluxIconBitmap = bake3dFluxReactorIcon(64)
@@ -4508,15 +4510,10 @@ object RiftSpriteBaker {
    */
   fun getAuthoredShipCoreSocket(shipId: Int): AuthoredCoreSocket {
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    if (!isAuthoredShipCandidate(normalizedShip)) return DEFAULT_PULSAR_CORE_SOCKET
-    synchronized(cacheLock) {
-      authoredShipCoreSocketCache[normalizedShip]?.let { return it }
-    }
-    if (!lowGraphicsMode && hubAssetContext != null) {
-      getAuthoredShipLayer1BaseBitmap(normalizedShip, 0)
-      synchronized(cacheLock) {
-        authoredShipCoreSocketCache[normalizedShip]?.let { return it }
-      }
+    // True-centered containment-ring anchor (0.50, 0.50, 0.215) across all 8 hulls so the live
+    // swirling Rift Core stays perfectly centered while spinning or rotating in Hangar or flight.
+    if (normalizedShip in 1..10) {
+      return DEFAULT_PULSAR_CORE_SOCKET
     }
     return DEFAULT_PULSAR_CORE_SOCKET
   }
@@ -6841,63 +6838,66 @@ object RiftSpriteBaker {
     val clampedGlow = effectGlowBoost.coerceIn(0.85f, 1.45f)
     when (riftKind) {
       PlayfieldRiftKind.VOID_RIFT -> {
+        // Distinct deep void-indigo / neon-violet / hot-magenta cloak rift
         drawVolumetricPlayfieldRiftInternal(
           canvas = canvas,
           cx = cx,
           cy = cy,
           r = radius,
-          spinAngle = -spinAngle * 0.90f,
+          spinAngle = -spinAngle * 1.05f,
           fadeAlpha = fadeAlpha,
-          deepColor = Color.rgb(30, 27, 75),
-          midColor = Color.rgb(67, 56, 202),
-          brightColor = Color.rgb(129, 140, 248),
-          coreColor = Color.rgb(224, 231, 255),
+          deepColor = Color.rgb(20, 8, 46),
+          midColor = Color.rgb(124, 58, 237),
+          brightColor = Color.rgb(236, 72, 153),
+          coreColor = Color.rgb(251, 207, 232),
           inwardSpiral = true,
-          turbulence = 0.85f,
+          turbulence = 0.96f,
           glowIntensity = clampedGlow,
-          borderWeight = 1.0f,
+          borderWeight = 1.04f,
           boltCount = 4,
           seedOffset = 9.7f,
           pulsePhaseOverride = null,
         )
       }
       PlayfieldRiftKind.KINETIC_RIFT -> {
+        // Distinct copper-bronze / seafoam-aqua / bright lime-gold 2x slingshot rift
         drawVolumetricPlayfieldRiftInternal(
           canvas = canvas,
           cx = cx,
           cy = cy,
           r = radius,
-          spinAngle = spinAngle * 1.35f,
+          spinAngle = spinAngle * 1.48f,
           fadeAlpha = fadeAlpha,
-          deepColor = Color.rgb(14, 116, 144),
-          midColor = Color.rgb(6, 182, 212),
-          brightColor = Color.rgb(103, 232, 249),
-          coreColor = Color.rgb(236, 254, 255),
+          deepColor = Color.rgb(120, 53, 15),
+          midColor = Color.rgb(20, 184, 166),
+          brightColor = Color.rgb(190, 242, 100),
+          coreColor = Color.rgb(254, 240, 138),
           inwardSpiral = true,
-          turbulence = 1.10f,
+          turbulence = 1.24f,
           glowIntensity = clampedGlow * 1.08f,
-          borderWeight = 1.05f,
+          borderWeight = 1.08f,
           boltCount = 6,
           seedOffset = 11.2f,
           pulsePhaseOverride = null,
         )
       }
       PlayfieldRiftKind.STASIS_RIFT -> {
+        // Distinct titanium-slate / amethyst-purple / ice-cyan +5 bounce trap rift
         drawVolumetricPlayfieldRiftInternal(
           canvas = canvas,
           cx = cx,
           cy = cy,
           r = radius,
-          spinAngle = spinAngle * 0.72f,
+          spinAngle = spinAngle * 0.80f,
           fadeAlpha = fadeAlpha,
-          deepColor = Color.rgb(6, 95, 70),
-          midColor = Color.rgb(16, 185, 129),
-          brightColor = Color.rgb(250, 204, 21),
-          coreColor = Color.rgb(236, 253, 245),
+          deepColor = Color.rgb(51, 65, 85),
+          midColor = Color.rgb(147, 51, 234),
+          brightColor = Color.rgb(103, 232, 249),
+          coreColor = Color.rgb(224, 242, 254),
           inwardSpiral = false,
-          turbulence = 0.78f,
+          turbulence = 0.88f,
           glowIntensity = clampedGlow,
-          borderWeight = 1.0f,
+          borderWeight = 1.04f,
           boltCount = 5,
           seedOffset = 12.6f,
           pulsePhaseOverride = null,
@@ -7222,21 +7222,21 @@ object RiftSpriteBaker {
       }
     }
 
-    val spinRate = 1.65f + 0.55f * clampedBurn
+    val spinRate = 3.00f + 0.95f * clampedBurn
     val spinRad = timeSec * spinRate
-    val gentleGlow = (0.78f + 0.34f * clampedBurn) * (0.94f + 0.06f * sin(timeSec * 1.8f))
-    val coreOpacity = clampedAlpha * 0.86f
-    val effectiveRadius = coreRadius * (0.94f + 0.04f * clampedBurn)
+    val gentleGlow = (0.80f + 0.34f * clampedBurn) * (0.94f + 0.06f * sin(timeSec * 1.8f))
+    val coreOpacity = clampedAlpha * 0.90f
+    val effectiveRadius = coreRadius * (0.98f + 0.04f * clampedBurn)
     var drewAgsl = false
     if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
       val slotIdx = (volumetricRiftShaderCursor++ and 0x7FFFFFFF) % volumetricRiftShaderPool.size
       val rt = volumetricRiftShaderPool[slotIdx] as? RuntimeShader
       if (rt != null) {
         rt.setFloatUniform("uCenter", cx, cy)
-        rt.setFloatUniform("uRadius", effectiveRadius * 0.90f)
-        rt.setFloatUniform("uTime", timeSec)
+        rt.setFloatUniform("uRadius", effectiveRadius * 0.96f)
+        rt.setFloatUniform("uTime", timeSec * 1.55f)
         rt.setFloatUniform("uSpin", spinRad)
-        rt.setFloatUniform("uTurbulence", 1.12f + 0.24f * clampedBurn)
+        rt.setFloatUniform("uTurbulence", 1.55f + 0.32f * clampedBurn)
         rt.setFloatUniform("uGlow", gentleGlow)
         rt.setFloatUniform("uOpacity", coreOpacity)
         rt.setFloatUniform("uInwardSign", -1f)
@@ -7245,7 +7245,7 @@ object RiftSpriteBaker {
         rt.setFloatUniform("uBrightRGB", Color.red(brightColor) / 255f, Color.green(brightColor) / 255f, Color.blue(brightColor) / 255f)
         rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
         volumetricRiftShaderPaint.shader = rt
-        val boundR = effectiveRadius * 1.02f
+        val boundR = effectiveRadius * 1.06f
         canvas.drawRect(cx - boundR, cy - boundR, cx + boundR, cy + boundR, volumetricRiftShaderPaint)
         volumetricRiftShaderPaint.shader = null
         drewAgsl = true
