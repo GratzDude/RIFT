@@ -8898,22 +8898,16 @@ class RiftAuditConsistencyTest {
     assertTrue("Changelog must preserve Build #300", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 300 })
     assertTrue("Changelog must preserve Build #301", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 301 })
 
-    // 2. Build #298: Authored ship sprite thruster suppression guard (matches active 2-layer availability)
-    assertEquals(
-      "Pulsar authored thruster suppression flag must match 2-layer asset availability in High Graphics",
-      RiftSpriteBaker.hasTwoLayerShipAssets(1),
-      com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(1, lowGraphics = false),
-    )
-    for (authoredHull in listOf(1, 4, 5)) {
-      assertFalse(
-        "Authored hull #$authoredHull in Low Graphics must keep procedural fallback plumes",
-        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(authoredHull, lowGraphics = true),
+    // 2. Build #298/#326: Authored ship sprite thruster suppression guard across all 8 hulls
+    for (hullId in listOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+      assertEquals(
+        "Hull #$hullId thruster suppression in High Graphics must match 2-layer asset availability",
+        RiftSpriteBaker.hasTwoLayerShipAssets(hullId),
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(hullId, lowGraphics = false),
       )
-    }
-    for (procHull in listOf(6, 7, 8, 9, 10)) {
       assertFalse(
-        "Procedural hull #$procHull must keep procedural thruster plumes",
-        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(procHull, lowGraphics = false),
+        "Hull #$hullId in Low Graphics must keep procedural thruster plumes",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(hullId, lowGraphics = true),
       )
     }
 
@@ -9649,9 +9643,14 @@ class RiftAuditConsistencyTest {
         "Quasar (shipId=4) must fall back to procedural thrusters in Low Graphics",
         com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 4, lowGraphics = true),
       )
-      assertFalse(
-        "Procedural hull #7 must keep isAuthoredShipSpriteActive == false to retain live procedural thrusters",
+      assertEquals(
+        "Solaris (shipId=7) active authored sprite flag must match 2-layer asset availability in High Graphics",
+        RiftSpriteBaker.hasTwoLayerShipAssets(7),
         com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 7, lowGraphics = false),
+      )
+      assertFalse(
+        "Solaris (shipId=7) must fall back to procedural thrusters in Low Graphics",
+        com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(shipId = 7, lowGraphics = true),
       )
 
       val quasarHigh = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = 0)
@@ -10558,6 +10557,62 @@ class RiftAuditConsistencyTest {
     } finally {
       canvasBmp.recycle()
       RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build326_allEightTwoLayerThrusterGuard_andVersionLockstep() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#326)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 326",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 326,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #325", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 325 })
+    assertTrue("Changelog must preserve Build #326", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 326 })
+    assertNotEquals(
+      "Build #325 badgeLabel must no longer say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 325 }.badgeLabel,
+    )
+
+    // 2. All 8 hulls have 2-layer assets unpacked and match thruster suppression in High Graphics vs Low Graphics
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      for (hullId in listOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+        assertTrue(
+          "Hull #$hullId must detect unpacked 2-layer ship assets in High Graphics",
+          RiftSpriteBaker.hasTwoLayerShipAssets(hullId),
+        )
+        assertEquals(
+          "Hull #$hullId thruster suppression in High Graphics must match 2-layer asset availability",
+          RiftSpriteBaker.hasTwoLayerShipAssets(hullId),
+          com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(hullId, lowGraphics = false),
+        )
+        assertFalse(
+          "Hull #$hullId in Low Graphics must keep procedural thruster plumes",
+          com.example.engine.RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(hullId, lowGraphics = true),
+        )
+      }
+    } finally {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }

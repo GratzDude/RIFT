@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 325
+const val CURRENT_RIFT_BUILD_VERSION = 326
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 326,
+      versionTag = "v1.0.326 // BUILD #326",
+      releaseDate = "Dec 14, 2026",
+      headline = "Align Thruster-Guard Tests with All-8 2-Layer Ship Assets & Lock Green Build",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "All-8 Ship 2-Layer Thruster-Guard Parity: Updated legacy unit tests that previously assumed Umbra, Solaris, Manta, Eclipse, and Rift Frame used procedural-only hulls so thruster suppression matches live 2-layer asset availability across all 8 ships in High Graphics while keeping procedural thruster plumes in Low Graphics.",
+          "Locked Build 326 Version Consistency & Full Test Suite Verification: Synchronized versionCode 326, versionName 1.0.326, and the append-only patch log with automated checks covering all 8 unpacked 2-layer ships and full debug assembly verification.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 325,
       versionTag = "v1.0.325 // BUILD #325",
       releaseDate = "Dec 14, 2026",
       headline = "2-Layer Asset Allowlist, Legacy Stacked Pulsar Purge, Multi-Tone Zone Skins & Swirling Center Rift Core",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2-LAYER SHIPS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
