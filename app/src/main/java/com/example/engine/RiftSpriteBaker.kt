@@ -1509,10 +1509,12 @@ object RiftSpriteBaker {
     isAllied: Boolean = true,
     trimStyleOverride: Int = if (isAllied) activeHullTrimStyle else 0,
   ): RelightableSpriteBundle {
+    val artSet = activeShipArtSet.coerceIn(1, 3)
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
     val versionSalt = if (normalizedShip == 10) (customShip9Version and 0xFFF) else 0
-    val cacheKey = (versionSalt shl 16) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+    val cacheKey =
+      (artSet shl 28) or (versionSalt shl 16) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
     }
@@ -1521,8 +1523,6 @@ object RiftSpriteBaker {
     val albedo =
       if (isAuthoredHighGfx) {
         getAuthoredShipLayer1BaseBitmap(normalizedShip, effectiveTrim)
-          ?: getAuthoredShipOutlineAndArmorBitmap(normalizedShip, effectiveTrim)
-          ?: getAuthoredShipArmorLayerBitmap(normalizedShip, effectiveTrim)
           ?: getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
       } else {
         getShipSprite(normalizedShip, isAllied = isAllied, trimStyleOverride = effectiveTrim)
@@ -1567,6 +1567,7 @@ object RiftSpriteBaker {
         specCandidates = specCandidates,
       )
     synchronized(cacheLock) {
+      if (activeShipArtSet.coerceIn(1, 3) != artSet) return bundle
       shipRelightBundleCache[cacheKey]?.let { return it }
       shipRelightBundleCache[cacheKey] = bundle
       return bundle
@@ -4347,9 +4348,97 @@ object RiftSpriteBaker {
   }
 
   /**
+   * Strips an opaque dark/black exterior background from Set 3 (`3-LIGHTNING RIFT CORE`) sprites
+   * via bounded 4-neighbor border flood-fill when all 4 corners are opaque and dark, while leaving
+   * already-transparent PNG/WebP sprites completely untouched.
+   */
+  internal fun stripOuterDarkBackgroundIfOpaque(source: Bitmap): Bitmap {
+    val w = source.width
+    val h = source.height
+    if (w < 8 || h < 8 || source.isRecycled) return source
+    val c00 = source.getPixel(0, 0)
+    val c10 = source.getPixel(w - 1, 0)
+    val c01 = source.getPixel(0, h - 1)
+    val c11 = source.getPixel(w - 1, h - 1)
+    fun isOpaqueDarkCorner(argb: Int): Boolean {
+      val a = (argb ushr 24) and 0xFF
+      if (a < 245) return false
+      val r = (argb ushr 16) and 0xFF
+      val g = (argb ushr 8) and 0xFF
+      val b = argb and 0xFF
+      return max(r, max(g, b)) <= 24
+    }
+    if (!isOpaqueDarkCorner(c00) || !isOpaqueDarkCorner(c10) || !isOpaqueDarkCorner(c01) || !isOpaqueDarkCorner(c11)) {
+      return source
+    }
+    val total = w * h
+    val pixels = IntArray(total)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+    val visited = BooleanArray(total)
+    val queue = IntArray(total)
+    var head = 0
+    var tail = 0
+    fun tryEnqueue(x: Int, y: Int) {
+      val idx = y * w + x
+      if (visited[idx]) return
+      val p = pixels[idx]
+      val a = (p ushr 24) and 0xFF
+      val r = (p ushr 16) and 0xFF
+      val g = (p ushr 8) and 0xFF
+      val b = p and 0xFF
+      if (a == 0 || max(r, max(g, b)) <= 26) {
+        visited[idx] = true
+        queue[tail++] = idx
+      }
+    }
+    for (x in 0 until w) {
+      tryEnqueue(x, 0)
+      tryEnqueue(x, h - 1)
+    }
+    for (y in 0 until h) {
+      tryEnqueue(0, y)
+      tryEnqueue(w - 1, y)
+    }
+    while (head < tail) {
+      val idx = queue[head++]
+      pixels[idx] = pixels[idx] and 0x00FFFFFF
+      val x = idx % w
+      val y = idx / w
+      if (x > 0) tryEnqueue(x - 1, y)
+      if (x + 1 < w) tryEnqueue(x + 1, y)
+      if (y > 0) tryEnqueue(x, y - 1)
+      if (y + 1 < h) tryEnqueue(x, y + 1)
+    }
+    // Calm 1-pixel anti-alias edge feather against cleared exterior pixels (zero jagged stair-steps)
+    for (y in 1 until (h - 1)) {
+      val rowOffset = y * w
+      for (x in 1 until (w - 1)) {
+        val idx = rowOffset + x
+        if (visited[idx]) continue
+        if (visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w]) {
+          val p = pixels[idx]
+          val a = (p ushr 24) and 0xFF
+          val r = (p ushr 16) and 0xFF
+          val g = (p ushr 8) and 0xFF
+          val b = p and 0xFF
+          val peak = max(r, max(g, b))
+          if (a > 0 && peak <= 40) {
+            val softA = (((peak - 24).coerceAtLeast(0) / 16f) * a).roundToInt().coerceIn(0, a)
+            pixels[idx] = (softA shl 24) or (p and 0x00FFFFFF)
+          }
+        }
+      }
+    }
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    out.setPixels(pixels, 0, w, 0, 0, w, h)
+    return out
+  }
+
+  /**
    * Decodes and caches the active Ship Art Set base hull (`1`=`ship_<slug>_layer1_base_3d`,
    * `2`=`ship_<slug>_set2_layer1_base_3d`, `3`=`ship_<slug>_set3_3d`) for any of the 8 ships in
-   * High Graphics mode, applying multi-tone skin recoloring for Skins `1..5`.
+   * High Graphics mode without cross-set fallback, applying calm dark-background cutout handling
+   * for Set 3 and multi-tone skin recoloring for Skins `1..5`.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4366,7 +4455,15 @@ object RiftSpriteBaker {
       }
     }
     val slug = shipSlugForId(normalizedShip)
-    val rawBase = tryDecodeAuthoredDrawable(listOf(activeSetBaseDrawableName(slug, artSet)), 256) ?: return null
+    val rawDecoded = tryDecodeAuthoredDrawable(listOf(activeSetBaseDrawableName(slug, artSet)), 256) ?: return null
+    val rawBase =
+      if (artSet == 3) {
+        val cutout = stripOuterDarkBackgroundIfOpaque(rawDecoded)
+        if (cutout !== rawDecoded) rawDecoded.recycle()
+        cutout
+      } else {
+        rawDecoded
+      }
     val activeSocket =
       when (artSet) {
         2 -> SET2_CONTAINMENT_RING_SOCKET
@@ -4388,7 +4485,9 @@ object RiftSpriteBaker {
                 )
               }
             synchronized(cacheLock) {
-              authoredShipCoreSocketCache[normalizedShip] = resolved
+              if (activeShipArtSet.coerceIn(1, 3) == 1) {
+                authoredShipCoreSocketCache[normalizedShip] = resolved
+              }
             }
             resolved
           }
@@ -4402,6 +4501,7 @@ object RiftSpriteBaker {
       }
     if (skinned !== rawBase) rawBase.recycle()
     synchronized(cacheLock) {
+      if (activeShipArtSet.coerceIn(1, 3) != artSet) return skinned
       authoredShipLayer1BaseCache[cacheKey]?.let { existing ->
         if (!existing.isRecycled) {
           if (skinned !== existing) skinned.recycle()
@@ -4416,7 +4516,8 @@ object RiftSpriteBaker {
   /**
    * Decodes and caches the active Ship Art Set Layer-2 rift flux harness
    * (`1`=`ship_<slug>_layer2_flux_3d`, `2`=`ship_<slug>_set2_layer2_flux_3d`, `3`=`null`) for any
-   * of the 8 ships in High Graphics mode, applying second-layer skin recoloring for Skins `1..5`.
+   * of the 8 ships in High Graphics mode without cross-set fallback, applying second-layer skin
+   * recoloring for Skins `1..5`.
    */
   fun getAuthoredShipLayer2FluxBitmap(
     shipId: Int,
@@ -4425,7 +4526,7 @@ object RiftSpriteBaker {
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val artSet = activeShipArtSet.coerceIn(1, 3)
-    if (!isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode || hubAssetContext == null) return null
+    if (artSet == 3 || !isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode || hubAssetContext == null) return null
     val slug = shipSlugForId(normalizedShip)
     val fluxResName = activeSetFluxDrawableName(slug, artSet) ?: return null
     val cacheKey = ((artSet.toLong() and 0xFL) shl 16) or ((normalizedShip.toLong() and 0xFFL) shl 8) or (effectiveTrim.toLong() and 0xFFL)
@@ -4444,6 +4545,7 @@ object RiftSpriteBaker {
         rawFlux
       }
     synchronized(cacheLock) {
+      if (activeShipArtSet.coerceIn(1, 3) != artSet) return finalFlux
       authoredShipLayer2FluxCache[cacheKey]?.let { existing ->
         if (!existing.isRecycled) {
           if (finalFlux !== existing) finalFlux.recycle()
@@ -4938,6 +5040,7 @@ object RiftSpriteBaker {
     @Suppress("UNUSED_PARAMETER") isHitFlashing: Boolean = false,
     trimStyleOverride: Int = if (isAllied) activeHullTrimStyle else 0,
   ): Bitmap {
+    val artSet = activeShipArtSet.coerceIn(1, 3)
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
     val hasAssetCtx = hubAssetContext != null
@@ -4946,11 +5049,13 @@ object RiftSpriteBaker {
       val recipeSnapshot: CustomHullVisualRecipe
       synchronized(cacheLock) {
         versionSalt = customShip9Version and 0xFFF
-        val cacheKey = (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+        val cacheKey =
+          (artSet shl 28) or (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
         trimmedShipSpriteCache[cacheKey]?.let { return it }
         recipeSnapshot = lastCustomShip9Recipe ?: RiftCodex.activeCustomShipSlot.visualRecipe
       }
-      val cacheKey = (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+      val cacheKey =
+        (artSet shl 28) or (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
       val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(10, isAllied, effectiveTrim) else null
       val resolved =
         authored
@@ -4961,6 +5066,7 @@ object RiftSpriteBaker {
           }
       if (hasAssetCtx || effectiveTrim != 0) {
         synchronized(cacheLock) {
+          if (activeShipArtSet.coerceIn(1, 3) != artSet) return resolved
           trimmedShipSpriteCache[cacheKey]?.let { return it }
           trimmedShipSpriteCache[cacheKey] = resolved
           return resolved
@@ -4969,7 +5075,7 @@ object RiftSpriteBaker {
       return resolved
     }
 
-    val cacheKey = (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+    val cacheKey = (artSet shl 28) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
     if (hasAssetCtx || effectiveTrim != 0) {
       synchronized(cacheLock) {
         trimmedShipSpriteCache[cacheKey]?.let { return it }
@@ -4984,6 +5090,7 @@ object RiftSpriteBaker {
             map[normalizedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
           }
       synchronized(cacheLock) {
+        if (activeShipArtSet.coerceIn(1, 3) != artSet) return resolved
         trimmedShipSpriteCache[cacheKey]?.let { return it }
         trimmedShipSpriteCache[cacheKey] = resolved
         return resolved

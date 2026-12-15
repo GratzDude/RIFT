@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
@@ -62,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -93,7 +94,6 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
@@ -543,6 +543,7 @@ internal fun HangarStationaryDockingVisual(
   }
   val clampedId = shipId.coerceIn(1, 10)
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val artSet = RiftSpriteBaker.activeShipArtSet
   val customRev = RiftSpriteBaker.customShip9Version
   val visualRev = RiftVisualForgeState.visualRevision
   val effectiveTrim = (trimStyleOverride ?: RiftSpriteBaker.activeHullTrimStyle).coerceIn(0, 5)
@@ -551,7 +552,7 @@ internal fun HangarStationaryDockingVisual(
       RiftSpriteBaker.getHubMenu3dAssetBitmap("HANGAR_PAD", 256).asImageBitmap()
     }
   val shipRawBmp =
-    remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
+    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev) {
       RiftSpriteBaker.getShipSprite(
         shipId = clampedId,
         isAllied = true,
@@ -623,11 +624,12 @@ private fun LiveCoreSpinning25dShipCard(
 ) {
   val clampedId = shipId.coerceIn(1, 10)
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val artSet = RiftSpriteBaker.activeShipArtSet
   val customRev = RiftSpriteBaker.customShip9Version
   val visualRev = RiftVisualForgeState.visualRevision
   val effectiveTrim = (trimStyleOverride ?: RiftSpriteBaker.activeHullTrimStyle).coerceIn(0, 5)
   val shipRawBmp =
-    remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
+    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev) {
       RiftSpriteBaker.getShipSprite(
         shipId = clampedId,
         isAllied = true,
@@ -635,7 +637,7 @@ private fun LiveCoreSpinning25dShipCard(
         trimStyleOverride = effectiveTrim,
       )
     }
-  val hullFraction = if (isCharged) 0.82f else 0.85f
+  val hullFraction = if (artSet == 3) 0.82f else if (isCharged) 0.80f else 0.82f
   val socketColors =
     remember(isCharged, isBestShip) {
       when {
@@ -1242,15 +1244,17 @@ internal fun HangarLeftRosterBay(
           10 -> activeCustomSecondaryKey
           else -> spec.bombType.ifBlank { "PHASE_DASH" }
         }
-      val pairShipBmpA =
-        remember(pairSpecA.id, pairSkinA, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+      val compareSpriteRev = RiftSpriteBaker.spriteVisualRevision
+      val compareArtSet = RiftSpriteBaker.activeShipArtSet
+      val compareCustomRev = RiftSpriteBaker.customShip9Version
+      val compareVisualRev = RiftVisualForgeState.visualRevision
+      val pairShipRawA =
+        remember(pairSpecA.id, pairSkinA, compareSpriteRev, compareArtSet, compareCustomRev, compareVisualRev) {
           RiftSpriteBaker.getShipSprite(pairSpecA.id, isAllied = true, isHitFlashing = false, trimStyleOverride = pairSkinA)
-            .asImageBitmap()
         }
-      val pairShipBmpB =
-        remember(pairSpecB.id, pairSkinB, RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version) {
+      val pairShipRawB =
+        remember(pairSpecB.id, pairSkinB, compareSpriteRev, compareArtSet, compareCustomRev, compareVisualRev) {
           RiftSpriteBaker.getShipSprite(pairSpecB.id, isAllied = true, isHitFlashing = false, trimStyleOverride = pairSkinB)
-            .asImageBitmap()
         }
       val pairPriKeyA = primaryIconKeyForSpec(pairSpecA)
       val pairPriKeyB = primaryIconKeyForSpec(pairSpecB)
@@ -1338,23 +1342,57 @@ internal fun HangarLeftRosterBay(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-          // 1. Ship Pair
+          // 1. Ship Pair (unified live set-matched framing)
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Image(
-              bitmap = pairShipBmpA,
-              contentDescription = "Compare ship A",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.size(compareIconSize),
-            )
-            Image(
-              bitmap = pairShipBmpB,
-              contentDescription = "Compare ship B",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.size(compareIconSize),
-            )
+            Canvas(
+              modifier = Modifier.size(compareIconSize).semantics { contentDescription = "Compare ship A" },
+            ) {
+              val drawSz = size.minDimension * 0.90f
+              if (drawSz <= 4f) return@Canvas
+              drawIntoCanvas { canvas ->
+                RiftPlayfieldEntityRenderer.drawShipWithShadow(
+                  canvas = canvas.nativeCanvas,
+                  bmp = pairShipRawA,
+                  cx = center.x,
+                  cy = center.y,
+                  headingRad = -(PI.toFloat() * 0.5f),
+                  drawSize = drawSz,
+                  skinStyleOverride = pairSkinA,
+                  shipId = pairSpecA.id,
+                  speedRatio = 0.55f,
+                  isAfterburner = false,
+                  isPhaseShieldActive = false,
+                  tSec = fluxOrbitRad * 0.65f,
+                  lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+                )
+              }
+            }
+            Canvas(
+              modifier = Modifier.size(compareIconSize).semantics { contentDescription = "Compare ship B" },
+            ) {
+              val drawSz = size.minDimension * 0.90f
+              if (drawSz <= 4f) return@Canvas
+              drawIntoCanvas { canvas ->
+                RiftPlayfieldEntityRenderer.drawShipWithShadow(
+                  canvas = canvas.nativeCanvas,
+                  bmp = pairShipRawB,
+                  cx = center.x,
+                  cy = center.y,
+                  headingRad = -(PI.toFloat() * 0.5f),
+                  drawSize = drawSz,
+                  skinStyleOverride = pairSkinB,
+                  shipId = pairSpecB.id,
+                  speedRatio = 0.55f,
+                  isAfterburner = false,
+                  isPhaseShieldActive = false,
+                  tSec = fluxOrbitRad * 0.65f,
+                  lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+                )
+              }
+            }
           }
           // 2. Primary Pair
           Row(
@@ -1948,16 +1986,14 @@ private fun CosmeticLiveMiniPreview(
   sizeDp: Dp = 52.dp,
 ) {
   val clampedSid = shipId.coerceIn(1, 10)
-  val shipBmp =
-    remember(
-      clampedSid,
-      RiftSpriteBaker.spriteVisualRevision,
-      RiftSpriteBaker.customShip9Version,
-      RiftVisualForgeState.visualRevision,
-    ) {
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val artSet = RiftSpriteBaker.activeShipArtSet
+  val customRev = RiftSpriteBaker.customShip9Version
+  val visualRev = RiftVisualForgeState.visualRevision
+  val shipRawBmp =
+    remember(clampedSid, item.category, spriteRev, artSet, customRev, visualRev) {
       if (item.category == "HVT_HALO") {
         RiftSpriteBaker.getShipSprite(shipId = clampedSid, isAllied = true, isHitFlashing = false, trimStyleOverride = 0)
-          .asImageBitmap()
       } else {
         null
       }
@@ -2198,16 +2234,26 @@ private fun CosmeticLiveMiniPreview(
         }
       }
 
-      if (shipBmp != null) {
-        val shipPx = (min(size.width, size.height) * 0.56f).roundToInt().coerceAtLeast(16)
-        val half = shipPx / 2
-        rotate(degrees = -35f, pivot = Offset(cx, cy)) {
-          drawImage(
-            image = shipBmp,
-            dstOffset = IntOffset(cx.roundToInt() - half, cy.roundToInt() - half),
-            dstSize = IntSize(shipPx, shipPx),
-            filterQuality = FilterQuality.High,
-          )
+      if (shipRawBmp != null) {
+        val shipPx = min(size.width, size.height) * 0.58f
+        if (shipPx > 4f) {
+          drawIntoCanvas { canvas ->
+            RiftPlayfieldEntityRenderer.drawShipWithShadow(
+              canvas = canvas.nativeCanvas,
+              bmp = shipRawBmp,
+              cx = cx,
+              cy = cy,
+              headingRad = -35f * (PI.toFloat() / 180f),
+              drawSize = shipPx,
+              skinStyleOverride = 0,
+              shipId = clampedSid,
+              speedRatio = 0.55f,
+              isAfterburner = false,
+              isPhaseShieldActive = false,
+              tSec = animPhaseRad * 0.65f,
+              lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+            )
+          }
         }
       }
     }
@@ -3169,19 +3215,39 @@ fun BuffIconPreview(buffType: Int, sizeDp: Int, accentColor: Color) {
 
 @Composable
 fun ShipSpritePreview(shipId: Int, sizeDp: Int = 32, isAllied: Boolean = true) {
+  val clampedId = shipId.coerceIn(1, 10)
   val customVer = RiftSpriteBaker.customShip9Version
-  val trimVer = RiftSpriteBaker.activeHullTrimStyle
+  val trimVer = if (isAllied) RiftSpriteBaker.activeHullTrimStyle else 0
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
-  val shipName = remember(shipId) { RiftCodex.getShipById(shipId.coerceIn(1, 10)).name }
-  val bmp =
-    remember(shipId, isAllied, customVer, trimVer, spriteRev) {
-      RiftSpriteBaker.getShipSprite(shipId.coerceIn(1, 10), isAllied = isAllied, isHitFlashing = false).asImageBitmap()
+  val artSet = RiftSpriteBaker.activeShipArtSet
+  val visualRev = RiftVisualForgeState.visualRevision
+  val shipName = remember(clampedId) { RiftCodex.getShipById(clampedId).name }
+  val shipRawBmp =
+    remember(clampedId, isAllied, customVer, trimVer, spriteRev, artSet, visualRev) {
+      RiftSpriteBaker.getShipSprite(clampedId, isAllied = isAllied, isHitFlashing = false, trimStyleOverride = trimVer)
     }
-  Image(
-    bitmap = bmp,
-    contentDescription = shipName,
-    filterQuality = FilterQuality.High,
-    modifier = Modifier.size(sizeDp.dp),
-  )
+  Canvas(
+    modifier = Modifier.size(sizeDp.dp).semantics { contentDescription = shipName },
+  ) {
+    val drawSz = size.minDimension * 0.90f
+    if (drawSz <= 4f) return@Canvas
+    drawIntoCanvas { canvas ->
+      RiftPlayfieldEntityRenderer.drawShipWithShadow(
+        canvas = canvas.nativeCanvas,
+        bmp = shipRawBmp,
+        cx = center.x,
+        cy = center.y,
+        headingRad = -(PI.toFloat() * 0.5f),
+        drawSize = drawSz,
+        skinStyleOverride = trimVer,
+        shipId = clampedId,
+        speedRatio = 0.55f,
+        isAfterburner = false,
+        isPhaseShieldActive = false,
+        tSec = 0.5f,
+        lowGraphics = RiftSpriteBaker.lowGraphicsMode,
+      )
+    }
+  }
 }
 

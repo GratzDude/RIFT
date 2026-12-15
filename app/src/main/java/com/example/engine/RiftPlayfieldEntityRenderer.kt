@@ -1350,7 +1350,6 @@ object RiftPlayfieldEntityRenderer {
     val armorBmp =
       if (useAuthoredArmorPass) {
         RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(shipId, skinStyleOverride)
-          ?: RiftSpriteBaker.getAuthoredShipArmorLayerBitmap(shipId, skinStyleOverride)
       } else {
         null
       }
@@ -1526,8 +1525,8 @@ object RiftPlayfieldEntityRenderer {
       //   2) Live Swirling Rift Core at set-matched socket (`getAuthoredShipCoreSocket(shipId)`)
       //   3) Layer 2: Skin-recolorable rift flux harness with smooth Burn / Afterburner brightening
       // - Set 3 (3-LIGHTNING RIFT CORE):
-      //   1) Calm normal-mapped `ship_<slug>_set3_3d` (baked hull lightning & Rift Core)
-      //   2) Subtle, calm non-strobing Rift Core breathing pulse (`0.42f` cruise, `0.78f` Burn) at (0.50, 0.50)
+      //   1) Calm normal-mapped `ship_<slug>_set3_3d` (baked hull lightning & Rift Core, zero extra grid/circuit overlays)
+      //   2) Subtle, calm non-strobing Rift Core breathing pulse (`0.35f` cruise, `0.68f` Burn) at (0.50, 0.50)
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
       val authoredBundle =
         RiftSpriteBaker.getShipRelightBundle(
@@ -1554,8 +1553,8 @@ object RiftPlayfieldEntityRenderer {
       )
 
       if (activeArtSet == 3) {
-        val calmBreath = 0.90f + 0.10f * sin(fxTimeSec * 1.45f)
-        val set3Alpha = (if (isAfterburner) 0.78f else 0.42f) * calmBreath * clampedAlphaScale
+        val calmBreath = 0.92f + 0.08f * sin(fxTimeSec * 1.40f)
+        val set3Alpha = (if (isAfterburner) 0.68f else 0.35f) * calmBreath * clampedAlphaScale
         RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
           canvas = canvas,
           cx = coreSocket.centerXFrac * baseW,
@@ -1713,6 +1712,7 @@ object RiftPlayfieldEntityRenderer {
     timeSec: Float,
     alphaScale: Float = 1f,
   ) {
+    if (RiftSpriteBaker.activeShipArtSet == 3) return
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (clampedAlpha <= 0.02f) return
     val fluxBmp = RiftSpriteBaker.getAuthoredShipLayer2FluxBitmap(shipId, skinStyle) ?: return

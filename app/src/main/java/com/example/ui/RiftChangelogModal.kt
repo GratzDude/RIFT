@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 329
+const val CURRENT_RIFT_BUILD_VERSION = 330
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 330,
+      versionTag = "v1.0.330 // BUILD #330",
+      releaseDate = "Dec 14, 2026",
+      headline = "Strict Ship-Set Isolation, Clean 3-Lightning Rift Core & Unified Hangar Previews",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Strict Per-Set Ship Cache & Resource Isolation: Keyed ship sprite, relight bundle, and base/flux caches strictly by the active Ship Art Set with immediate cache flushing and revision bumps so switching between 1-CHUNKY ARCADE, 2-CONTAINMENT RING, and 3-LIGHTNING RIFT CORE never bleeds sprites or overlays across sets, while Low Graphics stays strictly on procedural hulls.",
+          "Clean 3-Lightning Rift Core Cutout & Calm Core Breathing: Added automatic dark-background cutout handling and skin recoloring for Set 3 ship sprites, blocked all Layer-2 flux overlays on Set 3, and tuned Set 3 to a calm, seizure-safe Rift Core breathing pulse during cruise and Afterburner Burn.",
+          "Unified Hangar Roster, Cosmetics & Compare Previews: Updated Hangar roster cards, Compare ship pairs, Halo cosmetic previews, and compact ship emblems to track the active Ship Art Set and visual revision with unified live ship rendering and clean framing across all 8 hulls.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 329,
       versionTag = "v1.0.329 // BUILD #329",
       releaseDate = "Dec 14, 2026",
       headline = "3-Set Live Ship Art Selector (Chunky Arcade, Containment Ring & Lightning Rift Core) & Low-Graphics Procedural Fallback",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3-SET ART SELECTOR",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

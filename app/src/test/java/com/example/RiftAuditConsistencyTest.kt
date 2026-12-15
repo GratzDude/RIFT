@@ -10755,4 +10755,158 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build330_strictShipSetIsolation_cleanSet3Core_andVersionLockstep() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#330)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 330",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 330,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #328", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 328 })
+    assertTrue("Changelog must preserve Build #329", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 329 })
+    assertTrue("Changelog must preserve Build #330", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 330 })
+    assertEquals(
+      "Build #329 badgeLabel must be updated to 3-SET ART SELECTOR",
+      "3-SET ART SELECTOR",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 329 }.badgeLabel,
+    )
+
+    // 2. Switching activeShipArtSet across 1, 2, 3 flushes caches, bumps spriteVisualRevision, isolates Set 3 flux, and respects Low Graphics procedural fallback
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevArtSet = RiftSpriteBaker.activeShipArtSet
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    val allHullIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+    val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val testCanvas = android.graphics.Canvas(canvasBmp)
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      // Set 1 -> Set 2 -> Set 3 switching & revision bump checks
+      RiftSpriteBaker.activeShipArtSet = 1
+      assertEquals("Set 1 activeShipArtSet must equal 1", 1, RiftSpriteBaker.activeShipArtSet)
+      val set1PulsarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+      assertTrue("Set 1 Pulsar socket must stay in ~20% band", set1PulsarSocket.radiusFrac in 0.115f..0.130f)
+
+      val revBeforeSet2 = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.activeShipArtSet = 2
+      assertEquals("Set 2 activeShipArtSet must equal 2", 2, RiftSpriteBaker.activeShipArtSet)
+      assertTrue("Switching to Set 2 must bump spriteVisualRevision", RiftSpriteBaker.spriteVisualRevision > revBeforeSet2)
+      val set2Socket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+      assertEquals("Set 2 socket centerX must be 0.500f", 0.500f, set2Socket.centerXFrac, 0.001f)
+      assertEquals("Set 2 socket centerY must be 0.500f", 0.500f, set2Socket.centerYFrac, 0.001f)
+      assertEquals("Set 2 socket radius must be 0.215f", 0.215f, set2Socket.radiusFrac, 0.001f)
+
+      val revBeforeSet3 = RiftSpriteBaker.spriteVisualRevision
+      RiftSpriteBaker.activeShipArtSet = 3
+      assertEquals("Set 3 activeShipArtSet must equal 3", 3, RiftSpriteBaker.activeShipArtSet)
+      assertTrue("Switching to Set 3 must bump spriteVisualRevision", RiftSpriteBaker.spriteVisualRevision > revBeforeSet3)
+      val set3Socket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+      assertEquals("Set 3 socket centerX must be 0.500f", 0.500f, set3Socket.centerXFrac, 0.001f)
+      assertEquals("Set 3 socket centerY must be 0.500f", 0.500f, set3Socket.centerYFrac, 0.001f)
+      assertEquals("Set 3 socket radius must be 0.145f", 0.145f, set3Socket.radiusFrac, 0.001f)
+
+      // Set 3 must never return a Layer 2 flux bitmap on any hull or skin
+      for (hullId in allHullIds) {
+        assertNull(
+          "Set 3 must return null for Layer 2 flux on hull #$hullId",
+          RiftSpriteBaker.getAuthoredShipLayer2FluxBitmap(hullId, trimStyleOverride = 0),
+        )
+        assertNull(
+          "Set 3 must return null for Layer 2 flux on skinned hull #$hullId",
+          RiftSpriteBaker.getAuthoredShipLayer2FluxBitmap(hullId, trimStyleOverride = 2),
+        )
+      }
+
+      // Calm dark-background cutout helper strips opaque black exterior while preserving bright center & transparent sprites
+      val opaqueBgBmp = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888)
+      opaqueBgBmp.eraseColor(android.graphics.Color.BLACK)
+      for (y in 10..21) {
+        for (x in 10..21) {
+          opaqueBgBmp.setPixel(x, y, android.graphics.Color.CYAN)
+        }
+      }
+      val cutOut = RiftSpriteBaker.stripOuterDarkBackgroundIfOpaque(opaqueBgBmp)
+      try {
+        assertEquals("Opaque black corner must be stripped to alpha 0", 0, (cutOut.getPixel(0, 0) ushr 24) and 0xFF)
+        assertEquals("Bright hull center must remain opaque", 255, (cutOut.getPixel(16, 16) ushr 24) and 0xFF)
+      } finally {
+        if (cutOut !== opaqueBgBmp) cutOut.recycle()
+        opaqueBgBmp.recycle()
+      }
+
+      // Zero-exception rendering across Sets 1, 2, 3 in both cruise and Afterburner Burn
+      for (artSet in intArrayOf(1, 2, 3)) {
+        RiftSpriteBaker.activeShipArtSet = artSet
+        val bmp = RiftSpriteBaker.getShipSprite(shipId = 1, isAllied = true, trimStyleOverride = 0)
+        for (burn in listOf(false, true)) {
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = testCanvas,
+            bmp = bmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = 0.45f,
+            drawSize = 180f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = 0,
+            shipId = 1,
+            speedRatio = if (burn) 1.0f else 0.4f,
+            isAfterburner = burn,
+            isPhaseShieldActive = false,
+            tSec = 2.15f,
+            lowGraphics = false,
+          )
+        }
+      }
+
+      // Low Graphics mode must keep procedural fallback active across all 3 ship art sets
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      for (artSet in intArrayOf(1, 2, 3)) {
+        RiftSpriteBaker.activeShipArtSet = artSet
+        for (hullId in allHullIds) {
+          assertFalse(
+            "Low Graphics must disable hasTwoLayerShipAssets on hull #$hullId in Set $artSet",
+            RiftSpriteBaker.hasTwoLayerShipAssets(hullId),
+          )
+          assertFalse(
+            "Low Graphics must disable hasAuthoredShipAssets on hull #$hullId in Set $artSet",
+            RiftSpriteBaker.hasAuthoredShipAssets(hullId),
+          )
+          assertNull(
+            "Low Graphics must return null authored base bitmap on hull #$hullId in Set $artSet",
+            RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(hullId, trimStyleOverride = 0),
+          )
+        }
+      }
+    } finally {
+      canvasBmp.recycle()
+      RiftSpriteBaker.activeShipArtSet = prevArtSet
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
