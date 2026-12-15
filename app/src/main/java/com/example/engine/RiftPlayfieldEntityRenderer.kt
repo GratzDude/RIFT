@@ -274,7 +274,6 @@ object RiftPlayfieldEntityRenderer {
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
       xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
-  private val shipBevelDepthPaintIndices = intArrayOf(0, 1, 3, 5, 6, 7)
   private val AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
 
   private val stasisContainmentShaderPool: Array<Any?> =
@@ -1477,38 +1476,23 @@ object RiftPlayfieldEntityRenderer {
       } else {
         0f
       }
-    if (!isCloaked && !lowGraphics && (hasAuthoredArmorLayer || applySpherical3dVolume)) {
-      // Sculpted 2.5D/3D beveled chassis thickness stack (active even at rest for Pulsar so armor reads
-      // with tangible 3D depth at every spin/tilt angle; zero per-frame allocations)
+    if (!isCloaked && !lowGraphics && !hasAuthoredArmorLayer && applySpherical3dVolume) {
+      // Sculpted 2.5D beveled thickness stack strictly for tilted procedural hulls (never applied to
+      // authored Set 1/Set 2/Set 3 sprites so authored hulls stay single-pass and never appear doubled)
       val cosHeading = cos(headingRad)
       val sinHeading = sin(headingRad)
       val alphaNorm = alphaInt.coerceIn(0, 255) / 255f
-      if (hasAuthoredArmorLayer) {
-        val extrudeDx = (-2.8f - sinRoll * 11f - sinScreenPitch * cosHeading * 5f) * depthScale
-        val extrudeDy = (3.4f - sinScreenPitch * 13f + effectiveClimb * 6f - sinRoll * sinHeading * 5f) * depthScale
-        for (step in 0 until 6) {
-          val frac = (6 - step) / 6f
-          val rimPaint = shipExtrudeRimPaints[shipBevelDepthPaintIndices[step]]
-          val stepAlpha =
-            (alphaNorm * (174f + 68f * tiltMag) * (0.74f + 0.045f * step)).roundToInt().coerceIn(0, 242)
-          rimPaint.alpha = stepAlpha
-          shipExtrudeMatrix.set(shipMatrix)
-          shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
-          canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
-        }
-      } else {
-        val extrudeDx = (-sinRoll * 14f - sinScreenPitch * cosHeading * 9f) * depthScale
-        val extrudeDy = (-sinScreenPitch * 16f + effectiveClimb * 8f - sinRoll * sinHeading * 8f) * depthScale
-        for (step in 0 until 8) {
-          val frac = (8 - step) * 0.125f
-          val rimPaint = shipExtrudeRimPaints[step]
-          val stepAlpha =
-            (alphaNorm * (162f + 86f * tiltMag) * (0.72f + 0.04f * step)).roundToInt().coerceIn(0, 245)
-          rimPaint.alpha = stepAlpha
-          shipExtrudeMatrix.set(shipMatrix)
-          shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
-          canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
-        }
+      val extrudeDx = (-sinRoll * 14f - sinScreenPitch * cosHeading * 9f) * depthScale
+      val extrudeDy = (-sinScreenPitch * 16f + effectiveClimb * 8f - sinRoll * sinHeading * 8f) * depthScale
+      for (step in 0 until 8) {
+        val frac = (8 - step) * 0.125f
+        val rimPaint = shipExtrudeRimPaints[step]
+        val stepAlpha =
+          (alphaNorm * (162f + 86f * tiltMag) * (0.72f + 0.04f * step)).roundToInt().coerceIn(0, 245)
+        rimPaint.alpha = stepAlpha
+        shipExtrudeMatrix.set(shipMatrix)
+        shipExtrudeMatrix.postTranslate(extrudeDx * frac, extrudeDy * frac)
+        canvas.drawBitmap(baseHullBmp, shipExtrudeMatrix, rimPaint)
       }
     }
 

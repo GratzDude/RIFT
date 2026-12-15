@@ -242,14 +242,14 @@ data class AuthoredCoreSocket(
 
 object RiftSpriteBaker {
   private val ALL_AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
-  private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.530f, 0.500f, 0.122f) // slightly forward-of-center
-  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.615f, 0.500f, 0.120f) // forward near prow
-  private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.405f, 0.500f, 0.126f) // aft-of-center
-  private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.365f, 0.500f, 0.118f) // aft-seated
-  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.445f, 0.500f, 0.124f) // central-stern
-  private val MANTA_CORE_SOCKET = AuthoredCoreSocket(0.455f, 0.640f, 0.122f) // lower-mid offset
-  private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.605f, 0.500f, 0.120f) // forward-between-prongs
-  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.410f, 0.500f, 0.126f) // aft-of-center
+  private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.118f) // centered hammerhead core
+  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.370f, 0.500f, 0.118f) // aft-center dreadnought core
+  private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.355f, 0.500f, 0.118f) // aft-center crescent core
+  private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.370f, 0.500f, 0.118f) // aft-center tri-wing core
+  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.415f, 0.660f, 0.122f) // lower-mid offset broadwing core
+  private val MANTA_CORE_SOCKET = AuthoredCoreSocket(0.395f, 0.500f, 0.128f) // aft-center manta core
+  private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.355f, 0.500f, 0.122f) // aft-center circular hull core
+  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.400f, 0.500f, 0.124f) // aft-center rift frame core
   private val SET2_CONTAINMENT_RING_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.215f)
   private val SET3_LIGHTNING_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.145f)
   private val DEFAULT_PULSAR_CORE_SOCKET = PULSAR_CORE_SOCKET
@@ -4479,9 +4479,9 @@ object RiftSpriteBaker {
                 fallbackSocket
               } else {
                 AuthoredCoreSocket(
-                  centerXFrac = detected.centerXFrac,
-                  centerYFrac = detected.centerYFrac,
-                  radiusFrac = detected.radiusFrac.coerceIn(0.09f, 0.15f),
+                  centerXFrac = detected.centerXFrac.coerceIn(0.32f, 0.68f),
+                  centerYFrac = detected.centerYFrac.coerceIn(0.32f, 0.68f),
+                  radiusFrac = detected.radiusFrac.coerceIn(0.095f, 0.140f),
                 )
               }
             synchronized(cacheLock) {
@@ -4514,10 +4514,42 @@ object RiftSpriteBaker {
   }
 
   /**
+   * Verifies that a Layer-2 flux overlay aligns strictly within its Layer-1 base hull silhouette
+   * (rejecting mismatched or doubled ship overlays whose visible pixels spill outside the base hull).
+   */
+  internal fun isFluxOverlayAlignedWithBaseHull(
+    baseHull: Bitmap,
+    fluxOverlay: Bitmap,
+  ): Boolean {
+    val w = min(baseHull.width, fluxOverlay.width)
+    val h = min(baseHull.height, fluxOverlay.height)
+    if (w < 16 || h < 16 || baseHull.isRecycled || fluxOverlay.isRecycled) return false
+    val total = w * h
+    val basePx = IntArray(total)
+    val fluxPx = IntArray(total)
+    baseHull.getPixels(basePx, 0, w, 0, 0, w, h)
+    fluxOverlay.getPixels(fluxPx, 0, w, 0, 0, w, h)
+    var visibleFluxCount = 0
+    var outsideBaseCount = 0
+    for (i in 0 until total) {
+      val fa = (fluxPx[i] ushr 24) and 0xFF
+      if (fa < 40) continue
+      visibleFluxCount++
+      val ba = (basePx[i] ushr 24) and 0xFF
+      if (ba < 48) {
+        outsideBaseCount++
+      }
+    }
+    if (visibleFluxCount < 32) return false
+    val outsideRatio = outsideBaseCount.toFloat() / visibleFluxCount.toFloat()
+    return outsideRatio <= 0.06f
+  }
+
+  /**
    * Decodes and caches the active Ship Art Set Layer-2 rift flux harness
    * (`1`=`ship_<slug>_layer2_flux_3d`, `2`=`ship_<slug>_set2_layer2_flux_3d`, `3`=`null`) for any
-   * of the 8 ships in High Graphics mode without cross-set fallback, applying second-layer skin
-   * recoloring for Skins `1..5`.
+   * of the 8 ships in High Graphics mode without cross-set fallback, rejecting silhouette-mismatched
+   * Set 1 overlays so different hulls never stack, and applying second-layer skin recoloring for Skins `1..5`.
    */
   fun getAuthoredShipLayer2FluxBitmap(
     shipId: Int,
@@ -4536,6 +4568,13 @@ object RiftSpriteBaker {
       }
     }
     val rawFlux = tryDecodeAuthoredDrawable(listOf(fluxResName), 256) ?: return null
+    if (artSet == 1) {
+      val baseHull = getAuthoredShipLayer1BaseBitmap(normalizedShip, trimStyleOverride = 0)
+      if (baseHull == null || !isFluxOverlayAlignedWithBaseHull(baseHull, rawFlux)) {
+        rawFlux.recycle()
+        return null
+      }
+    }
     val finalFlux =
       if (effectiveTrim in 1..5) {
         val tinted = applyAuthoredShipFluxSkinTint(rawFlux, effectiveTrim)
@@ -4632,7 +4671,7 @@ object RiftSpriteBaker {
           }
         }
       }
-      if (seedIdx < 0) return fallbackSocket
+      if (seedIdx < 0) break
 
       var head = 0
       var tail = 0
@@ -4695,6 +4734,109 @@ object RiftSpriteBaker {
         )
       }
     }
+
+    // Pass 2: For chunky arcade hulls whose Rift Core socket is painted solid abyss-black inside an
+    // opaque armor collar (rather than alpha-cutout), locate the largest interior dark-void cavity.
+    fun isDarkVoidPixel(argb: Int): Boolean {
+      val a = (argb ushr 24) and 0xFF
+      if (a < 200) return false
+      val r = (argb ushr 16) and 0xFF
+      val g = (argb ushr 8) and 0xFF
+      val b = argb and 0xFF
+      return max(r, max(g, b)) <= 18
+    }
+
+    visited.fill(false)
+    val darkMinX = (w * 0.25f).toInt().coerceIn(1, w - 2)
+    val darkMaxX = (w * 0.75f).toInt().coerceIn(darkMinX, w - 2)
+    val darkMinY = (h * 0.25f).toInt().coerceIn(1, h - 2)
+    val darkMaxY = (h * 0.75f).toInt().coerceIn(darkMinY, h - 2)
+    var bestCount = 0
+    var bestSumX = 0L
+    var bestSumY = 0L
+
+    for (y in darkMinY..darkMaxY) {
+      val rowOff = y * w
+      for (x in darkMinX..darkMaxX) {
+        val startIdx = rowOff + x
+        if (visited[startIdx] || !isDarkVoidPixel(pixels[startIdx])) continue
+        var head = 0
+        var tail = 0
+        visited[startIdx] = true
+        queue[tail++] = startIdx
+        var touchesExterior = false
+        var count = 0
+        var sumX = 0L
+        var sumY = 0L
+
+        while (head < tail) {
+          val cur = queue[head++]
+          val cx = cur % w
+          val cy = cur / w
+          if (cx == 0 || cx == w - 1 || cy == 0 || cy == h - 1) {
+            touchesExterior = true
+          }
+          count++
+          sumX += cx.toLong()
+          sumY += cy.toLong()
+
+          if (cx > 0) {
+            val n = cur - 1
+            if (((pixels[n] ushr 24) and 0xFF) < 32) {
+              touchesExterior = true
+            } else if (!visited[n] && isDarkVoidPixel(pixels[n])) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cx < w - 1) {
+            val n = cur + 1
+            if (((pixels[n] ushr 24) and 0xFF) < 32) {
+              touchesExterior = true
+            } else if (!visited[n] && isDarkVoidPixel(pixels[n])) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cy > 0) {
+            val n = cur - w
+            if (((pixels[n] ushr 24) and 0xFF) < 32) {
+              touchesExterior = true
+            } else if (!visited[n] && isDarkVoidPixel(pixels[n])) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cy < h - 1) {
+            val n = cur + w
+            if (((pixels[n] ushr 24) and 0xFF) < 32) {
+              touchesExterior = true
+            } else if (!visited[n] && isDarkVoidPixel(pixels[n])) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+        }
+
+        if (!touchesExterior && count > bestCount) {
+          bestCount = count
+          bestSumX = sumX
+          bestSumY = sumY
+        }
+      }
+    }
+
+    if (bestCount >= 48) {
+      val meanXFrac = (bestSumX.toFloat() / bestCount.toFloat()) / w.toFloat()
+      val meanYFrac = (bestSumY.toFloat() / bestCount.toFloat()) / h.toFloat()
+      val equivRadiusFrac = (kotlin.math.sqrt(bestCount.toFloat() / PI.toFloat()) / w.toFloat()).coerceIn(0.095f, 0.140f)
+      return AuthoredCoreSocket(
+        centerXFrac = meanXFrac.coerceIn(0.32f, 0.68f),
+        centerYFrac = meanYFrac.coerceIn(0.32f, 0.68f),
+        radiusFrac = equivRadiusFrac,
+      )
+    }
+    return fallbackSocket
   }
 
   /**

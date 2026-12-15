@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 330
+const val CURRENT_RIFT_BUILD_VERSION = 331
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 331,
+      versionTag = "v1.0.331 // BUILD #331",
+      releaseDate = "Dec 14, 2026",
+      headline = "Clean Non-Stacked Ship Hulls, Set 3 Ship Mapping & Centered Rift Core Sockets",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Single-Pass Authored Hull Rendering (Zero Stacking): Removed the multi-step silhouette extrusion loop from authored ship sets and added hull-alignment verification on Set 1 flux overlays so 1-CHUNKY ARCADE, 2-CONTAINMENT RING, and 3-LIGHTNING RIFT CORE hulls render crisply without doubled silhouettes or mismatched overlay ships.",
+          "Centered Set 1 Rift Core Sockets: Upgraded core socket detection to locate each hull's interior dark core opening and calibrated all 8 Set 1 default socket centers so the swirling Rift Core sits cleanly inside every ship's core bay across Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame.",
+          "Strict Set 3 Mapping & Calm Core Breathing: Locked 3-LIGHTNING RIFT CORE to strict per-ship asset mapping with zero Layer-2 flux overlays, calm seizure-safe core breathing during cruise and Burn, and procedural hulls preserved exclusively for Low Graphics mode.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 330,
       versionTag = "v1.0.330 // BUILD #330",
       releaseDate = "Dec 14, 2026",
       headline = "Strict Ship-Set Isolation, Clean 3-Lightning Rift Core & Unified Hangar Previews",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STRICT SET ISOLATION",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

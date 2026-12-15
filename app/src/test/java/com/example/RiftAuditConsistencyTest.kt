@@ -10653,34 +10653,40 @@ class RiftAuditConsistencyTest {
       com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 327 }.badgeLabel,
     )
 
-    // 2. Per-ship ~20% containment core socket coordinates, radius range, and zero-allocation singleton identity
+    // 2. Per-ship ~20% containment core socket coordinates, radius range, and zero-allocation singleton identity (Set 1)
+    val prevArtSetForSockets = RiftSpriteBaker.activeShipArtSet
     val allHullIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
-    for (shipId in allHullIds) {
-      val s1 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
-      val s2 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
-      assertTrue("Hull #$shipId socket lookup must return pre-allocated singleton (zero per-frame allocation)", s1 === s2)
-      assertTrue("Hull #$shipId radiusFrac must stay in ~20% socket band [0.115f, 0.130f], got ${s1.radiusFrac}", s1.radiusFrac in 0.115f..0.130f)
-      assertTrue("Hull #$shipId centerXFrac must stay within [0.28f, 0.72f], got ${s1.centerXFrac}", s1.centerXFrac in 0.28f..0.72f)
-      assertTrue("Hull #$shipId centerYFrac must stay within [0.28f, 0.72f], got ${s1.centerYFrac}", s1.centerYFrac in 0.28f..0.72f)
+    try {
+      RiftSpriteBaker.activeShipArtSet = 1
+      for (shipId in allHullIds) {
+        val s1 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+        val s2 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+        assertTrue("Hull #$shipId socket lookup must return cached singleton (zero per-frame allocation)", s1 === s2)
+        assertTrue("Hull #$shipId radiusFrac must stay in calibrated Set 1 socket band [0.095f, 0.140f], got ${s1.radiusFrac}", s1.radiusFrac in 0.095f..0.140f)
+        assertTrue("Hull #$shipId centerXFrac must stay within [0.32f, 0.68f], got ${s1.centerXFrac}", s1.centerXFrac in 0.32f..0.68f)
+        assertTrue("Hull #$shipId centerYFrac must stay within [0.32f, 0.68f], got ${s1.centerYFrac}", s1.centerYFrac in 0.32f..0.68f)
+      }
+
+      val pulsarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+      val quasarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(4)
+      val orionSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(5)
+      val umbraSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(6)
+      val solarisSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(7)
+      val mantaSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(8)
+      val eclipseSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(9)
+      val riftFrameSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(10)
+
+      assertTrue("Pulsar (1) core must sit near center (${pulsarSocket.centerXFrac}, ${pulsarSocket.centerYFrac})", pulsarSocket.centerXFrac in 0.44f..0.56f && pulsarSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Quasar (4) core must sit inside hull core bay (${quasarSocket.centerXFrac}, ${quasarSocket.centerYFrac})", quasarSocket.centerXFrac in 0.32f..0.46f && quasarSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Orion (5) core must sit inside aft-center core bay (${orionSocket.centerXFrac}, ${orionSocket.centerYFrac})", orionSocket.centerXFrac in 0.32f..0.46f && orionSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Umbra (6) core must sit inside aft-center core bay (${umbraSocket.centerXFrac}, ${umbraSocket.centerYFrac})", umbraSocket.centerXFrac in 0.32f..0.46f && umbraSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Solaris (7) core must sit at lower-mid opening (${solarisSocket.centerXFrac}, ${solarisSocket.centerYFrac})", solarisSocket.centerXFrac in 0.34f..0.52f && solarisSocket.centerYFrac > 0.58f)
+      assertTrue("Manta (8) core must sit inside central-aft bay (${mantaSocket.centerXFrac}, ${mantaSocket.centerYFrac})", mantaSocket.centerXFrac in 0.32f..0.48f && mantaSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Eclipse (9) core must sit inside central-aft bay (${eclipseSocket.centerXFrac}, ${eclipseSocket.centerYFrac})", eclipseSocket.centerXFrac in 0.32f..0.46f && eclipseSocket.centerYFrac in 0.44f..0.56f)
+      assertTrue("Rift Frame (10) core must sit inside aft-center core bay (${riftFrameSocket.centerXFrac}, ${riftFrameSocket.centerYFrac})", riftFrameSocket.centerXFrac in 0.32f..0.48f && riftFrameSocket.centerYFrac in 0.44f..0.56f)
+    } finally {
+      RiftSpriteBaker.activeShipArtSet = prevArtSetForSockets
     }
-
-    val pulsarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
-    val quasarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(4)
-    val orionSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(5)
-    val umbraSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(6)
-    val solarisSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(7)
-    val mantaSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(8)
-    val eclipseSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(9)
-    val riftFrameSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(10)
-
-    assertTrue("Pulsar (1) core must sit slightly forward-of-center (${pulsarSocket.centerXFrac})", pulsarSocket.centerXFrac in 0.51f..0.57f && pulsarSocket.centerYFrac == 0.50f)
-    assertTrue("Quasar (4) core must sit forward near prow (${quasarSocket.centerXFrac})", quasarSocket.centerXFrac > 0.58f && quasarSocket.centerYFrac == 0.50f)
-    assertTrue("Orion (5) core must sit aft-of-center (${orionSocket.centerXFrac})", orionSocket.centerXFrac < 0.46f && orionSocket.centerYFrac == 0.50f)
-    assertTrue("Umbra (6) core must sit aft-seated (${umbraSocket.centerXFrac})", umbraSocket.centerXFrac < 0.42f && umbraSocket.centerYFrac == 0.50f)
-    assertTrue("Solaris (7) core must sit central-stern (${solarisSocket.centerXFrac})", solarisSocket.centerXFrac in 0.42f..0.48f && solarisSocket.centerYFrac == 0.50f)
-    assertTrue("Manta (8) core must sit at lower-mid offset (${mantaSocket.centerYFrac})", mantaSocket.centerYFrac > 0.58f)
-    assertTrue("Eclipse (9) core must sit forward-between-prongs (${eclipseSocket.centerXFrac})", eclipseSocket.centerXFrac > 0.56f && eclipseSocket.centerYFrac == 0.50f)
-    assertTrue("Rift Frame (10) core must sit aft-of-center (${riftFrameSocket.centerXFrac})", riftFrameSocket.centerXFrac < 0.46f && riftFrameSocket.centerYFrac == 0.50f)
 
     // 3. Zero-exception Layer 1 + Layer 2 (cruise & Afterburner) + live core vortex & distinct Void/Kinetic/Stasis dynamic rift rendering
     val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
@@ -10809,7 +10815,7 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.activeShipArtSet = 1
       assertEquals("Set 1 activeShipArtSet must equal 1", 1, RiftSpriteBaker.activeShipArtSet)
       val set1PulsarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
-      assertTrue("Set 1 Pulsar socket must stay in ~20% band", set1PulsarSocket.radiusFrac in 0.115f..0.130f)
+      assertTrue("Set 1 Pulsar socket must stay in calibrated Set 1 band", set1PulsarSocket.radiusFrac in 0.095f..0.140f)
 
       val revBeforeSet2 = RiftSpriteBaker.spriteVisualRevision
       RiftSpriteBaker.activeShipArtSet = 2
@@ -10909,4 +10915,187 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build331_nonStackingAuthoredHulls_set3Mapping_andCoreSocketCentering() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#331)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 331",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 331,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #330 badgeLabel must be updated to STRICT SET ISOLATION",
+      "STRICT SET ISOLATION",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 330 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #329", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 329 })
+    assertTrue("Changelog must preserve Build #330", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 330 })
+    assertTrue("Changelog must preserve Build #331", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 331 })
+
+    // 2. Strict per-ship slug mapping across all 8 cosmic hulls (verifying Manta = 8 and Umbra = 6)
+    assertEquals("shipSlugForId(1) must map to pulsar", "pulsar", RiftSpriteBaker.shipSlugForId(1))
+    assertEquals("shipSlugForId(4) must map to quasar", "quasar", RiftSpriteBaker.shipSlugForId(4))
+    assertEquals("shipSlugForId(5) must map to orion", "orion", RiftSpriteBaker.shipSlugForId(5))
+    assertEquals("shipSlugForId(6) must map to umbra", "umbra", RiftSpriteBaker.shipSlugForId(6))
+    assertEquals("shipSlugForId(7) must map to solaris", "solaris", RiftSpriteBaker.shipSlugForId(7))
+    assertEquals("shipSlugForId(8) must map to manta", "manta", RiftSpriteBaker.shipSlugForId(8))
+    assertEquals("shipSlugForId(9) must map to eclipse", "eclipse", RiftSpriteBaker.shipSlugForId(9))
+    assertEquals("shipSlugForId(10) must map to rift_frame", "rift_frame", RiftSpriteBaker.shipSlugForId(10))
+
+    // 3. Flux alignment guard rejects mismatched-silhouette overlays and accepts aligned interior overlays
+    val baseBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    val alignedFlux = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    val mismatchedFlux = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      for (y in 16..47) {
+        for (x in 16..47) {
+          baseBmp.setPixel(x, y, android.graphics.Color.rgb(180, 190, 210))
+        }
+      }
+      for (y in 24..39) {
+        for (x in 24..39) {
+          alignedFlux.setPixel(x, y, android.graphics.Color.CYAN)
+        }
+      }
+      for (y in 4..20) {
+        for (x in 4..20) {
+          mismatchedFlux.setPixel(x, y, android.graphics.Color.GREEN)
+        }
+      }
+      assertTrue(
+        "Aligned interior flux overlay must pass alignment guard",
+        RiftSpriteBaker.isFluxOverlayAlignedWithBaseHull(baseBmp, alignedFlux),
+      )
+      assertFalse(
+        "Mismatched-silhouette flux overlay must be rejected to prevent stacked double hulls",
+        RiftSpriteBaker.isFluxOverlayAlignedWithBaseHull(baseBmp, mismatchedFlux),
+      )
+
+      // 4. Pass 2 solid-black interior core cavity detection inside an opaque hull bitmap
+      val darkBayHull = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+      try {
+        for (y in 14..85) {
+          for (x in 14..85) {
+            darkBayHull.setPixel(x, y, android.graphics.Color.rgb(210, 140, 70))
+          }
+        }
+        val bayCx = 40f
+        val bayCy = 62f
+        val bayR = 11f
+        for (y in 0 until 100) {
+          for (x in 0 until 100) {
+            val dx = x - bayCx
+            val dy = y - bayCy
+            if (dx * dx + dy * dy <= bayR * bayR) {
+              darkBayHull.setPixel(x, y, android.graphics.Color.rgb(4, 4, 6))
+            }
+          }
+        }
+        val detected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(darkBayHull)
+        assertTrue("Dark interior bay must be detected", detected != null)
+        assertTrue(
+          "Detected centerXFrac (${detected!!.centerXFrac}) must center near 0.40f",
+          detected.centerXFrac in 0.36f..0.44f,
+        )
+        assertTrue(
+          "Detected centerYFrac (${detected.centerYFrac}) must center near 0.62f",
+          detected.centerYFrac in 0.58f..0.66f,
+        )
+        assertTrue(
+          "Detected radiusFrac (${detected.radiusFrac}) must clamp inside [0.095f, 0.140f]",
+          detected.radiusFrac in 0.095f..0.140f,
+        )
+      } finally {
+        darkBayHull.recycle()
+      }
+    } finally {
+      baseBmp.recycle()
+      alignedFlux.recycle()
+      mismatchedFlux.recycle()
+    }
+
+    // 5. Set 1/2/3 non-stacking rendering, Set 3 null flux, and Low Graphics procedural fallback
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevArtSet = RiftSpriteBaker.activeShipArtSet
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    val allHullIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+    val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val testCanvas = android.graphics.Canvas(canvasBmp)
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      for (artSet in intArrayOf(1, 2, 3)) {
+        RiftSpriteBaker.activeShipArtSet = artSet
+        for (hullId in allHullIds) {
+          val sprite = RiftSpriteBaker.getShipSprite(shipId = hullId, isAllied = true, trimStyleOverride = 0)
+          if (artSet == 3) {
+            assertNull(
+              "Set 3 must never return Layer 2 flux bitmap on hull #$hullId",
+              RiftSpriteBaker.getAuthoredShipLayer2FluxBitmap(hullId, trimStyleOverride = 0),
+            )
+          }
+          for (burn in listOf(false, true)) {
+            com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+              canvas = testCanvas,
+              bmp = sprite,
+              cx = 128f,
+              cy = 128f,
+              headingRad = 0.25f * hullId,
+              drawSize = 180f,
+              alphaInt = 255,
+              isCloaked = false,
+              skinStyleOverride = 0,
+              shipId = hullId,
+              speedRatio = if (burn) 1.0f else 0.3f,
+              isAfterburner = burn,
+              isPhaseShieldActive = false,
+              tSec = 4.1f,
+              lowGraphics = false,
+            )
+          }
+        }
+      }
+
+      // Low Graphics keeps procedural fallback across all 3 ship art sets
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      for (artSet in intArrayOf(1, 2, 3)) {
+        RiftSpriteBaker.activeShipArtSet = artSet
+        for (hullId in allHullIds) {
+          assertFalse(
+            "Low Graphics must force procedural fallback on hull #$hullId in Set $artSet",
+            RiftSpriteBaker.hasAuthoredShipAssets(hullId),
+          )
+        }
+      }
+    } finally {
+      canvasBmp.recycle()
+      RiftSpriteBaker.activeShipArtSet = prevArtSet
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
+
