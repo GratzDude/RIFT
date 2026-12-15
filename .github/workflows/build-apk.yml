@@ -378,6 +378,7 @@ jobs:
                       print(f"Moved loose [{tag}] {entry} -> {out_path}")
 
           ALLOWED_NODPI_SHIP_SPRITES = {
+              # Set 1 — 1-CHUNKY ARCADE (24 files)
               "ship_pulsar_layer1_base_3d.webp",
               "ship_pulsar_layer2_flux_3d.webp",
               "ship_pulsar_3d.webp",
@@ -402,6 +403,40 @@ jobs:
               "ship_rift_frame_layer1_base_3d.webp",
               "ship_rift_frame_layer2_flux_3d.webp",
               "ship_rift_frame_3d.webp",
+              # Set 2 — 2-CONTAINMENT RING (24 files)
+              "ship_pulsar_set2_layer1_base_3d.webp",
+              "ship_pulsar_set2_layer2_flux_3d.webp",
+              "ship_pulsar_set2_3d.webp",
+              "ship_quasar_set2_layer1_base_3d.webp",
+              "ship_quasar_set2_layer2_flux_3d.webp",
+              "ship_quasar_set2_3d.webp",
+              "ship_orion_set2_layer1_base_3d.webp",
+              "ship_orion_set2_layer2_flux_3d.webp",
+              "ship_orion_set2_3d.webp",
+              "ship_umbra_set2_layer1_base_3d.webp",
+              "ship_umbra_set2_layer2_flux_3d.webp",
+              "ship_umbra_set2_3d.webp",
+              "ship_solaris_set2_layer1_base_3d.webp",
+              "ship_solaris_set2_layer2_flux_3d.webp",
+              "ship_solaris_set2_3d.webp",
+              "ship_manta_set2_layer1_base_3d.webp",
+              "ship_manta_set2_layer2_flux_3d.webp",
+              "ship_manta_set2_3d.webp",
+              "ship_eclipse_set2_layer1_base_3d.webp",
+              "ship_eclipse_set2_layer2_flux_3d.webp",
+              "ship_eclipse_set2_3d.webp",
+              "ship_rift_frame_set2_layer1_base_3d.webp",
+              "ship_rift_frame_set2_layer2_flux_3d.webp",
+              "ship_rift_frame_set2_3d.webp",
+              # Set 3 — 3-LIGHTNING RIFT CORE (8 files)
+              "ship_pulsar_set3_3d.webp",
+              "ship_quasar_set3_3d.webp",
+              "ship_orion_set3_3d.webp",
+              "ship_umbra_set3_3d.webp",
+              "ship_solaris_set3_3d.webp",
+              "ship_manta_set3_3d.webp",
+              "ship_eclipse_set3_3d.webp",
+              "ship_rift_frame_set3_3d.webp",
           }
           stale_dpi_ships = []
           res_root = pathlib.Path("app/src/main/res")

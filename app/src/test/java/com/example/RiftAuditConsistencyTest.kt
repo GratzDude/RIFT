@@ -10616,4 +10616,143 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build328_perShipCoreSockets_andVersionLockstep() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#328)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 328",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 328,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #327", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 327 })
+    assertTrue("Changelog must preserve Build #328", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 328 })
+    assertEquals(
+      "Build #327 badgeLabel must be updated to DISTINCT RIFTS & CORE",
+      "DISTINCT RIFTS & CORE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 327 }.badgeLabel,
+    )
+
+    // 2. Per-ship ~20% containment core socket coordinates, radius range, and zero-allocation singleton identity
+    val allHullIds = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+    for (shipId in allHullIds) {
+      val s1 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+      val s2 = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+      assertTrue("Hull #$shipId socket lookup must return pre-allocated singleton (zero per-frame allocation)", s1 === s2)
+      assertTrue("Hull #$shipId radiusFrac must stay in ~20% socket band [0.115f, 0.130f], got ${s1.radiusFrac}", s1.radiusFrac in 0.115f..0.130f)
+      assertTrue("Hull #$shipId centerXFrac must stay within [0.28f, 0.72f], got ${s1.centerXFrac}", s1.centerXFrac in 0.28f..0.72f)
+      assertTrue("Hull #$shipId centerYFrac must stay within [0.28f, 0.72f], got ${s1.centerYFrac}", s1.centerYFrac in 0.28f..0.72f)
+    }
+
+    val pulsarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(1)
+    val quasarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(4)
+    val orionSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(5)
+    val umbraSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(6)
+    val solarisSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(7)
+    val mantaSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(8)
+    val eclipseSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(9)
+    val riftFrameSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(10)
+
+    assertTrue("Pulsar (1) core must sit slightly forward-of-center (${pulsarSocket.centerXFrac})", pulsarSocket.centerXFrac in 0.51f..0.57f && pulsarSocket.centerYFrac == 0.50f)
+    assertTrue("Quasar (4) core must sit forward near prow (${quasarSocket.centerXFrac})", quasarSocket.centerXFrac > 0.58f && quasarSocket.centerYFrac == 0.50f)
+    assertTrue("Orion (5) core must sit aft-of-center (${orionSocket.centerXFrac})", orionSocket.centerXFrac < 0.46f && orionSocket.centerYFrac == 0.50f)
+    assertTrue("Umbra (6) core must sit aft-seated (${umbraSocket.centerXFrac})", umbraSocket.centerXFrac < 0.42f && umbraSocket.centerYFrac == 0.50f)
+    assertTrue("Solaris (7) core must sit central-stern (${solarisSocket.centerXFrac})", solarisSocket.centerXFrac in 0.42f..0.48f && solarisSocket.centerYFrac == 0.50f)
+    assertTrue("Manta (8) core must sit at lower-mid offset (${mantaSocket.centerYFrac})", mantaSocket.centerYFrac > 0.58f)
+    assertTrue("Eclipse (9) core must sit forward-between-prongs (${eclipseSocket.centerXFrac})", eclipseSocket.centerXFrac > 0.56f && eclipseSocket.centerYFrac == 0.50f)
+    assertTrue("Rift Frame (10) core must sit aft-of-center (${riftFrameSocket.centerXFrac})", riftFrameSocket.centerXFrac < 0.46f && riftFrameSocket.centerYFrac == 0.50f)
+
+    // 3. Zero-exception Layer 1 + Layer 2 (cruise & Afterburner) + live core vortex & distinct Void/Kinetic/Stasis dynamic rift rendering
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    val canvasBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    val testCanvas = android.graphics.Canvas(canvasBmp)
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      for (hullId in allHullIds) {
+        val hullBmp = RiftSpriteBaker.getShipSprite(shipId = hullId, isAllied = true, trimStyleOverride = 0)
+        for (afterburner in listOf(false, true)) {
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = testCanvas,
+            bmp = hullBmp,
+            cx = 128f,
+            cy = 128f,
+            headingRad = hullId * 0.35f,
+            drawSize = 180f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = 0,
+            shipId = hullId,
+            speedRatio = if (afterburner) 1.0f else 0.35f,
+            isAfterburner = afterburner,
+            isPhaseShieldActive = false,
+            tSec = 3.25f,
+            lowGraphics = false,
+          )
+        }
+      }
+
+      val idleScale = com.example.engine.RiftPlayfieldEntityRenderer.computeDynamicRiftVisualScale(180f, 180f, 0f)
+      val activeScale = com.example.engine.RiftPlayfieldEntityRenderer.computeDynamicRiftVisualScale(234f, 180f, 1.2f)
+      assertTrue("Active dynamic rift visual scale ($activeScale) must exceed idle scale ($idleScale)", activeScale > idleScale)
+
+      val riftVariants =
+        listOf(
+          com.example.engine.PlayfieldRiftKind.VOID_RIFT,
+          com.example.engine.PlayfieldRiftKind.KINETIC_RIFT,
+          com.example.engine.PlayfieldRiftKind.STASIS_RIFT,
+        )
+      for ((idx, kind) in riftVariants.withIndex()) {
+        val anom =
+          com.example.engine.SpatialAnomalyEntity(
+            id = "test_rift_$idx",
+            type = com.example.engine.AnomalyType.GRAVITY_RIFT,
+            x = 128f,
+            y = 128f,
+            physicalRadius = 216f,
+            life = 20f,
+            maxLife = 30f,
+            spinAngle = 1.4f + idx,
+            riftKind = kind,
+            basePhysicalRadius = 180f,
+            dynamicGrowthBonus = 36f,
+            effectActivityTimerSec = 1.1f,
+          )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
+          canvas = testCanvas,
+          anom = anom,
+          anomalyScale = 0.45f,
+          fadeAlpha = 1.0f,
+        )
+      }
+    } finally {
+      canvasBmp.recycle()
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }

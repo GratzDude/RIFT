@@ -5145,6 +5145,12 @@ internal fun HelmLeftSystemsBay(
   var graphicsTier by remember { mutableIntStateOf(RiftCalibrationState.graphicsQualityTier) }
   var preferMaxHz by remember { mutableStateOf(RiftCalibrationState.preferMaxRefreshRate) }
   var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
+  val shipArtPrefs = remember(context) { context.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE) }
+  var activeShipArtSet by remember {
+    mutableIntStateOf(
+      shipArtPrefs.getInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, RiftSpriteBaker.activeShipArtSet).coerceIn(1, 3),
+    )
+  }
   val capturingSlot = RiftCalibrationState.capturingActionSlot
   val hostView = LocalView.current
   var synthPromptDraft by remember { mutableStateOf("") }
@@ -6761,6 +6767,98 @@ internal fun HelmLeftSystemsBay(
               fontFamily = FontFamily.Monospace,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "SHIP ART SET",
+                color = Color(0xFF38BDF8),
+                fontSize = 9.4.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              Text(
+                text =
+                  if (isLowGraphics) {
+                    "LOW GFX • PROCEDURAL"
+                  } else {
+                    when (activeShipArtSet) {
+                      2 -> "SET 2 ACTIVE"
+                      3 -> "SET 3 ACTIVE"
+                      else -> "SET 1 ACTIVE"
+                    }
+                  },
+                color = if (isLowGraphics) Color(0xFFFACC15) else Color(0xFF00F5D4),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+            }
+            val shipArtSetOptions =
+              listOf(
+                Triple(1, "1-CHUNKY ARCADE", Color(0xFF00F5D4)),
+                Triple(2, "2-CONTAINMENT RING", Color(0xFF38BDF8)),
+                Triple(3, "3-LIGHTNING RIFT CORE", Color(0xFFC084FC)),
+              )
+            shipArtSetOptions.forEach { (setId, setLabel, setAccent) ->
+              val isSelected = activeShipArtSet == setId
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .cockpitReticleSurface(
+                      accent = if (isSelected) setAccent else Color(0xFF64748B),
+                      isSelected = isSelected,
+                      drawCornerTicks = isSelected,
+                      featherAlpha = if (isSelected) 0.42f else 0.22f,
+                    )
+                    .clickable {
+                      activeShipArtSet = setId
+                      RiftSpriteBaker.activeShipArtSet = setId
+                      shipArtPrefs.edit().putInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, setId).apply()
+                      activeSynth?.playMutedClick()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .testTag("helm_ship_art_set_$setId"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = setLabel,
+                  color = if (isSelected) setAccent else Color(0xFFCBD5E1),
+                  fontSize = 9.6.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = if (isSelected) "< ACTIVE >" else "SELECT",
+                  color = if (isSelected) setAccent else Color(0xFF64748B),
+                  fontSize = 9.0.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                )
+              }
+            }
+            Text(
+              text = "Procedural hulls activate automatically in Low Graphics mode.",
+              color = Color(0xFF94A3B8),
+              fontSize = 9.0.sp,
+              lineHeight = 12.sp,
+              fontFamily = FontFamily.Monospace,
+              modifier = Modifier.padding(horizontal = 2.dp),
             )
           }
 

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 327
+const val CURRENT_RIFT_BUILD_VERSION = 329
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 329,
+      versionTag = "v1.0.329 // BUILD #329",
+      releaseDate = "Dec 14, 2026",
+      headline = "3-Set Live Ship Art Selector (Chunky Arcade, Containment Ring & Lightning Rift Core) & Low-Graphics Procedural Fallback",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Live 3-Set Ship Art Selector in Helm Systems: Added a persistent SHIP ART SET selector under Helm Systems > System so you can switch live between 1-CHUNKY ARCADE, 2-CONTAINMENT RING, and 3-LIGHTNING RIFT CORE with instant Hangar and arena refresh, while procedural ships stay reserved automatically for Low Graphics mode.",
+          "Set-Matched Rift Core Sockets & Seizure-Safe Rendering: Wired all 3 ship art sets through the sprite baker and playfield renderer with per-ship ~20% rift sockets on Set 1, centered 0.215 containment ring vortices on Set 2, and calm non-strobing Rift Core breathing pulses on Set 3 that let baked hull lightning shine cleanly during cruise and Burn.",
+          "56-Sprite CI Asset Auto-Filer Allowlist: Expanded the build workflow allowlist to preserve all 56 ship art sprites across Set 1, Set 2, and Set 3 across all 8 cosmic hulls while continuing to purge unlisted legacy sprites.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 328,
+      versionTag = "v1.0.328 // BUILD #328",
+      releaseDate = "Dec 14, 2026",
+      headline = "Per-Ship ~20% Rift Core Socket Centers, Distinct Void/Kinetic/Stasis Rift Rendering & Dynamic Growth",
+      badgeLabel = "PER-SHIP CORE SOCKETS",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Per-Ship ~20% Containment Core Socket Alignment Across All 8 Hulls: Calibrated zero-allocation per-ship core socket centers and radius fractions (~0.115-0.130) so each hull's live swirling Rift Core sits cleanly inside its unique socket — slightly forward-of-center on Pulsar, forward near the prow on Quasar, aft-of-center on Orion, aft-seated on Umbra, central-stern on Solaris, lower-mid offset on Manta, forward-between-prongs on Eclipse, and aft-of-center on Rift Frame.",
+          "Clean 2-Layer Ship Compositing & Seizure-Safe Afterburner Flux Surge: Layered each ship's base hull, skin-recolorable Layer 2 rift flux harness, and live swirling Rift Core in lockstep with smooth, steady Layer 2 brightening during Afterburner Burn without rapid flashing, strobing, or per-frame allocations.",
+          "Verified Distinct Void, Kinetic & Stasis Rifts & Version 328 Lockstep: Locked Build #328 version consistency and added automated unit tests validating all 8 per-ship ~20% core socket coordinates, zero-allocation socket lookups, 2-layer Afterburner rendering, and dynamic Void/Kinetic/Stasis Rift growth.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 327,
       versionTag = "v1.0.327 // BUILD #327",
       releaseDate = "Dec 14, 2026",
       headline = "Distinct Void/Kinetic/Stasis Rifts, Dynamic Rift Growth, Main-Hub Ship Core & Faster Center Rift",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DISTINCT RIFTS & CORE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
