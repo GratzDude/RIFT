@@ -4439,51 +4439,128 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Distinguishes the vertically asymmetric modular patchwork Rift Frame hull (`true`) from the
-   * vertically symmetric three-lobed tripod Solaris hull (`false`) so Solaris (`shipId = 7`) and
-   * Rift Frame (`shipId = 10`) can never render swapped even if raw drawable filenames are swapped.
+   * Computes a deterministic vertical-centroid asymmetry and top-vs-bottom color imbalance score so
+   * the asymmetric modular patchwork Rift Frame hull (purple upper claw + emerald lower wing,
+   * score > 0.50) is reliably distinguished from the vertically balanced three-lobed golden tripod
+   * Solaris hull (score <= 0.42), regardless of minor vertical padding offsets.
    */
-  internal fun isModularPatchworkShipBitmap(bmp: Bitmap): Boolean {
-    if (bmp.isRecycled || bmp.width < 16 || bmp.height < 16) return false
+  internal fun modularPatchworkScore(bmp: Bitmap): Float {
+    if (bmp.isRecycled || bmp.width < 16 || bmp.height < 16) return 0f
     val w = bmp.width
     val h = bmp.height
-    val halfH = h / 2
     val step = max(1, min(w, h) / 64)
+
+    var ySum = 0L
+    var opaqueCount = 0
+    var scanY = 0
+    while (scanY < h) {
+      var scanX = 0
+      while (scanX < w) {
+        if (((bmp.getPixel(scanX, scanY) ushr 24) and 0xFF) >= 128) {
+          ySum += scanY.toLong()
+          opaqueCount++
+        }
+        scanX += step
+      }
+      scanY += step
+    }
+    if (opaqueCount < 32) return 0f
+    val cy = ySum.toFloat() / opaqueCount.toFloat()
+    val halfLimit = cy.toInt().coerceIn(1, h - 1)
+
     var unionOpaque = 0
     var alphaMismatch = 0
     var matchedOpaque = 0
     var totalRgbDiff = 0L
+    var topPurple = 0
+    var botPurple = 0
+    var topTeal = 0
+    var botTeal = 0
+
     var y = 0
-    while (y < halfH) {
-      val mirrorY = h - 1 - y
-      var x = 0
-      while (x < w) {
-        val topPx = bmp.getPixel(x, y)
-        val botPx = bmp.getPixel(x, mirrorY)
-        val topOpaque = ((topPx ushr 24) and 0xFF) >= 128
-        val botOpaque = ((botPx ushr 24) and 0xFF) >= 128
-        if (topOpaque || botOpaque) {
-          unionOpaque++
-          if (topOpaque != botOpaque) {
-            alphaMismatch++
-          } else {
-            matchedOpaque++
-            val dr = kotlin.math.abs(((topPx ushr 16) and 0xFF) - ((botPx ushr 16) and 0xFF))
-            val dg = kotlin.math.abs(((topPx ushr 8) and 0xFF) - ((botPx ushr 8) and 0xFF))
-            val db = kotlin.math.abs((topPx and 0xFF) - (botPx and 0xFF))
-            totalRgbDiff += (dr + dg + db).toLong()
+    while (y < halfLimit) {
+      val mirrorY = (2f * cy - y).roundToInt()
+      if (mirrorY in 0 until h) {
+        var x = 0
+        while (x < w) {
+          val topPx = bmp.getPixel(x, y)
+          val botPx = bmp.getPixel(x, mirrorY)
+          val topOpaque = ((topPx ushr 24) and 0xFF) >= 128
+          val botOpaque = ((botPx ushr 24) and 0xFF) >= 128
+          if (topOpaque || botOpaque) {
+            unionOpaque++
+            if (topOpaque != botOpaque) {
+              alphaMismatch++
+            } else {
+              matchedOpaque++
+              val r1 = (topPx ushr 16) and 0xFF
+              val g1 = (topPx ushr 8) and 0xFF
+              val b1 = topPx and 0xFF
+              val r2 = (botPx ushr 16) and 0xFF
+              val g2 = (botPx ushr 8) and 0xFF
+              val b2 = botPx and 0xFF
+              totalRgbDiff += (kotlin.math.abs(r1 - r2) + kotlin.math.abs(g1 - g2) + kotlin.math.abs(b1 - b2)).toLong()
+            }
           }
+          if (topOpaque) {
+            val rf = ((topPx ushr 16) and 0xFF) / 255f
+            val gf = ((topPx ushr 8) and 0xFF) / 255f
+            val bf = (topPx and 0xFF) / 255f
+            val cMax = max(rf, max(gf, bf))
+            val cMin = min(rf, min(gf, bf))
+            val delta = cMax - cMin
+            if (cMax >= 0.25f && delta > 0.001f && delta / cMax >= 0.35f) {
+              var hue =
+                when {
+                  cMax == rf -> 60f * (((gf - bf) / delta) % 6f)
+                  cMax == gf -> 60f * (((bf - rf) / delta) + 2f)
+                  else -> 60f * (((rf - gf) / delta) + 4f)
+                }
+              if (hue < 0f) hue += 360f
+              if (hue in 245f..310f) topPurple++
+              else if (hue in 140f..205f) topTeal++
+            }
+          }
+          if (botOpaque) {
+            val rf = ((botPx ushr 16) and 0xFF) / 255f
+            val gf = ((botPx ushr 8) and 0xFF) / 255f
+            val bf = (botPx and 0xFF) / 255f
+            val cMax = max(rf, max(gf, bf))
+            val cMin = min(rf, min(gf, bf))
+            val delta = cMax - cMin
+            if (cMax >= 0.25f && delta > 0.001f && delta / cMax >= 0.35f) {
+              var hue =
+                when {
+                  cMax == rf -> 60f * (((gf - bf) / delta) % 6f)
+                  cMax == gf -> 60f * (((bf - rf) / delta) + 2f)
+                  else -> 60f * (((rf - gf) / delta) + 4f)
+                }
+              if (hue < 0f) hue += 360f
+              if (hue in 245f..310f) botPurple++
+              else if (hue in 140f..205f) botTeal++
+            }
+          }
+          x += step
         }
-        x += step
       }
       y += step
     }
-    if (unionOpaque < 32) return false
+    if (unionOpaque < 32) return 0f
     val alphaMismatchRatio = alphaMismatch.toFloat() / unionOpaque.toFloat()
     val meanRgbChannelDiff =
       if (matchedOpaque > 0) totalRgbDiff.toFloat() / (matchedOpaque * 3f) else 0f
-    return alphaMismatchRatio > 0.16f || meanRgbChannelDiff > 32f
+    val purpleAsym = kotlin.math.abs(topPurple - botPurple).toFloat() / unionOpaque.toFloat()
+    val tealAsym = kotlin.math.abs(topTeal - botTeal).toFloat() / unionOpaque.toFloat()
+    return alphaMismatchRatio + (meanRgbChannelDiff / 255f) * 0.55f + (purpleAsym + tealAsym) * 1.20f
   }
+
+  /**
+   * Distinguishes the vertically asymmetric modular patchwork Rift Frame hull (`true`) from the
+   * vertically symmetric three-lobed tripod Solaris hull (`false`) so Solaris (`shipId = 7`) and
+   * Rift Frame (`shipId = 10`) can never render swapped even if raw drawable filenames are swapped.
+   */
+  internal fun isModularPatchworkShipBitmap(bmp: Bitmap): Boolean =
+    modularPatchworkScore(bmp) > 0.50f
 
   /**
    * Decodes and caches the single canonical 8-ship hull sprite (`ship_<slug>_containment_3d` /
@@ -4491,7 +4568,7 @@ object RiftSpriteBaker {
    * alternate-set substitution in standard/high-graphics mode. Automatically verifies Solaris (7)
    * resolves to the symmetric three-lobed tripod hull and Rift Frame (10) resolves to the modular
    * patchwork hull, detects each hull's open circular Rift Core socket on load, and applies
-   * armor-only multi-tone skin recoloring for Skins `1..5`.
+   * armor-only multi-tone skin recoloring for Skins `1..5` without attaching extra wing overlays.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4511,9 +4588,10 @@ object RiftSpriteBaker {
     val rawBase =
       when (normalizedShip) {
         7 -> {
-          if (isModularPatchworkShipBitmap(rawDecoded)) {
+          val rawScore = modularPatchworkScore(rawDecoded)
+          if (rawScore > 0.50f) {
             val tripodCandidate = tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(10), 256)
-            if (tripodCandidate != null && hasOpaqueShipPixels(tripodCandidate) && !isModularPatchworkShipBitmap(tripodCandidate)) {
+            if (tripodCandidate != null && hasOpaqueShipPixels(tripodCandidate) && modularPatchworkScore(tripodCandidate) < rawScore - 0.12f) {
               rawDecoded.recycle()
               tripodCandidate
             } else {
@@ -4525,9 +4603,10 @@ object RiftSpriteBaker {
           }
         }
         10 -> {
-          if (hasOpaqueShipPixels(rawDecoded) && !isModularPatchworkShipBitmap(rawDecoded)) {
+          val rawScore = modularPatchworkScore(rawDecoded)
+          if (hasOpaqueShipPixels(rawDecoded) && rawScore <= 0.50f) {
             val patchworkCandidate = tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(7), 256)
-            if (patchworkCandidate != null && isModularPatchworkShipBitmap(patchworkCandidate)) {
+            if (patchworkCandidate != null && hasOpaqueShipPixels(patchworkCandidate) && modularPatchworkScore(patchworkCandidate) > rawScore + 0.12f) {
               rawDecoded.recycle()
               patchworkCandidate
             } else {

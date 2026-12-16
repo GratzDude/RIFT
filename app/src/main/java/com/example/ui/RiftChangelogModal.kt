@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 333
+const val CURRENT_RIFT_BUILD_VERSION = 334
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 334,
+      versionTag = "v1.0.334 // BUILD #334",
+      releaseDate = "Dec 15, 2026",
+      headline = "True Solaris & Rift Frame Sprite Unswap and Obsidian Ice Cyan Skin Wing Removal",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True Solaris & Rift Frame Sprite Unswap: Upgraded vertical-centroid silhouette and color-balance matching so Solaris (ship #7) always loads the three-lobed tripod ship with aligned rear thrusters and Rift Frame (ship #10) always loads the modular patchwork ship across the Hangar roster, center stage, previews, and live arena.",
+          "Obsidian Ice Cyan Extra Wings Removed Across All Ships: Disabled the extra flowing nanocore wings on the Obsidian Ice Cyan skin (skin #1) inside the ship renderer so all 8 ships preserve their clean authored silhouette, multi-tone armor colors, and calm central Rift Core swirl with zero extra wing overlays.",
+          "Unit Test Coverage & Zero-Allocation Render Verification: Added regression tests verifying distinct unswapped Solaris and Rift Frame sprite resolution and zero extra wing pixels rendered for Obsidian Ice Cyan across all 8 ships.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 333,
       versionTag = "v1.0.333 // BUILD #333",
       releaseDate = "Dec 15, 2026",
       headline = "Unswapped Solaris & Rift Frame Hulls and Stripped Cyan Ice Wing Tinting",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SOLARIS & WING CLEANUP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

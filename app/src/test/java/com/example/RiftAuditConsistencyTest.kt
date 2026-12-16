@@ -376,11 +376,16 @@ class RiftAuditConsistencyTest {
     val eastVictim = engine.ships.first { it.freq == 1 }
 
     // Eliminate eastVictim outside the Safe Zone using a bullet from player
+    engine.walls.clear()
+    engine.anomalies.clear()
     eastVictim.respawnTimer = 0f
     eastVictim.wasInSafeZone = false
     eastVictim.inSafeZone = false
     eastVictim.phaseShieldTimer = 0f
+    eastVictim.phaseDashTimer = 0f
     eastVictim.isInStasisBrig = false
+    eastVictim.vx = 0f
+    eastVictim.vy = 0f
     eastVictim.x = 2000f
     eastVictim.y = 2000f
     eastVictim.flux = 10f
@@ -6954,15 +6959,11 @@ class RiftAuditConsistencyTest {
       com.example.engine.RiftCalibrationState.savePersistedLayout(ctx)
     }
 
-    // Verify paid-shard-only compact wing gating: skinStyle == 1 ONLY (never 0 or Live Resonance skins 2..4)
-    assertTrue(
-      "Paid Rift Shard skin (style 1) must enable flowing wings",
-      com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(1),
-    )
-    for (nonPaidStyle in listOf(0, 2, 3, 4, 5)) {
+    // Extra flowing wings are retired across all skins (including skinStyle == 1) starting in Build #334
+    for (skinStyle in listOf(0, 1, 2, 3, 4, 5)) {
       assertFalse(
-        "Non-paid skin style $nonPaidStyle must NOT render flowing wings",
-        com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(nonPaidStyle),
+        "Skin style $skinStyle must NOT render extra flowing wings",
+        com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(skinStyle),
       )
     }
 
@@ -11374,6 +11375,174 @@ class RiftAuditConsistencyTest {
           assertFalse("Procedural fallback hull #$hullId skin $skin must not be recycled", proc.isRecycled)
           assertTrue("Procedural fallback hull #$hullId skin $skin must be non-empty", proc.width >= 64 && proc.height >= 64)
         }
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build334_unswapSolarisAndRiftFrame_andRemoveObsidianIceCyanWings() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#334)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 334",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 334,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Build #333 badgeLabel must be updated from LATEST RELEASE",
+      "SOLARIS & WING CLEANUP",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 333 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #332", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 332 })
+    assertTrue("Changelog must preserve Build #333", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 333 })
+    assertTrue("Changelog must preserve Build #334", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 334 })
+
+    // 2. Vertical-centroid modular patchwork detector cleanly separates vertically offset symmetric tripod Solaris
+    //    from asymmetric purple-top / emerald-bottom modular patchwork Rift Frame
+    val offsetTripodBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    val patchworkBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      // Vertically shifted symmetric golden tripod (y in 4..48 instead of centered at 32)
+      for (y in 4 until 48) {
+        for (x in 12 until 52) {
+          offsetTripodBmp.setPixel(x, y, android.graphics.Color.rgb(240, 196, 42))
+        }
+      }
+      // Asymmetric patchwork: purple upper claw + emerald lower wing
+      for (y in 4 until 32) {
+        for (x in 10 until 54) {
+          patchworkBmp.setPixel(x, y, android.graphics.Color.rgb(148, 38, 224))
+        }
+      }
+      for (y in 32 until 60) {
+        for (x in 20 until 58) {
+          patchworkBmp.setPixel(x, y, android.graphics.Color.rgb(22, 168, 120))
+        }
+      }
+      val tripodScore = RiftSpriteBaker.modularPatchworkScore(offsetTripodBmp)
+      val patchworkScore = RiftSpriteBaker.modularPatchworkScore(patchworkBmp)
+      assertFalse(
+        "Vertically offset symmetric tripod Solaris must not be classified as patchwork (score=$tripodScore)",
+        RiftSpriteBaker.isModularPatchworkShipBitmap(offsetTripodBmp),
+      )
+      assertTrue(
+        "Asymmetric modular patchwork Rift Frame must be classified as patchwork (score=$patchworkScore)",
+        RiftSpriteBaker.isModularPatchworkShipBitmap(patchworkBmp),
+      )
+      assertTrue(
+        "Patchwork score ($patchworkScore) must exceed tripod score ($tripodScore) by wide margin",
+        patchworkScore > tripodScore + 0.30f,
+      )
+    } finally {
+      offsetTripodBmp.recycle()
+      patchworkBmp.recycle()
+    }
+
+    // 3. Solaris (7) and Rift Frame (10) resolve to distinct non-swapped ship resources & bitmaps
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      assertEquals("solaris", RiftSpriteBaker.shipSlugForId(7))
+      assertEquals("rift_frame", RiftSpriteBaker.shipSlugForId(10))
+      assertEquals(
+        listOf("ship_solaris_containment_3d", "ship_solaris_3d", "ship_7_3d"),
+        RiftSpriteBaker.canonicalShipDrawableCandidates(7),
+      )
+      assertEquals(
+        listOf("ship_rift_frame_containment_3d", "ship_rift_frame_3d", "ship_10_3d"),
+        RiftSpriteBaker.canonicalShipDrawableCandidates(10),
+      )
+
+      val solarisBase = RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(shipId = 7, trimStyleOverride = 0)
+      val riftFrameBase = RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(shipId = 10, trimStyleOverride = 0)
+      if (solarisBase != null && riftFrameBase != null) {
+        assertTrue("Solaris and Rift Frame base hulls must be distinct instances", solarisBase !== riftFrameBase)
+        if (RiftSpriteBaker.hasOpaqueShipPixels(solarisBase) && RiftSpriteBaker.hasOpaqueShipPixels(riftFrameBase)) {
+          assertFalse(
+            "Loaded Solaris (7) base hull must resolve to symmetric tripod (score=${RiftSpriteBaker.modularPatchworkScore(solarisBase)})",
+            RiftSpriteBaker.isModularPatchworkShipBitmap(solarisBase),
+          )
+          assertTrue(
+            "Loaded Rift Frame (10) base hull must resolve to asymmetric patchwork (score=${RiftSpriteBaker.modularPatchworkScore(riftFrameBase)})",
+            RiftSpriteBaker.isModularPatchworkShipBitmap(riftFrameBase),
+          )
+        }
+      }
+
+      // 4. Obsidian Ice Cyan (skinStyle == 1) and all other skins must NOT render extra flowing wings across all 8 ships
+      for (skin in 0..5) {
+        assertFalse(
+          "Skin #$skin must not enable extra flowing wings",
+          com.example.engine.RiftPlayfieldEntityRenderer.isPaidShardWingsEnabledForSkin(skin),
+        )
+      }
+
+      val wingCanvasBmp = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+      val wingCanvas = android.graphics.Canvas(wingCanvasBmp)
+      val probeShipBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      try {
+        for (shipId in intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+          wingCanvasBmp.eraseColor(android.graphics.Color.TRANSPARENT)
+          com.example.engine.RiftPlayfieldEntityRenderer.drawFlowingNanocoreWings(
+            canvas = wingCanvas,
+            cx = 64f,
+            cy = 64f,
+            shipRadius = 28f,
+            headingRad = 0f,
+            vx = 180f,
+            vy = 0f,
+            skinStyle = 1,
+            tSec = 1.5f,
+            alphaScale = 1f,
+          )
+          var nonTransparentWingPixels = 0
+          for (y in 0 until 128 step 2) {
+            for (x in 0 until 128 step 2) {
+              if (((wingCanvasBmp.getPixel(x, y) ushr 24) and 0xFF) != 0) {
+                nonTransparentWingPixels++
+              }
+            }
+          }
+          assertEquals(
+            "Obsidian Ice Cyan (skinStyle == 1) must draw zero extra wing pixels for ship #$shipId",
+            0,
+            nonTransparentWingPixels,
+          )
+
+          // drawShipWithShadow with skinStyleOverride == 1 executes cleanly across all 8 hulls
+          com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = wingCanvas,
+            bmp = probeShipBmp,
+            cx = 64f,
+            cy = 64f,
+            headingRad = 0f,
+            drawSize = 56f,
+            alphaInt = 255,
+            isCloaked = false,
+            skinStyleOverride = 1,
+            shipId = shipId,
+            tSec = 1.5f,
+          )
+        }
+      } finally {
+        wingCanvasBmp.recycle()
+        probeShipBmp.recycle()
       }
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim

@@ -120,57 +120,23 @@ object RiftPlayfieldEntityRenderer {
       style = Paint.Style.FILL
     }
 
-  // Pre-allocated zero-allocation fields for paid Rift Shard Flowing Nanocore Wings (skins 1..5)
+  // Pre-allocated zero-allocation skin accent palettes for thruster plumes (skins 1..5)
   private val wingPrimaryColors =
     intArrayOf(
-      0xFF00F5D4.toInt(), // 1 = Obsidian Ice-Cyan
+      0xFF3B5BDB.toInt(), // 1 = Obsidian Cobalt-Steel
       0xFFFACC15.toInt(), // 2 = Sovereign Solar Gold
       0xFFD946EF.toInt(), // 3 = Rift Singularity Violet
       0xFFFB7185.toInt(), // 4 = Crimson Forge Anodized
-      0xFFBAE6FD.toInt(), // 5 = Cryo-Titanium
+      0xFF22C55E.toInt(), // 5 = Emerald Titanium
     )
   private val wingDeepColors =
     intArrayOf(
-      0xFF0891B2.toInt(),
+      0xFF1E3A8A.toInt(),
       0xFFD97706.toInt(),
       0xFF7E22CE.toInt(),
       0xFFBE123C.toInt(),
-      0xFF38BDF8.toInt(),
+      0xFF15803D.toInt(),
     )
-  private val wingCoreColors =
-    intArrayOf(
-      0xFFE0FFFA.toInt(),
-      0xFFFEF9C3.toInt(),
-      0xFFFAE8FF.toInt(),
-      0xFFFFE4E6.toInt(),
-      0xFFF0F9FF.toInt(),
-    )
-  private val wingPlumePath = Path()
-  private val wingLightningPath = Path()
-  private val wingBranchPath = Path()
-  private val wingBoundsRect = RectF()
-  private val wingPlumePaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-      strokeJoin = Paint.Join.ROUND
-    }
-  private val wingWispFillPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.FILL
-    }
-  private val wingLightningGlowPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-      strokeJoin = Paint.Join.ROUND
-    }
-  private val wingLightningCorePaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-      strokeJoin = Paint.Join.ROUND
-    }
 
   private val hexShieldGridPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1432,21 +1398,6 @@ object RiftPlayfieldEntityRenderer {
       canvas.drawBitmap(baseHullBmp, shadowMatrix, shipShadowPaint)
     }
 
-    if (!isCloaked && alphaInt >= 250 && isPaidShardWingsEnabledForSkin(skinStyleOverride) && !lowGraphics) {
-      drawFlowingNanocoreWings(
-        canvas = canvas,
-        cx = cx,
-        cy = cy,
-        shipRadius = drawSize * 0.46f * altitudeScale,
-        headingRad = headingRad,
-        vx = 0f,
-        vy = 0f,
-        skinStyle = skinStyleOverride,
-        tSec = fxTimeSec,
-        alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
-      )
-    }
-
     shipMatrix.reset()
     shipMatrix.postTranslate(-halfBmp, -halfBmp)
     if (use3dCamera) {
@@ -2077,12 +2028,12 @@ object RiftPlayfieldEntityRenderer {
           flankRootY = 0.190f
           flankHalfW = 0.060f
         }
-        7 -> { // Solaris (ship_solaris_3d)
-          centerRootX = -radius * 0.74f
-          centerHalfW = 0.064f
-          flankRootX = -radius * 0.72f
-          flankRootY = 0.200f
-          flankHalfW = 0.064f
+        7 -> { // Solaris (symmetric three-lobed tripod hull)
+          centerRootX = -radius * 0.82f
+          centerHalfW = 0.070f
+          flankRootX = -radius * 0.74f
+          flankRootY = 0.184f
+          flankHalfW = 0.058f
         }
         8 -> { // Manta (ship_manta_3d)
           centerRootX = -radius * 0.71f
@@ -2098,12 +2049,12 @@ object RiftPlayfieldEntityRenderer {
           flankRootY = 0.180f
           flankHalfW = 0.060f
         }
-        else -> { // Rift Frame (10, ship_rift_frame_3d)
-          centerRootX = -radius * 0.82f
-          centerHalfW = 0.070f
-          flankRootX = -radius * 0.74f
-          flankRootY = 0.184f
-          flankHalfW = 0.058f
+        else -> { // Rift Frame (10, asymmetric modular patchwork hull)
+          centerRootX = -radius * 0.74f
+          centerHalfW = 0.064f
+          flankRootX = -radius * 0.72f
+          flankRootY = 0.200f
+          flankHalfW = 0.064f
         }
       }
       for (nozzleIdx in 0..2) {
@@ -2164,200 +2115,28 @@ object RiftPlayfieldEntityRenderer {
   }
 
   /**
-   * Paid Rift Shard Nanocore Wings are strictly exclusive to the paid Rift Shard skin (`skinStyle == 1`)
-   * and never render on default (`0`) or Live Resonance reward skins (`2..4`).
+   * Extra flowing nanocore wings are disabled across all skins (including Obsidian Ice Cyan,
+   * `skinStyle == 1`) so every ship keeps its clean authored silhouette and multi-tone armor colors.
    */
-  fun isPaidShardWingsEnabledForSkin(skinStyle: Int): Boolean = skinStyle == 1
+  fun isPaidShardWingsEnabledForSkin(@Suppress("UNUSED_PARAMETER") skinStyle: Int): Boolean = false
 
   /**
-   * Renders zero-allocation Compact Side-Wingtip Flowing Nanocore Wings (feathered wispy smoke/plasma
-   * plumes paired with branching jagged lightning filaments) anchored at the outer left/right wingtips
-   * strictly for the paid Rift Shard skin (`skinStyle == 1`).
+   * Retained as a zero-allocation no-op for caller binary/source compatibility now that extra
+   * flowing wings are removed from Obsidian Ice Cyan (`skinStyle == 1`) across all 8 ships.
    */
   fun drawFlowingNanocoreWings(
-    canvas: Canvas,
-    cx: Float,
-    cy: Float,
-    shipRadius: Float,
-    headingRad: Float,
-    vx: Float,
-    vy: Float,
-    skinStyle: Int,
-    tSec: Float,
-    alphaScale: Float = 1f,
+    @Suppress("UNUSED_PARAMETER") canvas: Canvas,
+    @Suppress("UNUSED_PARAMETER") cx: Float,
+    @Suppress("UNUSED_PARAMETER") cy: Float,
+    @Suppress("UNUSED_PARAMETER") shipRadius: Float,
+    @Suppress("UNUSED_PARAMETER") headingRad: Float,
+    @Suppress("UNUSED_PARAMETER") vx: Float,
+    @Suppress("UNUSED_PARAMETER") vy: Float,
+    @Suppress("UNUSED_PARAMETER") skinStyle: Int,
+    @Suppress("UNUSED_PARAMETER") tSec: Float,
+    @Suppress("UNUSED_PARAMETER") alphaScale: Float = 1f,
   ) {
-    if (!isPaidShardWingsEnabledForSkin(skinStyle) || alphaScale <= 0.02f || shipRadius <= 1f) return
-    val clampedAlpha = alphaScale.coerceIn(0f, 1f)
-    val paletteIdx = 0
-    val primaryCol = wingPrimaryColors[paletteIdx]
-    val deepCol = wingDeepColors[paletteIdx]
-    val coreCol = wingCoreColors[paletteIdx]
-
-    val primR = (primaryCol ushr 16) and 0xFF
-    val primG = (primaryCol ushr 8) and 0xFF
-    val primB = primaryCol and 0xFF
-    val deepR = (deepCol ushr 16) and 0xFF
-    val deepG = (deepCol ushr 8) and 0xFF
-    val deepB = deepCol and 0xFF
-    val coreR = (coreCol ushr 16) and 0xFF
-    val coreG = (coreCol ushr 8) and 0xFF
-    val coreB = coreCol and 0xFF
-
-    val fwdX = cos(headingRad)
-    val fwdY = sin(headingRad)
-    val rightX = -fwdY
-    val rightY = fwdX
-
-    val speed = hypot(vx, vy)
-    val speedNorm = (speed / 500f).coerceIn(0f, 1.35f)
-    val dragX = (vx / 680f).coerceIn(-0.65f, 0.65f) * 0.28f
-    val dragY = (vy / 680f).coerceIn(-0.65f, 0.65f) * 0.28f
-    val rawTrailX = -fwdX - dragX
-    val rawTrailY = -fwdY - dragY
-    val trailLen = hypot(rawTrailX, rawTrailY).coerceAtLeast(0.001f)
-    val trailX = rawTrailX / trailLen
-    val trailY = rawTrailY / trailLen
-
-    for (sideIdx in 0..1) {
-      val side = if (sideIdx == 0) -1f else 1f
-      val latX = rightX * side
-      val latY = rightY * side
-
-      for (tier in 0..1) {
-        // Anchor emitters cleanly at the outer left/right wingtips (not under the ship belly)
-        val localX = if (tier == 0) -0.14f * shipRadius else -0.22f * shipRadius
-        val localY = (if (tier == 0) 0.78f else 0.72f) * shipRadius * side
-        val rootX = cx + fwdX * localX + rightX * localY
-        val rootY = cy + fwdY * localX + rightY * localY
-
-        // Extend laterally outward (±rightX, ±rightY) with gentle backward sweep (-0.28f * trail)
-        val backSweep = if (tier == 0) 0.28f else 0.36f
-        val rawDirX = latX + trailX * backSweep
-        val rawDirY = latY + trailY * backSweep
-        val dirLen = hypot(rawDirX, rawDirY).coerceAtLeast(0.001f)
-        val wingDirX = rawDirX / dirLen
-        val wingDirY = rawDirY / dirLen
-        val wingBackX = trailX
-        val wingBackY = trailY
-
-        // Compact ~0.5x plume length: 0.82R primary tier, 0.64R secondary tier
-        val plumeSpan = shipRadius * (if (tier == 0) 0.82f else 0.64f) * (0.90f + 0.25f * speedNorm)
-        val wavePhase = tSec * (5.6f + tier * 1.4f) + side * 1.15f + tier * 0.90f
-        val w1 = sin(wavePhase) * shipRadius * 0.075f
-        val w2 = sin(wavePhase - 1.35f) * shipRadius * 0.115f
-        val w3 = sin(wavePhase - 2.65f) * shipRadius * 0.155f
-
-        val p1x = rootX + wingDirX * (plumeSpan * 0.36f) + wingBackX * (shipRadius * 0.03f + w1)
-        val p1y = rootY + wingDirY * (plumeSpan * 0.36f) + wingBackY * (shipRadius * 0.03f + w1)
-        val p2x = rootX + wingDirX * (plumeSpan * 0.72f) + wingBackX * (shipRadius * 0.10f + w2)
-        val p2y = rootY + wingDirY * (plumeSpan * 0.72f) + wingBackY * (shipRadius * 0.10f + w2)
-        val p3x = rootX + wingDirX * (plumeSpan * 1.04f) + wingBackX * (shipRadius * 0.20f + w3)
-        val p3y = rootY + wingDirY * (plumeSpan * 1.04f) + wingBackY * (shipRadius * 0.20f + w3)
-
-        // Subtle wingtip nanocore emitter glow
-        val rootFlareR = shipRadius * (if (tier == 0) 0.17f else 0.13f)
-        wingBoundsRect.set(rootX - rootFlareR, rootY - rootFlareR, rootX + rootFlareR, rootY + rootFlareR)
-        wingWispFillPaint.color = Color.argb((74f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
-        canvas.drawOval(wingBoundsRect, wingWispFillPaint)
-
-        // 1. Multi-pass feathered smoke/plasma wingtip plume (zero hard boxes)
-        wingPlumePath.reset()
-        wingPlumePath.moveTo(rootX, rootY)
-        wingPlumePath.cubicTo(p1x, p1y, p2x, p2y, p3x, p3y)
-
-        wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.34f else 0.25f)
-        wingPlumePaint.color = Color.argb((58f * clampedAlpha).roundToInt().coerceIn(0, 255), deepR, deepG, deepB)
-        canvas.drawPath(wingPlumePath, wingPlumePaint)
-
-        wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.19f else 0.14f)
-        wingPlumePaint.color = Color.argb((110f * clampedAlpha).roundToInt().coerceIn(0, 255), primR, primG, primB)
-        canvas.drawPath(wingPlumePath, wingPlumePaint)
-
-        wingPlumePaint.strokeWidth = shipRadius * (if (tier == 0) 0.082f else 0.060f)
-        wingPlumePaint.color = Color.argb((148f * clampedAlpha).roundToInt().coerceIn(0, 255), coreR, coreG, coreB)
-        canvas.drawPath(wingPlumePath, wingPlumePaint)
-
-        // Tapered wispy smoke/plasma puffs along the compact wingtip span
-        for (puff in 0..2) {
-          val u = 0.22f + puff * 0.30f
-          val invU = 1f - u
-          val bx = invU * invU * invU * rootX +
-            3f * invU * invU * u * p1x +
-            3f * invU * u * u * p2x +
-            u * u * u * p3x
-          val by = invU * invU * invU * rootY +
-            3f * invU * invU * u * p1y +
-            3f * invU * u * u * p2y +
-            u * u * u * p3y
-          val puffR = shipRadius * (0.19f - puff * 0.042f) * (if (tier == 0) 1.02f else 0.82f)
-          val puffAlpha = ((52f - puff * 12f) * clampedAlpha).roundToInt().coerceIn(0, 255)
-          wingBoundsRect.set(bx - puffR, by - puffR, bx + puffR, by + puffR)
-          wingWispFillPaint.color = Color.argb(puffAlpha, deepR, deepG, deepB)
-          canvas.drawOval(wingBoundsRect, wingWispFillPaint)
-          val innerR = puffR * 0.60f
-          wingBoundsRect.set(bx - innerR, by - innerR, bx + innerR, by + innerR)
-          wingWispFillPaint.color = Color.argb((puffAlpha * 1.25f).roundToInt().coerceIn(0, 255), primR, primG, primB)
-          canvas.drawOval(wingBoundsRect, wingWispFillPaint)
-        }
-
-        // 2. Smooth fluid branching lightning tendrils extending from the outer wingtips (zero rapid strobing)
-        val jitterAmp = shipRadius * (if (tier == 0) 0.095f else 0.075f)
-        val crackleSeed = tSec * 4.2f + side * 2.4f + tier * 3.7f
-        val j1 = sin(crackleSeed + 1.1f) * jitterAmp
-        val j2 = sin(crackleSeed * 1.21f + 2.9f) * jitterAmp * 1.15f
-        val j3 = sin(crackleSeed * 1.38f + 4.6f) * jitterAmp * 0.92f
-        val j4 = sin(crackleSeed * 1.52f + 6.1f) * jitterAmp * 0.70f
-
-        val l1x = rootX + (p1x - rootX) * 0.88f + wingBackX * j1
-        val l1y = rootY + (p1y - rootY) * 0.88f + wingBackY * j1
-        val l2x = rootX + (p2x - rootX) * 0.72f + wingBackX * j2
-        val l2y = rootY + (p2y - rootY) * 0.72f + wingBackY * j2
-        val l3x = rootX + (p2x - rootX) * 1.02f + wingBackX * j3
-        val l3y = rootY + (p2y - rootY) * 1.02f + wingBackY * j3
-        val l4x = rootX + (p3x - rootX) * 0.94f + wingBackX * j4
-        val l4y = rootY + (p3y - rootY) * 0.94f + wingBackY * j4
-
-        wingLightningPath.reset()
-        wingLightningPath.moveTo(rootX, rootY)
-        wingLightningPath.lineTo(l1x, l1y)
-        wingLightningPath.lineTo(l2x, l2y)
-        wingLightningPath.lineTo(l3x, l3y)
-        wingLightningPath.lineTo(l4x, l4y)
-
-        val forkTrailingScale = 0.18f + 0.06f * sin(crackleSeed * 0.85f)
-        val forkMidAX = l1x + wingDirX * (plumeSpan * 0.24f) + wingBackX * (shipRadius * forkTrailingScale + j2 * 0.45f)
-        val forkMidAY = l1y + wingDirY * (plumeSpan * 0.24f) + wingBackY * (shipRadius * forkTrailingScale + j2 * 0.45f)
-        val forkTipAX = forkMidAX + wingDirX * (plumeSpan * 0.20f) + wingBackX * (shipRadius * forkTrailingScale * 0.72f - j1 * 0.40f)
-        val forkTipAY = forkMidAY + wingDirY * (plumeSpan * 0.20f) + wingBackY * (shipRadius * forkTrailingScale * 0.72f - j1 * 0.40f)
-
-        val forkLeadingScale = -(0.12f + 0.04f * sin(crackleSeed * 1.1f + 1.4f))
-        val forkTipBX = l2x + wingDirX * (plumeSpan * 0.22f) + wingBackX * (shipRadius * forkLeadingScale + j3 * 0.40f)
-        val forkTipBY = l2y + wingDirY * (plumeSpan * 0.22f) + wingBackY * (shipRadius * forkLeadingScale + j3 * 0.40f)
-
-        wingBranchPath.reset()
-        wingBranchPath.moveTo(l1x, l1y)
-        wingBranchPath.lineTo(forkMidAX, forkMidAY)
-        wingBranchPath.lineTo(forkTipAX, forkTipAY)
-        wingBranchPath.moveTo(l2x, l2y)
-        wingBranchPath.lineTo(forkTipBX, forkTipBY)
-
-        val calmBreath = 0.90f + 0.10f * sin(tSec * 2.4f + side * 1.9f + tier * 2.7f)
-        val glowAlpha = (150f * clampedAlpha * calmBreath).roundToInt().coerceIn(0, 255)
-        val coreAlpha = (242f * clampedAlpha * calmBreath).roundToInt().coerceIn(0, 255)
-
-        wingLightningGlowPaint.strokeWidth = shipRadius * (if (tier == 0) 0.095f else 0.072f)
-        wingLightningGlowPaint.color = Color.argb(glowAlpha, primR, primG, primB)
-        canvas.drawPath(wingLightningPath, wingLightningGlowPaint)
-        wingLightningGlowPaint.strokeWidth = shipRadius * 0.062f
-        canvas.drawPath(wingBranchPath, wingLightningGlowPaint)
-
-        wingLightningCorePaint.strokeWidth = shipRadius * (if (tier == 0) 0.036f else 0.026f)
-        wingLightningCorePaint.color = Color.argb(coreAlpha, coreR, coreG, coreB)
-        canvas.drawPath(wingLightningPath, wingLightningCorePaint)
-        wingLightningCorePaint.strokeWidth = shipRadius * 0.022f
-        canvas.drawPath(wingBranchPath, wingLightningCorePaint)
-      }
-    }
+    // Extra flowing wings intentionally removed for all skins including skinStyle == 1.
   }
 }
 
