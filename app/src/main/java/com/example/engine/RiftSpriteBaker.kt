@@ -246,10 +246,10 @@ object RiftSpriteBaker {
   private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.405f, 0.500f, 0.090f)
   private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.440f, 0.500f, 0.102f)
   private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.395f, 0.500f, 0.104f)
-  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.445f, 0.500f, 0.100f)
+  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.490f, 0.500f, 0.120f)
   private val MANTA_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.114f)
   private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
-  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.490f, 0.500f, 0.120f)
+  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.445f, 0.500f, 0.100f)
   private val DEFAULT_PULSAR_CORE_SOCKET = PULSAR_CORE_SOCKET
   const val PREF_ACTIVE_SHIP_ART_SET = "rift_active_ship_art_set"
   private val cacheLock = Any()
@@ -3974,35 +3974,35 @@ object RiftSpriteBaker {
     val primaryPlateHex: Int
     val secondaryBevelHex: Int
     when (trimStyle) {
-      1 -> { // Obsidian Ice-Cyan: midnight-obsidian gunmetal, electric cyan-teal plates, solar-gold bevels
-        armorShadowHex = 0x0B1526
-        armorHighlightHex = 0x263D59
-        primaryPlateHex = 0x00D4C8
+      1 -> { // Obsidian Cobalt: midnight-obsidian gunmetal, deep cobalt plates, solar-gold bevels (zero cyan ice tint)
+        armorShadowHex = 0x0B111C
+        armorHighlightHex = 0x334155
+        primaryPlateHex = 0x3B5BDB
         secondaryBevelHex = 0xFACC15
       }
-      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, sapphire-cyan bevels
+      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, royal-rose bevels
         armorShadowHex = 0x1E1409
         armorHighlightHex = 0x543B18
         primaryPlateHex = 0xF59E0B
-        secondaryBevelHex = 0x0EA5E9
+        secondaryBevelHex = 0xDB2777
       }
-      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, electric mint-cyan bevels
+      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, supernova-amber bevels
         armorShadowHex = 0x140A29
         armorHighlightHex = 0x371E66
         primaryPlateHex = 0xA855F7
-        secondaryBevelHex = 0x00F5D4
+        secondaryBevelHex = 0xF97316
       }
-      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, molten crimson plates, ice-cyan bevels
+      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, ruby-crimson plates, forge-gold bevels
         armorShadowHex = 0x220911
         armorHighlightHex = 0x521828
-        primaryPlateHex = 0xEF4444
-        secondaryBevelHex = 0x38BDF8
-      }
-      else -> { // 5 = Cryo-Titanium: brushed arctic titanium, glacial sky-blue plates, sovereign-gold bevels
-        armorShadowHex = 0x1E293B
-        armorHighlightHex = 0x94A3B8
-        primaryPlateHex = 0x38BDF8
+        primaryPlateHex = 0xE11D48
         secondaryBevelHex = 0xFACC15
+      }
+      else -> { // 5 = Emerald Titanium: brushed titanium gunmetal, emerald-alloy plates, sovereign-bronze bevels (zero cyan ice tint)
+        armorShadowHex = 0x181C24
+        armorHighlightHex = 0x7A869A
+        primaryPlateHex = 0x22C55E
+        secondaryBevelHex = 0xF59E0B
       }
     }
 
@@ -4414,10 +4414,84 @@ object RiftSpriteBaker {
   }
 
   /**
+   * Returns `true` if [bmp] contains at least 64 opaque hull pixels (distinguishing real decoded
+   * ship artwork from empty test/headless bitmaps).
+   */
+  internal fun hasOpaqueShipPixels(bmp: Bitmap): Boolean {
+    if (bmp.isRecycled || bmp.width < 16 || bmp.height < 16) return false
+    val w = bmp.width
+    val h = bmp.height
+    val step = max(1, min(w, h) / 64)
+    var opaqueCount = 0
+    var y = 0
+    while (y < h) {
+      var x = 0
+      while (x < w) {
+        if (((bmp.getPixel(x, y) ushr 24) and 0xFF) >= 128) {
+          opaqueCount++
+          if (opaqueCount >= 64) return true
+        }
+        x += step
+      }
+      y += step
+    }
+    return false
+  }
+
+  /**
+   * Distinguishes the vertically asymmetric modular patchwork Rift Frame hull (`true`) from the
+   * vertically symmetric three-lobed tripod Solaris hull (`false`) so Solaris (`shipId = 7`) and
+   * Rift Frame (`shipId = 10`) can never render swapped even if raw drawable filenames are swapped.
+   */
+  internal fun isModularPatchworkShipBitmap(bmp: Bitmap): Boolean {
+    if (bmp.isRecycled || bmp.width < 16 || bmp.height < 16) return false
+    val w = bmp.width
+    val h = bmp.height
+    val halfH = h / 2
+    val step = max(1, min(w, h) / 64)
+    var unionOpaque = 0
+    var alphaMismatch = 0
+    var matchedOpaque = 0
+    var totalRgbDiff = 0L
+    var y = 0
+    while (y < halfH) {
+      val mirrorY = h - 1 - y
+      var x = 0
+      while (x < w) {
+        val topPx = bmp.getPixel(x, y)
+        val botPx = bmp.getPixel(x, mirrorY)
+        val topOpaque = ((topPx ushr 24) and 0xFF) >= 128
+        val botOpaque = ((botPx ushr 24) and 0xFF) >= 128
+        if (topOpaque || botOpaque) {
+          unionOpaque++
+          if (topOpaque != botOpaque) {
+            alphaMismatch++
+          } else {
+            matchedOpaque++
+            val dr = kotlin.math.abs(((topPx ushr 16) and 0xFF) - ((botPx ushr 16) and 0xFF))
+            val dg = kotlin.math.abs(((topPx ushr 8) and 0xFF) - ((botPx ushr 8) and 0xFF))
+            val db = kotlin.math.abs((topPx and 0xFF) - (botPx and 0xFF))
+            totalRgbDiff += (dr + dg + db).toLong()
+          }
+        }
+        x += step
+      }
+      y += step
+    }
+    if (unionOpaque < 32) return false
+    val alphaMismatchRatio = alphaMismatch.toFloat() / unionOpaque.toFloat()
+    val meanRgbChannelDiff =
+      if (matchedOpaque > 0) totalRgbDiff.toFloat() / (matchedOpaque * 3f) else 0f
+    return alphaMismatchRatio > 0.16f || meanRgbChannelDiff > 32f
+  }
+
+  /**
    * Decodes and caches the single canonical 8-ship hull sprite (`ship_<slug>_containment_3d` /
    * `ship_<slug>_3d` / `ship_<id>_3d`) with high-quality bilinear filtering and zero cross-ship or
-   * alternate-set substitution in standard/high-graphics mode. Automatically detects each hull's
-   * open circular Rift Core socket on load and applies multi-tone skin recoloring for Skins `1..5`.
+   * alternate-set substitution in standard/high-graphics mode. Automatically verifies Solaris (7)
+   * resolves to the symmetric three-lobed tripod hull and Rift Frame (10) resolves to the modular
+   * patchwork hull, detects each hull's open circular Rift Core socket on load, and applies
+   * armor-only multi-tone skin recoloring for Skins `1..5`.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4432,8 +4506,40 @@ object RiftSpriteBaker {
         if (!cached.isRecycled) return cached
       }
     }
-    val rawBase =
+    val rawDecoded =
       tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(normalizedShip), 256) ?: return null
+    val rawBase =
+      when (normalizedShip) {
+        7 -> {
+          if (isModularPatchworkShipBitmap(rawDecoded)) {
+            val tripodCandidate = tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(10), 256)
+            if (tripodCandidate != null && hasOpaqueShipPixels(tripodCandidate) && !isModularPatchworkShipBitmap(tripodCandidate)) {
+              rawDecoded.recycle()
+              tripodCandidate
+            } else {
+              tripodCandidate?.recycle()
+              rawDecoded
+            }
+          } else {
+            rawDecoded
+          }
+        }
+        10 -> {
+          if (hasOpaqueShipPixels(rawDecoded) && !isModularPatchworkShipBitmap(rawDecoded)) {
+            val patchworkCandidate = tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(7), 256)
+            if (patchworkCandidate != null && isModularPatchworkShipBitmap(patchworkCandidate)) {
+              rawDecoded.recycle()
+              patchworkCandidate
+            } else {
+              patchworkCandidate?.recycle()
+              rawDecoded
+            }
+          } else {
+            rawDecoded
+          }
+        }
+        else -> rawDecoded
+      }
     val activeSocket =
       synchronized(cacheLock) {
         authoredShipCoreSocketCache[normalizedShip]
@@ -8399,11 +8505,11 @@ object RiftSpriteBaker {
     // Layer 2 Base 5-stop Metallic Steel/Titanium Shader overridden cleanly by Ship Skins 1..5
     val hullColors =
       when (skinId) {
-        1 -> // 1: Obsidian Ice-Cyan (#060B14..#1E293B + crisp cyan-slate sheen)
+        1 -> // 1: Obsidian Steel (#060B14..#334155 + brushed slate sheen, zero cyan ice tint)
           intArrayOf(
             Color.parseColor("#060B14"),
             Color.parseColor("#0F172A"),
-            Color.parseColor("#38BDF8"),
+            Color.parseColor("#64748B"),
             Color.parseColor("#1E293B"),
             Color.parseColor("#060B14"),
           )
@@ -8465,12 +8571,12 @@ object RiftSpriteBaker {
                 Color.parseColor("#475569"),
                 Color.parseColor("#0F172A"),
               )
-            5 -> // 5-Twinfang: Predatory bio-cyan twin-boom manta frame
+            5 -> // 5-Orion: Crimson-Steel heavy striker frame (zero cyan ice wing tint)
               intArrayOf(
                 Color.parseColor("#0F172A"),
-                Color.parseColor("#155E75"),
+                Color.parseColor("#7F1D1D"),
                 Color.parseColor("#CBD5E1"),
-                Color.parseColor("#0E7490"),
+                Color.parseColor("#475569"),
                 Color.parseColor("#0F172A"),
               )
             6 -> // 6-Disruptor: Wide stingray hydrofoil with gold EMP arc emitters
@@ -8502,12 +8608,12 @@ object RiftSpriteBaker {
 
     val trimColors =
       when (skinId) {
-        1 -> // Obsidian Ice-Cyan (#00F5D4 cryo bevels)
+        1 -> // Obsidian Steel (#CBD5E1/#F59E0B gunmetal-gold bevels, zero cyan ice wings)
           intArrayOf(
-            Color.parseColor("#A5F3FC"),
-            Color.parseColor("#00F5D4"),
-            Color.parseColor("#0E7490"),
-            Color.parseColor("#38BDF8"),
+            Color.parseColor("#E2E8F0"),
+            Color.parseColor("#64748B"),
+            Color.parseColor("#1E293B"),
+            Color.parseColor("#F59E0B"),
           )
         2 -> // Sovereign Solar Gold (#FEF08A->#FACC15->#B45309 auric ribs)
           intArrayOf(
@@ -8530,12 +8636,12 @@ object RiftSpriteBaker {
             Color.parseColor("#7F1D1D"),
             Color.parseColor("#F97316"),
           )
-        5 -> // Cryo-Titanium Stealth (#38BDF8 ice channels)
+        5 -> // Brushed Titanium Stealth (#F1F5F9/#94A3B8/#D97706 titanium-bronze channels, zero cyan ice wings)
           intArrayOf(
             Color.parseColor("#F1F5F9"),
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#334155"),
             Color.parseColor("#94A3B8"),
+            Color.parseColor("#334155"),
+            Color.parseColor("#D97706"),
           )
         else ->
           when (spec.id) {
@@ -8546,11 +8652,11 @@ object RiftSpriteBaker {
                 Color.parseColor("#831843"),
                 Color.parseColor("#A855F7"),
               )
-            5 -> // Twinfang Bio-Cyan & Bronze-Gold trim
+            5 -> // Orion Crimson & Bronze-Gold trim (zero cyan ice wings)
               intArrayOf(
-                Color.parseColor("#67E8F9"),
-                Color.parseColor("#00F5D4"),
-                Color.parseColor("#0E7490"),
+                Color.parseColor("#FCA5A5"),
+                Color.parseColor("#DC2626"),
+                Color.parseColor("#7F1D1D"),
                 Color.parseColor("#F59E0B"),
               )
             3, 4, 6 -> // Imperial Gold & Amber trim
@@ -8675,7 +8781,7 @@ object RiftSpriteBaker {
         style = Paint.Style.STROKE
         strokeWidth = 2.15f * scaleUnit
         strokeJoin = Paint.Join.ROUND
-        color = if (isAllied) Color.parseColor("#38BDF8") else Color.parseColor("#EF4444")
+        color = if (isAllied) Color.parseColor("#CBD5E1") else Color.parseColor("#EF4444")
       }
 
     // Layer 2B: Razor-Sharp #F8FAFC Blinn-Phong Specular Bevel Catchlight along Leading Edges & Prow Chines
@@ -8711,11 +8817,11 @@ object RiftSpriteBaker {
       }
     val skinVeinColor =
       when (skinId) {
-        1 -> Color.parseColor("#00F5D4")
+        1 -> Color.parseColor("#F59E0B")
         2 -> Color.parseColor("#FACC15")
         3 -> Color.parseColor("#D946EF")
         4 -> Color.parseColor("#FB7185")
-        5 -> Color.parseColor("#38BDF8")
+        5 -> Color.parseColor("#CBD5E1")
         else -> Color.TRANSPARENT
       }
     val skinVeinPaint =
@@ -9473,7 +9579,7 @@ object RiftSpriteBaker {
           intArrayOf(
             Color.parseColor("#060B14"),
             Color.parseColor("#0F172A"),
-            Color.parseColor("#38BDF8"),
+            Color.parseColor("#64748B"),
             Color.parseColor("#1E293B"),
             Color.parseColor("#060B14"),
           )
@@ -9523,10 +9629,10 @@ object RiftSpriteBaker {
       when (skinId) {
         1 ->
           intArrayOf(
-            Color.parseColor("#A5F3FC"),
-            Color.parseColor("#00F5D4"),
-            Color.parseColor("#0E7490"),
-            Color.parseColor("#38BDF8"),
+            Color.parseColor("#E2E8F0"),
+            Color.parseColor("#64748B"),
+            Color.parseColor("#1E293B"),
+            Color.parseColor("#F59E0B"),
           )
         2 ->
           intArrayOf(
@@ -9552,9 +9658,9 @@ object RiftSpriteBaker {
         5 ->
           intArrayOf(
             Color.parseColor("#F1F5F9"),
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#334155"),
             Color.parseColor("#94A3B8"),
+            Color.parseColor("#334155"),
+            Color.parseColor("#D97706"),
           )
         else ->
           intArrayOf(
@@ -9641,7 +9747,7 @@ object RiftSpriteBaker {
         style = Paint.Style.STROKE
         strokeWidth = 2.2f * scaleUnit
         strokeJoin = Paint.Join.ROUND
-        color = if (isAllied) Color.parseColor("#38BDF8") else Color.parseColor("#EF4444")
+        color = if (isAllied) Color.parseColor("#CBD5E1") else Color.parseColor("#EF4444")
       }
 
     val specularEdgePaint =
@@ -9675,11 +9781,11 @@ object RiftSpriteBaker {
       }
     val skinVeinColor =
       when (skinId) {
-        1 -> Color.parseColor("#00F5D4")
+        1 -> Color.parseColor("#F59E0B")
         2 -> Color.parseColor("#FACC15")
         3 -> Color.parseColor("#D946EF")
         4 -> Color.parseColor("#FB7185")
-        5 -> Color.parseColor("#38BDF8")
+        5 -> Color.parseColor("#CBD5E1")
         else -> Color.TRANSPARENT
       }
     val skinVeinPaint =

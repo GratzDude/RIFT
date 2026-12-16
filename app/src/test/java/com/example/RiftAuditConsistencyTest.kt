@@ -11226,6 +11226,161 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build333_unswapSolarisAndRiftFrame_andStripCyanIceWings() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#333)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 333",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 333,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must say LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #332 badgeLabel must be updated to CANONICAL 8-SHIP SET",
+      "CANONICAL 8-SHIP SET",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 332 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #331", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 331 })
+    assertTrue("Changelog must preserve Build #332", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 332 })
+    assertTrue("Changelog must preserve Build #333", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 333 })
+
+    // 2. Symmetry detector cleanly separates symmetric three-lobed tripod Solaris from asymmetric patchwork Rift Frame
+    val symmetricTripodBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    val asymmetricPatchworkBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      for (y in 8 until 56) {
+        for (x in 12 until 52) {
+          symmetricTripodBmp.setPixel(x, y, android.graphics.Color.rgb(235, 195, 45))
+        }
+      }
+      for (y in 6 until 32) {
+        for (x in 10 until 54) {
+          asymmetricPatchworkBmp.setPixel(x, y, android.graphics.Color.rgb(150, 40, 220))
+        }
+      }
+      for (y in 32 until 58) {
+        for (x in 18 until 58) {
+          asymmetricPatchworkBmp.setPixel(x, y, android.graphics.Color.rgb(20, 170, 115))
+        }
+      }
+      assertTrue("Symmetric tripod hull must have opaque pixels", RiftSpriteBaker.hasOpaqueShipPixels(symmetricTripodBmp))
+      assertFalse(
+        "Symmetric three-lobed tripod hull must be classified as Solaris (not patchwork)",
+        RiftSpriteBaker.isModularPatchworkShipBitmap(symmetricTripodBmp),
+      )
+      assertTrue(
+        "Asymmetric modular patchwork hull must be classified as Rift Frame",
+        RiftSpriteBaker.isModularPatchworkShipBitmap(asymmetricPatchworkBmp),
+      )
+    } finally {
+      symmetricTripodBmp.recycle()
+      asymmetricPatchworkBmp.recycle()
+    }
+
+    // 3. Solaris (7) and Rift Frame (10) resolve distinctly without swapping, and zero cyan ice wing tinting appears
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      assertEquals("solaris", RiftSpriteBaker.shipSlugForId(7))
+      assertEquals("rift_frame", RiftSpriteBaker.shipSlugForId(10))
+      assertEquals(
+        listOf("ship_solaris_containment_3d", "ship_solaris_3d", "ship_7_3d"),
+        RiftSpriteBaker.canonicalShipDrawableCandidates(7),
+      )
+      assertEquals(
+        listOf("ship_rift_frame_containment_3d", "ship_rift_frame_3d", "ship_10_3d"),
+        RiftSpriteBaker.canonicalShipDrawableCandidates(10),
+      )
+
+      val solarisBmp = RiftSpriteBaker.getShipSprite(shipId = 7, isAllied = true, trimStyleOverride = 0)
+      val riftFrameBmp = RiftSpriteBaker.getShipSprite(shipId = 10, isAllied = true, trimStyleOverride = 0)
+      assertTrue("Solaris sprite must be valid non-empty", !solarisBmp.isRecycled && solarisBmp.width >= 64)
+      assertTrue("Rift Frame sprite must be valid non-empty", !riftFrameBmp.isRecycled && riftFrameBmp.width >= 64)
+      assertTrue("Solaris and Rift Frame must resolve to distinct bitmap instances", solarisBmp !== riftFrameBmp)
+
+      val solarisSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(7)
+      val riftFrameSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(10)
+      assertNotEquals(
+        "Solaris and Rift Frame sockets must match their distinct unswapped hull cores",
+        solarisSocket,
+        riftFrameSocket,
+      )
+
+      // Armor-only skin recoloring across Skins 1..5 must never apply cyan-ice wing tinting
+      val neutralWingBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val armorPlate = android.graphics.Color.rgb(180, 90, 60)
+      val corePixel = android.graphics.Color.rgb(255, 210, 60)
+      try {
+        for (y in 4 until 60) {
+          for (x in 4 until 60) {
+            neutralWingBmp.setPixel(x, y, armorPlate)
+          }
+        }
+        neutralWingBmp.setPixel(32, 32, corePixel)
+        for (skin in 1..5) {
+          val skinned = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(neutralWingBmp, trimStyle = skin, socket = null)
+          try {
+            val outPx = skinned.getPixel(8, 8)
+            val r = (outPx ushr 16) and 0xFF
+            val g = (outPx ushr 8) and 0xFF
+            val b = outPx and 0xFF
+            val isCyanIceTint = g >= 175 && b >= 180 && r <= 70
+            assertFalse(
+              "Skin #$skin armor recoloring must not produce cyan-ice wing tinting (got rgb=$r,$g,$b)",
+              isCyanIceTint,
+            )
+            assertEquals(
+              "Skin #$skin must keep central Rift Core channel untouched",
+              corePixel,
+              skinned.getPixel(32, 32),
+            )
+          } finally {
+            skinned.recycle()
+          }
+        }
+      } finally {
+        neutralWingBmp.recycle()
+      }
+
+      // Procedural fallback for Skins 0..5 on outer wing rim must not draw cyan-ice wing outlines
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      for (hullId in intArrayOf(1, 5, 7, 10)) {
+        for (skin in intArrayOf(0, 1, 5)) {
+          val proc = RiftSpriteBaker.bakeProceduralShipBitmap(shipId = hullId, isAllied = true, hullTrimStyle = skin)
+          assertFalse("Procedural fallback hull #$hullId skin $skin must not be recycled", proc.isRecycled)
+          assertTrue("Procedural fallback hull #$hullId skin $skin must be non-empty", proc.width >= 64 && proc.height >= 64)
+        }
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
+
 
 

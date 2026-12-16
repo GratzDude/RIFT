@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 332
+const val CURRENT_RIFT_BUILD_VERSION = 333
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 333,
+      versionTag = "v1.0.333 // BUILD #333",
+      releaseDate = "Dec 15, 2026",
+      headline = "Unswapped Solaris & Rift Frame Hulls and Stripped Cyan Ice Wing Tinting",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Solaris & Rift Frame Hull Unswap: Fixed the swapped asset resolution between Solaris (ship #7) and Rift Frame (ship #10) so Solaris always loads the symmetric three-lobed tripod ship with its matching core socket and Rift Frame always loads the asymmetric modular patchwork ship across the Hangar roster, center stage, live arena, and all previews.",
+          "Zero Cyan Ice Wing Tinting: Removed cyan-ice wing trim, outline, and bevel tints from procedural ship fallbacks and multi-tone armor skin post-processing so no cyan ice wings appear on any ship hull.",
+          "Strict Armor-Only Skin Recoloring: Kept authored armor skin recoloring strictly on hull armor plates while preserving dark panel seams, central Rift Core sockets, and zero per-frame allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 332,
       versionTag = "v1.0.332 // BUILD #332",
       releaseDate = "Dec 15, 2026",
       headline = "Canonical 8-Ship Containment Set, Open Rift Core Sockets & Low-Graphics Procedural Fallback",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CANONICAL 8-SHIP SET",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
