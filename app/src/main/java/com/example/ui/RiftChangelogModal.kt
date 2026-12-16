@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 334
+const val CURRENT_RIFT_BUILD_VERSION = 336
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 336,
+      versionTag = "v1.0.336 // BUILD #336",
+      releaseDate = "Dec 16, 2026",
+      headline = "Quasar Core-Socket Centering & Multi-Tone Armor-Only Skin Coloring",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Quasar Core-Socket Centering: Re-centered Quasar (ship #4) directly onto its circular central core socket with premultiplied bilinear framing so Quasar rotates and sits smoothly without off-center wobble in Hangar previews, the live arena, and The Conduit.",
+          "Multi-Tone Armor-Only Skin Coloring: Upgraded armor skin recoloring across Skins 1-5 to separate neutral metallic chassis, primary armor plates, secondary weathered sub-armor panels, and contrasting trim bevels while keeping dark hull seams and bright central Rift Cores untouched with zero flat single-hue wash.",
+          "Unit Test Verification & Zero Warnings: Added Build #336 regression tests covering Quasar core-socket centering, multi-tone skin separation, and non-armor seam/core contrast preservation alongside zero-warning compilation.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 335,
+      versionTag = "v1.0.335 // BUILD #335",
+      releaseDate = "Dec 16, 2026",
+      headline = "Unified Playfield Ship Scale Matching Pulsar Across All 8 Ships",
+      badgeLabel = "PULSAR ARENA SCALE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Pulsar-Matched Arena Visual Scale Across All 8 Ships: Standardized playfield visual sizing for Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame to match Pulsar's exact 1.38x arena scale across player ships, allied and hostile bots, and both High and Low Graphics modes while keeping Hangar, Hub, and The Conduit previews unchanged.",
+          "Aligned Live Hull FX & Identical Center Hitboxes: Scaled live arena thruster plumes and core collar accents to stay anchored to each enlarged hull while preserving identical center-based combat hitboxes, smooth non-strobing lighting, and zero per-frame render allocations.",
+          "Unit Test Verification: Added Build #335 regression tests confirming all 8 ships render at Pulsar's exact playfield visual scale, non-ship arena props retain their 1.0x scale, armor skin recoloring protects central Rift Cores, and combat hitboxes remain equal across the entire roster.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 334,
       versionTag = "v1.0.334 // BUILD #334",
       releaseDate = "Dec 15, 2026",
       headline = "True Solaris & Rift Frame Sprite Unswap and Obsidian Ice Cyan Skin Wing Removal",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SOLARIS UNSWAP & SKIN FIX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

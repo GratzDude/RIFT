@@ -232,6 +232,8 @@ class RelightableSpriteBundle(
   val normalSpecBitmap: Bitmap,
   val albedoShader: BitmapShader,
   val normalSpecShader: BitmapShader,
+  val playfieldVisualScaleMultiplier: Float = 1.0f,
+  val shipId: Int = 0,
 )
 
 data class AuthoredCoreSocket(
@@ -241,9 +243,13 @@ data class AuthoredCoreSocket(
 )
 
 object RiftSpriteBaker {
+  /** Canonical playfield arena visual scale multiplier established by Pulsar (`shipId == 1`). */
+  const val PULSAR_PLAYFIELD_VISUAL_SCALE: Float = 1.38f
+
   private val ALL_AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
   private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
-  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.405f, 0.500f, 0.090f)
+  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.084f)
+  private val RAW_QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.399f, 0.402f, 0.088f)
   private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.440f, 0.500f, 0.102f)
   private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.395f, 0.500f, 0.104f)
   private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.490f, 0.500f, 0.120f)
@@ -251,6 +257,28 @@ object RiftSpriteBaker {
   private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
   private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.445f, 0.500f, 0.100f)
   private val DEFAULT_PULSAR_CORE_SOCKET = PULSAR_CORE_SOCKET
+
+  /**
+   * Returns the per-ship playfield scale compensation applied by [drawNormalMappedSprite] and live
+   * playfield hull FX so all 8 cosmic ships (`1, 4, 5, 6, 7, 8, 9, 10` — both player and bots)
+   * render on the playfield at Pulsar's (`shipId == 1`) exact visual scale (`1.38x`) while keeping
+   * combat hitboxes identical and center-based.
+   */
+  fun playfieldVisualScaleCompensationForShip(shipId: Int): Float {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    return if (normalizedShip == 1) 1.0f else PULSAR_PLAYFIELD_VISUAL_SCALE
+  }
+
+  /**
+   * Returns the unified effective playfield visual scale multiplier for [shipId] (combining the
+   * caller's Pulsar playfield factor with [playfieldVisualScaleCompensationForShip]), matching
+   * [PULSAR_PLAYFIELD_VISUAL_SCALE] (`1.38f`) identically across all 8 ships.
+   */
+  fun effectivePlayfieldVisualScaleForShip(shipId: Int): Float {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    val callerBaseScale = if (normalizedShip == 1) PULSAR_PLAYFIELD_VISUAL_SCALE else 1.0f
+    return callerBaseScale * playfieldVisualScaleCompensationForShip(normalizedShip)
+  }
   const val PREF_ACTIVE_SHIP_ART_SET = "rift_active_ship_art_set"
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
@@ -1460,6 +1488,8 @@ object RiftSpriteBaker {
     baseSpec: Float,
     normalCandidates: List<String> = emptyList(),
     specCandidates: List<String> = emptyList(),
+    playfieldVisualScaleMultiplier: Float = 1.0f,
+    shipId: Int = 0,
   ): RelightableSpriteBundle {
     val normalSpec =
       buildNormalSpecFromAuthoredOrProcedural(
@@ -1480,6 +1510,8 @@ object RiftSpriteBaker {
       normalSpecBitmap = normalSpec,
       albedoShader = albedoShader,
       normalSpecShader = normalSpecShader,
+      playfieldVisualScaleMultiplier = playfieldVisualScaleMultiplier,
+      shipId = shipId,
     )
   }
 
@@ -1543,6 +1575,8 @@ object RiftSpriteBaker {
         baseSpec = effectiveBaseSpec,
         normalCandidates = normalCandidates,
         specCandidates = specCandidates,
+        playfieldVisualScaleMultiplier = playfieldVisualScaleCompensationForShip(normalizedShip),
+        shipId = normalizedShip,
       )
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
@@ -1623,6 +1657,23 @@ object RiftSpriteBaker {
   }
 
   /**
+   * Computes the exact destination bounds used by [drawNormalMappedSprite] after applying
+   * [RelightableSpriteBundle.playfieldVisualScaleMultiplier] into [outRect] with zero allocations.
+   */
+  fun computeNormalMappedSpriteDrawBounds(
+    cx: Float,
+    cy: Float,
+    drawSize: Float,
+    bundle: RelightableSpriteBundle,
+    outRect: RectF,
+  ): RectF {
+    val effectiveDrawSize = drawSize * bundle.playfieldVisualScaleMultiplier
+    val halfDraw = max(effectiveDrawSize * 0.5f, 1f)
+    outRect.set(cx - halfDraw, cy - halfDraw, cx + halfDraw, cy + halfDraw)
+    return outRect
+  }
+
+  /**
    * Draws a baked 2.5D sprite (`256x256` ship, `384x384` Rift Station, `160x160` Supply Pod frame,
    * or `224x224` Space Obstacle) with dynamic per-pixel normal-mapped metallic & specular relighting
    * from up to 2 world/canvas-space point lights (`light1`, `light2`).
@@ -1655,11 +1706,12 @@ object RiftSpriteBaker {
     colorFilter: ColorFilter? = null,
   ) {
     val clampedAlpha = paintAlpha.coerceIn(0, 255)
-    if (clampedAlpha <= 1 || drawSize <= 1f) return
+    val effectiveDrawSize = drawSize * bundle.playfieldVisualScaleMultiplier
+    if (clampedAlpha <= 1 || effectiveDrawSize <= 1f) return
 
     val w = bundle.albedoBitmap.width.toFloat().coerceAtLeast(1f)
     val h = bundle.albedoBitmap.height.toFloat().coerceAtLeast(1f)
-    val halfDraw = max(drawSize * 0.5f, 1f)
+    val halfDraw = max(effectiveDrawSize * 0.5f, 1f)
     val i1 = (light1Intensity.coerceIn(0f, 1.35f) * 0.56f).coerceIn(0f, 0.76f)
     val i2 = (light2Intensity.coerceIn(0f, 1.35f) * 0.44f).coerceIn(0f, 0.58f)
     val totalLight = i1 + i2
@@ -1675,14 +1727,14 @@ object RiftSpriteBaker {
       if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = clampedAlpha
       if (colorFilter != null) pbrFallbackBasePaint.colorFilter = colorFilter
       if (!hasSpatialTransform) {
-        pbrSpriteDstRect.set(cx - halfDraw, cy - halfDraw, cx + halfDraw, cy + halfDraw)
+        computeNormalMappedSpriteDrawBounds(cx, cy, drawSize, bundle, pbrSpriteDstRect)
         canvas.drawBitmap(bundle.albedoBitmap, null, pbrSpriteDstRect, pbrFallbackBasePaint)
       } else {
         canvas.save()
         canvas.translate(cx, cy)
         if (kotlin.math.abs(rotationRad) > 0.0005f) canvas.rotate(rotDeg)
-        val sx = drawSize / w
-        val sy = (drawSize / h) * lateralScaleYFactor
+        val sx = effectiveDrawSize / w
+        val sy = (effectiveDrawSize / h) * lateralScaleYFactor
         canvas.scale(sx, sy)
         if (kotlin.math.abs(rollSkewY) > 0.0005f) canvas.skew(0f, rollSkewY)
         canvas.drawBitmap(bundle.albedoBitmap, -w * 0.5f, -h * 0.5f, pbrFallbackBasePaint)
@@ -1742,8 +1794,8 @@ object RiftSpriteBaker {
         canvas.save()
         canvas.translate(cx, cy)
         if (kotlin.math.abs(rotationRad) > 0.0005f) canvas.rotate(rotDeg)
-        val sx = drawSize / w
-        val sy = (drawSize / h) * lateralScaleYFactor
+        val sx = effectiveDrawSize / w
+        val sy = (effectiveDrawSize / h) * lateralScaleYFactor
         canvas.scale(sx, sy)
         if (kotlin.math.abs(rollSkewY) > 0.0005f) canvas.skew(0f, rollSkewY)
         canvas.translate(-w * 0.5f, -h * 0.5f)
@@ -1761,8 +1813,8 @@ object RiftSpriteBaker {
     canvas.save()
     canvas.translate(cx, cy)
     if (kotlin.math.abs(rotationRad) > 0.0005f) canvas.rotate(rotDeg)
-    val sx = drawSize / w
-    val sy = (drawSize / h) * lateralScaleYFactor
+    val sx = effectiveDrawSize / w
+    val sy = (effectiveDrawSize / h) * lateralScaleYFactor
     canvas.scale(sx, sy)
     if (kotlin.math.abs(rollSkewY) > 0.0005f) canvas.skew(0f, rollSkewY)
 
@@ -3972,37 +4024,43 @@ object RiftSpriteBaker {
     val armorShadowHex: Int
     val armorHighlightHex: Int
     val primaryPlateHex: Int
-    val secondaryBevelHex: Int
+    val secondaryArmorHex: Int
+    val trimBevelHex: Int
     when (trimStyle) {
-      1 -> { // Obsidian Cobalt: midnight-obsidian gunmetal, deep cobalt plates, solar-gold bevels (zero cyan ice tint)
-        armorShadowHex = 0x0B111C
-        armorHighlightHex = 0x334155
-        primaryPlateHex = 0x3B5BDB
-        secondaryBevelHex = 0xFACC15
+      1 -> { // Obsidian Cobalt: midnight-obsidian steel, deep cobalt armor, dark slate sub-plates, solar-gold trim
+        armorShadowHex = 0x0B101B
+        armorHighlightHex = 0x3A4A63
+        primaryPlateHex = 0x2F4FB8
+        secondaryArmorHex = 0x475569
+        trimBevelHex = 0xEAB308
       }
-      2 -> { // Sovereign Solar Gold: royal bronze-obsidian gunmetal, burnished gold plates, royal-rose bevels
-        armorShadowHex = 0x1E1409
-        armorHighlightHex = 0x543B18
-        primaryPlateHex = 0xF59E0B
-        secondaryBevelHex = 0xDB2777
+      2 -> { // Sovereign Solar Gold: burnished bronze-obsidian steel, sovereign gold armor, copper-obsidian sub-plates, royal-magenta trim
+        armorShadowHex = 0x1A1108
+        armorHighlightHex = 0x5C4320
+        primaryPlateHex = 0xD97706
+        secondaryArmorHex = 0x7C2D12
+        trimBevelHex = 0xC026D3
       }
-      3 -> { // Rift Singularity Violet: void-indigo gunmetal, vivid amethyst plates, supernova-amber bevels
-        armorShadowHex = 0x140A29
-        armorHighlightHex = 0x371E66
-        primaryPlateHex = 0xA855F7
-        secondaryBevelHex = 0xF97316
+      3 -> { // Rift Singularity Violet: void-indigo steel, singularity amethyst armor, deep astral-indigo sub-plates, supernova-amber trim
+        armorShadowHex = 0x120924
+        armorHighlightHex = 0x3D246C
+        primaryPlateHex = 0x9333EA
+        secondaryArmorHex = 0x312E81
+        trimBevelHex = 0xF59E0B
       }
-      4 -> { // Crimson Forge Anodized: anodized garnet-gunmetal, ruby-crimson plates, forge-gold bevels
-        armorShadowHex = 0x220911
-        armorHighlightHex = 0x521828
+      4 -> { // Crimson Forge Anodized: anodized garnet steel, ruby-crimson armor, charred burgundy sub-plates, forge-gold trim
+        armorShadowHex = 0x1F0910
+        armorHighlightHex = 0x56202E
         primaryPlateHex = 0xE11D48
-        secondaryBevelHex = 0xFACC15
+        secondaryArmorHex = 0x4C1D24
+        trimBevelHex = 0xFACC15
       }
-      else -> { // 5 = Emerald Titanium: brushed titanium gunmetal, emerald-alloy plates, sovereign-bronze bevels (zero cyan ice tint)
-        armorShadowHex = 0x181C24
-        armorHighlightHex = 0x7A869A
-        primaryPlateHex = 0x22C55E
-        secondaryBevelHex = 0xF59E0B
+      else -> { // 5 = Emerald Titanium: brushed titanium steel, emerald-alloy armor, machined slate sub-plates, sovereign-bronze trim
+        armorShadowHex = 0x161B24
+        armorHighlightHex = 0x7A879C
+        primaryPlateHex = 0x16A34A
+        secondaryArmorHex = 0x334155
+        trimBevelHex = 0xF59E0B
       }
     }
 
@@ -4014,9 +4072,11 @@ object RiftSpriteBaker {
     val hiB = (armorHighlightHex and 0xFF) / 255f
 
     val primHsv = FloatArray(3)
-    val secHsv = FloatArray(3)
+    val subArmorHsv = FloatArray(3)
+    val trimHsv = FloatArray(3)
     Color.colorToHSV(0xFF000000.toInt() or primaryPlateHex, primHsv)
-    Color.colorToHSV(0xFF000000.toInt() or secondaryBevelHex, secHsv)
+    Color.colorToHSV(0xFF000000.toInt() or secondaryArmorHex, subArmorHsv)
+    Color.colorToHSV(0xFF000000.toInt() or trimBevelHex, trimHsv)
 
     val pixelCount = w * h
     val pixels = IntArray(pixelCount)
@@ -4032,7 +4092,7 @@ object RiftSpriteBaker {
       }
     val invCoreRadius = if (coreRadius > 1f) 1f / coreRadius else 0f
 
-    // Pass 1: Find dominant saturated hull plate hue across opaque non-core pixels (36 buckets x 10 deg)
+    // Pass 1: Analyze per-ship dominant armor hue and secondary hue spread across non-core armor pixels
     val hueHist = FloatArray(36)
     var totalHueWeight = 0f
     for (idx in 0 until pixelCount) {
@@ -4049,7 +4109,7 @@ object RiftSpriteBaker {
       val value = cMax
       if (value < 0.16f) continue
       val sat = if (value > 0.0001f) delta / value else 0f
-      if (sat < 0.22f) continue
+      if (sat < 0.24f) continue
 
       val px = (idx % w).toFloat()
       val py = (idx / w).toFloat()
@@ -4071,6 +4131,7 @@ object RiftSpriteBaker {
     }
 
     var dominantHue = 195f
+    var secondaryHueWeight = 0f
     if (totalHueWeight > 0.01f) {
       var bestBucket = 0
       var bestWeight = -1f
@@ -4082,11 +4143,23 @@ object RiftSpriteBaker {
         }
       }
       dominantHue = bestBucket * 10f + 5f
+      for (b in 0 until 36) {
+        val bHue = b * 10f + 5f
+        val diff = kotlin.math.abs(bHue - dominantHue)
+        val circ = if (diff > 180f) 360f - diff else diff
+        if (circ > 38f) {
+          secondaryHueWeight += hueHist[b]
+        }
+      }
     }
+    val hasDistinctSecondaryHue = totalHueWeight > 0.01f && (secondaryHueWeight / totalHueWeight) >= 0.10f
 
-    // Pass 2: True 3-zone multi-tone replacement on Layer 1 armor while keeping dark panel seams (value < 0.16f)
-    //         and central hollow/painted Rift Core interior untouched. Bright colored armor plates are recolored
-    //         cleanly (Layer 2 flux harness is already separated into its own skin-recolorable layer).
+    // Pass 2: True 4-zone multi-tone armor replacement:
+    //   - Protected: dark panel seams/outlines (value < 0.16f), central Rift Core cavity/glow, bright white speculars.
+    //   - Zone A (Neutral Metallic Chassis): low-sat gunmetal/steel -> armorShadowHex..armorHighlightHex gradient.
+    //   - Zone B (Primary Armor Plates): dominant-hue saturated armor -> primaryPlateHex with source shading & hue nuance.
+    //   - Zone C (Secondary Sub-Armor Plates): muted/weathered mid-sat or recessed plates -> secondaryArmorHex.
+    //   - Zone D (Trim / Bevel Accents): contrasting-hue panels (or warm/bright bevels on single-hue hulls) -> trimBevelHex.
     for (idx in 0 until pixelCount) {
       val argb = pixels[idx]
       val a = (argb ushr 24) and 0xFF
@@ -4116,7 +4189,7 @@ object RiftSpriteBaker {
       if (coreProtect >= 0.96f) continue
 
       val seamWeight = ((value - 0.16f) / 0.10f).coerceIn(0f, 1f)
-      val specularKeep = if (sat < 0.10f && value > 0.92f) ((value - 0.92f) / 0.08f).coerceIn(0f, 0.55f) else 0f
+      val specularKeep = if (sat < 0.10f && value > 0.92f) ((value - 0.92f) / 0.08f).coerceIn(0f, 0.60f) else 0f
       val guard = (seamWeight * (1f - coreProtect) * (1f - specularKeep)).coerceIn(0f, 1f)
       if (guard <= 0.001f) continue
 
@@ -4125,14 +4198,14 @@ object RiftSpriteBaker {
       val styledB: Float
       val blendStrength: Float
 
-      if (sat < 0.22f) {
-        // Zone 3: Neutral Metallic Plates -> two-tone armorShadowHex -> armorHighlightHex metallic plating
+      if (sat < 0.24f) {
+        // Zone A: Neutral Metallic Structural Plates -> two-tone armorShadowHex -> armorHighlightHex metallic gradient
         val gradT = ((value - 0.16f) / 0.78f).coerceIn(0f, 1f)
-        val bevelBoost = if (gradT > 0.72f) (gradT - 0.72f) * 0.40f else 0f
+        val bevelBoost = if (gradT > 0.74f) (gradT - 0.74f) * 0.38f else 0f
         styledR = (shR + (hiR - shR) * gradT + bevelBoost).coerceIn(0f, 1f)
         styledG = (shG + (hiG - shG) * gradT + bevelBoost).coerceIn(0f, 1f)
         styledB = (shB + (hiB - shB) * gradT + bevelBoost).coerceIn(0f, 1f)
-        blendStrength = (guard * 0.88f).coerceIn(0f, 0.88f)
+        blendStrength = (guard * 0.86f).coerceIn(0f, 0.86f)
       } else {
         var hue =
           when {
@@ -4143,19 +4216,44 @@ object RiftSpriteBaker {
           }
         if (hue < 0f) hue += 360f
 
-        val rawDiff = kotlin.math.abs(hue - dominantHue)
-        val hueDist = if (rawDiff > 180f) 360f - rawDiff else rawDiff
+        var signedHueDelta = hue - dominantHue
+        if (signedHueDelta > 180f) signedHueDelta -= 360f
+        if (signedHueDelta < -180f) signedHueDelta += 360f
+        val hueDist = kotlin.math.abs(signedHueDelta)
 
-        val isPrimaryArmorZone = hueDist <= 55f
-        val targetHsv = if (isPrimaryArmorZone) primHsv else secHsv
-        val targetH = targetHsv[0]
-        val targetS =
-          if (isPrimaryArmorZone) {
-            (0.78f + 0.20f * sat * targetHsv[1]).coerceIn(0.78f, 0.98f)
-          } else {
-            (0.82f + 0.18f * sat * targetHsv[1]).coerceIn(0.82f, 1.0f)
+        val isTrimZone =
+          hueDist > 38f || (!hasDistinctSecondaryHue && hueDist >= 14f && value >= 0.68f)
+        val isSecondarySubArmorZone =
+          !isTrimZone && (sat < 0.42f || (value < 0.42f && sat < 0.58f))
+
+        val targetHsv =
+          when {
+            isTrimZone -> trimHsv
+            isSecondarySubArmorZone -> subArmorHsv
+            else -> primHsv
           }
-        val targetV = (value * (0.92f + 0.10f * targetHsv[2])).coerceIn(0.16f, 1f)
+        // Preserve subtle source hue variation on primary/secondary armor so plates retain painted 3D depth
+        val hueNuance =
+          when {
+            isTrimZone -> 0f
+            isSecondarySubArmorZone -> (signedHueDelta * 0.18f).coerceIn(-6f, 6f)
+            else -> (signedHueDelta * 0.25f).coerceIn(-9f, 9f)
+          }
+        var targetH = (targetHsv[0] + hueNuance) % 360f
+        if (targetH < 0f) targetH += 360f
+
+        val targetS =
+          when {
+            isTrimZone -> (targetHsv[1] * (0.76f + 0.24f * sat)).coerceIn(0.68f, 0.96f)
+            isSecondarySubArmorZone -> (targetHsv[1] * (0.48f + 0.42f * sat)).coerceIn(0.18f, 0.72f)
+            else -> (targetHsv[1] * (0.64f + 0.36f * sat)).coerceIn(0.52f, 0.90f)
+          }
+        val targetV =
+          when {
+            isTrimZone -> (value * (0.94f + 0.10f * targetHsv[2])).coerceIn(0.18f, 1.0f)
+            isSecondarySubArmorZone -> (value * (0.76f + 0.20f * targetHsv[2])).coerceIn(0.16f, 0.88f)
+            else -> (value * (0.88f + 0.12f * targetHsv[2])).coerceIn(0.16f, 0.98f)
+          }
 
         // Inline HSV -> RGB conversion (zero allocations)
         val c = targetV * targetS
@@ -4200,7 +4298,13 @@ object RiftSpriteBaker {
         styledR = (r1 + m).coerceIn(0f, 1f)
         styledG = (g1 + m).coerceIn(0f, 1f)
         styledB = (b1 + m).coerceIn(0f, 1f)
-        blendStrength = (guard * (if (isPrimaryArmorZone) 0.94f else 0.95f)).coerceIn(0f, 0.95f)
+        val zoneWeight =
+          when {
+            isTrimZone -> 0.94f
+            isSecondarySubArmorZone -> 0.88f
+            else -> 0.92f
+          }
+        blendStrength = (guard * zoneWeight).coerceIn(0f, 0.95f)
       }
 
       val outR = ((rf + (styledR - rf) * blendStrength) * 255f + 0.5f).toInt().coerceIn(0, 255)
@@ -4291,15 +4395,33 @@ object RiftSpriteBaker {
   fun applyAuthoredShipFluxSkinTint(rawFlux: Bitmap, trimStyle: Int): Bitmap {
     val effectiveTrim = trimStyle.coerceIn(0, 5)
     if (effectiveTrim !in 1..5 || rawFlux.isRecycled) return rawFlux
-    val skinGlowHex =
-      when (effectiveTrim) {
-        1 -> 0x67E8F9 // Obsidian Ice-Cyan
-        2 -> 0xFDE047 // Sovereign Solar Gold
-        3 -> 0xF472B6 // Rift Singularity Violet
-        4 -> 0xFB7185 // Crimson Forge
-        5 -> 0x7DD3FC // Cryo-Titanium
-        else -> 0x00F5D4
+    val skinLowHex: Int
+    val skinGlowHex: Int
+    when (effectiveTrim) {
+      1 -> {
+        skinLowHex = 0x2563EB // Obsidian Cobalt deep channel
+        skinGlowHex = 0xFACC15 // Forged solar-gold peak
       }
+      2 -> {
+        skinLowHex = 0xD97706 // Sovereign Solar Gold
+        skinGlowHex = 0xFDE047
+      }
+      3 -> {
+        skinLowHex = 0x9333EA // Rift Singularity Violet
+        skinGlowHex = 0xF59E0B
+      }
+      4 -> {
+        skinLowHex = 0xE11D48 // Crimson Forge
+        skinGlowHex = 0xFACC15
+      }
+      else -> {
+        skinLowHex = 0x16A34A // Emerald Titanium
+        skinGlowHex = 0xF59E0B
+      }
+    }
+    val lr = ((skinLowHex ushr 16) and 0xFF) / 255f
+    val lg = ((skinLowHex ushr 8) and 0xFF) / 255f
+    val lb = (skinLowHex and 0xFF) / 255f
     val tr = ((skinGlowHex ushr 16) and 0xFF) / 255f
     val tg = ((skinGlowHex ushr 8) and 0xFF) / 255f
     val tb = (skinGlowHex and 0xFF) / 255f
@@ -4315,10 +4437,14 @@ object RiftSpriteBaker {
       val gf = ((p ushr 8) and 0xFF) / 255f
       val bf = (p and 0xFF) / 255f
       val luma = (0.299f * rf + 0.587f * gf + 0.114f * bf).coerceIn(0f, 1f)
-      val whiteHot = ((luma - 0.74f) / 0.26f).coerceIn(0f, 1f)
-      val outR = (((tr * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
-      val outG = (((tg * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
-      val outB = (((tb * (0.35f + 0.65f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+      val midT = ((luma - 0.25f) / 0.55f).coerceIn(0f, 1f)
+      val baseR = lr + (tr - lr) * midT
+      val baseG = lg + (tg - lg) * midT
+      val baseB = lb + (tb - lb) * midT
+      val whiteHot = ((luma - 0.78f) / 0.22f).coerceIn(0f, 1f)
+      val outR = (((baseR * (0.40f + 0.60f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+      val outG = (((baseG * (0.40f + 0.60f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
+      val outB = (((baseB * (0.40f + 0.60f * luma)) * (1f - whiteHot) + whiteHot) * 255f).roundToInt().coerceIn(0, 255)
       px[i] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
     }
     val tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -4563,12 +4689,139 @@ object RiftSpriteBaker {
     modularPatchworkScore(bmp) > 0.50f
 
   /**
+   * Centers an authored ship bitmap directly on its circular central core socket ([rawSocket] ->
+   * `(0.50f, 0.50f)`) using premultiplied-alpha bilinear resampling with uniform fit-to-canvas
+   * margin so zero hull edges clip and the ship rotates smoothly around its core with zero wobble.
+   * Runs strictly once at decode/cache time (zero per-frame allocations).
+   */
+  internal fun centerShipBitmapOnCoreSocket(
+    source: Bitmap,
+    rawSocket: AuthoredCoreSocket,
+  ): Pair<Bitmap, AuthoredCoreSocket> {
+    val w = source.width
+    val h = source.height
+    if (w < 16 || h < 16 || source.isRecycled) return source to rawSocket
+    val srcPx = IntArray(w * h)
+    source.getPixels(srcPx, 0, w, 0, 0, w, h)
+
+    var minX = w
+    var maxX = -1
+    var minY = h
+    var maxY = -1
+    for (y in 0 until h) {
+      val rowOff = y * w
+      for (x in 0 until w) {
+        if (((srcPx[rowOff + x] ushr 24) and 0xFF) >= 24) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    if (minX > maxX || minY > maxY) {
+      return source to AuthoredCoreSocket(0.50f, 0.50f, rawSocket.radiusFrac.coerceIn(0.075f, 0.165f))
+    }
+
+    val sx = rawSocket.centerXFrac * w.toFloat()
+    val sy = rawSocket.centerYFrac * h.toFloat()
+    val dstCx = w * 0.5f
+    val dstCy = h * 0.5f
+    if (kotlin.math.abs(sx - dstCx) < 0.75f && kotlin.math.abs(sy - dstCy) < 0.75f) {
+      return source to AuthoredCoreSocket(0.50f, 0.50f, rawSocket.radiusFrac.coerceIn(0.075f, 0.165f))
+    }
+
+    val maxExtent =
+      max(
+        max(sx - minX.toFloat(), maxX.toFloat() - sx),
+        max(sy - minY.toFloat(), maxY.toFloat() - sy),
+      ).coerceAtLeast(1f)
+    val availHalf = (min(w, h) * 0.5f - 2f).coerceAtLeast(4f)
+    val fitScale = min(1.0f, availHalf / maxExtent)
+    val invScale = 1f / fitScale
+
+    val dstPx = IntArray(w * h)
+    val maxSrcX = (w - 1).toFloat()
+    val maxSrcY = (h - 1).toFloat()
+    for (y in 0 until h) {
+      val srcY = sy + (y.toFloat() - dstCy) * invScale
+      if (srcY < 0f || srcY > maxSrcY) continue
+      val y0 = srcY.toInt().coerceIn(0, h - 1)
+      val y1 = (y0 + 1).coerceAtMost(h - 1)
+      val fy = srcY - y0.toFloat()
+      val invFy = 1f - fy
+      val row0 = y0 * w
+      val row1 = y1 * w
+      val dstRow = y * w
+
+      for (x in 0 until w) {
+        val srcX = sx + (x.toFloat() - dstCx) * invScale
+        if (srcX < 0f || srcX > maxSrcX) continue
+        val x0 = srcX.toInt().coerceIn(0, w - 1)
+        val x1 = (x0 + 1).coerceAtMost(w - 1)
+        val fx = srcX - x0.toFloat()
+        val invFx = 1f - fx
+
+        val p00 = srcPx[row0 + x0]
+        val p10 = srcPx[row0 + x1]
+        val p01 = srcPx[row1 + x0]
+        val p11 = srcPx[row1 + x1]
+
+        val a00 = ((p00 ushr 24) and 0xFF).toFloat()
+        val a10 = ((p10 ushr 24) and 0xFF).toFloat()
+        val a01 = ((p01 ushr 24) and 0xFF).toFloat()
+        val a11 = ((p11 ushr 24) and 0xFF).toFloat()
+        if (a00 == 0f && a10 == 0f && a01 == 0f && a11 == 0f) continue
+
+        val w00 = invFx * invFy
+        val w10 = fx * invFy
+        val w01 = invFx * fy
+        val w11 = fx * fy
+
+        val outAf = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11
+        val outA = (outAf + 0.5f).toInt().coerceIn(0, 255)
+        if (outA == 0) continue
+
+        val invOutA = 1f / outAf.coerceAtLeast(0.001f)
+        val outR =
+          ((((p00 ushr 16) and 0xFF) * a00 * w00 +
+            ((p10 ushr 16) and 0xFF) * a10 * w10 +
+            ((p01 ushr 16) and 0xFF) * a01 * w01 +
+            ((p11 ushr 16) and 0xFF) * a11 * w11) * invOutA + 0.5f).toInt().coerceIn(0, 255)
+        val outG =
+          ((((p00 ushr 8) and 0xFF) * a00 * w00 +
+            ((p10 ushr 8) and 0xFF) * a10 * w10 +
+            ((p01 ushr 8) and 0xFF) * a01 * w01 +
+            ((p11 ushr 8) and 0xFF) * a11 * w11) * invOutA + 0.5f).toInt().coerceIn(0, 255)
+        val outB =
+          (((p00 and 0xFF) * a00 * w00 +
+            (p10 and 0xFF) * a10 * w10 +
+            (p01 and 0xFF) * a01 * w01 +
+            (p11 and 0xFF) * a11 * w11) * invOutA + 0.5f).toInt().coerceIn(0, 255)
+
+        dstPx[dstRow + x] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
+      }
+    }
+
+    val centered = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    centered.setPixels(dstPx, 0, w, 0, 0, w, h)
+    val centeredSocket =
+      AuthoredCoreSocket(
+        centerXFrac = 0.50f,
+        centerYFrac = 0.50f,
+        radiusFrac = (rawSocket.radiusFrac * fitScale).coerceIn(0.075f, 0.165f),
+      )
+    return centered to centeredSocket
+  }
+
+  /**
    * Decodes and caches the single canonical 8-ship hull sprite (`ship_<slug>_containment_3d` /
    * `ship_<slug>_3d` / `ship_<id>_3d`) with high-quality bilinear filtering and zero cross-ship or
    * alternate-set substitution in standard/high-graphics mode. Automatically verifies Solaris (7)
    * resolves to the symmetric three-lobed tripod hull and Rift Frame (10) resolves to the modular
-   * patchwork hull, detects each hull's open circular Rift Core socket on load, and applies
-   * armor-only multi-tone skin recoloring for Skins `1..5` without attaching extra wing overlays.
+   * patchwork hull, centers Quasar (4) directly on its circular central core socket, detects each
+   * hull's open circular Rift Core socket on load, and applies 4-zone multi-tone armor-only skin
+   * recoloring for Skins `1..5` without attaching extra wing overlays.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4585,7 +4838,7 @@ object RiftSpriteBaker {
     }
     val rawDecoded =
       tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(normalizedShip), 256) ?: return null
-    val rawBase =
+    val rawUnaligned =
       when (normalizedShip) {
         7 -> {
           val rawScore = modularPatchworkScore(rawDecoded)
@@ -4619,27 +4872,44 @@ object RiftSpriteBaker {
         }
         else -> rawDecoded
       }
-    val activeSocket =
-      synchronized(cacheLock) {
-        authoredShipCoreSocketCache[normalizedShip]
-      } ?: run {
-        val fallbackSocket = canonicalDefaultCoreSocketForShip(normalizedShip)
-        val detected = detectCoreSocketFromArmorBitmap(rawBase, fallbackSocket)
-        val resolved =
-          if (detected === fallbackSocket) {
-            fallbackSocket
-          } else {
-            AuthoredCoreSocket(
-              centerXFrac = detected.centerXFrac.coerceIn(0.30f, 0.70f),
-              centerYFrac = detected.centerYFrac.coerceIn(0.30f, 0.70f),
-              radiusFrac = detected.radiusFrac.coerceIn(0.075f, 0.165f),
-            )
-          }
+    val rawBase: Bitmap
+    val activeSocket: AuthoredCoreSocket
+    if (normalizedShip == 4) {
+      // Always center Quasar directly on its circular central core socket (rather than raw bounding box edges)
+      val detectedRawQuasarSocket = detectCoreSocketFromArmorBitmap(rawUnaligned, RAW_QUASAR_CORE_SOCKET)
+      val (centeredQuasar, centeredQuasarSocket) =
+        centerShipBitmapOnCoreSocket(rawUnaligned, detectedRawQuasarSocket)
+      if (centeredQuasar !== rawUnaligned) rawUnaligned.recycle()
+      rawBase = centeredQuasar
+      activeSocket =
         synchronized(cacheLock) {
-          authoredShipCoreSocketCache[normalizedShip] = resolved
+          authoredShipCoreSocketCache[4] = centeredQuasarSocket
+          centeredQuasarSocket
         }
-        resolved
-      }
+    } else {
+      rawBase = rawUnaligned
+      activeSocket =
+        synchronized(cacheLock) {
+          authoredShipCoreSocketCache[normalizedShip]
+        } ?: run {
+          val fallbackSocket = canonicalDefaultCoreSocketForShip(normalizedShip)
+          val detected = detectCoreSocketFromArmorBitmap(rawBase, fallbackSocket)
+          val resolved =
+            if (detected === fallbackSocket) {
+              fallbackSocket
+            } else {
+              AuthoredCoreSocket(
+                centerXFrac = detected.centerXFrac.coerceIn(0.30f, 0.70f),
+                centerYFrac = detected.centerYFrac.coerceIn(0.30f, 0.70f),
+                radiusFrac = detected.radiusFrac.coerceIn(0.075f, 0.165f),
+              )
+            }
+          synchronized(cacheLock) {
+            authoredShipCoreSocketCache[normalizedShip] = resolved
+          }
+          resolved
+        }
+    }
     val skinned =
       if (effectiveTrim in 1..5) {
         applyAuthoredShipSkinColorLayer(rawBase, effectiveTrim, activeSocket)

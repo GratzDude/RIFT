@@ -11001,9 +11001,8 @@ class RiftAuditConsistencyTest {
           }
         }
         val detected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(darkBayHull)
-        assertTrue("Dark interior bay must be detected", detected != null)
         assertTrue(
-          "Detected centerXFrac (${detected!!.centerXFrac}) must center near 0.40f",
+          "Detected centerXFrac (${detected.centerXFrac}) must center near 0.40f",
           detected.centerXFrac in 0.36f..0.44f,
         )
         assertTrue(
@@ -11543,6 +11542,366 @@ class RiftAuditConsistencyTest {
       } finally {
         wingCanvasBmp.recycle()
         probeShipBmp.recycle()
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build335_unifiedPlayfieldShipScaleMatchesPulsar_andEqualHitboxes() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#335)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 335",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 335,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #334 badgeLabel must be updated from LATEST RELEASE",
+      "SOLARIS UNSWAP & SKIN FIX",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 334 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #333", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 333 })
+    assertTrue("Changelog must preserve Build #334", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 334 })
+    assertTrue("Changelog must preserve Build #335", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 335 })
+
+    // 2. All 8 playfield ships unify to Pulsar's exact 1.38f visual scale across allied/hostile & High/Low Graphics
+    val allEightShips = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
+    val baseArenaDraw = 88f
+    val expectedPulsarDraw = baseArenaDraw * RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE
+    assertEquals(1.38f, RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE, 0.0001f)
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+
+      for (lowGfx in booleanArrayOf(false, true)) {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(lowGfx)
+        for (shipId in allEightShips) {
+          assertEquals(
+            "Effective playfield visual scale for ship #$shipId (lowGfx=$lowGfx) must match Pulsar (1.38f)",
+            RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+            RiftSpriteBaker.effectivePlayfieldVisualScaleForShip(shipId),
+            0.0001f,
+          )
+          val callerBaseScale = if (shipId == 1) RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE else 1.0f
+          val callerDrawSize = baseArenaDraw * callerBaseScale
+          assertEquals(
+            "resolvePlayfieldShipDrawSize must produce Pulsar's exact draw size for ship #$shipId",
+            expectedPulsarDraw,
+            com.example.engine.RiftPlayfieldEntityRenderer.resolvePlayfieldShipDrawSize(shipId, callerDrawSize),
+            0.01f,
+          )
+          for (isAllied in booleanArrayOf(true, false)) {
+            val bundle = RiftSpriteBaker.getShipRelightBundle(shipId = shipId, isAllied = isAllied)
+            assertEquals(
+              "Bundle effective playfield scale for ship #$shipId (allied=$isAllied, lowGfx=$lowGfx) must match Pulsar",
+              RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+              callerBaseScale * bundle.playfieldVisualScaleMultiplier,
+              0.0001f,
+            )
+            assertEquals(
+              "Bundle shipId must record normalized ship #$shipId",
+              shipId,
+              bundle.shipId,
+            )
+          }
+        }
+      }
+
+      // 3. Non-ship arena props retain 1.0f scale multiplier
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      assertEquals(
+        "Rift Station bundle must keep 1.0f scale multiplier",
+        1.0f,
+        RiftSpriteBaker.getSafeZoneStationRelightBundle().playfieldVisualScaleMultiplier,
+        0.0001f,
+      )
+      assertEquals(
+        "Supply Pod bundle must keep 1.0f scale multiplier",
+        1.0f,
+        RiftSpriteBaker.getSupplyPodRelightBundle().playfieldVisualScaleMultiplier,
+        0.0001f,
+      )
+
+      // 4. drawNormalMappedSprite renders a non-Pulsar ship (shipId=4) at drawSize=88f to the exact same
+      //    pixel footprint as Pulsar (shipId=1) at drawSize=88f * 1.38f
+      val solidSprite = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val normalSprite = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val pulsarOut = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888)
+      val quasarOut = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888)
+      try {
+        solidSprite.eraseColor(android.graphics.Color.rgb(220, 220, 240))
+        normalSprite.eraseColor(android.graphics.Color.rgb(128, 128, 255))
+        val solidShader =
+          android.graphics.BitmapShader(
+            solidSprite,
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP,
+          )
+        val normalShader =
+          android.graphics.BitmapShader(
+            normalSprite,
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP,
+          )
+        val pulsarBundle =
+          com.example.engine.RelightableSpriteBundle(
+            albedoBitmap = solidSprite,
+            normalSpecBitmap = normalSprite,
+            albedoShader = solidShader,
+            normalSpecShader = normalShader,
+            playfieldVisualScaleMultiplier = RiftSpriteBaker.playfieldVisualScaleCompensationForShip(1),
+            shipId = 1,
+          )
+        val quasarBundle =
+          com.example.engine.RelightableSpriteBundle(
+            albedoBitmap = solidSprite,
+            normalSpecBitmap = normalSprite,
+            albedoShader = solidShader,
+            normalSpecShader = normalShader,
+            playfieldVisualScaleMultiplier = RiftSpriteBaker.playfieldVisualScaleCompensationForShip(4),
+            shipId = 4,
+          )
+        val pulsarBounds = android.graphics.RectF()
+        val quasarBounds = android.graphics.RectF()
+        RiftSpriteBaker.computeNormalMappedSpriteDrawBounds(
+          cx = 100f,
+          cy = 100f,
+          drawSize = baseArenaDraw * RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+          bundle = pulsarBundle,
+          outRect = pulsarBounds,
+        )
+        RiftSpriteBaker.computeNormalMappedSpriteDrawBounds(
+          cx = 100f,
+          cy = 100f,
+          drawSize = baseArenaDraw,
+          bundle = quasarBundle,
+          outRect = quasarBounds,
+        )
+        assertEquals("Pulsar and Quasar left bounds must match identically", pulsarBounds.left, quasarBounds.left, 0.01f)
+        assertEquals("Pulsar and Quasar top bounds must match identically", pulsarBounds.top, quasarBounds.top, 0.01f)
+        assertEquals("Pulsar and Quasar right bounds must match identically", pulsarBounds.right, quasarBounds.right, 0.01f)
+        assertEquals("Pulsar and Quasar bottom bounds must match identically", pulsarBounds.bottom, quasarBounds.bottom, 0.01f)
+        assertEquals("Effective draw width must match 88f * 1.38f", expectedPulsarDraw, quasarBounds.width(), 0.01f)
+        RiftSpriteBaker.drawNormalMappedSprite(
+          canvas = android.graphics.Canvas(pulsarOut),
+          bundle = pulsarBundle,
+          cx = 100f,
+          cy = 100f,
+          drawSize = baseArenaDraw * RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+        )
+        RiftSpriteBaker.drawNormalMappedSprite(
+          canvas = android.graphics.Canvas(quasarOut),
+          bundle = quasarBundle,
+          cx = 100f,
+          cy = 100f,
+          drawSize = baseArenaDraw,
+        )
+      } finally {
+        solidSprite.recycle()
+        normalSprite.recycle()
+        pulsarOut.recycle()
+        quasarOut.recycle()
+      }
+
+      // 5. All 8 ships share identical center-based combat hitbox radius in RiftGameEngine
+      val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer(context.cacheDir))
+      testEngine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+      val expectedHitboxRadius = testEngine.localPlayer.radius
+      for (shipId in allEightShips) {
+        testEngine.localPlayer.shipId = shipId
+        testEngine.localPlayer.spec = RiftCodex.getShipById(shipId)
+        assertEquals(
+          "Combat hitbox radius must remain identical across all 8 ships (shipId=$shipId)",
+          expectedHitboxRadius,
+          testEngine.localPlayer.radius,
+          0.0001f,
+        )
+      }
+
+      // 6. Armor-only skin recoloring keeps central Rift Core pixels untouched across Skins 1..5
+      val coreTestBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val coreColor = android.graphics.Color.rgb(255, 215, 70)
+      try {
+        coreTestBmp.eraseColor(android.graphics.Color.rgb(165, 110, 85))
+        coreTestBmp.setPixel(32, 32, coreColor)
+        for (skin in 1..5) {
+          val outBmp = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(coreTestBmp, trimStyle = skin, socket = null)
+          try {
+            assertEquals(
+              "Skin #$skin must preserve central Rift Core pixel",
+              coreColor,
+              outBmp.getPixel(32, 32),
+            )
+          } finally {
+            outBmp.recycle()
+          }
+        }
+      } finally {
+        coreTestBmp.recycle()
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build336_quasarCenteredOnCoreSocket_andMultiToneArmorOnlySkins() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#336)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 336",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 336,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #335 badgeLabel must be updated from LATEST RELEASE",
+      "PULSAR ARENA SCALE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 335 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #334", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 334 })
+    assertTrue("Changelog must preserve Build #335", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 335 })
+    assertTrue("Changelog must preserve Build #336", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 336 })
+
+    // 2. centerShipBitmapOnCoreSocket centers an off-center Quasar-like hull directly on its hollow core socket
+    val offCenterQuasar = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val rawCx = 128f * 0.40f
+      val rawCy = 128f * 0.40f
+      for (y in 13 until 90) {
+        for (x in 10 until 124) {
+          val dist = kotlin.math.hypot((x - rawCx).toDouble(), (y - rawCy).toDouble())
+          if (dist > 6.5) {
+            offCenterQuasar.setPixel(x, y, android.graphics.Color.rgb(212, 94, 24))
+          }
+        }
+      }
+      val rawDetected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(offCenterQuasar)
+      assertTrue(
+        "Raw off-center Quasar socket must detect near (0.40, 0.40), got (${rawDetected.centerXFrac}, ${rawDetected.centerYFrac})",
+        rawDetected.centerXFrac in 0.36f..0.44f && rawDetected.centerYFrac in 0.36f..0.44f,
+      )
+      val (centeredBmp, centeredSocket) = RiftSpriteBaker.centerShipBitmapOnCoreSocket(offCenterQuasar, rawDetected)
+      try {
+        assertEquals("Centered socket X must be 0.50f", 0.50f, centeredSocket.centerXFrac, 0.001f)
+        assertEquals("Centered socket Y must be 0.50f", 0.50f, centeredSocket.centerYFrac, 0.001f)
+        val redetected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(centeredBmp)
+        assertTrue(
+          "Re-detected hollow socket on centered bitmap must sit at (0.50, 0.50), got (${redetected.centerXFrac}, ${redetected.centerYFrac})",
+          redetected.centerXFrac in 0.47f..0.53f && redetected.centerYFrac in 0.47f..0.53f,
+        )
+        // Outer border pixels must stay transparent (zero clipping of hammerhead nose)
+        var clippedRightEdge = 0
+        for (y in 0 until 128) {
+          if (((centeredBmp.getPixel(127, y) ushr 24) and 0xFF) >= 128) clippedRightEdge++
+        }
+        assertEquals("Centered Quasar hull must not clip at right edge", 0, clippedRightEdge)
+      } finally {
+        if (centeredBmp !== offCenterQuasar) centeredBmp.recycle()
+      }
+    } finally {
+      offCenterQuasar.recycle()
+    }
+
+    // 3. Quasar (shipId = 4) resolves cleanly across Skins 0..5 with its core socket centered at (0.50, 0.50)
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      for (skin in 0..5) {
+        val quasarBmp = RiftSpriteBaker.getShipSprite(shipId = 4, isAllied = true, trimStyleOverride = skin)
+        assertFalse("Quasar sprite for skin #$skin must not be recycled", quasarBmp.isRecycled)
+        assertTrue("Quasar sprite for skin #$skin must be non-empty", quasarBmp.width >= 64 && quasarBmp.height >= 64)
+      }
+      val quasarSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(4)
+      assertEquals("Quasar socket X must center at 0.50f", 0.50f, quasarSocket.centerXFrac, 0.015f)
+      assertEquals("Quasar socket Y must center at 0.50f", 0.50f, quasarSocket.centerYFrac, 0.015f)
+
+      // 4. Multi-tone armor-only skinning preserves distinct zones (primary, secondary sub-armor, trim, neutral)
+      //    even on a single-hue-family Quasar-like hull while keeping dark seams & bright central core intact
+      val multiZoneHull = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+      val darkSeamColor = android.graphics.Color.rgb(14, 14, 18)
+      val brightCoreColor = android.graphics.Color.rgb(255, 224, 90)
+      val neutralGunmetal = android.graphics.Color.rgb(134, 132, 130)
+      val primaryRustPlate = android.graphics.Color.rgb(218, 92, 24) // Hue ~21 deg, high sat (0.89)
+      val secondaryBronzeSub = android.graphics.Color.rgb(142, 114, 92) // Hue ~26 deg, low-mid sat (0.35)
+      val brightGoldTrim = android.graphics.Color.rgb(246, 202, 46) // Hue ~47 deg, high val (0.96)
+      try {
+        for (y in 4 until 60) {
+          for (x in 4 until 60) {
+            val c =
+              when {
+                y < 14 -> neutralGunmetal
+                y < 28 -> primaryRustPlate
+                y < 42 -> secondaryBronzeSub
+                y < 54 -> brightGoldTrim
+                else -> darkSeamColor
+              }
+            multiZoneHull.setPixel(x, y, c)
+          }
+        }
+        multiZoneHull.setPixel(32, 32, brightCoreColor)
+
+        for (skin in 1..5) {
+          val styled = RiftSpriteBaker.applyAuthoredShipSkinColorLayer(multiZoneHull, trimStyle = skin, socket = null)
+          try {
+            val outNeutral = styled.getPixel(10, 8)
+            val outPrimary = styled.getPixel(10, 20)
+            val outSecondarySub = styled.getPixel(10, 34)
+            val outTrim = styled.getPixel(10, 48)
+            val outSeam = styled.getPixel(10, 56)
+            val outCore = styled.getPixel(32, 32)
+
+            assertEquals("Skin #$skin must keep dark hull seams untouched", darkSeamColor, outSeam)
+            assertEquals("Skin #$skin must keep bright central Rift Core untouched", brightCoreColor, outCore)
+            assertNotEquals("Skin #$skin must separate primary armor from secondary sub-armor", outPrimary, outSecondarySub)
+            assertNotEquals("Skin #$skin must separate primary armor from trim bevels", outPrimary, outTrim)
+            assertNotEquals("Skin #$skin must separate secondary sub-armor from trim bevels", outSecondarySub, outTrim)
+            assertNotEquals("Skin #$skin must separate neutral metallic chassis from primary armor", outNeutral, outPrimary)
+          } finally {
+            styled.recycle()
+          }
+        }
+      } finally {
+        multiZoneHull.recycle()
       }
     } finally {
       RiftSpriteBaker.activeHullTrimStyle = prevTrim

@@ -1579,6 +1579,7 @@ object RiftPlayfieldEntityRenderer {
         lowGraphics = lowGraphics,
         alphaScale = (alphaInt / 255f).coerceIn(0f, 1f),
         skipProceduralCoreGlow = hasAuthoredArmorLayer,
+        applyPlayfieldPulsarScale = false,
       )
       canvas.restore()
     }
@@ -1809,6 +1810,7 @@ object RiftPlayfieldEntityRenderer {
       tSec = tSec,
       lowGraphics = lowGraphics,
       alphaScale = alphaScale,
+      applyPlayfieldPulsarScale = false,
     )
   }
 
@@ -1907,6 +1909,13 @@ object RiftPlayfieldEntityRenderer {
   fun isAuthoredShipSpriteActive(shipId: Int, lowGraphics: Boolean): Boolean =
     !lowGraphics && shipId in AUTHORED_SHIP_IDS && RiftSpriteBaker.hasAuthoredShipAssets(shipId)
 
+  /**
+   * Resolves the effective playfield draw size for [shipId] so every ship renders on the playfield
+   * at Pulsar's (`shipId == 1`) exact visual scale while combat hitboxes remain identical.
+   */
+  fun resolvePlayfieldShipDrawSize(shipId: Int, callerDrawSize: Float): Float =
+    callerDrawSize * RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId)
+
   fun drawShipLiveHullFx(
     canvas: Canvas,
     shipId: Int,
@@ -1919,9 +1928,16 @@ object RiftPlayfieldEntityRenderer {
     lowGraphics: Boolean,
     alphaScale: Float = 1f,
     skipProceduralCoreGlow: Boolean = false,
+    applyPlayfieldPulsarScale: Boolean = true,
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
-    if (shipId !in 1..10 || radius <= 1f || clampedAlpha <= 0.02f) return
+    val effectiveRadius =
+      if (applyPlayfieldPulsarScale) {
+        radius * RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId)
+      } else {
+        radius
+      }
+    if (shipId !in 1..10 || effectiveRadius <= 1f || clampedAlpha <= 0.02f) return
 
     val speedNorm = speedRatio.coerceIn(0f, 1.35f)
     val speedFrac = speedNorm / 1.35f
@@ -1968,9 +1984,9 @@ object RiftPlayfieldEntityRenderer {
     //    (currently Pulsar in High Graphics) so authored sprites render without overlapping
     //    procedural thruster cones, while procedural hulls (4..10 & Low Graphics) keep live plumes.
     val suppressProceduralThrusters = isAuthoredShipSpriteActive(shipId, lowGraphics)
-    val mainPlumeBase = radius * (0.16f + 0.24f * cruiseThrottle) * boostLenMult
-    val auxPlumeBase = radius * (0.12f + 0.19f * cruiseThrottle) * boostLenMult
-    val widthScale = radius * (1f + 0.16f * speedFrac) * boostWidthMult
+    val mainPlumeBase = effectiveRadius * (0.16f + 0.24f * cruiseThrottle) * boostLenMult
+    val auxPlumeBase = effectiveRadius * (0.12f + 0.19f * cruiseThrottle) * boostLenMult
+    val widthScale = effectiveRadius * (1f + 0.16f * speedFrac) * boostWidthMult
     if (suppressProceduralThrusters) {
       // Authored ship sprite active: skip procedural rear thruster plumes cleanly
     } else if (shipId == 1) {
@@ -1982,8 +1998,8 @@ object RiftPlayfieldEntityRenderer {
         val breath = 0.96f + 0.04f * sin(tSec * 2.4f + side * 1.3f + i * 0.55f)
         drawThrusterPlume(
           canvas = canvas,
-          rootX = if (isInner) -radius * 0.68f else -radius * 0.45f,
-          rootY = side * radius * (if (isInner) 0.170f else 0.536f),
+          rootX = if (isInner) -effectiveRadius * 0.68f else -effectiveRadius * 0.45f,
+          rootY = side * effectiveRadius * (if (isInner) 0.170f else 0.536f),
           plumeLen = (if (isInner) mainPlumeBase else auxPlumeBase * 0.92f) * breath,
           baseHalfW = widthScale * (if (isInner) 0.066f else 0.064f),
           speedFrac = speedFrac,
@@ -2008,51 +2024,51 @@ object RiftPlayfieldEntityRenderer {
       val flankHalfW: Float
       when (shipId) {
         4 -> { // Quasar (ship_quasar_3d)
-          centerRootX = -radius * 0.70f
+          centerRootX = -effectiveRadius * 0.70f
           centerHalfW = 0.058f
-          flankRootX = -radius * 0.73f
+          flankRootX = -effectiveRadius * 0.73f
           flankRootY = 0.176f
           flankHalfW = 0.062f
         }
         5 -> { // Orion (ship_orion_3d)
-          centerRootX = -radius * 0.82f
+          centerRootX = -effectiveRadius * 0.82f
           centerHalfW = 0.076f
-          flankRootX = -radius * 0.75f
+          flankRootX = -effectiveRadius * 0.75f
           flankRootY = 0.244f
           flankHalfW = 0.068f
         }
         6 -> { // Umbra (ship_umbra_3d)
-          centerRootX = -radius * 0.72f
+          centerRootX = -effectiveRadius * 0.72f
           centerHalfW = 0.066f
-          flankRootX = -radius * 0.67f
+          flankRootX = -effectiveRadius * 0.67f
           flankRootY = 0.190f
           flankHalfW = 0.060f
         }
         7 -> { // Solaris (symmetric three-lobed tripod hull)
-          centerRootX = -radius * 0.82f
+          centerRootX = -effectiveRadius * 0.82f
           centerHalfW = 0.070f
-          flankRootX = -radius * 0.74f
+          flankRootX = -effectiveRadius * 0.74f
           flankRootY = 0.184f
           flankHalfW = 0.058f
         }
         8 -> { // Manta (ship_manta_3d)
-          centerRootX = -radius * 0.71f
+          centerRootX = -effectiveRadius * 0.71f
           centerHalfW = 0.056f
-          flankRootX = -radius * 0.74f
+          flankRootX = -effectiveRadius * 0.74f
           flankRootY = 0.184f
           flankHalfW = 0.066f
         }
         9 -> { // Eclipse (ship_eclipse_3d)
-          centerRootX = -radius * 0.62f
+          centerRootX = -effectiveRadius * 0.62f
           centerHalfW = 0.056f
-          flankRootX = -radius * 0.62f
+          flankRootX = -effectiveRadius * 0.62f
           flankRootY = 0.180f
           flankHalfW = 0.060f
         }
         else -> { // Rift Frame (10, asymmetric modular patchwork hull)
-          centerRootX = -radius * 0.74f
+          centerRootX = -effectiveRadius * 0.74f
           centerHalfW = 0.064f
-          flankRootX = -radius * 0.72f
+          flankRootX = -effectiveRadius * 0.72f
           flankRootY = 0.200f
           flankHalfW = 0.064f
         }
@@ -2066,7 +2082,7 @@ object RiftPlayfieldEntityRenderer {
         drawThrusterPlume(
           canvas = canvas,
           rootX = if (isCenter) centerRootX else flankRootX,
-          rootY = sideSign * radius * flankRootY,
+          rootY = sideSign * effectiveRadius * flankRootY,
           plumeLen = (if (isCenter) mainPlumeBase else auxPlumeBase) * breath,
           baseHalfW = widthScale * (if (isCenter) centerHalfW else flankHalfW),
           speedFrac = speedFrac,
@@ -2094,7 +2110,7 @@ object RiftPlayfieldEntityRenderer {
         else -> 1.0f
       }
     val coreBreath = 0.78f + 0.22f * (0.5f + 0.5f * sin(tSec * 1.8f + shipId * 0.55f))
-    val coreR = radius * (0.185f + 0.006f * sin(tSec * 1.6f + shipId * 0.4f))
+    val coreR = effectiveRadius * (0.185f + 0.006f * sin(tSec * 1.6f + shipId * 0.4f))
 
     val rimR = if (isPhaseShieldActive) 192 else midR
     val rimG = if (isPhaseShieldActive) 132 else midG
@@ -2109,7 +2125,7 @@ object RiftPlayfieldEntityRenderer {
 
     // Delicate translucent core-collar shimmer ring framing the painted Rift Core aperture
     val rimGlowAlpha = (62f * coreBoost * coreBreath * clampedAlpha).roundToInt().coerceIn(0, 128)
-    pulsarStrokePaint.strokeWidth = (radius * 0.022f).coerceAtLeast(1.0f)
+    pulsarStrokePaint.strokeWidth = (effectiveRadius * 0.022f).coerceAtLeast(1.0f)
     pulsarStrokePaint.color = Color.argb(rimGlowAlpha, rimR, rimG, rimB)
     canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
   }
