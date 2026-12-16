@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 331
+const val CURRENT_RIFT_BUILD_VERSION = 332
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 332,
+      versionTag = "v1.0.332 // BUILD #332",
+      releaseDate = "Dec 15, 2026",
+      headline = "Canonical 8-Ship Containment Set, Open Rift Core Sockets & Low-Graphics Procedural Fallback",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Single Canonical 8-Ship Set Only: Standardized standard and high-graphics ship rendering exclusively onto the canonical 8-ship set across Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame with high-quality filtering and zero alternate-set or cross-ship substitution.",
+          "Open Containment-Ring Rift Core Framing: Positioned the live procedural swirling Rift Core cleanly inside each hull's open circular containment socket beneath the normal-mapped armor bezel across the live arena, Hangar previews, and The Conduit previews with smooth, non-strobing lighting and zero per-frame allocations.",
+          "Strict Low-Graphics Procedural Fallback: Retired alternate ship art sets and extra overlay layers so procedural ship geometry runs strictly when Low Graphics mode is enabled or when a ship drawable is absent.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 331,
       versionTag = "v1.0.331 // BUILD #331",
       releaseDate = "Dec 14, 2026",
       headline = "Clean Non-Stacked Ship Hulls, Set 3 Ship Mapping & Centered Rift Core Sockets",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CORE SOCKET CENTERING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

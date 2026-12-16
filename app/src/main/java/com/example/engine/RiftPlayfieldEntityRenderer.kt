@@ -1503,14 +1503,10 @@ object RiftPlayfieldEntityRenderer {
       ringPaint.color = Color.argb(165, 179, 136, 255)
       canvas.drawCircle(cx, cy, drawSize * 0.5f, ringPaint)
     } else if (hasAuthoredArmorLayer) {
-      // Set-aware Authored Ship Render inside shared shipMatrix local transform (0..baseHullBmp.width):
-      // - Set 1 (1-CHUNKY ARCADE) & Set 2 (2-CONTAINMENT RING):
-      //   1) Layer 1: Calm normal-mapped base hull
-      //   2) Live Swirling Rift Core at set-matched socket (`getAuthoredShipCoreSocket(shipId)`)
-      //   3) Layer 2: Skin-recolorable rift flux harness with smooth Burn / Afterburner brightening
-      // - Set 3 (3-LIGHTNING RIFT CORE):
-      //   1) Calm normal-mapped `ship_<slug>_set3_3d` (baked hull lightning & Rift Core, zero extra grid/circuit overlays)
-      //   2) Subtle, calm non-strobing Rift Core breathing pulse (`0.35f` cruise, `0.68f` Burn) at (0.50, 0.50)
+      // Canonical 8-Ship Authored Render inside shared shipMatrix local transform (0..baseHullBmp.width):
+      // 1) Procedural swirling Rift Core inside each hull's open circular core socket (framed cleanly
+      //    by the metallic containment ring bezel so there is zero spillover and zero gap along the rim)
+      // 2) Single-pass normal-mapped canonical 8-ship hull with smooth, non-strobing relighting
       val clampedAlphaScale = (alphaInt / 255f).coerceIn(0f, 1f)
       val authoredBundle =
         RiftSpriteBaker.getShipRelightBundle(
@@ -1518,7 +1514,6 @@ object RiftPlayfieldEntityRenderer {
           isAllied = true,
           trimStyleOverride = skinStyleOverride,
         )
-      val activeArtSet = RiftSpriteBaker.activeShipArtSet
       val coreSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
       val baseW = baseHullBmp.width.toFloat()
       val baseH = baseHullBmp.height.toFloat()
@@ -1526,6 +1521,18 @@ object RiftPlayfieldEntityRenderer {
 
       canvas.save()
       canvas.concat(shipMatrix)
+
+      RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+        canvas = canvas,
+        cx = coreSocket.centerXFrac * baseW,
+        cy = coreSocket.centerYFrac * baseH,
+        coreRadius = baseW * coreSocket.radiusFrac * 1.08f,
+        timeSec = fxTimeSec,
+        skinStyle = skinStyleOverride,
+        alphaScale = clampedAlphaScale,
+        burnEnergy = coreBurnEnergy,
+        shipId = shipId,
+      )
 
       RiftSpriteBaker.drawNormalMappedBitmapLocal(
         canvas = canvas,
@@ -1535,44 +1542,6 @@ object RiftPlayfieldEntityRenderer {
         light1Intensity = 0.24f,
         light2Intensity = 0.14f,
       )
-
-      if (activeArtSet == 3) {
-        val calmBreath = 0.92f + 0.08f * sin(fxTimeSec * 1.40f)
-        val set3Alpha = (if (isAfterburner) 0.68f else 0.35f) * calmBreath * clampedAlphaScale
-        RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
-          canvas = canvas,
-          cx = coreSocket.centerXFrac * baseW,
-          cy = coreSocket.centerYFrac * baseH,
-          coreRadius = baseW * coreSocket.radiusFrac,
-          timeSec = fxTimeSec,
-          skinStyle = skinStyleOverride,
-          alphaScale = set3Alpha,
-          burnEnergy = coreBurnEnergy,
-          shipId = shipId,
-        )
-      } else {
-        RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
-          canvas = canvas,
-          cx = coreSocket.centerXFrac * baseW,
-          cy = coreSocket.centerYFrac * baseH,
-          coreRadius = baseW * coreSocket.radiusFrac,
-          timeSec = fxTimeSec,
-          skinStyle = skinStyleOverride,
-          alphaScale = clampedAlphaScale,
-          burnEnergy = coreBurnEnergy,
-          shipId = shipId,
-        )
-
-        drawAuthoredShipFluxLayer(
-          canvas = canvas,
-          shipId = shipId,
-          skinStyle = skinStyleOverride,
-          isAfterburner = isAfterburner,
-          speedRatio = speedRatio,
-          timeSec = fxTimeSec,
-          alphaScale = clampedAlphaScale,
-        )
-      }
 
       canvas.restore()
     } else {
@@ -1696,7 +1665,6 @@ object RiftPlayfieldEntityRenderer {
     timeSec: Float,
     alphaScale: Float = 1f,
   ) {
-    if (RiftSpriteBaker.activeShipArtSet == 3) return
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
     if (clampedAlpha <= 0.02f) return
     val fluxBmp = RiftSpriteBaker.getAuthoredShipLayer2FluxBitmap(shipId, skinStyle) ?: return

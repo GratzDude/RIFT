@@ -242,19 +242,16 @@ data class AuthoredCoreSocket(
 
 object RiftSpriteBaker {
   private val ALL_AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
-  private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.118f) // centered hammerhead core
-  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.370f, 0.500f, 0.118f) // aft-center dreadnought core
-  private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.355f, 0.500f, 0.118f) // aft-center crescent core
-  private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.370f, 0.500f, 0.118f) // aft-center tri-wing core
-  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.415f, 0.660f, 0.122f) // lower-mid offset broadwing core
-  private val MANTA_CORE_SOCKET = AuthoredCoreSocket(0.395f, 0.500f, 0.128f) // aft-center manta core
-  private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.355f, 0.500f, 0.122f) // aft-center circular hull core
-  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.400f, 0.500f, 0.124f) // aft-center rift frame core
-  private val SET2_CONTAINMENT_RING_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.215f)
-  private val SET3_LIGHTNING_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.145f)
+  private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
+  private val QUASAR_CORE_SOCKET = AuthoredCoreSocket(0.405f, 0.500f, 0.090f)
+  private val ORION_CORE_SOCKET = AuthoredCoreSocket(0.440f, 0.500f, 0.102f)
+  private val UMBRA_CORE_SOCKET = AuthoredCoreSocket(0.395f, 0.500f, 0.104f)
+  private val SOLARIS_CORE_SOCKET = AuthoredCoreSocket(0.445f, 0.500f, 0.100f)
+  private val MANTA_CORE_SOCKET = AuthoredCoreSocket(0.500f, 0.500f, 0.114f)
+  private val ECLIPSE_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
+  private val RIFT_FRAME_CORE_SOCKET = AuthoredCoreSocket(0.490f, 0.500f, 0.120f)
   private val DEFAULT_PULSAR_CORE_SOCKET = PULSAR_CORE_SOCKET
   const val PREF_ACTIVE_SHIP_ART_SET = "rift_active_ship_art_set"
-  private const val SHIP_ART_SET_PREFS_NAME = "rift_ui_layout_prefs"
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
   private val trimmedShipSpriteCache = mutableMapOf<Int, Bitmap>()
@@ -431,28 +428,10 @@ object RiftSpriteBaker {
   var spriteVisualRevision: Int by mutableIntStateOf(1)
     private set
   @Volatile
-  var activeShipArtSet: Int = 1 // 1=1-CHUNKY ARCADE, 2=2-CONTAINMENT RING, 3=3-LIGHTNING RIFT CORE
-    set(value) {
-      val clamped = value.coerceIn(1, 3)
-      if (field != clamped) {
-        field = clamped
-        synchronized(cacheLock) {
-          trimmedShipSpriteCache.clear()
-          authoredShipLayer1BaseCache.clear()
-          authoredShipLayer2FluxCache.clear()
-          authoredShipOutlineLayerCache.clear()
-          authoredShipArmorLayerCache.clear()
-          authoredShipCompositeBaseCache.clear()
-          authoredShipLayer3GlowCache.clear()
-          authoredShipLayer3CoreFxCache.clear()
-          authoredShipCoreSocketCache.clear()
-          shipRelightBundleCache.clear()
-          hub3dAssetCache.clear()
-          hubAuthoredDrawablePresent.clear()
-        }
-        customShip9Version++
-        spriteVisualRevision++
-      }
+  var activeShipArtSet: Int = 1 // Standardized single canonical 8-ship set (procedural fallback strictly for Low Graphics / absent drawable)
+    set(@Suppress("UNUSED_PARAMETER") value) {
+      // Alternate ship art sets are removed; always keep the single canonical 8-ship set active.
+      field = 1
     }
   var activeHullTrimStyle: Int = 0 // 0=Standard, 1=Obsidian Ice-Cyan, 2=Sovereign Solar Gold, 3=Rift Singularity Violet, 4=Crimson Forge, 5=Cryo-Titanium
     set(value) {
@@ -1509,12 +1488,11 @@ object RiftSpriteBaker {
     isAllied: Boolean = true,
     trimStyleOverride: Int = if (isAllied) activeHullTrimStyle else 0,
   ): RelightableSpriteBundle {
-    val artSet = activeShipArtSet.coerceIn(1, 3)
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
     val versionSalt = if (normalizedShip == 10) (customShip9Version and 0xFFF) else 0
     val cacheKey =
-      (artSet shl 28) or (versionSalt shl 16) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+      (versionSalt shl 16) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
     }
@@ -1567,7 +1545,6 @@ object RiftSpriteBaker {
         specCandidates = specCandidates,
       )
     synchronized(cacheLock) {
-      if (activeShipArtSet.coerceIn(1, 3) != artSet) return bundle
       shipRelightBundleCache[cacheKey]?.let { return it }
       shipRelightBundleCache[cacheKey] = bundle
       return bundle
@@ -4240,7 +4217,7 @@ object RiftSpriteBaker {
   private fun isAuthoredShipCandidate(shipId: Int): Boolean =
     shipId in ALL_AUTHORED_SHIP_IDS
 
-  private fun set1DefaultCoreSocketForShip(normalizedShip: Int): AuthoredCoreSocket =
+  private fun canonicalDefaultCoreSocketForShip(normalizedShip: Int): AuthoredCoreSocket =
     when (normalizedShip) {
       1 -> PULSAR_CORE_SOCKET
       4 -> QUASAR_CORE_SOCKET
@@ -4253,39 +4230,41 @@ object RiftSpriteBaker {
       else -> DEFAULT_PULSAR_CORE_SOCKET
     }
 
-  private fun activeSetBaseDrawableName(slug: String, artSet: Int = activeShipArtSet): String =
-    when (artSet.coerceIn(1, 3)) {
-      2 -> "ship_${slug}_set2_layer1_base_3d"
-      3 -> "ship_${slug}_set3_3d"
-      else -> "ship_${slug}_layer1_base_3d"
-    }
-
-  private fun activeSetFluxDrawableName(slug: String, artSet: Int = activeShipArtSet): String? =
-    when (artSet.coerceIn(1, 3)) {
-      1 -> "ship_${slug}_layer2_flux_3d"
-      2 -> "ship_${slug}_set2_layer2_flux_3d"
-      else -> null
-    }
+  /**
+   * Returns the strict ordered drawable candidate names for the single canonical 8-ship set
+   * (`ship_<slug>_containment_3d` / `ship_<slug>_3d` / `ship_<id>_3d`) with zero cross-ship or
+   * alternate-set substitution.
+   */
+  internal fun canonicalShipDrawableCandidates(normalizedShip: Int): List<String> {
+    val slug = shipSlugForId(normalizedShip)
+    return listOf(
+      "ship_${slug}_containment_3d",
+      "ship_${slug}_3d",
+      "ship_${normalizedShip}_3d",
+    )
+  }
 
   /**
    * Returns `true` if [shipId] is one of the 8 cosmic roster ships (`1, 4, 5, 6, 7, 8, 9, 10`) AND
-   * has the active Ship Art Set's base hull resource (`1`=`ship_<slug>_layer1_base_3d`,
-   * `2`=`ship_<slug>_set2_layer1_base_3d`, `3`=`ship_<slug>_set3_3d`) present in resources (O(1)
-   * cached). Always returns `false` when [lowGraphicsMode] is `true` so procedural hulls serve
-   * strictly as the Low Graphics fallback.
+   * has its canonical drawable (`ship_<slug>_containment_3d` / `ship_<slug>_3d` / `ship_<id>_3d`)
+   * present in resources (O(1) cached). Always returns `false` when [lowGraphicsMode] is `true` so
+   * procedural ship geometry serves strictly as the Low Graphics / missing-asset fallback.
    */
   fun hasTwoLayerShipAssets(shipId: Int): Boolean {
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
     if (!isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode) return false
     val ctx = hubAssetContext ?: return false
-    val slug = shipSlugForId(normalizedShip)
-    return hasAuthoredDrawableResource(ctx, activeSetBaseDrawableName(slug, activeShipArtSet))
+    val candidates = canonicalShipDrawableCandidates(normalizedShip)
+    for (i in candidates.indices) {
+      if (hasAuthoredDrawableResource(ctx, candidates[i])) return true
+    }
+    return false
   }
 
   /**
-   * Returns `true` if [shipId] has authored ship artwork available for [activeShipArtSet] in High
-   * Graphics mode (cached O(1) with zero per-frame allocations). Returns `false` in Low Graphics
-   * mode so procedural ships remain strictly the Low Graphics fallback.
+   * Returns `true` if [shipId] has canonical 8-ship artwork available in High Graphics mode
+   * (cached O(1) with zero per-frame allocations). Returns `false` in Low Graphics mode or when
+   * the drawable resource is absent so procedural ships serve strictly as fallback.
    */
   fun hasAuthoredShipAssets(shipId: Int): Boolean = hasTwoLayerShipAssets(shipId)
 
@@ -4435,10 +4414,10 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Decodes and caches the active Ship Art Set base hull (`1`=`ship_<slug>_layer1_base_3d`,
-   * `2`=`ship_<slug>_set2_layer1_base_3d`, `3`=`ship_<slug>_set3_3d`) for any of the 8 ships in
-   * High Graphics mode without cross-set fallback, applying calm dark-background cutout handling
-   * for Set 3 and multi-tone skin recoloring for Skins `1..5`.
+   * Decodes and caches the single canonical 8-ship hull sprite (`ship_<slug>_containment_3d` /
+   * `ship_<slug>_3d` / `ship_<id>_3d`) with high-quality bilinear filtering and zero cross-ship or
+   * alternate-set substitution in standard/high-graphics mode. Automatically detects each hull's
+   * open circular Rift Core socket on load and applies multi-tone skin recoloring for Skins `1..5`.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4446,52 +4425,35 @@ object RiftSpriteBaker {
   ): Bitmap? {
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    val artSet = activeShipArtSet.coerceIn(1, 3)
     if (!isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode || hubAssetContext == null) return null
-    val cacheKey = (artSet shl 12) or (normalizedShip shl 8) or effectiveTrim
+    val cacheKey = (normalizedShip shl 8) or effectiveTrim
     synchronized(cacheLock) {
       authoredShipLayer1BaseCache[cacheKey]?.let { cached ->
         if (!cached.isRecycled) return cached
       }
     }
-    val slug = shipSlugForId(normalizedShip)
-    val rawDecoded = tryDecodeAuthoredDrawable(listOf(activeSetBaseDrawableName(slug, artSet)), 256) ?: return null
     val rawBase =
-      if (artSet == 3) {
-        val cutout = stripOuterDarkBackgroundIfOpaque(rawDecoded)
-        if (cutout !== rawDecoded) rawDecoded.recycle()
-        cutout
-      } else {
-        rawDecoded
-      }
+      tryDecodeAuthoredDrawable(canonicalShipDrawableCandidates(normalizedShip), 256) ?: return null
     val activeSocket =
-      when (artSet) {
-        2 -> SET2_CONTAINMENT_RING_SOCKET
-        3 -> SET3_LIGHTNING_CORE_SOCKET
-        else -> {
-          synchronized(cacheLock) {
-            authoredShipCoreSocketCache[normalizedShip]
-          } ?: run {
-            val fallbackSocket = set1DefaultCoreSocketForShip(normalizedShip)
-            val detected = detectCoreSocketFromArmorBitmap(rawBase, fallbackSocket)
-            val resolved =
-              if (detected === fallbackSocket) {
-                fallbackSocket
-              } else {
-                AuthoredCoreSocket(
-                  centerXFrac = detected.centerXFrac.coerceIn(0.32f, 0.68f),
-                  centerYFrac = detected.centerYFrac.coerceIn(0.32f, 0.68f),
-                  radiusFrac = detected.radiusFrac.coerceIn(0.095f, 0.140f),
-                )
-              }
-            synchronized(cacheLock) {
-              if (activeShipArtSet.coerceIn(1, 3) == 1) {
-                authoredShipCoreSocketCache[normalizedShip] = resolved
-              }
-            }
-            resolved
+      synchronized(cacheLock) {
+        authoredShipCoreSocketCache[normalizedShip]
+      } ?: run {
+        val fallbackSocket = canonicalDefaultCoreSocketForShip(normalizedShip)
+        val detected = detectCoreSocketFromArmorBitmap(rawBase, fallbackSocket)
+        val resolved =
+          if (detected === fallbackSocket) {
+            fallbackSocket
+          } else {
+            AuthoredCoreSocket(
+              centerXFrac = detected.centerXFrac.coerceIn(0.30f, 0.70f),
+              centerYFrac = detected.centerYFrac.coerceIn(0.30f, 0.70f),
+              radiusFrac = detected.radiusFrac.coerceIn(0.075f, 0.165f),
+            )
           }
+        synchronized(cacheLock) {
+          authoredShipCoreSocketCache[normalizedShip] = resolved
         }
+        resolved
       }
     val skinned =
       if (effectiveTrim in 1..5) {
@@ -4501,7 +4463,6 @@ object RiftSpriteBaker {
       }
     if (skinned !== rawBase) rawBase.recycle()
     synchronized(cacheLock) {
-      if (activeShipArtSet.coerceIn(1, 3) != artSet) return skinned
       authoredShipLayer1BaseCache[cacheKey]?.let { existing ->
         if (!existing.isRecycled) {
           if (skinned !== existing) skinned.recycle()
@@ -4546,82 +4507,28 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Decodes and caches the active Ship Art Set Layer-2 rift flux harness
-   * (`1`=`ship_<slug>_layer2_flux_3d`, `2`=`ship_<slug>_set2_layer2_flux_3d`, `3`=`null`) for any
-   * of the 8 ships in High Graphics mode without cross-set fallback, rejecting silhouette-mismatched
-   * Set 1 overlays so different hulls never stack, and applying second-layer skin recoloring for Skins `1..5`.
+   * Alternate multi-layer flux overlays are retired in favor of the single canonical 8-ship set
+   * with live procedural swirling Rift Cores inside each hull's open circular core socket.
    */
   fun getAuthoredShipLayer2FluxBitmap(
-    shipId: Int,
-    trimStyleOverride: Int = activeHullTrimStyle,
-  ): Bitmap? {
-    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
-    val artSet = activeShipArtSet.coerceIn(1, 3)
-    if (artSet == 3 || !isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode || hubAssetContext == null) return null
-    val slug = shipSlugForId(normalizedShip)
-    val fluxResName = activeSetFluxDrawableName(slug, artSet) ?: return null
-    val cacheKey = ((artSet.toLong() and 0xFL) shl 16) or ((normalizedShip.toLong() and 0xFFL) shl 8) or (effectiveTrim.toLong() and 0xFFL)
-    synchronized(cacheLock) {
-      authoredShipLayer2FluxCache[cacheKey]?.let { cached ->
-        if (!cached.isRecycled) return cached
-      }
-    }
-    val rawFlux = tryDecodeAuthoredDrawable(listOf(fluxResName), 256) ?: return null
-    if (artSet == 1) {
-      val baseHull = getAuthoredShipLayer1BaseBitmap(normalizedShip, trimStyleOverride = 0)
-      if (baseHull == null || !isFluxOverlayAlignedWithBaseHull(baseHull, rawFlux)) {
-        rawFlux.recycle()
-        return null
-      }
-    }
-    val finalFlux =
-      if (effectiveTrim in 1..5) {
-        val tinted = applyAuthoredShipFluxSkinTint(rawFlux, effectiveTrim)
-        if (tinted !== rawFlux) rawFlux.recycle()
-        tinted
-      } else {
-        rawFlux
-      }
-    synchronized(cacheLock) {
-      if (activeShipArtSet.coerceIn(1, 3) != artSet) return finalFlux
-      authoredShipLayer2FluxCache[cacheKey]?.let { existing ->
-        if (!existing.isRecycled) {
-          if (finalFlux !== existing) finalFlux.recycle()
-          return existing
-        }
-      }
-      authoredShipLayer2FluxCache[cacheKey] = finalFlux
-      return finalFlux
-    }
-  }
+    @Suppress("UNUSED_PARAMETER") shipId: Int,
+    @Suppress("UNUSED_PARAMETER") trimStyleOverride: Int = activeHullTrimStyle,
+  ): Bitmap? = null
 
   private fun tryDecodeAuthoredShipBitmap(
     normalizedShip: Int,
     isAllied: Boolean,
     effectiveTrim: Int,
   ): Bitmap? {
-    // Strictly decode canonical 2-layer ship assets (`ship_<slug>_layer1_base_3d` + skin-recolorable
-    // `ship_<slug>_layer2_flux_3d`) across all 8 ships (1, 4, 5, 6, 7, 8, 9, 10) in High Graphics.
-    // Never fall back to legacy `ship_*_layer2_armor_3d` or `ship_*_3d` so old sprites never stack;
-    // absent hulls cleanly return null and render procedurally until the 2-layer ZIP is unpacked.
+    // Strictly decode the single canonical 8-ship set (`ship_<slug>_containment_3d` /
+    // `ship_<slug>_3d` / `ship_<id>_3d`) across all 8 ships (1, 4, 5, 6, 7, 8, 9, 10) in
+    // standard/high-graphics mode. Never substitute alternate sets or cross-ship sprites; absent
+    // drawables cleanly return null and fall back to procedural geometry.
     if (!isAuthoredShipCandidate(normalizedShip) || lowGraphicsMode || hubAssetContext == null) return null
     val shipAccentColor = RiftCodex.getShipById(normalizedShip).accentColorHex
-
-    val baseLayer1 = getAuthoredShipLayer1BaseBitmap(normalizedShip, effectiveTrim) ?: return null
-    if (baseLayer1.isRecycled) return null
-    val fluxLayer2 = getAuthoredShipLayer2FluxBitmap(normalizedShip, effectiveTrim)
-    val out = Bitmap.createBitmap(baseLayer1.width, baseLayer1.height, Bitmap.Config.ARGB_8888)
-    val c = Canvas(out)
-    val dst = RectF(0f, 0f, baseLayer1.width.toFloat(), baseLayer1.height.toFloat())
-    val crispPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    c.drawBitmap(baseLayer1, null, dst, crispPaint)
-    if (fluxLayer2 != null && !fluxLayer2.isRecycled) {
-      c.drawBitmap(fluxLayer2, null, dst, crispPaint)
-    }
-    val enhanced = enhancePlayfieldShipContrast(out, isAllied, shipAccentColor)
-    if (enhanced !== out) out.recycle()
-    return enhanced
+    val canonicalHull = getAuthoredShipLayer1BaseBitmap(normalizedShip, effectiveTrim) ?: return null
+    if (canonicalHull.isRecycled) return null
+    return enhancePlayfieldShipContrast(canonicalHull, isAllied, shipAccentColor)
   }
 
   /**
@@ -4840,23 +4747,14 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Returns the set-matched Rift Core socket descriptor for [shipId] with zero per-frame heap
-   * allocations:
-   * - Set 1 (`1-CHUNKY ARCADE`): cached detected/calibrated per-ship ~20% socket (`0.09f..0.15f`)
-   * - Set 2 (`2-CONTAINMENT RING`): centered ring socket `(0.500f, 0.500f, 0.215f)`
-   * - Set 3 (`3-LIGHTNING RIFT CORE`): centered subtle breathing socket `(0.500f, 0.500f, 0.145f)`
+   * Returns the open circular Rift Core socket descriptor for [shipId] in the single canonical
+   * 8-ship set with zero per-frame heap allocations (cached detected socket or calibrated default).
    */
   fun getAuthoredShipCoreSocket(shipId: Int): AuthoredCoreSocket {
-    return when (activeShipArtSet.coerceIn(1, 3)) {
-      2 -> SET2_CONTAINMENT_RING_SOCKET
-      3 -> SET3_LIGHTNING_CORE_SOCKET
-      else -> {
-        val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-        synchronized(cacheLock) {
-          authoredShipCoreSocketCache[normalizedShip]
-        } ?: set1DefaultCoreSocketForShip(normalizedShip)
-      }
-    }
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    return synchronized(cacheLock) {
+      authoredShipCoreSocketCache[normalizedShip]
+    } ?: canonicalDefaultCoreSocketForShip(normalizedShip)
   }
 
   /**
@@ -5176,39 +5074,57 @@ object RiftSpriteBaker {
     if (clampedAlpha != 255) pbrFallbackBasePaint.alpha = 255
   }
 
+  /**
+   * Bakes procedural ship geometry strictly as the fallback when [lowGraphicsMode] is `true` or
+   * when an authored canonical ship drawable is genuinely absent.
+   */
+  fun bakeProceduralShipBitmap(
+    shipId: Int,
+    isAllied: Boolean = true,
+    hullTrimStyle: Int = 0,
+  ): Bitmap {
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    val effectiveTrim = hullTrimStyle.coerceIn(0, 5)
+    if (normalizedShip == 10) {
+      val recipeSnapshot =
+        synchronized(cacheLock) { lastCustomShip9Recipe ?: RiftCodex.activeCustomShipSlot.visualRecipe }
+      return if (effectiveTrim == 0) {
+        if (isAllied) customShip9AlliedBitmap else customShip9HostileBitmap
+      } else {
+        bakeCustomShip9Bitmap(recipeSnapshot, 256, isAllied, effectiveTrim)
+      }
+    }
+    return if (effectiveTrim != 0) {
+      bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied, effectiveTrim)
+    } else {
+      val map = if (isAllied) alliedShipBitmaps else hostileShipBitmaps
+      map[normalizedShip] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
+    }
+  }
+
   fun getShipSprite(
     shipId: Int,
     isAllied: Boolean = true,
     @Suppress("UNUSED_PARAMETER") isHitFlashing: Boolean = false,
     trimStyleOverride: Int = if (isAllied) activeHullTrimStyle else 0,
   ): Bitmap {
-    val artSet = activeShipArtSet.coerceIn(1, 3)
     val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
     val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
-    val hasAssetCtx = hubAssetContext != null
+    val hasAssetCtx = hubAssetContext != null && !lowGraphicsMode
     if (normalizedShip == 10) {
       val versionSalt: Int
-      val recipeSnapshot: CustomHullVisualRecipe
       synchronized(cacheLock) {
         versionSalt = customShip9Version and 0xFFF
         val cacheKey =
-          (artSet shl 28) or (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+          (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
         trimmedShipSpriteCache[cacheKey]?.let { return it }
-        recipeSnapshot = lastCustomShip9Recipe ?: RiftCodex.activeCustomShipSlot.visualRecipe
       }
       val cacheKey =
-        (artSet shl 28) or (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+        (versionSalt shl 16) or (10 shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
       val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(10, isAllied, effectiveTrim) else null
-      val resolved =
-        authored
-          ?: if (effectiveTrim == 0) {
-            if (isAllied) customShip9AlliedBitmap else customShip9HostileBitmap
-          } else {
-            bakeCustomShip9Bitmap(recipeSnapshot, 256, isAllied, effectiveTrim)
-          }
+      val resolved = authored ?: bakeProceduralShipBitmap(10, isAllied, effectiveTrim)
       if (hasAssetCtx || effectiveTrim != 0) {
         synchronized(cacheLock) {
-          if (activeShipArtSet.coerceIn(1, 3) != artSet) return resolved
           trimmedShipSpriteCache[cacheKey]?.let { return it }
           trimmedShipSpriteCache[cacheKey] = resolved
           return resolved
@@ -5217,29 +5133,20 @@ object RiftSpriteBaker {
       return resolved
     }
 
-    val cacheKey = (artSet shl 28) or (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
+    val cacheKey = (normalizedShip shl 8) or (effectiveTrim shl 1) or (if (isAllied) 1 else 0)
     if (hasAssetCtx || effectiveTrim != 0) {
       synchronized(cacheLock) {
         trimmedShipSpriteCache[cacheKey]?.let { return it }
       }
       val authored = if (hasAssetCtx) tryDecodeAuthoredShipBitmap(normalizedShip, isAllied, effectiveTrim) else null
-      val resolved =
-        authored
-          ?: if (effectiveTrim != 0) {
-            bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied, effectiveTrim)
-          } else {
-            val map = if (isAllied) alliedShipBitmaps else hostileShipBitmaps
-            map[normalizedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
-          }
+      val resolved = authored ?: bakeProceduralShipBitmap(normalizedShip, isAllied, effectiveTrim)
       synchronized(cacheLock) {
-        if (activeShipArtSet.coerceIn(1, 3) != artSet) return resolved
         trimmedShipSpriteCache[cacheKey]?.let { return it }
         trimmedShipSpriteCache[cacheKey] = resolved
         return resolved
       }
     }
-    val map = if (isAllied) alliedShipBitmaps else hostileShipBitmaps
-    return map[normalizedShip] ?: map[1] ?: bakeShipBitmap(RiftCodex.getShipById(normalizedShip), 256, isAllied)
+    return bakeProceduralShipBitmap(normalizedShip, isAllied, effectiveTrim)
   }
 
   fun invalidateCustomBuffIcon(buffType: Int) {
@@ -11710,17 +11617,10 @@ object RiftSpriteBaker {
     val appCtx = context.applicationContext ?: context
     val persistedLowGraphics =
       runCatching { com.example.data.LocalPilotPrefs(appCtx).isLowGraphicsMode() }.getOrDefault(false)
-    val persistedArtSet =
-      runCatching {
-        appCtx
-          .getSharedPreferences(SHIP_ART_SET_PREFS_NAME, Context.MODE_PRIVATE)
-          .getInt(PREF_ACTIVE_SHIP_ART_SET, 1)
-          .coerceIn(1, 3)
-      }.getOrDefault(1)
     synchronized(cacheLock) {
       if (hubAssetContext == null || hubAssetContext !== appCtx) {
         lowGraphicsMode = persistedLowGraphics
-        activeShipArtSet = persistedArtSet
+        activeShipArtSet = 1
         hubAssetContext = appCtx
         hub3dAssetCache.clear()
         hubAuthoredDrawablePresent.clear()
