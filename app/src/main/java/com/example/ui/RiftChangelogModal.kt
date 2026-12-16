@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 337
+const val CURRENT_RIFT_BUILD_VERSION = 338
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 338,
+      versionTag = "v1.0.338 // BUILD #338",
+      releaseDate = "Dec 16, 2026",
+      headline = "Quasar Full-Hull Centering, Exact Pulsar Scale & Aligned Playfield Core",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Quasar Full-Hull Silhouette Centering: Centered Quasar (ship #4) by its complete visible opaque hull silhouette rather than its rear-biased core socket so Quasar sits dead-center in the Hangar ring and keeps its forward hammerhead cleanly inside the circular playfield hitbox.",
+          "Aligned Swirling Core & Flush Rear Thrusters: Mapped Quasar's swirling Rift Core and collar glow directly to its true rear-central circular core aperture on both Hangar previews and the live playfield, and aligned Quasar's rear thruster offsets flush against its hull-centered stern nozzles with zero gaps.",
+          "Exact Pulsar Playfield Scale Without Oversizing: Removed extra per-ship hull-span inflation so Quasar and all 8 ships share Pulsar's exact playfield visual scale, identical center-based combat hitboxes, preserved multi-tone armor-only skins, and verified Build #338 regression tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 337,
       versionTag = "v1.0.337 // BUILD #337",
       releaseDate = "Dec 16, 2026",
       headline = "Quasar Playfield Padding Trim & Pulsar-Matched Hull Footprint",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "QUASAR TRIM & FOOTPRINT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

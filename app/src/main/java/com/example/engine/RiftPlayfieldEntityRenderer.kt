@@ -2045,10 +2045,10 @@ object RiftPlayfieldEntityRenderer {
       val flankRootY: Float
       val flankHalfW: Float
       when (shipId) {
-        4 -> { // Quasar (ship_quasar_3d, socket-centered flush rear nozzles with zero gap)
-          centerRootX = -effectiveRadius * 0.55f
+        4 -> { // Quasar (ship_quasar_3d, hull-centered stern nozzles flush with zero gap)
+          centerRootX = -effectiveRadius * 0.72f
           centerHalfW = 0.058f
-          flankRootX = -effectiveRadius * 0.57f
+          flankRootX = -effectiveRadius * 0.74f
           flankRootY = 0.176f
           flankHalfW = 0.062f
         }
@@ -2121,8 +2121,10 @@ object RiftPlayfieldEntityRenderer {
       }
     }
 
-    // 2. Subtle, Calm Translucent Core Breathing Glow ONLY — skipped cleanly when authored Layer 3
-    //    core FX is rendered directly so the authored Rift Core vortex shines unobstructed
+    // 2. Swirling Rift Core & Subtle Translucent Core Breathing Glow:
+    //    For authored ships (4..10 in High Graphics), seat the swirling Rift Core and collar ring
+    //    directly inside the ship's real open circular core socket (zero spillover beyond the bezel
+    //    or hitbox). For Low Graphics / procedural hulls, keep the calm centered core glow.
     if (skipProceduralCoreGlow) return
     val coreBoost =
       when {
@@ -2132,24 +2134,51 @@ object RiftPlayfieldEntityRenderer {
         else -> 1.0f
       }
     val coreBreath = 0.78f + 0.22f * (0.5f + 0.5f * sin(tSec * 1.8f + shipId * 0.55f))
-    val coreR = effectiveRadius * (0.185f + 0.006f * sin(tSec * 1.6f + shipId * 0.4f))
+    val authoredSocketActive = !lowGraphics && isAuthoredShipSpriteActive(shipId, lowGraphics)
+    val coreLocalX: Float
+    val coreLocalY: Float
+    val coreR: Float
+    if (authoredSocketActive) {
+      val socket = RiftSpriteBaker.getAuthoredShipCoreSocket(shipId)
+      coreLocalX = (socket.centerXFrac - 0.5f) * 2f * effectiveRadius
+      coreLocalY = (socket.centerYFrac - 0.5f) * 2f * effectiveRadius
+      val socketRadius = (socket.radiusFrac * 2f * effectiveRadius).coerceAtLeast(2f)
+      coreR = socketRadius * (0.94f + 0.025f * sin(tSec * 1.6f + shipId * 0.4f))
+      val coreBurnEnergy =
+        computePulsarBurnEnergyFactor(isAfterburner = isAfterburner, speedRatio = speedRatio)
+      RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+        canvas = canvas,
+        cx = coreLocalX,
+        cy = coreLocalY,
+        coreRadius = socketRadius * 0.90f,
+        timeSec = tSec,
+        skinStyle = skinStyle,
+        alphaScale = clampedAlpha,
+        burnEnergy = coreBurnEnergy,
+        shipId = shipId,
+      )
+    } else {
+      coreLocalX = 0f
+      coreLocalY = 0f
+      coreR = effectiveRadius * (0.185f + 0.006f * sin(tSec * 1.6f + shipId * 0.4f))
+    }
 
     val rimR = if (isPhaseShieldActive) 192 else midR
     val rimG = if (isPhaseShieldActive) 132 else midG
     val rimB = if (isPhaseShieldActive) 252 else midB
 
-    if (!lowGraphics) {
+    if (!lowGraphics && !authoredSocketActive) {
       // Soft translucent ambient corona hugging the central core rim (never opaque)
       val outerGlowAlpha = (32f * coreBoost * coreBreath * clampedAlpha).roundToInt().coerceIn(0, 80)
       pulsarFillPaint.color = Color.argb(outerGlowAlpha, outR, outG, outB)
-      canvas.drawCircle(0f, 0f, coreR * 1.26f, pulsarFillPaint)
+      canvas.drawCircle(coreLocalX, coreLocalY, coreR * 1.26f, pulsarFillPaint)
     }
 
     // Delicate translucent core-collar shimmer ring framing the painted Rift Core aperture
     val rimGlowAlpha = (62f * coreBoost * coreBreath * clampedAlpha).roundToInt().coerceIn(0, 128)
     pulsarStrokePaint.strokeWidth = (effectiveRadius * 0.022f).coerceAtLeast(1.0f)
     pulsarStrokePaint.color = Color.argb(rimGlowAlpha, rimR, rimG, rimB)
-    canvas.drawCircle(0f, 0f, coreR, pulsarStrokePaint)
+    canvas.drawCircle(coreLocalX, coreLocalY, coreR, pulsarStrokePaint)
   }
 
   /**
