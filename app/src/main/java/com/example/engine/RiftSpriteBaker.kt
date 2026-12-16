@@ -234,6 +234,7 @@ class RelightableSpriteBundle(
   val normalSpecShader: BitmapShader,
   val playfieldVisualScaleMultiplier: Float = 1.0f,
   val shipId: Int = 0,
+  val hullFootprintScaleMultiplier: Float = 1.0f,
 )
 
 data class AuthoredCoreSocket(
@@ -245,6 +246,10 @@ data class AuthoredCoreSocket(
 object RiftSpriteBaker {
   /** Canonical playfield arena visual scale multiplier established by Pulsar (`shipId == 1`). */
   const val PULSAR_PLAYFIELD_VISUAL_SCALE: Float = 1.38f
+
+  /** Reference effective opaque hull span fraction of Pulsar (`ship_pulsar_3d`) inside `256x256`. */
+  const val PULSAR_REFERENCE_HULL_SPAN_FRAC: Float = 0.9035f
+  private const val QUASAR_DEFAULT_HULL_SPAN_FRAC: Float = 0.7130f
 
   private val ALL_AUTHORED_SHIP_IDS = intArrayOf(1, 4, 5, 6, 7, 8, 9, 10)
   private val PULSAR_CORE_SOCKET = AuthoredCoreSocket(0.425f, 0.500f, 0.098f)
@@ -279,6 +284,25 @@ object RiftSpriteBaker {
     val callerBaseScale = if (normalizedShip == 1) PULSAR_PLAYFIELD_VISUAL_SCALE else 1.0f
     return callerBaseScale * playfieldVisualScaleCompensationForShip(normalizedShip)
   }
+
+  /**
+   * Returns the per-ship visible opaque-hull footprint normalization factor relative to Pulsar
+   * (`shipId == 1`) so core-centered ships with asymmetric nose/tail silhouettes (notably Quasar)
+   * match Pulsar's exact visible arena hull size without shrinking or leaving transparent gaps,
+   * while combat hitboxes remain identical and center-based (O(1) cached, zero per-frame allocations).
+   */
+  fun hullFootprintNormalizationForShip(shipId: Int): Float {
+    if (lowGraphicsMode) return 1.0f
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    if (normalizedShip == 1 || normalizedShip !in ALL_AUTHORED_SHIP_IDS) return 1.0f
+    val spanFrac =
+      synchronized(cacheLock) { authoredShipOpaqueSpanFracCache[normalizedShip] }
+        ?: if (normalizedShip == 4) QUASAR_DEFAULT_HULL_SPAN_FRAC else PULSAR_REFERENCE_HULL_SPAN_FRAC
+    if (spanFrac <= 0.10f) return 1.0f
+    val rawRatio = PULSAR_REFERENCE_HULL_SPAN_FRAC / spanFrac
+    return if (kotlin.math.abs(rawRatio - 1.0f) < 0.05f) 1.0f else rawRatio.coerceIn(0.96f, 1.30f)
+  }
+
   const val PREF_ACTIVE_SHIP_ART_SET = "rift_active_ship_art_set"
   private val cacheLock = Any()
   private val bakerStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
@@ -291,6 +315,7 @@ object RiftSpriteBaker {
   private val authoredShipLayer3GlowCache = mutableMapOf<Long, Bitmap>()
   private val authoredShipLayer3CoreFxCache = mutableMapOf<Int, Bitmap>()
   private val authoredShipCoreSocketCache = mutableMapOf<Int, AuthoredCoreSocket>()
+  private val authoredShipOpaqueSpanFracCache = mutableMapOf<Int, Float>()
   private val spaceObstacleBitmapCache = mutableMapOf<Int, Bitmap>()
   private val nexusHubModuleEmblemCache = mutableMapOf<String, Bitmap>()
   private val brawl3dMenuIconCache = HashMap<String, Bitmap>()
@@ -476,6 +501,7 @@ object RiftSpriteBaker {
           authoredShipLayer3GlowCache.clear()
           authoredShipLayer3CoreFxCache.clear()
           authoredShipCoreSocketCache.clear()
+          authoredShipOpaqueSpanFracCache.clear()
           shipRelightBundleCache.clear()
         }
         customShip9Version++
@@ -717,6 +743,7 @@ object RiftSpriteBaker {
       authoredShipLayer3GlowCache.clear()
       authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
+      authoredShipOpaqueSpanFracCache.clear()
       shipRelightBundleCache.clear()
       spriteVisualRevision++
     }
@@ -751,6 +778,7 @@ object RiftSpriteBaker {
       authoredShipLayer3GlowCache.clear()
       authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
+      authoredShipOpaqueSpanFracCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
       prebakeWeaponEmblemCachesLocked()
@@ -773,6 +801,7 @@ object RiftSpriteBaker {
       authoredShipLayer3GlowCache.clear()
       authoredShipLayer3CoreFxCache.clear()
       authoredShipCoreSocketCache.clear()
+      authoredShipOpaqueSpanFracCache.clear()
       shipRelightBundleCache.clear()
       spaceObstacleBitmapCache.clear()
       obstacleRelightBundleCache.clear()
@@ -1490,6 +1519,7 @@ object RiftSpriteBaker {
     specCandidates: List<String> = emptyList(),
     playfieldVisualScaleMultiplier: Float = 1.0f,
     shipId: Int = 0,
+    hullFootprintScaleMultiplier: Float = 1.0f,
   ): RelightableSpriteBundle {
     val normalSpec =
       buildNormalSpecFromAuthoredOrProcedural(
@@ -1512,6 +1542,7 @@ object RiftSpriteBaker {
       normalSpecShader = normalSpecShader,
       playfieldVisualScaleMultiplier = playfieldVisualScaleMultiplier,
       shipId = shipId,
+      hullFootprintScaleMultiplier = hullFootprintScaleMultiplier,
     )
   }
 
@@ -1577,6 +1608,7 @@ object RiftSpriteBaker {
         specCandidates = specCandidates,
         playfieldVisualScaleMultiplier = playfieldVisualScaleCompensationForShip(normalizedShip),
         shipId = normalizedShip,
+        hullFootprintScaleMultiplier = hullFootprintNormalizationForShip(normalizedShip),
       )
     synchronized(cacheLock) {
       shipRelightBundleCache[cacheKey]?.let { return it }
@@ -1658,7 +1690,8 @@ object RiftSpriteBaker {
 
   /**
    * Computes the exact destination bounds used by [drawNormalMappedSprite] after applying
-   * [RelightableSpriteBundle.playfieldVisualScaleMultiplier] into [outRect] with zero allocations.
+   * [RelightableSpriteBundle.playfieldVisualScaleMultiplier] and
+   * [RelightableSpriteBundle.hullFootprintScaleMultiplier] into [outRect] with zero allocations.
    */
   fun computeNormalMappedSpriteDrawBounds(
     cx: Float,
@@ -1667,7 +1700,8 @@ object RiftSpriteBaker {
     bundle: RelightableSpriteBundle,
     outRect: RectF,
   ): RectF {
-    val effectiveDrawSize = drawSize * bundle.playfieldVisualScaleMultiplier
+    val effectiveDrawSize =
+      drawSize * bundle.playfieldVisualScaleMultiplier * bundle.hullFootprintScaleMultiplier
     val halfDraw = max(effectiveDrawSize * 0.5f, 1f)
     outRect.set(cx - halfDraw, cy - halfDraw, cx + halfDraw, cy + halfDraw)
     return outRect
@@ -1706,7 +1740,8 @@ object RiftSpriteBaker {
     colorFilter: ColorFilter? = null,
   ) {
     val clampedAlpha = paintAlpha.coerceIn(0, 255)
-    val effectiveDrawSize = drawSize * bundle.playfieldVisualScaleMultiplier
+    val effectiveDrawSize =
+      drawSize * bundle.playfieldVisualScaleMultiplier * bundle.hullFootprintScaleMultiplier
     if (clampedAlpha <= 1 || effectiveDrawSize <= 1f) return
 
     val w = bundle.albedoBitmap.width.toFloat().coerceAtLeast(1f)
@@ -4689,9 +4724,165 @@ object RiftSpriteBaker {
     modularPatchworkScore(bmp) > 0.50f
 
   /**
-   * Centers an authored ship bitmap directly on its circular central core socket ([rawSocket] ->
-   * `(0.50f, 0.50f)`) using premultiplied-alpha bilinear resampling with uniform fit-to-canvas
-   * margin so zero hull edges clip and the ship rotates smoothly around its core with zero wobble.
+   * Strips stray faint perimeter halo pixels (`alpha < 24`) and isolated tiny corner/tail speck
+   * islands (`< 16` connected pixels detached from the main hull) in place so hull bounding boxes
+   * and sprite framing stay tightly trimmed to real visible ship geometry.
+   */
+  internal fun stripStrayPerimeterSpecks(pixels: IntArray, w: Int, h: Int): Boolean {
+    val total = w * h
+    if (total <= 0) return false
+    var modified = false
+    for (i in 0 until total) {
+      val a = (pixels[i] ushr 24) and 0xFF
+      if (a in 1..23) {
+        pixels[i] = 0
+        modified = true
+      }
+    }
+    val visited = BooleanArray(total)
+    val queue = IntArray(total)
+    var mainCount = 0
+    var componentCount = 0
+    val smallStarts = IntArray(64)
+    val smallCounts = IntArray(64)
+    var smallTracked = 0
+
+    for (start in 0 until total) {
+      if (visited[start] || ((pixels[start] ushr 24) and 0xFF) < 24) continue
+      var head = 0
+      var tail = 0
+      visited[start] = true
+      queue[tail++] = start
+      while (head < tail) {
+        val cur = queue[head++]
+        val cx = cur % w
+        val cy = cur / w
+        if (cx > 0) {
+          val n = cur - 1
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cx < w - 1) {
+          val n = cur + 1
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cy > 0) {
+          val n = cur - w
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+        if (cy < h - 1) {
+          val n = cur + w
+          if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+            visited[n] = true
+            queue[tail++] = n
+          }
+        }
+      }
+      componentCount++
+      if (tail > mainCount) mainCount = tail
+      if (tail < 16 && smallTracked < smallStarts.size) {
+        smallStarts[smallTracked] = start
+        smallCounts[smallTracked] = tail
+        smallTracked++
+      }
+    }
+
+    if (componentCount > 1 && mainCount >= 64 && smallTracked > 0) {
+      val maxSpeckSize = (mainCount / 50).coerceAtMost(15)
+      visited.fill(false)
+      for (k in 0 until smallTracked) {
+        if (smallCounts[k] > maxSpeckSize) continue
+        var head = 0
+        var tail = 0
+        val seed = smallStarts[k]
+        if (((pixels[seed] ushr 24) and 0xFF) < 24) continue
+        visited[seed] = true
+        queue[tail++] = seed
+        while (head < tail) {
+          val cur = queue[head++]
+          pixels[cur] = 0
+          modified = true
+          val cx = cur % w
+          val cy = cur / w
+          if (cx > 0) {
+            val n = cur - 1
+            if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cx < w - 1) {
+            val n = cur + 1
+            if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cy > 0) {
+            val n = cur - w
+            if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+          if (cy < h - 1) {
+            val n = cur + w
+            if (!visited[n] && ((pixels[n] ushr 24) and 0xFF) >= 24) {
+              visited[n] = true
+              queue[tail++] = n
+            }
+          }
+        }
+      }
+    }
+    return modified
+  }
+
+  /**
+   * Measures the effective visible opaque hull span fraction (`0..1`) of [bmp] relative to its
+   * square canvas size (`0.55 * max(bw, bh) + 0.45 * sqrt(bw * bh)` over `alpha >= 24`).
+   * Returns `null` if [bmp] contains no visible opaque hull pixels.
+   */
+  internal fun measureEffectiveOpaqueHullSpanFrac(bmp: Bitmap): Float? {
+    val w = bmp.width
+    val h = bmp.height
+    if (w < 16 || h < 16 || bmp.isRecycled) return null
+    val px = IntArray(w * h)
+    bmp.getPixels(px, 0, w, 0, 0, w, h)
+    var minX = w
+    var maxX = -1
+    var minY = h
+    var maxY = -1
+    for (y in 0 until h) {
+      val rowOff = y * w
+      for (x in 0 until w) {
+        if (((px[rowOff + x] ushr 24) and 0xFF) >= 24) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    if (minX > maxX || minY > maxY) return null
+    val bw = (maxX - minX + 1).toFloat() / w.toFloat()
+    val bh = (maxY - minY + 1).toFloat() / h.toFloat()
+    return (max(bw, bh) * 0.55f + kotlin.math.sqrt(bw * bh) * 0.45f).coerceIn(0.15f, 1.0f)
+  }
+
+  /**
+   * Strips stray faint perimeter pixels and detached tiny specks, then centers an authored ship
+   * bitmap directly on its circular central core socket ([rawSocket] -> `(0.50f, 0.50f)`) using
+   * premultiplied-alpha bilinear resampling with tight uniform fit-to-canvas framing so zero hull
+   * edges clip and the ship rotates smoothly around its core with zero wobble.
    * Runs strictly once at decode/cache time (zero per-frame allocations).
    */
   internal fun centerShipBitmapOnCoreSocket(
@@ -4703,6 +4894,7 @@ object RiftSpriteBaker {
     if (w < 16 || h < 16 || source.isRecycled) return source to rawSocket
     val srcPx = IntArray(w * h)
     source.getPixels(srcPx, 0, w, 0, 0, w, h)
+    val strippedSpecks = stripStrayPerimeterSpecks(srcPx, w, h)
 
     var minX = w
     var maxX = -1
@@ -4727,17 +4919,21 @@ object RiftSpriteBaker {
     val sy = rawSocket.centerYFrac * h.toFloat()
     val dstCx = w * 0.5f
     val dstCy = h * 0.5f
-    if (kotlin.math.abs(sx - dstCx) < 0.75f && kotlin.math.abs(sy - dstCy) < 0.75f) {
-      return source to AuthoredCoreSocket(0.50f, 0.50f, rawSocket.radiusFrac.coerceIn(0.075f, 0.165f))
-    }
-
     val maxExtent =
       max(
         max(sx - minX.toFloat(), maxX.toFloat() - sx),
         max(sy - minY.toFloat(), maxY.toFloat() - sy),
       ).coerceAtLeast(1f)
-    val availHalf = (min(w, h) * 0.5f - 2f).coerceAtLeast(4f)
-    val fitScale = min(1.0f, availHalf / maxExtent)
+    val availHalf = (min(w, h) * 0.5f - 1.5f).coerceAtLeast(4f)
+    val fitScale = (availHalf / maxExtent).coerceIn(0.50f, 1.35f)
+    if (
+      !strippedSpecks &&
+        kotlin.math.abs(sx - dstCx) < 0.75f &&
+        kotlin.math.abs(sy - dstCy) < 0.75f &&
+        kotlin.math.abs(fitScale - 1.0f) < 0.03f
+    ) {
+      return source to AuthoredCoreSocket(0.50f, 0.50f, rawSocket.radiusFrac.coerceIn(0.075f, 0.165f))
+    }
     val invScale = 1f / fitScale
 
     val dstPx = IntArray(w * h)
@@ -4819,9 +5015,9 @@ object RiftSpriteBaker {
    * `ship_<slug>_3d` / `ship_<id>_3d`) with high-quality bilinear filtering and zero cross-ship or
    * alternate-set substitution in standard/high-graphics mode. Automatically verifies Solaris (7)
    * resolves to the symmetric three-lobed tripod hull and Rift Frame (10) resolves to the modular
-   * patchwork hull, centers Quasar (4) directly on its circular central core socket, detects each
-   * hull's open circular Rift Core socket on load, and applies 4-zone multi-tone armor-only skin
-   * recoloring for Skins `1..5` without attaching extra wing overlays.
+   * patchwork hull, trims stray perimeter specks and centers Quasar (4) directly on its circular
+   * central core socket, caches each ship's effective opaque hull span relative to Pulsar, and
+   * applies 4-zone multi-tone armor-only skin recoloring for Skins `1..5` without extra wings.
    */
   fun getAuthoredShipLayer1BaseBitmap(
     shipId: Int,
@@ -4875,7 +5071,7 @@ object RiftSpriteBaker {
     val rawBase: Bitmap
     val activeSocket: AuthoredCoreSocket
     if (normalizedShip == 4) {
-      // Always center Quasar directly on its circular central core socket (rather than raw bounding box edges)
+      // Always strip stray perimeter specks and center Quasar directly on its circular central core socket
       val detectedRawQuasarSocket = detectCoreSocketFromArmorBitmap(rawUnaligned, RAW_QUASAR_CORE_SOCKET)
       val (centeredQuasar, centeredQuasarSocket) =
         centerShipBitmapOnCoreSocket(rawUnaligned, detectedRawQuasarSocket)
@@ -4887,7 +5083,22 @@ object RiftSpriteBaker {
           centeredQuasarSocket
         }
     } else {
-      rawBase = rawUnaligned
+      val cleanW = rawUnaligned.width
+      val cleanH = rawUnaligned.height
+      if (cleanW >= 16 && cleanH >= 16) {
+        val cleanPx = IntArray(cleanW * cleanH)
+        rawUnaligned.getPixels(cleanPx, 0, cleanW, 0, 0, cleanW, cleanH)
+        if (stripStrayPerimeterSpecks(cleanPx, cleanW, cleanH)) {
+          val cleaned = Bitmap.createBitmap(cleanW, cleanH, Bitmap.Config.ARGB_8888)
+          cleaned.setPixels(cleanPx, 0, cleanW, 0, 0, cleanW, cleanH)
+          rawUnaligned.recycle()
+          rawBase = cleaned
+        } else {
+          rawBase = rawUnaligned
+        }
+      } else {
+        rawBase = rawUnaligned
+      }
       activeSocket =
         synchronized(cacheLock) {
           authoredShipCoreSocketCache[normalizedShip]
@@ -4909,6 +5120,11 @@ object RiftSpriteBaker {
           }
           resolved
         }
+    }
+    measureEffectiveOpaqueHullSpanFrac(rawBase)?.let { measuredSpan ->
+      synchronized(cacheLock) {
+        authoredShipOpaqueSpanFracCache[normalizedShip] = measuredSpan
+      }
     }
     val skinned =
       if (effectiveTrim in 1..5) {
@@ -12090,6 +12306,7 @@ object RiftSpriteBaker {
         authoredShipLayer3GlowCache.clear()
         authoredShipLayer3CoreFxCache.clear()
         authoredShipCoreSocketCache.clear()
+        authoredShipOpaqueSpanFracCache.clear()
         shipRelightBundleCache.clear()
         spaceObstacleBitmapCache.clear()
         obstacleRelightBundleCache.clear()

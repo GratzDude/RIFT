@@ -1324,7 +1324,14 @@ object RiftPlayfieldEntityRenderer {
 
     val halfBmp = baseHullBmp.width * 0.5f
     if (halfBmp <= 0f) return
-    val drawScale = drawSize / baseHullBmp.width.toFloat()
+    val footprintScale =
+      if (!lowGraphics && shipId in AUTHORED_SHIP_IDS) {
+        RiftSpriteBaker.hullFootprintNormalizationForShip(shipId)
+      } else {
+        1.0f
+      }
+    val effectiveDrawSize = drawSize * footprintScale
+    val drawScale = effectiveDrawSize / baseHullBmp.width.toFloat()
     val headingDeg = headingRad * 180f / PI.toFloat()
     val clampedRoll = bankRoll.coerceIn(-1.5f, 1.5f)
     val clampedClimb = climbArc.coerceIn(0f, 1f)
@@ -1361,7 +1368,7 @@ object RiftPlayfieldEntityRenderer {
     if (use3dCamera) {
       val rollDeg = (clampedRoll * 46f).coerceIn(-62f, 62f)
       val climbPitchDeg = (effectiveClimb * 72f).coerceIn(0f, 74f)
-      val zLift = -effectiveClimb * drawSize * 0.34f
+      val zLift = -effectiveClimb * effectiveDrawSize * 0.34f
       ship3dCamera.save()
       ship3dCamera.translate(0f, 0f, zLift)
       ship3dCamera.rotateY(-climbPitchDeg)
@@ -1419,7 +1426,7 @@ object RiftPlayfieldEntityRenderer {
     }
     shipMatrix.postTranslate(cx, cy)
 
-    val depthScale = (drawSize / 128f).coerceIn(0.50f, 2.25f)
+    val depthScale = (effectiveDrawSize / 128f).coerceIn(0.50f, 2.25f)
     val applySpherical3dVolume = !isCloaked && !lowGraphics && (has3dTilt || hasScreenPitch)
     val tiltMag =
       if (applySpherical3dVolume) {
@@ -1551,7 +1558,7 @@ object RiftPlayfieldEntityRenderer {
     }
 
     if (shipId in 1..10 && !isCloaked && alphaInt > 20 && !hasAuthoredArmorLayer && !hasAuthoredSpriteFallback) {
-      val fxRadius = drawSize * 0.5f * altitudeScale
+      val fxRadius = effectiveDrawSize * 0.5f * altitudeScale
       canvas.save()
       canvas.translate(cx, cy)
       if (useScreenPitchCamera) {
@@ -1916,6 +1923,15 @@ object RiftPlayfieldEntityRenderer {
   fun resolvePlayfieldShipDrawSize(shipId: Int, callerDrawSize: Float): Float =
     callerDrawSize * RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId)
 
+  /**
+   * Resolves the effective visible hull footprint draw size for [shipId], combining Pulsar's
+   * playfield scale compensation with per-ship opaque hull span normalization relative to Pulsar.
+   */
+  fun resolveEffectivePlayfieldVisualFootprintSize(shipId: Int, callerDrawSize: Float): Float =
+    callerDrawSize *
+      RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId) *
+      RiftSpriteBaker.hullFootprintNormalizationForShip(shipId)
+
   fun drawShipLiveHullFx(
     canvas: Canvas,
     shipId: Int,
@@ -1931,9 +1947,15 @@ object RiftPlayfieldEntityRenderer {
     applyPlayfieldPulsarScale: Boolean = true,
   ) {
     val clampedAlpha = alphaScale.coerceIn(0f, 1f)
+    val footprintScale =
+      if (!lowGraphics && shipId in AUTHORED_SHIP_IDS) {
+        RiftSpriteBaker.hullFootprintNormalizationForShip(shipId)
+      } else {
+        1.0f
+      }
     val effectiveRadius =
       if (applyPlayfieldPulsarScale) {
-        radius * RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId)
+        radius * RiftSpriteBaker.playfieldVisualScaleCompensationForShip(shipId) * footprintScale
       } else {
         radius
       }
@@ -2023,10 +2045,10 @@ object RiftPlayfieldEntityRenderer {
       val flankRootY: Float
       val flankHalfW: Float
       when (shipId) {
-        4 -> { // Quasar (ship_quasar_3d)
-          centerRootX = -effectiveRadius * 0.70f
+        4 -> { // Quasar (ship_quasar_3d, socket-centered flush rear nozzles with zero gap)
+          centerRootX = -effectiveRadius * 0.55f
           centerHalfW = 0.058f
-          flankRootX = -effectiveRadius * 0.73f
+          flankRootX = -effectiveRadius * 0.57f
           flankRootY = 0.176f
           flankHalfW = 0.062f
         }

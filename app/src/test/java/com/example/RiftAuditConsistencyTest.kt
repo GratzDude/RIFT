@@ -11908,6 +11908,241 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build337_quasarTrimmedFootprintMatchesPulsar_andZeroGap() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#337)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 337",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 337,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #336 badgeLabel must be updated from LATEST RELEASE",
+      "QUASAR SOCKET & MULTI-TONE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 336 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #335", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 335 })
+    assertTrue("Changelog must preserve Build #336", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 336 })
+    assertTrue("Changelog must preserve Build #337", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 337 })
+
+    // 2. stripStrayPerimeterSpecks clears faint halo pixels (alpha < 24) and detached tiny tail specks
+    //    while keeping the main opaque ship hull untouched
+    val w = 64
+    val h = 64
+    val testPixels = IntArray(w * h)
+    for (y in 20 until 44) {
+      for (x in 18 until 50) {
+        testPixels[y * w + x] = android.graphics.Color.argb(255, 210, 96, 28)
+      }
+    }
+    // Add faint perimeter halo behind tail (alpha = 12) and detached 4-pixel tail speck island (alpha = 200)
+    testPixels[32 * w + 3] = android.graphics.Color.argb(12, 180, 80, 20)
+    testPixels[32 * w + 4] = android.graphics.Color.argb(18, 180, 80, 20)
+    testPixels[30 * w + 6] = android.graphics.Color.argb(200, 200, 90, 25)
+    testPixels[30 * w + 7] = android.graphics.Color.argb(200, 200, 90, 25)
+    testPixels[31 * w + 6] = android.graphics.Color.argb(200, 200, 90, 25)
+    testPixels[31 * w + 7] = android.graphics.Color.argb(200, 200, 90, 25)
+
+    val stripped = RiftSpriteBaker.stripStrayPerimeterSpecks(testPixels, w, h)
+    assertTrue("stripStrayPerimeterSpecks must report stripping faint halo and detached specks", stripped)
+    assertEquals("Faint halo pixel must be cleared to 0", 0, testPixels[32 * w + 3])
+    assertEquals("Faint halo pixel must be cleared to 0", 0, testPixels[32 * w + 4])
+    assertEquals("Detached 4px speck cluster must be cleared to 0", 0, testPixels[30 * w + 6])
+    assertEquals("Detached 4px speck cluster must be cleared to 0", 0, testPixels[31 * w + 7])
+    assertEquals(
+      "Main ship hull pixel must remain untouched",
+      android.graphics.Color.argb(255, 210, 96, 28),
+      testPixels[32 * w + 32],
+    )
+
+    // 3. centerShipBitmapOnCoreSocket strips stray tail specks, centers Quasar on its hollow core socket,
+    //    and yields a valid measured opaque hull span
+    val noisyQuasar = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      val rawCx = 128f * 0.40f
+      val rawCy = 128f * 0.40f
+      for (y in 14 until 90) {
+        for (x in 12 until 122) {
+          val dist = kotlin.math.hypot((x - rawCx).toDouble(), (y - rawCy).toDouble())
+          if (dist > 6.5) {
+            noisyQuasar.setPixel(x, y, android.graphics.Color.rgb(212, 94, 24))
+          }
+        }
+      }
+      // Detached speck + faint ghost pixels near tail & bottom edge
+      noisyQuasar.setPixel(2, 50, android.graphics.Color.argb(14, 180, 90, 24))
+      noisyQuasar.setPixel(4, 118, android.graphics.Color.argb(190, 210, 95, 24))
+      noisyQuasar.setPixel(5, 118, android.graphics.Color.argb(190, 210, 95, 24))
+
+      val rawSocket = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(noisyQuasar)
+      val (centeredBmp, centeredSocket) = RiftSpriteBaker.centerShipBitmapOnCoreSocket(noisyQuasar, rawSocket)
+      try {
+        assertEquals("Centered socket X must remain 0.50f", 0.50f, centeredSocket.centerXFrac, 0.001f)
+        assertEquals("Centered socket Y must remain 0.50f", 0.50f, centeredSocket.centerYFrac, 0.001f)
+        val measuredSpan = RiftSpriteBaker.measureEffectiveOpaqueHullSpanFrac(centeredBmp)
+        assertNotNull("Measured opaque hull span must not be null", measuredSpan)
+        assertTrue(
+          "Measured opaque hull span must fall in valid range (0.55..0.98), got $measuredSpan",
+          measuredSpan!! in 0.55f..0.98f,
+        )
+      } finally {
+        if (centeredBmp !== noisyQuasar) centeredBmp.recycle()
+      }
+    } finally {
+      noisyQuasar.recycle()
+    }
+
+    // 4. High Graphics Quasar footprint normalization matches Pulsar visible hull scale with zero gap,
+    //    and Low Graphics resets footprint normalization cleanly to 1.0f
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val prevTrim = RiftSpriteBaker.activeHullTrimStyle
+    val allEightShips = listOf(1, 2, 3, 4, 5, 6, 7, 8)
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftSpriteBaker.activeHullTrimStyle = 0
+      RiftSpriteBaker.invalidateAllVisualTargets()
+
+      val pulsarBundle = RiftSpriteBaker.getShipRelightBundle(shipId = 1, isAllied = true)
+      val quasarBundle = RiftSpriteBaker.getShipRelightBundle(shipId = 4, isAllied = true)
+      assertFalse("Pulsar albedo bitmap must not be recycled", pulsarBundle.albedoBitmap.isRecycled)
+      assertFalse("Quasar albedo bitmap must not be recycled", quasarBundle.albedoBitmap.isRecycled)
+
+      val pulsarNorm = RiftSpriteBaker.hullFootprintNormalizationForShip(1)
+      val quasarNorm = RiftSpriteBaker.hullFootprintNormalizationForShip(4)
+      assertEquals("Pulsar hull footprint normalization must be 1.0f", 1.0f, pulsarNorm, 0.0001f)
+      assertTrue(
+        "Quasar hull footprint normalization must boost socket-centered footprint (> 1.15f, <= 1.30f), got $quasarNorm",
+        quasarNorm in 1.15f..1.30f,
+      )
+      assertEquals(
+        "Quasar relight bundle must carry hullFootprintNormalizationForShip(4)",
+        quasarNorm,
+        quasarBundle.hullFootprintScaleMultiplier,
+        0.0001f,
+      )
+
+      val baseArenaDraw = 88f
+      val pulsarEffectiveDraw =
+        com.example.engine.RiftPlayfieldEntityRenderer.resolveEffectivePlayfieldVisualFootprintSize(
+          shipId = 1,
+          callerDrawSize = baseArenaDraw * RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+        )
+      val quasarEffectiveDraw =
+        com.example.engine.RiftPlayfieldEntityRenderer.resolveEffectivePlayfieldVisualFootprintSize(
+          shipId = 4,
+          callerDrawSize = baseArenaDraw,
+        )
+      assertEquals(
+        "Quasar effective playfield draw size must equal Pulsar base draw * quasarNorm",
+        pulsarEffectiveDraw * quasarNorm,
+        quasarEffectiveDraw,
+        0.05f,
+      )
+
+      val pulsarDrawBounds = android.graphics.RectF()
+      val quasarDrawBounds = android.graphics.RectF()
+      RiftSpriteBaker.computeNormalMappedSpriteDrawBounds(
+        cx = 160f,
+        cy = 160f,
+        drawSize = baseArenaDraw * RiftSpriteBaker.PULSAR_PLAYFIELD_VISUAL_SCALE,
+        bundle = pulsarBundle,
+        outRect = pulsarDrawBounds,
+      )
+      RiftSpriteBaker.computeNormalMappedSpriteDrawBounds(
+        cx = 160f,
+        cy = 160f,
+        drawSize = baseArenaDraw,
+        bundle = quasarBundle,
+        outRect = quasarDrawBounds,
+      )
+      assertEquals(
+        "drawNormalMappedSprite Quasar bounds width must match resolveEffectivePlayfieldVisualFootprintSize",
+        quasarEffectiveDraw,
+        quasarDrawBounds.width(),
+        0.05f,
+      )
+
+      // Execute live playfield ship render + live hull FX on Quasar with zero exceptions
+      val scratchOut = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+      try {
+        val scratchCanvas = android.graphics.Canvas(scratchOut)
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipWithShadow(
+          canvas = scratchCanvas,
+          bmp = quasarBundle.albedoBitmap,
+          cx = 128f,
+          cy = 128f,
+          headingRad = 0f,
+          drawSize = baseArenaDraw,
+          shipId = 4,
+          speedRatio = 0.85f,
+          isAfterburner = true,
+          isPhaseShieldActive = false,
+          tSec = 1.2f,
+          lowGraphics = false,
+        )
+        com.example.engine.RiftPlayfieldEntityRenderer.drawShipLiveHullFx(
+          canvas = scratchCanvas,
+          shipId = 4,
+          radius = 34f,
+          speedRatio = 0.85f,
+          isAfterburner = true,
+          isPhaseShieldActive = false,
+          skinStyle = 0,
+          tSec = 1.2f,
+          lowGraphics = false,
+          applyPlayfieldPulsarScale = true,
+        )
+      } finally {
+        scratchOut.recycle()
+      }
+
+      // Low Graphics mode must keep footprint normalization at 1.0f for all 8 ships
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      for (shipId in allEightShips) {
+        assertEquals(
+          "Low Graphics mode must keep hullFootprintNormalizationForShip($shipId) == 1.0f",
+          1.0f,
+          RiftSpriteBaker.hullFootprintNormalizationForShip(shipId),
+          0.0001f,
+        )
+      }
+
+      // 5. All 8 ships retain identical center-based combat hitbox radius in RiftGameEngine
+      val engine = RiftGameEngine(sfx = RiftSoundSynthesizer(context.cacheDir))
+      engine.deployToRankedMode(RankedGameMode.SECTOR_CONVERGENCE)
+      val expectedRadius = engine.localPlayer.radius
+      for (shipId in allEightShips) {
+        engine.localPlayer.shipId = shipId
+        engine.localPlayer.spec = RiftCodex.getShipById(shipId)
+        assertEquals(
+          "Combat hitbox radius must stay identical across all 8 ships (shipId=$shipId)",
+          expectedRadius,
+          engine.localPlayer.radius,
+          0.0001f,
+        )
+      }
+    } finally {
+      RiftSpriteBaker.activeHullTrimStyle = prevTrim
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
 
 

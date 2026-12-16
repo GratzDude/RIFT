@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 336
+const val CURRENT_RIFT_BUILD_VERSION = 337
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 337,
+      versionTag = "v1.0.337 // BUILD #337",
+      releaseDate = "Dec 16, 2026",
+      headline = "Quasar Playfield Padding Trim & Pulsar-Matched Hull Footprint",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero-Gap Quasar Trim & Flush Rear Thrusters: Stripped faint perimeter halo pixels and detached tiny speck islands around Quasar (ship #4) while preserving its centered circular core socket, and anchored Quasar's rear thruster flames directly against its engine nozzles so there is no transparent gap behind the hull.",
+          "Pulsar-Matched Visible Hull Footprint: Normalized Quasar's visible opaque hull size on the playfield to match Pulsar's arena silhouette proportion across both the relightable sprite renderer and live arena ship layers while keeping combat hitboxes identical and center-based across all 8 ships.",
+          "Preserved Multi-Tone Skins & Verified Regression Suite: Kept multi-tone armor-only skin coloring across Skins 1-5, Low Graphics fallback parity, smooth non-strobing lighting, and added Build #337 unit tests covering stray-speck trimming, footprint normalization, and equal roster hitboxes.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 336,
       versionTag = "v1.0.336 // BUILD #336",
       releaseDate = "Dec 16, 2026",
       headline = "Quasar Core-Socket Centering & Multi-Tone Armor-Only Skin Coloring",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "QUASAR SOCKET & MULTI-TONE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
