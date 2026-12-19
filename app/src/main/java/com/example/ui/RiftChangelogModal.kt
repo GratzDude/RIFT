@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 339
+const val CURRENT_RIFT_BUILD_VERSION = 341
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 341,
+      versionTag = "v1.0.341 // BUILD #341",
+      releaseDate = "Dec 19, 2026",
+      headline = "Toggleable Target Assist Lead-Intercept Reticle & Persisted Setting",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Persisted Target Assist Toggle in Helm Systems: Added a saved ON/OFF TARGET ASSIST switch under Helm Systems (Controls/Display) backed by target_assist_enabled in device preferences, defaulting to ON, resetting cleanly with defaults, and featuring a full 48dp touch target.",
+          "Velocity-Aware Lead-Intercept Reticle: When Target Assist is ON during live combat, the arena selects the single best active hostile in your forward aim cone (or active missile lock) while skipping cloaked ships and targets inside Rift Station Sanctuary. It solves quadratic intercept time with safe zero-speed and warping clamps to draw a calm, non-strobing lead reticle ring, bracket ticks, and faint hull connector line, plus a steady gold lock-confirmed outer ring when seeking ordnance is active.",
+          "Zero Garbage Collection & Complete Bypass When Off: Built all intercept math and reticle drawing with pre-allocated Paint, RectF, and scalar state (zero per-frame allocations inside onDraw). Toggling Target Assist OFF skips both math and rendering immediately, with Build #341 unit tests verifying toggle persistence, reset behavior, and safe intercept math.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 340,
+      versionTag = "v1.0.340 // BUILD #340",
+      releaseDate = "Dec 19, 2026",
+      headline = "Authored Playfield Background Art, Parallax Depth & Procedural Fallback",
+      badgeLabel = "PARALLAX BG ART",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Cached Optional Background Art Lookup: Added cached drawable lookups for optional deep-space background art (bg_arena_parallax_deep_3d) and mid-ground drifting asteroid art (bg_arena_asteroids_mid_3d), safely caching missing lookups and clearing cleanly when Low Graphics mode or display targets change.",
+          "Low-Luminance Tiled Parallax Depth & Haze: Added overlapping, desaturated top-down parallax rendering for authored deep and mid-ground background layers with a calm dark distance-haze veil using pre-allocated Paint, ColorMatrixColorFilter, Matrix, and RectF objects with zero per-frame garbage inside onDraw.",
+          "Seamless Procedural Fallback & Parity Preservation: When either optional background image is absent or Low Graphics is active, the arena falls back cleanly to the procedural nebula, cosmic dust banks, deep-space asteroid silhouettes, and pinpoint starfield while preserving the 8-ship roster, identical center-based combat hitboxes, and Build #340 regression tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 339,
       versionTag = "v1.0.339 // BUILD #339",
       releaseDate = "Dec 18, 2026",
       headline = "Multi-Plane Parallax Depth Field & Space-Time Warp-In Ripples",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PARALLAX & WARP RIPPLES",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

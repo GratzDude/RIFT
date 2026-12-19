@@ -12424,6 +12424,150 @@ class RiftAuditConsistencyTest {
       scratchBmp.recycle()
     }
   }
+
+  @Test
+  fun build340_authoredParallaxBgArt_andSafeProceduralFallback() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#340)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 340",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 340,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #339 badgeLabel must be updated from LATEST RELEASE",
+      "PARALLAX & WARP RIPPLES",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 339 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #339", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 339 })
+    assertTrue("Changelog must preserve Build #340", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 340 })
+
+    // 2. Cached optional authored parallax background lookup executes safely in both High and Low Graphics modes
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val deepFirst = RiftSpriteBaker.getArenaParallaxDeepBitmap()
+      val midFirst = RiftSpriteBaker.getArenaAsteroidsMidBitmap()
+      // Repeated calls reuse cached result cleanly without throwing
+      assertEquals(
+        "Repeated getArenaParallaxDeepBitmap() must return the same cached reference",
+        deepFirst,
+        RiftSpriteBaker.getArenaParallaxDeepBitmap(),
+      )
+      assertEquals(
+        "Repeated getArenaAsteroidsMidBitmap() must return the same cached reference",
+        midFirst,
+        RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
+      )
+      // Current APK omits optional bg_arena_parallax_deep_3d / bg_arena_asteroids_mid_3d drawables, so fallback is active
+      assertNull("Absent optional deep background drawable must fall back to null", deepFirst)
+      assertNull("Absent optional mid-ground asteroid drawable must fall back to null", midFirst)
+
+      // Low Graphics mode must always bypass optional authored parallax layers cleanly
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Low Graphics mode must return null for deep parallax art", RiftSpriteBaker.getArenaParallaxDeepBitmap())
+      assertNull("Low Graphics mode must return null for mid-ground asteroid art", RiftSpriteBaker.getArenaAsteroidsMidBitmap())
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build341_targetAssistToggle_persistedAndLeadInterceptSafe() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#341)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 341",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 341,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #340 badgeLabel must be updated from LATEST RELEASE",
+      "PARALLAX BG ART",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 340 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #340", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 340 })
+    assertTrue("Changelog must preserve Build #341", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 341 })
+
+    // 2. Persisted Target Assist toggle ON/OFF, calibrationRevision bump & clean reset
+    val prevTargetAssist = RiftCalibrationState.targetAssistEnabled
+    try {
+      val prefs = context.getSharedPreferences("rift_ui_layout_prefs", android.content.Context.MODE_PRIVATE)
+      RiftCalibrationState.resetLayoutOffsets(context)
+      assertTrue("targetAssistEnabled must default to true after reset", RiftCalibrationState.targetAssistEnabled)
+      assertTrue("Prefs must persist target_assist_enabled=true", prefs.getBoolean("target_assist_enabled", false))
+
+      val revBefore = RiftCalibrationState.calibrationRevision
+      RiftCalibrationState.setTargetAssistEnabled(false, context)
+      assertFalse("targetAssistEnabled must toggle OFF cleanly", RiftCalibrationState.targetAssistEnabled)
+      assertTrue("Toggling targetAssistEnabled must increment calibrationRevision", RiftCalibrationState.calibrationRevision > revBefore)
+      assertFalse("Prefs must persist target_assist_enabled=false", prefs.getBoolean("target_assist_enabled", true))
+
+      // Reload from disk and verify persistence survives reload
+      RiftCalibrationState.targetAssistEnabled = true
+      RiftCalibrationState.loadPersistedLayout(context)
+      assertFalse("loadPersistedLayout must restore target_assist_enabled=false", RiftCalibrationState.targetAssistEnabled)
+
+      // Reset restores ON default cleanly
+      RiftCalibrationState.resetLayoutOffsets(context)
+      assertTrue("resetLayoutOffsets must restore targetAssistEnabled=true", RiftCalibrationState.targetAssistEnabled)
+    } finally {
+      RiftCalibrationState.setTargetAssistEnabled(prevTargetAssist, context)
+    }
+
+    // 3. Quadratic intercept-time solver safety (stationary, perpendicular, zero speed, zero dist, fast receding)
+    val tStationary = com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(500f, 0f, 0f, 0f, 1000f)
+    assertEquals("Stationary intercept time must equal dist/speed", 0.5f, tStationary, 0.001f)
+
+    val tCrossing = com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(600f, 0f, 0f, 300f, 1000f)
+    assertTrue("Crossing intercept time must be finite and positive", tCrossing.isFinite() && tCrossing > 0.5f && tCrossing < 0.8f)
+    val hitDist = kotlin.math.hypot(600f, 300f * tCrossing)
+    assertEquals("Predicted intercept must satisfy |r + v*t| == speed*t", 1000f * tCrossing, hitDist, 1.5f)
+
+    assertEquals(
+      "Zero projectile speed must safely return 0f",
+      0f,
+      com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(400f, 0f, 100f, 0f, 0f),
+      0.0001f,
+    )
+    assertEquals(
+      "Zero distance must safely return 0f",
+      0f,
+      com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(0f, 0f, 100f, 100f, 1000f),
+      0.0001f,
+    )
+    val tReceding = com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(500f, 0f, 1200f, 0f, 1000f)
+    assertTrue("Fast receding target must remain finite and clamped", tReceding.isFinite() && tReceding >= 0f && tReceding <= 1.85f)
+  }
 }
 
 

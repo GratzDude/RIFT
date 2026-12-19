@@ -122,7 +122,16 @@ object RiftCalibrationState {
   var showShipFluxRing by mutableStateOf(false)
   var showScreenEdgeFluxGlow by mutableStateOf(false)
   var showBottomFluxBar by mutableStateOf(true)
+  var targetAssistEnabled by mutableStateOf(true)
   var aliveTeamSpectateDurationSec by mutableFloatStateOf(5.0f)
+
+  fun setTargetAssistEnabled(enabled: Boolean, context: Context? = null) {
+    targetAssistEnabled = enabled
+    calibrationRevision++
+    if (context != null) {
+      savePersistedLayout(context)
+    }
+  }
 
   // Transient live teammate spectate camera state (supports spectating allies while alive or dead)
   var activeLiveSpectateShipId by mutableStateOf("")
@@ -1914,6 +1923,7 @@ object RiftCalibrationState {
     showShipFluxRing = prefs.getBoolean("showShipFluxRing", false)
     showScreenEdgeFluxGlow = prefs.getBoolean("showScreenEdgeFluxGlow", false)
     showBottomFluxBar = prefs.getBoolean("showBottomFluxBar", true)
+    targetAssistEnabled = prefs.getBoolean("target_assist_enabled", true)
     aliveTeamSpectateDurationSec = prefs.getFloat("aliveTeamSpectateDurationSec", 5.0f).coerceIn(1.0f, 15.0f)
 
     val hiddenCsv = prefs.getString(KEY_HIDDEN_SET, "") ?: ""
@@ -2079,6 +2089,7 @@ object RiftCalibrationState {
     editor.putBoolean("showShipFluxRing", showShipFluxRing)
     editor.putBoolean("showScreenEdgeFluxGlow", showScreenEdgeFluxGlow)
     editor.putBoolean("showBottomFluxBar", showBottomFluxBar)
+    editor.putBoolean("target_assist_enabled", targetAssistEnabled)
     editor.putFloat("aliveTeamSpectateDurationSec", aliveTeamSpectateDurationSec.coerceIn(1.0f, 15.0f))
     editor.putString(KEY_HIDDEN_SET, hiddenCalibrationKeys.joinToString(","))
 
@@ -2198,6 +2209,7 @@ object RiftCalibrationState {
     showShipFluxRing = false
     showScreenEdgeFluxGlow = false
     showBottomFluxBar = true
+    targetAssistEnabled = true
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
 
@@ -2239,6 +2251,7 @@ object RiftCalibrationState {
     showShipFluxRing = false
     showScreenEdgeFluxGlow = false
     showBottomFluxBar = true
+    targetAssistEnabled = true
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
     calibrationRevision++

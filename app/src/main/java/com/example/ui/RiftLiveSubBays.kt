@@ -5138,6 +5138,7 @@ internal fun HelmLeftSystemsBay(
   var minimapHidden by remember { mutableStateOf(RiftCalibrationState.minimapHidden) }
   var showShipFluxRing by remember { mutableStateOf(RiftCalibrationState.showShipFluxRing) }
   var showScreenEdgeFluxGlow by remember { mutableStateOf(RiftCalibrationState.showScreenEdgeFluxGlow) }
+  var targetAssistEnabled by remember { mutableStateOf(RiftCalibrationState.targetAssistEnabled) }
   var aliveSpectateSec by remember { mutableStateOf(RiftCalibrationState.aliveTeamSpectateDurationSec) }
   var leftStickScale by remember { mutableStateOf(RiftCalibrationState.leftStickScale) }
   var hudBtnScale by remember { mutableStateOf(RiftCalibrationState.combatArcScale) }
@@ -5613,6 +5614,36 @@ internal fun HelmLeftSystemsBay(
                 overflow = TextOverflow.Ellipsis,
               )
             }
+          }
+
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .chamferedSciFiPodSurface(
+                  isRightSide = false,
+                  primaryBorder = if (targetAssistEnabled) Color(0xFF00F5D4) else Color(0xFF475569),
+                  secondaryBorder = Color(0xFF091528),
+                )
+                .clickable {
+                  val next = !targetAssistEnabled
+                  targetAssistEnabled = next
+                  RiftCalibrationState.setTargetAssistEnabled(next, context)
+                }
+                .padding(horizontal = 8.dp)
+                .testTag("helm_target_assist_toggle"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (targetAssistEnabled) "TARGET ASSIST: ON" else "TARGET ASSIST: OFF",
+              color = if (targetAssistEnabled) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
 
           Box(modifier = Modifier.fillMaxWidth().testTag("helm_alive_spectate_duration")) {

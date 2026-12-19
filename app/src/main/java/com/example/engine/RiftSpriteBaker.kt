@@ -313,6 +313,10 @@ object RiftSpriteBaker {
   private val customBuffIconCache = mutableMapOf<Int, Bitmap>()
   private val primaryWeaponIconCache = mutableMapOf<String, Bitmap>()
   private val secondaryAbilityIconCache = mutableMapOf<String, Bitmap>()
+  private var arenaParallaxDeepLoaded: Boolean = false
+  private var arenaParallaxDeepBitmap: Bitmap? = null
+  private var arenaAsteroidsMidLoaded: Boolean = false
+  private var arenaAsteroidsMidBitmap: Bitmap? = null
 
   private val sharedRiftFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val sharedRiftStrokePaint =
@@ -765,6 +769,7 @@ object RiftSpriteBaker {
       authoredShipCoreSocketCache.clear()
       shipRelightBundleCache.clear()
       tacticalTargetHullBitmap = null
+      clearArenaParallaxBgCacheLocked()
       prebakeWeaponEmblemCachesLocked()
       customShip9Version++
       spriteVisualRevision++
@@ -797,6 +802,7 @@ object RiftSpriteBaker {
       secondaryAbilityIconCache.clear()
       stationRelightBundle = null
       supplyPodRelightBundle = null
+      clearArenaParallaxBgCacheLocked()
       resonanceIconBitmap = bake3dResonanceCrestIcon(64)
       riftShardIconBitmap = bake3dRiftShardIcon(64)
       safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
@@ -12435,6 +12441,7 @@ object RiftSpriteBaker {
         customBuffIconCache.clear()
         stationRelightBundle = null
         supplyPodRelightBundle = null
+        clearArenaParallaxBgCacheLocked()
         resonanceIconBitmap = bake3dResonanceCrestIcon(64)
         riftShardIconBitmap = bake3dRiftShardIcon(64)
         safeZoneStationBitmap = bakeSafeZoneNexusStationBitmap(384)
@@ -12443,6 +12450,55 @@ object RiftSpriteBaker {
         customShip9Version++
         spriteVisualRevision++
       }
+    }
+  }
+
+  private fun clearArenaParallaxBgCacheLocked() {
+    arenaParallaxDeepLoaded = false
+    arenaParallaxDeepBitmap = null
+    arenaAsteroidsMidLoaded = false
+    arenaAsteroidsMidBitmap = null
+  }
+
+  /**
+   * Returns the cached authored deep-space background art (`bg_arena_parallax_deep_3d`) when
+   * present and `!lowGraphicsMode`, or `null` so [RiftArenaView] falls back seamlessly to the
+   * procedural deep-space nebula and starfield backdrop.
+   */
+  fun getArenaParallaxDeepBitmap(): Bitmap? {
+    if (lowGraphicsMode || hubAssetContext == null) return null
+    synchronized(cacheLock) {
+      if (arenaParallaxDeepLoaded) {
+        val cached = arenaParallaxDeepBitmap
+        return if (cached != null && !cached.isRecycled) cached else null
+      }
+    }
+    val decoded = tryDecodeAuthoredDrawable(listOf("bg_arena_parallax_deep_3d"), 1024)
+    synchronized(cacheLock) {
+      arenaParallaxDeepBitmap = decoded
+      arenaParallaxDeepLoaded = true
+      return if (decoded != null && !decoded.isRecycled) decoded else null
+    }
+  }
+
+  /**
+   * Returns the cached authored mid-ground parallax asteroid field art (`bg_arena_asteroids_mid_3d`)
+   * when present and `!lowGraphicsMode`, or `null` so [RiftArenaView] falls back seamlessly to the
+   * procedural deep-space dust drifts and asteroid silhouettes.
+   */
+  fun getArenaAsteroidsMidBitmap(): Bitmap? {
+    if (lowGraphicsMode || hubAssetContext == null) return null
+    synchronized(cacheLock) {
+      if (arenaAsteroidsMidLoaded) {
+        val cached = arenaAsteroidsMidBitmap
+        return if (cached != null && !cached.isRecycled) cached else null
+      }
+    }
+    val decoded = tryDecodeAuthoredDrawable(listOf("bg_arena_asteroids_mid_3d"), 1024)
+    synchronized(cacheLock) {
+      arenaAsteroidsMidBitmap = decoded
+      arenaAsteroidsMidLoaded = true
+      return if (decoded != null && !decoded.isRecycled) decoded else null
     }
   }
 

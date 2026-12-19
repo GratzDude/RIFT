@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -23,11 +25,13 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 private data class StarPoint(
@@ -104,8 +108,65 @@ class RiftArenaView(
 ) : View(context) {
 
   companion object {
+    internal const val TARGET_ASSIST_MAX_RANGE_PX = 2200f
+    internal const val TARGET_ASSIST_AIM_CONE_RAD = 1.08f
+    internal const val TARGET_ASSIST_MAX_INTERCEPT_SEC = 1.85f
+    internal const val TARGET_ASSIST_MAX_TRACK_SPEED_PX = 1400f
+    internal const val TARGET_ASSIST_MAX_LEAD_OFFSET_PX = 900f
+
     internal fun computeOverwatchBaseScale(effectiveOverwatchR: Float, arenaRadius: Float): Float =
       ((effectiveOverwatchR * 0.910f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
+
+    /**
+     * Zero-allocation quadratic intercept-time solver (`|r + v*t| = s*t`) clamped safely so
+     * stationary, flipping, or warping ships never divide by zero, yield NaN, or snap wildly.
+     */
+    internal fun solveTargetAssistInterceptTimeSec(
+      rx: Float,
+      ry: Float,
+      rvx: Float,
+      rvy: Float,
+      projectileSpeed: Float,
+    ): Float {
+      if (!rx.isFinite() || !ry.isFinite() || !rvx.isFinite() || !rvy.isFinite() || projectileSpeed <= 1f) {
+        return 0f
+      }
+      val distSq = rx * rx + ry * ry
+      if (distSq <= 1f) return 0f
+      val dist = sqrt(distSq)
+      var tvx = rvx
+      var tvy = rvy
+      val vMag = hypot(tvx, tvy)
+      if (vMag > TARGET_ASSIST_MAX_TRACK_SPEED_PX) {
+        val clampScale = TARGET_ASSIST_MAX_TRACK_SPEED_PX / vMag
+        tvx *= clampScale
+        tvy *= clampScale
+      }
+      val sSq = projectileSpeed * projectileSpeed
+      val a = (tvx * tvx + tvy * tvy) - sSq
+      val b = 2f * (rx * tvx + ry * tvy)
+      val c = distSq
+      val tRaw =
+        if (abs(a) < 0.001f) {
+          if (abs(b) < 0.001f) dist / projectileSpeed else (-c / b)
+        } else {
+          val disc = b * b - 4f * a * c
+          if (disc < 0f) {
+            dist / projectileSpeed
+          } else {
+            val sqrtDisc = sqrt(disc)
+            val t1 = (-b - sqrtDisc) / (2f * a)
+            val t2 = (-b + sqrtDisc) / (2f * a)
+            when {
+              t1 > 0f && t2 > 0f -> min(t1, t2)
+              t1 > 0f -> t1
+              t2 > 0f -> t2
+              else -> dist / projectileSpeed
+            }
+          }
+        }
+      return if (tRaw.isFinite()) tRaw.coerceIn(0f, TARGET_ASSIST_MAX_INTERCEPT_SEC) else 0f
+    }
   }
 
   init {
@@ -761,6 +822,44 @@ class RiftArenaView(
     }
   private val parallaxAsteroidPath = Path()
   private val parallaxAsteroidRimPath = Path()
+  private val arenaParallaxDeepPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      alpha = 148
+      colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.32f) })
+    }
+  private val arenaParallaxMidPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+      alpha = 108
+      colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.28f) })
+    }
+  private val arenaDistanceHazePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+      color = Color.argb(98, 4, 9, 24)
+    }
+  private val arenaParallaxMatrix = Matrix()
+  private val arenaParallaxDstRect = RectF()
+  private val targetAssistRingPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val targetAssistLinePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val targetAssistTickPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val targetAssistRect = RectF()
+  private var targetAssistTrackedId: String = ""
+  private var targetAssistDrawX: Float = 0f
+  private var targetAssistDrawY: Float = 0f
+  private var targetAssistSmoothAlpha: Float = 0f
+  private var targetAssistLockedSmooth: Float = 0f
   private val perimeterGlowPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -1468,6 +1567,26 @@ class RiftArenaView(
       canvas.drawBitmap(stamp, null, nebulaDstRect, celestialBodyPaint)
     }
 
+    // [Z-1.5] Optional Authored Deep-Space Parallax Background Art (desaturated, low-luminance)
+    val authoredDeepBg =
+      if (RiftSpriteBaker.lowGraphicsMode) null else RiftSpriteBaker.getArenaParallaxDeepBitmap()
+    val authoredMidBg =
+      if (RiftSpriteBaker.lowGraphicsMode) null else RiftSpriteBaker.getArenaAsteroidsMidBitmap()
+    if (authoredDeepBg != null) {
+      drawTiledParallaxBackgroundArt(
+        canvas = canvas,
+        bmp = authoredDeepBg,
+        vw = vw,
+        vh = vh,
+        camX = bgCamX,
+        camY = bgCamY,
+        parallax = 0.10f,
+        tileSize = max(vw, vh) * 1.15f,
+        paint = arenaParallaxDeepPaint,
+      )
+      canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
+    }
+
     // [Z-2] Soft Feathered Multi-Plane Volumetric Nebula & Stardust Clouds (#1E1B4B indigo, #3B0764 violet, #083344 deep cyan)
     val abyssalQuant = (abyssalBlend * 40f).roundToInt()
     val nebTintKey =
@@ -1509,82 +1628,99 @@ class RiftArenaView(
       }
     }
 
-    for (nb in nebulaBlobs) {
-      val scaledR = nb.radius * nebRec.pixelScale.coerceIn(0.65f, 1.45f) * (1f + 0.12f * abyssalBlend)
-      val pad = scaledR + 36f
-      val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
-      val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
-      val nx = (((nb.x - bgCamX * nb.parallax) % wrapW + wrapW) % wrapW) - pad
-      val ny = (((nb.y - bgCamY * nb.parallax) % wrapH + wrapH) % wrapH) - pad
-      nebulaDstRect.set(nx - scaledR, ny - scaledR, nx + scaledR, ny + scaledR)
-      when (nb.variant) {
-        0 -> canvas.drawBitmap(RiftSpriteBaker.nebulaIndigoStamp, null, nebulaDstRect, nebulaSecondaryPaint)
-        1 -> canvas.drawBitmap(RiftSpriteBaker.nebulaVioletStamp, null, nebulaDstRect, nebulaTertiaryPaint)
-        else -> canvas.drawBitmap(RiftSpriteBaker.nebulaCyanStamp, null, nebulaDstRect, nebulaPrimaryPaint)
+    if (authoredDeepBg == null) {
+      for (nb in nebulaBlobs) {
+        val scaledR = nb.radius * nebRec.pixelScale.coerceIn(0.65f, 1.45f) * (1f + 0.12f * abyssalBlend)
+        val pad = scaledR + 36f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+        val nx = (((nb.x - bgCamX * nb.parallax) % wrapW + wrapW) % wrapW) - pad
+        val ny = (((nb.y - bgCamY * nb.parallax) % wrapH + wrapH) % wrapH) - pad
+        nebulaDstRect.set(nx - scaledR, ny - scaledR, nx + scaledR, ny + scaledR)
+        when (nb.variant) {
+          0 -> canvas.drawBitmap(RiftSpriteBaker.nebulaIndigoStamp, null, nebulaDstRect, nebulaSecondaryPaint)
+          1 -> canvas.drawBitmap(RiftSpriteBaker.nebulaVioletStamp, null, nebulaDstRect, nebulaTertiaryPaint)
+          else -> canvas.drawBitmap(RiftSpriteBaker.nebulaCyanStamp, null, nebulaDstRect, nebulaPrimaryPaint)
+        }
       }
     }
 
-    // [Z-2.5] Multi-Plane Parallax Cosmic Dust Drifts & Deep-Space Asteroid Silhouettes (skipped in Low Graphics)
+    // [Z-2.5] Authored Mid-Ground Asteroid Parallax Layer (with safe fallback to procedural dust drifts & asteroids)
     if (!RiftSpriteBaker.lowGraphicsMode) {
-      for (db in parallaxDustBanks) {
-        val pad = db.rx + 42f
-        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
-        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
-        val dx = (((db.x - bgCamX * db.parallax + monoTimeSec * 3.2f) % wrapW + wrapW) % wrapW) - pad
-        val dy = (((db.y - bgCamY * db.parallax) % wrapH + wrapH) % wrapH) - pad
-        if (dx + pad < 0f || dx - pad > vw || dy + pad < 0f || dy - pad > vh) continue
-        parallaxDustPaint.color =
-          Color.argb(db.alpha, Color.red(db.color), Color.green(db.color), Color.blue(db.color))
-        canvas.save()
-        canvas.translate(dx, dy)
-        canvas.rotate(db.rotDeg)
-        parallaxDustRect.set(-db.rx, -db.ry, db.rx, db.ry)
-        canvas.drawOval(parallaxDustRect, parallaxDustPaint)
-        canvas.restore()
-      }
-
-      for (ast in parallaxDeepAsteroids) {
-        val pad = ast.radius + 32f
-        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
-        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
-        val ax = (((ast.x - bgCamX * ast.parallax) % wrapW + wrapW) % wrapW) - pad
-        val ay = (((ast.y - bgCamY * ast.parallax) % wrapH + wrapH) % wrapH) - pad
-        if (ax + pad < 0f || ax - pad > vw || ay + pad < 0f || ay - pad > vh) continue
-        val rot = ast.baseRotRad + monoTimeSec * ast.rotSpeedRadPerSec
-        val cosR = cos(rot)
-        val sinR = sin(rot)
-        parallaxAsteroidPath.reset()
-        parallaxAsteroidRimPath.reset()
-        var rimStarted = false
-        for (v in 0 until 7) {
-          val lx = ast.vxNorm[v] * ast.radius
-          val ly = ast.vyNorm[v] * ast.radius
-          val wx = ax + (lx * cosR - ly * sinR)
-          val wy = ay + (lx * sinR + ly * cosR)
-          if (v == 0) {
-            parallaxAsteroidPath.moveTo(wx, wy)
-          } else {
-            parallaxAsteroidPath.lineTo(wx, wy)
-          }
-          // Subtle top-left directional rim highlight edge (keeps depth reading clearly beneath foreground ships)
-          val rxDir = wx - ax
-          val ryDir = wy - ay
-          if (rxDir + ryDir <= ast.radius * 0.14f) {
-            if (!rimStarted) {
-              parallaxAsteroidRimPath.moveTo(wx, wy)
-              rimStarted = true
-            } else {
-              parallaxAsteroidRimPath.lineTo(wx, wy)
-            }
-          } else {
-            rimStarted = false
-          }
+      if (authoredMidBg != null) {
+        drawTiledParallaxBackgroundArt(
+          canvas = canvas,
+          bmp = authoredMidBg,
+          vw = vw,
+          vh = vh,
+          camX = bgCamX,
+          camY = bgCamY,
+          parallax = 0.28f,
+          tileSize = max(vw, vh) * 0.92f,
+          paint = arenaParallaxMidPaint,
+        )
+        canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
+      } else {
+        for (db in parallaxDustBanks) {
+          val pad = db.rx + 42f
+          val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+          val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+          val dx = (((db.x - bgCamX * db.parallax + monoTimeSec * 3.2f) % wrapW + wrapW) % wrapW) - pad
+          val dy = (((db.y - bgCamY * db.parallax) % wrapH + wrapH) % wrapH) - pad
+          if (dx + pad < 0f || dx - pad > vw || dy + pad < 0f || dy - pad > vh) continue
+          parallaxDustPaint.color =
+            Color.argb(db.alpha, Color.red(db.color), Color.green(db.color), Color.blue(db.color))
+          canvas.save()
+          canvas.translate(dx, dy)
+          canvas.rotate(db.rotDeg)
+          parallaxDustRect.set(-db.rx, -db.ry, db.rx, db.ry)
+          canvas.drawOval(parallaxDustRect, parallaxDustPaint)
+          canvas.restore()
         }
-        parallaxAsteroidPath.close()
-        parallaxAsteroidFillPaint.color = ast.fillColor
-        canvas.drawPath(parallaxAsteroidPath, parallaxAsteroidFillPaint)
-        parallaxAsteroidRimPaint.color = ast.rimColor
-        canvas.drawPath(parallaxAsteroidRimPath, parallaxAsteroidRimPaint)
+
+        for (ast in parallaxDeepAsteroids) {
+          val pad = ast.radius + 32f
+          val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+          val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+          val ax = (((ast.x - bgCamX * ast.parallax) % wrapW + wrapW) % wrapW) - pad
+          val ay = (((ast.y - bgCamY * ast.parallax) % wrapH + wrapH) % wrapH) - pad
+          if (ax + pad < 0f || ax - pad > vw || ay + pad < 0f || ay - pad > vh) continue
+          val rot = ast.baseRotRad + monoTimeSec * ast.rotSpeedRadPerSec
+          val cosR = cos(rot)
+          val sinR = sin(rot)
+          parallaxAsteroidPath.reset()
+          parallaxAsteroidRimPath.reset()
+          var rimStarted = false
+          for (v in 0 until 7) {
+            val lx = ast.vxNorm[v] * ast.radius
+            val ly = ast.vyNorm[v] * ast.radius
+            val wx = ax + (lx * cosR - ly * sinR)
+            val wy = ay + (lx * sinR + ly * cosR)
+            if (v == 0) {
+              parallaxAsteroidPath.moveTo(wx, wy)
+            } else {
+              parallaxAsteroidPath.lineTo(wx, wy)
+            }
+            // Subtle top-left directional rim highlight edge (keeps depth reading clearly beneath foreground ships)
+            val rxDir = wx - ax
+            val ryDir = wy - ay
+            if (rxDir + ryDir <= ast.radius * 0.14f) {
+              if (!rimStarted) {
+                parallaxAsteroidRimPath.moveTo(wx, wy)
+                rimStarted = true
+              } else {
+                parallaxAsteroidRimPath.lineTo(wx, wy)
+              }
+            } else {
+              rimStarted = false
+            }
+          }
+          parallaxAsteroidPath.close()
+          parallaxAsteroidFillPaint.color = ast.fillColor
+          canvas.drawPath(parallaxAsteroidPath, parallaxAsteroidFillPaint)
+          parallaxAsteroidRimPaint.color = ast.rimColor
+          canvas.drawPath(parallaxAsteroidRimPath, parallaxAsteroidRimPaint)
+        }
       }
     }
 
@@ -3643,6 +3779,9 @@ class RiftArenaView(
     if (engine.isEphemeralPracticeRift && engine.practiceTutorialActive && !isHubOverwatchMode) {
       drawPracticeTutorialWorldHighlight(canvas, worldScale, tSec)
     }
+
+    // 11a-3. Toggleable Target Assist Lead-Intercept Reticle (calm, zero-GC, bypassed when OFF)
+    drawTargetAssistLeadReticle(canvas, p, worldScale, dt, tSec)
 
     canvas.restore()
     if (clippedToOverwatchCircle) {
@@ -8569,6 +8708,210 @@ class RiftArenaView(
         }
       }
       else -> Unit
+    }
+  }
+
+  private fun drawTiledParallaxBackgroundArt(
+    canvas: Canvas,
+    bmp: Bitmap,
+    vw: Float,
+    vh: Float,
+    camX: Float,
+    camY: Float,
+    parallax: Float,
+    tileSize: Float,
+    paint: Paint,
+  ) {
+    val safeTile = tileSize.coerceAtLeast(128f)
+    val bw = bmp.width.toFloat().coerceAtLeast(1f)
+    val bh = bmp.height.toFloat().coerceAtLeast(1f)
+    val sx = safeTile / bw
+    val sy = safeTile / bh
+    val offsetX = ((-camX * parallax) % safeTile + safeTile) % safeTile - safeTile
+    val offsetY = ((-camY * parallax) % safeTile + safeTile) % safeTile - safeTile
+    var y = offsetY
+    while (y < vh) {
+      var x = offsetX
+      while (x < vw) {
+        arenaParallaxMatrix.setScale(sx, sy)
+        arenaParallaxMatrix.postTranslate(x, y)
+        arenaParallaxDstRect.set(x, y, x + safeTile, y + safeTile)
+        canvas.drawBitmap(bmp, arenaParallaxMatrix, paint)
+        x += safeTile
+      }
+      y += safeTile
+    }
+  }
+
+  private fun drawTargetAssistLeadReticle(
+    canvas: Canvas,
+    player: ShipEntity,
+    worldScale: Float,
+    dt: Float,
+    tSec: Float,
+  ) {
+    if (
+      !RiftCalibrationState.targetAssistEnabled ||
+        isModalOverlayOpen ||
+        isHubOverwatchMode ||
+        player.respawnTimer > 0f ||
+        player.inSafeZone
+    ) {
+      targetAssistTrackedId = ""
+      targetAssistSmoothAlpha = 0f
+      targetAssistLockedSmooth = 0f
+      return
+    }
+
+    val aimAngle = if (player.independentAimActive) player.weaponAngle else player.angle
+    val bombs = engine.bombs
+    val ships = engine.ships
+    val safeWorldScale = worldScale.coerceAtLeast(0.18f)
+
+    // Check if player has an active lock-on ordnance entity tracking a valid enemy
+    var activeMissileLockTargetId = ""
+    for (bi in 0 until bombs.size) {
+      val bm = bombs[bi]
+      if (
+        bm.ownerId == player.id &&
+          bm.life > 0f &&
+          bm.targetShipId.isNotEmpty() &&
+          (bm.type == "MISSILE" || bm.type == "PROX_MISSILE")
+      ) {
+        activeMissileLockTargetId = bm.targetShipId
+        break
+      }
+    }
+
+    val playerHasSeekingLoadout =
+      player.spec.bombType == "SEEKER_TORPEDO" ||
+        player.spec.bombType == "PROX_SEEKER" ||
+        player.spec.bombType == "SWARM_DRONES" ||
+        (player.specialWeaponCharges > 0 &&
+          (player.specialWeaponType == "SEEKER_TORPEDO" ||
+            player.specialWeaponType == "PROX_SEEKER" ||
+            player.specialWeaponType == "SWARM_DRONES"))
+
+    var bestTarget: ShipEntity? = null
+    var bestScore = Float.MAX_VALUE
+    var bestIsLocked = false
+
+    for (si in 0 until ships.size) {
+      val cand = ships[si]
+      if (cand.id == player.id || cand.respawnTimer > 0f || cand.isCloaked) continue
+      if (engine.areAllied(player, cand)) continue
+      if (engine.isInsideSafeZone(cand.x, cand.y)) continue
+
+      val dx = cand.x - player.x
+      val dy = cand.y - player.y
+      val dist = hypot(dx, dy)
+      if (!dist.isFinite() || dist > TARGET_ASSIST_MAX_RANGE_PX || dist < 24f) continue
+
+      val isMissileLocked = activeMissileLockTargetId.isNotEmpty() && cand.id == activeMissileLockTargetId
+      val toAngle = atan2(dy, dx)
+      val angleDiff = abs(atan2(sin(toAngle - aimAngle), cos(toAngle - aimAngle)))
+      if (!isMissileLocked && angleDiff > TARGET_ASSIST_AIM_CONE_RAD) continue
+
+      val score = if (isMissileLocked) -10_000f else dist * (0.55f + angleDiff * 1.15f)
+      if (score < bestScore) {
+        bestScore = score
+        bestTarget = cand
+        bestIsLocked = isMissileLocked
+      }
+    }
+
+    val fadeRate = 1f - exp(-dt.coerceIn(0.001f, 0.05f) * 10f)
+    if (bestTarget == null) {
+      targetAssistSmoothAlpha *= (1f - fadeRate)
+      if (targetAssistSmoothAlpha < 0.02f) {
+        targetAssistSmoothAlpha = 0f
+        targetAssistTrackedId = ""
+        targetAssistLockedSmooth = 0f
+      }
+      return
+    }
+
+    val projSpeed = player.spec.primarySpeed.coerceAtLeast(180f)
+    val rx = bestTarget.x - player.x
+    val ry = bestTarget.y - player.y
+    val rvx = bestTarget.vx - player.vx * 0.35f
+    val rvy = bestTarget.vy - player.vy * 0.35f
+    val interceptT = solveTargetAssistInterceptTimeSec(rx, ry, rvx, rvy, projSpeed)
+
+    var leadOffX = bestTarget.vx * interceptT
+    var leadOffY = bestTarget.vy * interceptT
+    val leadMag = hypot(leadOffX, leadOffY)
+    if (leadMag > TARGET_ASSIST_MAX_LEAD_OFFSET_PX) {
+      val s = TARGET_ASSIST_MAX_LEAD_OFFSET_PX / leadMag
+      leadOffX *= s
+      leadOffY *= s
+    }
+    val rawLeadX = bestTarget.x + leadOffX
+    val rawLeadY = bestTarget.y + leadOffY
+
+    if (targetAssistTrackedId != bestTarget.id || targetAssistSmoothAlpha < 0.05f) {
+      targetAssistTrackedId = bestTarget.id
+      targetAssistDrawX = rawLeadX
+      targetAssistDrawY = rawLeadY
+    } else {
+      val posSmooth = 1f - exp(-dt.coerceIn(0.001f, 0.05f) * 16f)
+      targetAssistDrawX += (rawLeadX - targetAssistDrawX) * posSmooth
+      targetAssistDrawY += (rawLeadY - targetAssistDrawY) * posSmooth
+    }
+    targetAssistSmoothAlpha += (1f - targetAssistSmoothAlpha) * fadeRate
+    val lockGoal = if (bestIsLocked) 1f else if (playerHasSeekingLoadout) 0.45f else 0f
+    targetAssistLockedSmooth += (lockGoal - targetAssistLockedSmooth) * fadeRate
+
+    val steadyBreath = 0.94f + 0.06f * sin(tSec * 2.2f)
+    val alphaBase = (targetAssistSmoothAlpha * steadyBreath).coerceIn(0f, 1f)
+    val invScale = (1f / safeWorldScale).coerceIn(0.75f, 1.85f)
+    val reticleR = 20f * invScale
+    val tickLen = 6.5f * invScale
+
+    // Faint connector line from target hull to predicted intercept reticle
+    val connDist = hypot(targetAssistDrawX - bestTarget.x, targetAssistDrawY - bestTarget.y)
+    if (connDist > 12f) {
+      targetAssistLinePaint.color = Color.argb((68f * alphaBase).roundToInt().coerceIn(0, 120), 56, 189, 248)
+      targetAssistLinePaint.strokeWidth = 1.5f * invScale
+      canvas.drawLine(bestTarget.x, bestTarget.y, targetAssistDrawX, targetAssistDrawY, targetAssistLinePaint)
+    }
+
+    // Main calm lead-intercept ring (cyan-teal steady hue)
+    targetAssistRingPaint.color = Color.argb((178f * alphaBase).roundToInt().coerceIn(0, 220), 0, 245, 212)
+    targetAssistRingPaint.strokeWidth = 2.0f * invScale
+    canvas.drawCircle(targetAssistDrawX, targetAssistDrawY, reticleR, targetAssistRingPaint)
+
+    // Center pip dot rendered with a short crisp stroke cap (zero extra Paint)
+    targetAssistTickPaint.color = Color.argb((195f * alphaBase).roundToInt().coerceIn(0, 230), 186, 230, 253)
+    targetAssistTickPaint.strokeWidth = 2.6f * invScale
+    canvas.drawPoint(targetAssistDrawX, targetAssistDrawY, targetAssistTickPaint)
+
+    // Four cardinal bracket ticks around the predicted intercept point
+    targetAssistTickPaint.strokeWidth = 1.9f * invScale
+    canvas.drawLine(targetAssistDrawX - reticleR - tickLen, targetAssistDrawY, targetAssistDrawX - reticleR + 1.5f * invScale, targetAssistDrawY, targetAssistTickPaint)
+    canvas.drawLine(targetAssistDrawX + reticleR - 1.5f * invScale, targetAssistDrawY, targetAssistDrawX + reticleR + tickLen, targetAssistDrawY, targetAssistTickPaint)
+    canvas.drawLine(targetAssistDrawX, targetAssistDrawY - reticleR - tickLen, targetAssistDrawX, targetAssistDrawY - reticleR + 1.5f * invScale, targetAssistTickPaint)
+    canvas.drawLine(targetAssistDrawX, targetAssistDrawY + reticleR - 1.5f * invScale, targetAssistDrawX, targetAssistDrawY + reticleR + tickLen, targetAssistTickPaint)
+
+    // Distinct calm gold lock-confirmed outer ring when seeking/lock-on ordnance is active
+    if (targetAssistLockedSmooth > 0.04f) {
+      val lockAlpha = (182f * alphaBase * targetAssistLockedSmooth).roundToInt().coerceIn(0, 220)
+      val lockR = reticleR + (9f * invScale)
+      targetAssistRingPaint.color = Color.argb(lockAlpha, 250, 204, 21)
+      targetAssistRingPaint.strokeWidth = 2.1f * invScale
+      targetAssistRect.set(
+        targetAssistDrawX - lockR,
+        targetAssistDrawY - lockR,
+        targetAssistDrawX + lockR,
+        targetAssistDrawY + lockR,
+      )
+      if (bestIsLocked) {
+        canvas.drawCircle(targetAssistDrawX, targetAssistDrawY, lockR, targetAssistRingPaint)
+      } else {
+        for (q in 0 until 4) {
+          canvas.drawArc(targetAssistRect, q * 90f + 16f, 58f, false, targetAssistRingPaint)
+        }
+      }
     }
   }
 
