@@ -12474,9 +12474,28 @@ class RiftAuditConsistencyTest {
         midFirst,
         RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
       )
-      // Current APK omits optional bg_arena_parallax_deep_3d / bg_arena_asteroids_mid_3d drawables, so fallback is active
-      assertNull("Absent optional deep background drawable must fall back to null", deepFirst)
-      assertNull("Absent optional mid-ground asteroid drawable must fall back to null", midFirst)
+      // Check dynamically whether optional authored background drawables exist in resources
+      val deepResId = context.resources.getIdentifier("bg_arena_parallax_deep_3d", "drawable", context.packageName)
+      if (deepResId != 0) {
+        assertNotNull("Present bg_arena_parallax_deep_3d drawable must decode cleanly", deepFirst)
+        if (deepFirst != null) {
+          assertFalse("Decoded deep background bitmap must not be recycled", deepFirst.isRecycled)
+          assertTrue("Decoded deep background bitmap must have positive dimensions", deepFirst.width > 0 && deepFirst.height > 0)
+        }
+      } else {
+        assertNull("Absent optional deep background drawable must fall back to null", deepFirst)
+      }
+
+      val midResId = context.resources.getIdentifier("bg_arena_asteroids_mid_3d", "drawable", context.packageName)
+      if (midResId != 0) {
+        assertNotNull("Present bg_arena_asteroids_mid_3d drawable must decode cleanly", midFirst)
+        if (midFirst != null) {
+          assertFalse("Decoded mid-ground asteroid bitmap must not be recycled", midFirst.isRecycled)
+          assertTrue("Decoded mid-ground asteroid bitmap must have positive dimensions", midFirst.width > 0 && midFirst.height > 0)
+        }
+      } else {
+        assertNull("Absent optional mid-ground asteroid drawable must fall back to null", midFirst)
+      }
 
       // Low Graphics mode must always bypass optional authored parallax layers cleanly
       RiftSpriteBaker.setLowGraphicsModeEnabled(true)
@@ -12567,6 +12586,42 @@ class RiftAuditConsistencyTest {
     )
     val tReceding = com.example.engine.RiftArenaView.solveTargetAssistInterceptTimeSec(500f, 0f, 1200f, 0f, 1000f)
     assertTrue("Fast receding target must remain finite and clamped", tReceding.isFinite() && tReceding >= 0f && tReceding <= 1.85f)
+  }
+
+  @Test
+  fun build342_ciBackgroundArtTestFix_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 342",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 342,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #341 badgeLabel must be updated to TARGET ASSIST",
+      "TARGET ASSIST",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 341 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #340", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 340 })
+    assertTrue("Changelog must preserve Build #341", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 341 })
+    assertTrue("Changelog must preserve Build #342", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 342 })
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..342)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
   }
 }
 

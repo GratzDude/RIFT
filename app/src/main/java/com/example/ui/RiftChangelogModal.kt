@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 341
+const val CURRENT_RIFT_BUILD_VERSION = 342
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 342,
+      versionTag = "v1.0.342 // BUILD #342",
+      releaseDate = "Dec 19, 2026",
+      headline = "Dynamic Background Art Resource Verification & CI Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Dynamic Authored Background Art Check: Updated the Build #340 background art unit test to check whether bg_arena_parallax_deep_3d and bg_arena_asteroids_mid_3d exist in app resources, verifying valid cached non-recycled bitmaps when present and safe null procedural fallback when absent.",
+          "Preserved Low Graphics Bypass & Caching: Kept repeated-call caching assertions and confirmed both authored parallax background lookups return null whenever Low Graphics mode is enabled.",
+          "Build #342 Version Lockstep & Parity Preservation: Added Build #342 lockstep tests preserving BUILD #1 through BUILD #342 while keeping the 8-ship roster, Quasar hull centering and scale, Build #339 warp ripples, Build #340 parallax background art, and Build #341 persisted Target Assist toggle intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 341,
       versionTag = "v1.0.341 // BUILD #341",
       releaseDate = "Dec 19, 2026",
       headline = "Toggleable Target Assist Lead-Intercept Reticle & Persisted Setting",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TARGET ASSIST",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
