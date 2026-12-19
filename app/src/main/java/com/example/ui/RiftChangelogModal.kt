@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 342
+const val CURRENT_RIFT_BUILD_VERSION = 344
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 344,
+      versionTag = "v1.0.344 // BUILD #344",
+      releaseDate = "Dec 19, 2026",
+      headline = "Aspect-Preserved Elliptical Nebula Backdrop, Contrast Tuning & Governance Lockstep",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Native Widescreen Aspect Preservation & Elliptical Edge Feathering: Updated bg_arena_parallax_deep_3d decoding to preserve its native widescreen aspect ratio (up to 1280px) instead of squashing to a square, paired with a one-time aspect-matched elliptical radial edge feather so all four borders melt invisibly into deep space with zero seams.",
+          "Low-Luminance Foreground Contrast Calibration: Tuned the deep nebula backdrop opacity, saturation, and calm dark distance-haze veil so the central galactic glow stays atmospheric while keeping all 8 ships, Rift Cores, Target Assist lead reticles, and warp-in ripples sharp and seizure-safe.",
+          "Bypassed Tiled Asteroid Layer & Build #344 Lockstep: Kept the tiled mid-ground asteroid bitmap permanently bypassed so procedural dust drifts and rotating deep-space asteroid silhouettes stay seam-free, preserved clean Low Graphics procedural fallback, and locked Build #344 while preserving BUILD #1 through BUILD #344.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 343,
+      versionTag = "v1.0.343 // BUILD #343",
+      releaseDate = "Dec 19, 2026",
+      headline = "Seamless Nebula Backdrop Fix, Removed Tiled Asteroid Seams & Governance Lockstep",
+      badgeLabel = "SEAMLESS NEBULA",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Seamless Edge-Feathered Nebula Backdrop: Replaced grid-tiled deep background drawing with a single oversized, pre-feathered, low-luminance deep-space nebula backdrop with gentle bounded camera parallax so zero quadrant seams or rectangular borders appear across any screen aspect ratio while keeping ships, Rift Cores, and warp-in ripples crisp.",
+          "Removed Tiled Mid-Ground Asteroid Seams: Bypassed the tiled mid-ground asteroid bitmap pass so cross-seamed asteroid blocks never appear on the playfield, allowing the seamless procedural cosmic dust drifts and rotating deep-space asteroid silhouettes to render cleanly beneath combat.",
+          "Safe Procedural Fallback & Build #343 Lockstep: Preserved clean fallback to the procedural deep-space gradient, multi-plane starfield, and volumetric nebula stamps whenever optional art is absent or Low Graphics is active, updated background art regression tests, and locked Build #343 while preserving BUILD #1 through BUILD #343.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 342,
       versionTag = "v1.0.342 // BUILD #342",
       releaseDate = "Dec 19, 2026",
       headline = "Dynamic Background Art Resource Verification & CI Lockstep",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "BG ART CI FIX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

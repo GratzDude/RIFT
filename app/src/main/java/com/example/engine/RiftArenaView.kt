@@ -824,20 +824,29 @@ class RiftArenaView(
   private val parallaxAsteroidRimPath = Path()
   private val arenaParallaxDeepPaint =
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      alpha = 148
-      colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.32f) })
-    }
-  private val arenaParallaxMidPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      alpha = 108
-      colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.28f) })
+      alpha = 102
+      colorFilter =
+        ColorMatrixColorFilter(
+          ColorMatrix().apply {
+            setSaturation(0.34f)
+            postConcat(
+              ColorMatrix(
+                floatArrayOf(
+                  0.64f, 0f, 0f, 0f, 0f,
+                  0f, 0.66f, 0f, 0f, 0f,
+                  0f, 0f, 0.74f, 0f, 0f,
+                  0f, 0f, 0f, 1f, 0f,
+                ),
+              ),
+            )
+          },
+        )
     }
   private val arenaDistanceHazePaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.FILL
-      color = Color.argb(98, 4, 9, 24)
+      color = Color.argb(92, 3, 7, 20)
     }
-  private val arenaParallaxMatrix = Matrix()
   private val arenaParallaxDstRect = RectF()
   private val targetAssistRingPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1567,21 +1576,18 @@ class RiftArenaView(
       canvas.drawBitmap(stamp, null, nebulaDstRect, celestialBodyPaint)
     }
 
-    // [Z-1.5] Optional Authored Deep-Space Parallax Background Art (desaturated, low-luminance)
+    // [Z-1.5] Optional Authored Deep-Space Nebula Backdrop (edge-feathered, low-luminance, zero tile seams)
     val authoredDeepBg =
       if (RiftSpriteBaker.lowGraphicsMode) null else RiftSpriteBaker.getArenaParallaxDeepBitmap()
-    val authoredMidBg =
-      if (RiftSpriteBaker.lowGraphicsMode) null else RiftSpriteBaker.getArenaAsteroidsMidBitmap()
-    if (authoredDeepBg != null) {
-      drawTiledParallaxBackgroundArt(
+    if (authoredDeepBg != null && !authoredDeepBg.isRecycled) {
+      drawSeamlessNebulaBackdrop(
         canvas = canvas,
         bmp = authoredDeepBg,
         vw = vw,
         vh = vh,
         camX = bgCamX,
         camY = bgCamY,
-        parallax = 0.10f,
-        tileSize = max(vw, vh) * 1.15f,
+        timeSec = monoTimeSec,
         paint = arenaParallaxDeepPaint,
       )
       canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
@@ -1645,82 +1651,67 @@ class RiftArenaView(
       }
     }
 
-    // [Z-2.5] Authored Mid-Ground Asteroid Parallax Layer (with safe fallback to procedural dust drifts & asteroids)
+    // [Z-2.5] Seamless Procedural Mid-Ground Dust Drifts & Rotating Deep-Space Asteroid Silhouettes
     if (!RiftSpriteBaker.lowGraphicsMode) {
-      if (authoredMidBg != null) {
-        drawTiledParallaxBackgroundArt(
-          canvas = canvas,
-          bmp = authoredMidBg,
-          vw = vw,
-          vh = vh,
-          camX = bgCamX,
-          camY = bgCamY,
-          parallax = 0.28f,
-          tileSize = max(vw, vh) * 0.92f,
-          paint = arenaParallaxMidPaint,
-        )
-        canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
-      } else {
-        for (db in parallaxDustBanks) {
-          val pad = db.rx + 42f
-          val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
-          val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
-          val dx = (((db.x - bgCamX * db.parallax + monoTimeSec * 3.2f) % wrapW + wrapW) % wrapW) - pad
-          val dy = (((db.y - bgCamY * db.parallax) % wrapH + wrapH) % wrapH) - pad
-          if (dx + pad < 0f || dx - pad > vw || dy + pad < 0f || dy - pad > vh) continue
-          parallaxDustPaint.color =
-            Color.argb(db.alpha, Color.red(db.color), Color.green(db.color), Color.blue(db.color))
-          canvas.save()
-          canvas.translate(dx, dy)
-          canvas.rotate(db.rotDeg)
-          parallaxDustRect.set(-db.rx, -db.ry, db.rx, db.ry)
-          canvas.drawOval(parallaxDustRect, parallaxDustPaint)
-          canvas.restore()
-        }
+      for (db in parallaxDustBanks) {
+        val pad = db.rx + 42f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+        val dx = (((db.x - bgCamX * db.parallax + monoTimeSec * 3.2f) % wrapW + wrapW) % wrapW) - pad
+        val dy = (((db.y - bgCamY * db.parallax) % wrapH + wrapH) % wrapH) - pad
+        if (dx + pad < 0f || dx - pad > vw || dy + pad < 0f || dy - pad > vh) continue
+        parallaxDustPaint.color =
+          Color.argb(db.alpha, Color.red(db.color), Color.green(db.color), Color.blue(db.color))
+        canvas.save()
+        canvas.translate(dx, dy)
+        canvas.rotate(db.rotDeg)
+        parallaxDustRect.set(-db.rx, -db.ry, db.rx, db.ry)
+        canvas.drawOval(parallaxDustRect, parallaxDustPaint)
+        canvas.restore()
+      }
 
-        for (ast in parallaxDeepAsteroids) {
-          val pad = ast.radius + 32f
-          val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
-          val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
-          val ax = (((ast.x - bgCamX * ast.parallax) % wrapW + wrapW) % wrapW) - pad
-          val ay = (((ast.y - bgCamY * ast.parallax) % wrapH + wrapH) % wrapH) - pad
-          if (ax + pad < 0f || ax - pad > vw || ay + pad < 0f || ay - pad > vh) continue
-          val rot = ast.baseRotRad + monoTimeSec * ast.rotSpeedRadPerSec
-          val cosR = cos(rot)
-          val sinR = sin(rot)
-          parallaxAsteroidPath.reset()
-          parallaxAsteroidRimPath.reset()
-          var rimStarted = false
-          for (v in 0 until 7) {
-            val lx = ast.vxNorm[v] * ast.radius
-            val ly = ast.vyNorm[v] * ast.radius
-            val wx = ax + (lx * cosR - ly * sinR)
-            val wy = ay + (lx * sinR + ly * cosR)
-            if (v == 0) {
-              parallaxAsteroidPath.moveTo(wx, wy)
-            } else {
-              parallaxAsteroidPath.lineTo(wx, wy)
-            }
-            // Subtle top-left directional rim highlight edge (keeps depth reading clearly beneath foreground ships)
-            val rxDir = wx - ax
-            val ryDir = wy - ay
-            if (rxDir + ryDir <= ast.radius * 0.14f) {
-              if (!rimStarted) {
-                parallaxAsteroidRimPath.moveTo(wx, wy)
-                rimStarted = true
-              } else {
-                parallaxAsteroidRimPath.lineTo(wx, wy)
-              }
-            } else {
-              rimStarted = false
-            }
+      for (ast in parallaxDeepAsteroids) {
+        val pad = ast.radius + 32f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+        val ax = (((ast.x - bgCamX * ast.parallax) % wrapW + wrapW) % wrapW) - pad
+        val ay = (((ast.y - bgCamY * ast.parallax) % wrapH + wrapH) % wrapH) - pad
+        if (ax + pad < 0f || ax - pad > vw || ay + pad < 0f || ay - pad > vh) continue
+        val rot = ast.baseRotRad + monoTimeSec * ast.rotSpeedRadPerSec
+        val cosR = cos(rot)
+        val sinR = sin(rot)
+        parallaxAsteroidPath.reset()
+        parallaxAsteroidRimPath.reset()
+        var rimStarted = false
+        for (v in 0 until 7) {
+          val lx = ast.vxNorm[v] * ast.radius
+          val ly = ast.vyNorm[v] * ast.radius
+          val wx = ax + (lx * cosR - ly * sinR)
+          val wy = ay + (lx * sinR + ly * cosR)
+          if (v == 0) {
+            parallaxAsteroidPath.moveTo(wx, wy)
+          } else {
+            parallaxAsteroidPath.lineTo(wx, wy)
           }
-          parallaxAsteroidPath.close()
-          parallaxAsteroidFillPaint.color = ast.fillColor
-          canvas.drawPath(parallaxAsteroidPath, parallaxAsteroidFillPaint)
-          parallaxAsteroidRimPaint.color = ast.rimColor
-          canvas.drawPath(parallaxAsteroidRimPath, parallaxAsteroidRimPaint)
+          // Subtle top-left directional rim highlight edge (keeps depth reading clearly beneath foreground ships)
+          val rxDir = wx - ax
+          val ryDir = wy - ay
+          if (rxDir + ryDir <= ast.radius * 0.14f) {
+            if (!rimStarted) {
+              parallaxAsteroidRimPath.moveTo(wx, wy)
+              rimStarted = true
+            } else {
+              parallaxAsteroidRimPath.lineTo(wx, wy)
+            }
+          } else {
+            rimStarted = false
+          }
         }
+        parallaxAsteroidPath.close()
+        parallaxAsteroidFillPaint.color = ast.fillColor
+        canvas.drawPath(parallaxAsteroidPath, parallaxAsteroidFillPaint)
+        parallaxAsteroidRimPaint.color = ast.rimColor
+        canvas.drawPath(parallaxAsteroidRimPath, parallaxAsteroidRimPaint)
       }
     }
 
@@ -8711,36 +8702,45 @@ class RiftArenaView(
     }
   }
 
-  private fun drawTiledParallaxBackgroundArt(
+  private fun drawSeamlessNebulaBackdrop(
     canvas: Canvas,
     bmp: Bitmap,
     vw: Float,
     vh: Float,
     camX: Float,
     camY: Float,
-    parallax: Float,
-    tileSize: Float,
+    timeSec: Float,
     paint: Paint,
   ) {
-    val safeTile = tileSize.coerceAtLeast(128f)
+    if (vw <= 1f || vh <= 1f || bmp.isRecycled) return
     val bw = bmp.width.toFloat().coerceAtLeast(1f)
     val bh = bmp.height.toFloat().coerceAtLeast(1f)
-    val sx = safeTile / bw
-    val sy = safeTile / bh
-    val offsetX = ((-camX * parallax) % safeTile + safeTile) % safeTile - safeTile
-    val offsetY = ((-camY * parallax) % safeTile + safeTile) % safeTile - safeTile
-    var y = offsetY
-    while (y < vh) {
-      var x = offsetX
-      while (x < vw) {
-        arenaParallaxMatrix.setScale(sx, sy)
-        arenaParallaxMatrix.postTranslate(x, y)
-        arenaParallaxDstRect.set(x, y, x + safeTile, y + safeTile)
-        canvas.drawBitmap(bmp, arenaParallaxMatrix, paint)
-        x += safeTile
-      }
-      y += safeTile
+    // Draw a single oversized, pre-feathered nebula sheet with bounded camera parallax so there
+    // are zero tile/quadrant intersections and zero rectangular border seams across any aspect ratio.
+    val coverScale = max(vw / bw, vh / bh) * 1.42f
+    val drawW = bw * coverScale
+    val drawH = bh * coverScale
+    val maxShiftX = (drawW - vw) * 0.34f
+    val maxShiftY = (drawH - vh) * 0.34f
+    val normX: Float
+    val normY: Float
+    if (isHubOverwatchMode) {
+      normX = sin(timeSec * 0.055f) * 0.45f
+      normY = cos(timeSec * 0.042f) * 0.38f
+    } else {
+      val safeRadius = engine.arenaRadius.coerceAtLeast(1200f)
+      normX = ((camX - engine.arenaCenterX) / safeRadius).coerceIn(-1.0f, 1.0f)
+      normY = ((camY - engine.arenaCenterY) / safeRadius).coerceIn(-1.0f, 1.0f)
     }
+    val cx = vw * 0.5f - normX * maxShiftX
+    val cy = vh * 0.5f - normY * maxShiftY
+    arenaParallaxDstRect.set(
+      cx - drawW * 0.5f,
+      cy - drawH * 0.5f,
+      cx + drawW * 0.5f,
+      cy + drawH * 0.5f,
+    )
+    canvas.drawBitmap(bmp, null, arenaParallaxDstRect, paint)
   }
 
   private fun drawTargetAssistLeadReticle(

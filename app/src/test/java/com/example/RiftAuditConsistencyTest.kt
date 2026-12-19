@@ -12486,16 +12486,14 @@ class RiftAuditConsistencyTest {
         assertNull("Absent optional deep background drawable must fall back to null", deepFirst)
       }
 
-      val midResId = context.resources.getIdentifier("bg_arena_asteroids_mid_3d", "drawable", context.packageName)
-      if (midResId != 0) {
-        assertNotNull("Present bg_arena_asteroids_mid_3d drawable must decode cleanly", midFirst)
-        if (midFirst != null) {
-          assertFalse("Decoded mid-ground asteroid bitmap must not be recycled", midFirst.isRecycled)
-          assertTrue("Decoded mid-ground asteroid bitmap must have positive dimensions", midFirst.width > 0 && midFirst.height > 0)
-        }
-      } else {
-        assertNull("Absent optional mid-ground asteroid drawable must fall back to null", midFirst)
-      }
+      assertNull(
+        "Mid-ground tiled asteroid art must be bypassed to prevent playfield seams",
+        midFirst,
+      )
+      assertNull(
+        "Repeated getArenaAsteroidsMidBitmap() must remain null",
+        RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
+      )
 
       // Low Graphics mode must always bypass optional authored parallax layers cleanly
       RiftSpriteBaker.setLowGraphicsModeEnabled(true)
@@ -12621,6 +12619,138 @@ class RiftAuditConsistencyTest {
     val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
     for (b in listOf(1, 20, 30, 47) + (56..76) + (78..342)) {
       assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+  }
+
+  @Test
+  fun build343_seamlessNebulaBackdrop_noTiledAsteroidSeams_andVersionLockstep() {
+    // 1. Dynamic version lockstep & append-only changelog preservation (BUILD #1..#343)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 343",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 343,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #342 badgeLabel must be updated to BG ART CI FIX",
+      "BG ART CI FIX",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 342 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..343)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    // 2. Seamless deep nebula backdrop handles present-or-absent resource cleanly, mid-ground
+    // tiled asteroids stay bypassed, and Low Graphics always falls back to procedural rendering
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val deepFirst = RiftSpriteBaker.getArenaParallaxDeepBitmap()
+      assertEquals(
+        "Repeated getArenaParallaxDeepBitmap() must reuse cached reference",
+        deepFirst,
+        RiftSpriteBaker.getArenaParallaxDeepBitmap(),
+      )
+      val deepResId = context.resources.getIdentifier("bg_arena_parallax_deep_3d", "drawable", context.packageName)
+      if (deepResId != 0) {
+        assertNotNull("Present bg_arena_parallax_deep_3d drawable must decode and feather cleanly", deepFirst)
+        if (deepFirst != null) {
+          assertFalse("Decoded deep nebula backdrop must not be recycled", deepFirst.isRecycled)
+          assertTrue("Decoded deep nebula backdrop must have positive dimensions", deepFirst.width > 0 && deepFirst.height > 0)
+        }
+      } else {
+        assertNull("Absent optional deep nebula drawable must fall back cleanly to null", deepFirst)
+      }
+      assertNull(
+        "Tiled mid-ground asteroid bitmap must stay bypassed (null) in High Graphics mode",
+        RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
+      )
+
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Low Graphics mode must fall back to procedural rendering (deep == null)", RiftSpriteBaker.getArenaParallaxDeepBitmap())
+      assertNull("Low Graphics mode must keep mid-ground asteroid art bypassed (null)", RiftSpriteBaker.getArenaAsteroidsMidBitmap())
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
+
+  @Test
+  fun build344_aspectPreservedNebulaBackdrop_noTiledSeams_andVersionLockstep() {
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 344",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 344,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #343 badgeLabel must be updated to SEAMLESS NEBULA",
+      "SEAMLESS NEBULA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 343 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..344)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val deepFirst = RiftSpriteBaker.getArenaParallaxDeepBitmap()
+      assertEquals(
+        "Repeated getArenaParallaxDeepBitmap() must return the cached reference",
+        deepFirst,
+        RiftSpriteBaker.getArenaParallaxDeepBitmap(),
+      )
+      val deepResId = context.resources.getIdentifier("bg_arena_parallax_deep_3d", "drawable", context.packageName)
+      if (deepResId != 0) {
+        assertNotNull("Present bg_arena_parallax_deep_3d drawable must decode and feather cleanly", deepFirst)
+        if (deepFirst != null) {
+          assertFalse("Decoded deep nebula backdrop must not be recycled", deepFirst.isRecycled)
+          assertTrue("Decoded deep nebula backdrop must have positive dimensions", deepFirst.width > 0 && deepFirst.height > 0)
+          assertTrue("Decoded deep nebula backdrop must not exceed 1280px max edge", maxOf(deepFirst.width, deepFirst.height) <= 1280)
+        }
+      } else {
+        assertNull("Absent optional deep nebula drawable must fall back cleanly to null", deepFirst)
+      }
+      assertNull(
+        "Tiled mid-ground asteroid layer must remain bypassed (null)",
+        RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
+      )
+
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Low Graphics mode must fall back to procedural rendering (deep == null)", RiftSpriteBaker.getArenaParallaxDeepBitmap())
+      assertNull("Low Graphics mode must keep mid-ground asteroid layer bypassed (null)", RiftSpriteBaker.getArenaAsteroidsMidBitmap())
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
 }

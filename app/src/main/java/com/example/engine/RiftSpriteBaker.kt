@@ -315,8 +315,6 @@ object RiftSpriteBaker {
   private val secondaryAbilityIconCache = mutableMapOf<String, Bitmap>()
   private var arenaParallaxDeepLoaded: Boolean = false
   private var arenaParallaxDeepBitmap: Bitmap? = null
-  private var arenaAsteroidsMidLoaded: Boolean = false
-  private var arenaAsteroidsMidBitmap: Bitmap? = null
 
   private val sharedRiftFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val sharedRiftStrokePaint =
@@ -12456,14 +12454,124 @@ object RiftSpriteBaker {
   private fun clearArenaParallaxBgCacheLocked() {
     arenaParallaxDeepLoaded = false
     arenaParallaxDeepBitmap = null
-    arenaAsteroidsMidLoaded = false
-    arenaAsteroidsMidBitmap = null
   }
 
   /**
-   * Returns the cached authored deep-space background art (`bg_arena_parallax_deep_3d`) when
-   * present and `!lowGraphicsMode`, or `null` so [RiftArenaView] falls back seamlessly to the
-   * procedural deep-space nebula and starfield backdrop.
+   * Softly feathers all four edges of an authored deep-space backdrop once at load time using an
+   * aspect-matched elliptical radial mask so its perimeter dissolves seamlessly into the procedural
+   * abyssal space gradient with zero edge seams or distortion.
+   */
+  private fun featherArenaBackdropEdges(source: Bitmap): Bitmap {
+    if (source.isRecycled || source.width <= 4 || source.height <= 4) return source
+    return runCatching {
+      val w = source.width
+      val h = source.height
+      val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      val c = Canvas(out)
+      val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+      c.drawBitmap(source, 0f, 0f, drawPaint)
+      val cx = w * 0.5f
+      val cy = h * 0.5f
+      val maskMatrix =
+        Matrix().apply {
+          setScale(cx.coerceAtLeast(1f), cy.coerceAtLeast(1f))
+          postTranslate(cx, cy)
+        }
+      val maskShader =
+        RadialGradient(
+          0f,
+          0f,
+          1f,
+          intArrayOf(
+            Color.argb(255, 255, 255, 255),
+            Color.argb(242, 255, 255, 255),
+            Color.argb(135, 255, 255, 255),
+            Color.argb(0, 255, 255, 255),
+          ),
+          floatArrayOf(0f, 0.58f, 0.84f, 0.99f),
+          Shader.TileMode.CLAMP,
+        ).apply {
+          setLocalMatrix(maskMatrix)
+        }
+      val maskPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+          xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+          shader = maskShader
+        }
+      c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), maskPaint)
+      source.recycle()
+      out
+    }.getOrElse { source }
+  }
+
+  private fun decodeAspectPreservedBackdrop(
+    resName: String,
+    maxEdgePx: Int,
+  ): Bitmap? {
+    if (lowGraphicsMode) return null
+    val ctx = hubAssetContext ?: return null
+    val cachedId = synchronized(cacheLock) { drawableResIdCache[resName] }
+    val resId =
+      if (cachedId != null) {
+        cachedId
+      } else {
+        val lookedUp =
+          try {
+            ctx.resources.getIdentifier(resName, "drawable", ctx.packageName)
+          } catch (_: Throwable) {
+            0
+          }
+        synchronized(cacheLock) {
+          drawableResIdCache[resName] = lookedUp
+        }
+        lookedUp
+      }
+    if (resId == 0) return null
+    return try {
+      val opts =
+        BitmapFactory.Options().apply {
+          inScaled = false
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+      val raw = BitmapFactory.decodeResource(ctx.resources, resId, opts) ?: return null
+      if (raw.width <= 0 || raw.height <= 0) {
+        raw.recycle()
+        return null
+      }
+      val safeMax = maxEdgePx.coerceIn(64, 1280)
+      val maxDim = max(raw.width, raw.height)
+      val targetW: Int
+      val targetH: Int
+      if (maxDim > safeMax) {
+        val scale = safeMax.toFloat() / maxDim.toFloat()
+        targetW = (raw.width * scale).roundToInt().coerceAtLeast(16)
+        targetH = (raw.height * scale).roundToInt().coerceAtLeast(16)
+      } else {
+        targetW = raw.width
+        targetH = raw.height
+      }
+      val base =
+        if (raw.width == targetW && raw.height == targetH && raw.config == Bitmap.Config.ARGB_8888) {
+          raw
+        } else {
+          val resized = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+          val c = Canvas(resized)
+          val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+          c.drawBitmap(raw, null, RectF(0f, 0f, targetW.toFloat(), targetH.toFloat()), paint)
+          raw.recycle()
+          resized
+        }
+      featherArenaBackdropEdges(base)
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  /**
+   * Returns the cached authored deep-space nebula backdrop (`bg_arena_parallax_deep_3d`) when
+   * present and `!lowGraphicsMode`, decoded at its native aspect ratio and elliptically
+   * pre-feathered once at load time for seamless blending, or `null` so [RiftArenaView] falls
+   * back cleanly to the procedural deep-space nebula and starfield.
    */
   fun getArenaParallaxDeepBitmap(): Bitmap? {
     if (lowGraphicsMode || hubAssetContext == null) return null
@@ -12473,7 +12581,7 @@ object RiftSpriteBaker {
         return if (cached != null && !cached.isRecycled) cached else null
       }
     }
-    val decoded = tryDecodeAuthoredDrawable(listOf("bg_arena_parallax_deep_3d"), 1024)
+    val decoded = decodeAspectPreservedBackdrop("bg_arena_parallax_deep_3d", 1280)
     synchronized(cacheLock) {
       arenaParallaxDeepBitmap = decoded
       arenaParallaxDeepLoaded = true
@@ -12482,25 +12590,11 @@ object RiftSpriteBaker {
   }
 
   /**
-   * Returns the cached authored mid-ground parallax asteroid field art (`bg_arena_asteroids_mid_3d`)
-   * when present and `!lowGraphicsMode`, or `null` so [RiftArenaView] falls back seamlessly to the
-   * procedural deep-space dust drifts and asteroid silhouettes.
+   * Intentionally bypassed in rendering paths (`null`) so tiled mid-ground asteroid art never
+   * creates cross-seamed blocks on the playfield; [RiftArenaView] renders seamless procedural
+   * deep-space dust drifts and rotating asteroid silhouettes instead.
    */
-  fun getArenaAsteroidsMidBitmap(): Bitmap? {
-    if (lowGraphicsMode || hubAssetContext == null) return null
-    synchronized(cacheLock) {
-      if (arenaAsteroidsMidLoaded) {
-        val cached = arenaAsteroidsMidBitmap
-        return if (cached != null && !cached.isRecycled) cached else null
-      }
-    }
-    val decoded = tryDecodeAuthoredDrawable(listOf("bg_arena_asteroids_mid_3d"), 1024)
-    synchronized(cacheLock) {
-      arenaAsteroidsMidBitmap = decoded
-      arenaAsteroidsMidLoaded = true
-      return if (decoded != null && !decoded.isRecycled) decoded else null
-    }
-  }
+  fun getArenaAsteroidsMidBitmap(): Bitmap? = null
 
   private fun tryDecodeAuthoredDrawable(
     candidateNames: List<String>,
