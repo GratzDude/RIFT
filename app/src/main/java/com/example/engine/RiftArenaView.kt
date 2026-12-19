@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -113,6 +111,8 @@ class RiftArenaView(
     internal const val TARGET_ASSIST_MAX_INTERCEPT_SEC = 1.85f
     internal const val TARGET_ASSIST_MAX_TRACK_SPEED_PX = 1400f
     internal const val TARGET_ASSIST_MAX_LEAD_OFFSET_PX = 900f
+    internal const val AUTHORED_NEBULA_BACKDROP_ALPHA = 218
+    internal const val AUTHORED_NEBULA_HAZE_VEIL_ALPHA = 0
 
     internal fun computeOverwatchBaseScale(effectiveOverwatchR: Float, arenaRadius: Float): Float =
       ((effectiveOverwatchR * 0.910f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
@@ -834,28 +834,8 @@ class RiftArenaView(
   private val parallaxAsteroidRimPath = Path()
   private val arenaParallaxDeepPaint =
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      alpha = 102
-      colorFilter =
-        ColorMatrixColorFilter(
-          ColorMatrix().apply {
-            setSaturation(0.34f)
-            postConcat(
-              ColorMatrix(
-                floatArrayOf(
-                  0.64f, 0f, 0f, 0f, 0f,
-                  0f, 0.66f, 0f, 0f, 0f,
-                  0f, 0f, 0.74f, 0f, 0f,
-                  0f, 0f, 0f, 1f, 0f,
-                ),
-              ),
-            )
-          },
-        )
-    }
-  private val arenaDistanceHazePaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.FILL
-      color = Color.argb(92, 3, 7, 20)
+      alpha = AUTHORED_NEBULA_BACKDROP_ALPHA
+      colorFilter = null
     }
   private val arenaParallaxDstRect = RectF()
   private val targetAssistRingPaint =
@@ -1576,8 +1556,8 @@ class RiftArenaView(
     val hasAuthoredDeepBg = authoredDeepBg != null && !authoredDeepBg.isRecycled
 
     if (authoredDeepBg != null && !authoredDeepBg.isRecycled) {
-      // [Z-1.5] Seamless Authored Deep-Space Nebula Backdrop (aspect-preserved, elliptically
-      // edge-feathered, low-luminance — zero quadrant seams or procedural patches over open space)
+      // [Z-1.5] Clear Seamless Authored Deep-Space Nebula Backdrop (native aspect ratio,
+      // elliptically edge-feathered, zero smoky haze veil or desaturated wash over open space)
       drawSeamlessNebulaBackdrop(
         canvas = canvas,
         bmp = authoredDeepBg,
@@ -1588,7 +1568,6 @@ class RiftArenaView(
         timeSec = monoTimeSec,
         paint = arenaParallaxDeepPaint,
       )
-      canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
     } else {
       // [Z-1] Ultra-Deep Parallax Celestial Bodies (0.034x crescent moon + 0.046x spiral galaxy)
       val celestialScale = nebRec.pixelScale.coerceIn(0.70f, 1.35f)

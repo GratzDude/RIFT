@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 345
+const val CURRENT_RIFT_BUILD_VERSION = 346
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 346,
+      versionTag = "v1.0.346 // BUILD #346",
+      releaseDate = "Dec 19, 2026",
+      headline = "Lifted Background Haze Veil Over Authored Nebula, Moving Stars & Lockstep Build",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Lifted Milky Haze Veil & Desaturated Wash: Removed the full-screen dark distance-haze rectangle and heavy desaturation color filter sitting over the authored deep nebula backdrop so the cosmic artwork reads clearly and naturally with deep blacks and zero smoky film.",
+          "Preserved Moving Multi-Plane Stars & Procedural Fallback: Kept the 3-plane parallax pinpoint starfield gliding smoothly over the nebula for depth while preserving the full procedural deep-space gradient, celestial bodies, volumetric nebula stamps, and mid-ground depth layers whenever Low Graphics is enabled or optional art is absent.",
+          "Zero-Allocation Clarity & Build #346 Lockstep: Kept all 8 ships, multi-tone armor skins, swirling Rift Cores, Target Assist, and non-strobing effects sharp with zero per-frame allocations inside onDraw, and locked Build #346 while preserving BUILD #1 through BUILD #346.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 345,
       versionTag = "v1.0.345 // BUILD #345",
       releaseDate = "Dec 19, 2026",
       headline = "Stripped Mid-Ground Procedural Patches Over Seamless Nebula & Lockstep Build",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLEAN NEBULA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

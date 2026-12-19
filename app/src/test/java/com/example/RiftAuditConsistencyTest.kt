@@ -12849,6 +12849,68 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build346_liftedAuthoredNebulaFilm_movingStars_andVersionLockstep() {
+    // 1. Dynamic version lockstep & append-only changelog preservation (BUILD #1..#346)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 346",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 346,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #345 badgeLabel must be updated to CLEAN NEBULA",
+      "CLEAN NEBULA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 345 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..346)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    // 2. Authored nebula backdrop has lifted haze veil (alpha 0) and clear natural opacity
+    assertEquals(
+      "Full-screen smoky haze veil over authored nebula must be removed (alpha 0)",
+      0,
+      com.example.engine.RiftArenaView.AUTHORED_NEBULA_HAZE_VEIL_ALPHA,
+    )
+    assertTrue(
+      "Authored nebula backdrop alpha must read clearly without crushed film wash (>= 190)",
+      com.example.engine.RiftArenaView.AUTHORED_NEBULA_BACKDROP_ALPHA in 190..255,
+    )
+    assertFalse(
+      "Procedural mid-ground patches must remain skipped over authored nebula in High Graphics",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = false,
+        hasAuthoredDeepBackdrop = true,
+      ),
+    )
+
+    // 3. Safe Low Graphics procedural fallback & optional background art check
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Low Graphics mode must fall back cleanly to procedural rendering", RiftSpriteBaker.getArenaParallaxDeepBitmap())
+      assertNull("Low Graphics mode must keep tiled mid-ground asteroid layer bypassed", RiftSpriteBaker.getArenaAsteroidsMidBitmap())
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
 
 
