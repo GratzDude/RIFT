@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 344
+const val CURRENT_RIFT_BUILD_VERSION = 345
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 345,
+      versionTag = "v1.0.345 // BUILD #345",
+      releaseDate = "Dec 19, 2026",
+      headline = "Stripped Mid-Ground Procedural Patches Over Seamless Nebula & Lockstep Build",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Open Space Over Authored Nebula: Skipped the procedural mid-ground dust ovals, rotating 7-sided asteroid polygon patches, and background celestial stamps whenever the seamless authored deep nebula backdrop is active in High Graphics mode, leaving pure, patch-free space beneath the multi-plane pinpoint starfield.",
+          "Preserved Full Procedural Fallback & Low Graphics Mode: Kept the deep-space gradient, multi-plane stars, and complete procedural nebula, celestial, dust, and deep-asteroid fallback active whenever optional background art is absent, and ensured Low Graphics mode always falls back cleanly to lightweight procedural space.",
+          "Build #345 Lockstep & Governance Parity: Kept the mid-ground asteroid bitmap permanently bypassed, preserved all 8 ships' multi-layer sprites, multi-tone armor skinning, swirling Rift Cores, Target Assist, and non-strobing Burn brightening, and added Build #345 unit tests preserving BUILD #1 through BUILD #345.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 344,
       versionTag = "v1.0.344 // BUILD #344",
       releaseDate = "Dec 19, 2026",
       headline = "Aspect-Preserved Elliptical Nebula Backdrop, Contrast Tuning & Governance Lockstep",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "NEBULA ASPECT FIX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

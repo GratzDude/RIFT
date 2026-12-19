@@ -118,6 +118,16 @@ class RiftArenaView(
       ((effectiveOverwatchR * 0.910f) / arenaRadius.coerceAtLeast(1200f)).coerceAtLeast(0.0001f)
 
     /**
+     * Mid-ground procedural dust ovals and asteroid polygon silhouettes only render in High
+     * Graphics mode when no authored deep nebula backdrop is active, preventing faint polygon or
+     * oval patches from floating over the seamless nebula artwork while keeping procedural fallback intact.
+     */
+    internal fun shouldRenderProceduralMidGroundPatches(
+      lowGraphicsMode: Boolean,
+      hasAuthoredDeepBackdrop: Boolean,
+    ): Boolean = !lowGraphicsMode && !hasAuthoredDeepBackdrop
+
+    /**
      * Zero-allocation quadratic intercept-time solver (`|r + v*t| = s*t`) clamped safely so
      * stationary, flipping, or warping ships never divide by zero, yield NaN, or snap wildly.
      */
@@ -1560,26 +1570,14 @@ class RiftArenaView(
     }
     canvas.drawRect(0f, 0f, vw, vh, spaceBackdropPaint)
 
-    // [Z-1] Ultra-Deep Parallax Celestial Bodies (0.034x crescent moon + 0.046x spiral galaxy) with padded wrap
-    val celestialScale = nebRec.pixelScale.coerceIn(0.70f, 1.35f)
-    val celestialOpacity = nebRec.surfaceOpacity.coerceIn(0.30f, 1.0f)
-    for (cf in celestialFeatures) {
-      val cRad = cf.radius * celestialScale
-      val pad = cRad + 48f
-      val wrapW = (vw + pad * 2f).coerceAtLeast(cRad * 4f)
-      val wrapH = (vh + pad * 2f).coerceAtLeast(cRad * 4f)
-      val cxScreen = (((cf.x - bgCamX * cf.parallax) % wrapW + wrapW) % wrapW) - pad
-      val cyScreen = (((cf.y - bgCamY * cf.parallax) % wrapH + wrapH) % wrapH) - pad
-      celestialBodyPaint.alpha = (cf.alpha * celestialOpacity).roundToInt().coerceIn(40, 225)
-      nebulaDstRect.set(cxScreen - cRad, cyScreen - cRad, cxScreen + cRad, cyScreen + cRad)
-      val stamp = if (cf.isSpiralGalaxy) RiftSpriteBaker.spiralGalaxyStamp else RiftSpriteBaker.distantCelestialMoonStamp
-      canvas.drawBitmap(stamp, null, nebulaDstRect, celestialBodyPaint)
-    }
-
-    // [Z-1.5] Optional Authored Deep-Space Nebula Backdrop (edge-feathered, low-luminance, zero tile seams)
+    // Resolve optional authored deep-space nebula backdrop (High Graphics only; null falls back cleanly)
     val authoredDeepBg =
       if (RiftSpriteBaker.lowGraphicsMode) null else RiftSpriteBaker.getArenaParallaxDeepBitmap()
+    val hasAuthoredDeepBg = authoredDeepBg != null && !authoredDeepBg.isRecycled
+
     if (authoredDeepBg != null && !authoredDeepBg.isRecycled) {
+      // [Z-1.5] Seamless Authored Deep-Space Nebula Backdrop (aspect-preserved, elliptically
+      // edge-feathered, low-luminance — zero quadrant seams or procedural patches over open space)
       drawSeamlessNebulaBackdrop(
         canvas = canvas,
         bmp = authoredDeepBg,
@@ -1591,50 +1589,64 @@ class RiftArenaView(
         paint = arenaParallaxDeepPaint,
       )
       canvas.drawRect(0f, 0f, vw, vh, arenaDistanceHazePaint)
-    }
-
-    // [Z-2] Soft Feathered Multi-Plane Volumetric Nebula & Stardust Clouds (#1E1B4B indigo, #3B0764 violet, #083344 deep cyan)
-    val abyssalQuant = (abyssalBlend * 40f).roundToInt()
-    val nebTintKey =
-      (engine.activeRankedMode.ordinal shl 20) xor
-        (if (nebRec.isFactoryDefault) 0 else (nebRec.trimColorInt xor (nebRec.glowColorInt shl 3))) xor
-        ((nebRec.surfaceOpacity * 100f).roundToInt() shl 6) xor
-        abyssalQuant
-    if (nebTintKey != cachedNebulaTintKey) {
-      cachedNebulaTintKey = nebTintKey
-      val nebAlpha =
-        ((225f + 20f * abyssalBlend) * nebRec.surfaceOpacity.coerceIn(0.25f, 1.0f)).roundToInt().coerceIn(55, 250)
-      nebulaPrimaryPaint.alpha = nebAlpha
-      nebulaSecondaryPaint.alpha = nebAlpha
-      nebulaTertiaryPaint.alpha = (nebAlpha * 0.92f).roundToInt().coerceIn(50, 240)
-      if (!nebRec.isFactoryDefault) {
-        nebulaPrimaryPaint.colorFilter =
-          android.graphics.PorterDuffColorFilter(
-            Color.argb(165, Color.red(nebRec.glowColorInt), Color.green(nebRec.glowColorInt), Color.blue(nebRec.glowColorInt)),
-            android.graphics.PorterDuff.Mode.SRC_ATOP,
-          )
-        nebulaSecondaryPaint.colorFilter =
-          android.graphics.PorterDuffColorFilter(
-            Color.argb(165, Color.red(nebRec.trimColorInt), Color.green(nebRec.trimColorInt), Color.blue(nebRec.trimColorInt)),
-            android.graphics.PorterDuff.Mode.SRC_ATOP,
-          )
-        nebulaTertiaryPaint.colorFilter = nebulaSecondaryPaint.colorFilter
-      } else if (abyssalBlend > 0.02f) {
-        val mixAlpha = (145f * abyssalBlend).roundToInt().coerceIn(12, 165)
-        nebulaPrimaryPaint.colorFilter =
-          android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 0, 245, 196), android.graphics.PorterDuff.Mode.SRC_ATOP)
-        nebulaSecondaryPaint.colorFilter =
-          android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 16, 142, 178), android.graphics.PorterDuff.Mode.SRC_ATOP)
-        nebulaTertiaryPaint.colorFilter =
-          android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 124, 58, 237), android.graphics.PorterDuff.Mode.SRC_ATOP)
-      } else {
-        nebulaPrimaryPaint.colorFilter = null
-        nebulaSecondaryPaint.colorFilter = null
-        nebulaTertiaryPaint.colorFilter = null
+    } else {
+      // [Z-1] Ultra-Deep Parallax Celestial Bodies (0.034x crescent moon + 0.046x spiral galaxy)
+      val celestialScale = nebRec.pixelScale.coerceIn(0.70f, 1.35f)
+      val celestialOpacity = nebRec.surfaceOpacity.coerceIn(0.30f, 1.0f)
+      for (cf in celestialFeatures) {
+        val cRad = cf.radius * celestialScale
+        val pad = cRad + 48f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(cRad * 4f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(cRad * 4f)
+        val cxScreen = (((cf.x - bgCamX * cf.parallax) % wrapW + wrapW) % wrapW) - pad
+        val cyScreen = (((cf.y - bgCamY * cf.parallax) % wrapH + wrapH) % wrapH) - pad
+        celestialBodyPaint.alpha = (cf.alpha * celestialOpacity).roundToInt().coerceIn(40, 225)
+        nebulaDstRect.set(cxScreen - cRad, cyScreen - cRad, cxScreen + cRad, cyScreen + cRad)
+        val stamp = if (cf.isSpiralGalaxy) RiftSpriteBaker.spiralGalaxyStamp else RiftSpriteBaker.distantCelestialMoonStamp
+        canvas.drawBitmap(stamp, null, nebulaDstRect, celestialBodyPaint)
       }
-    }
 
-    if (authoredDeepBg == null) {
+      // [Z-2] Soft Feathered Multi-Plane Volumetric Nebula & Stardust Clouds (#1E1B4B indigo, #3B0764 violet, #083344 deep cyan)
+      val abyssalQuant = (abyssalBlend * 40f).roundToInt()
+      val nebTintKey =
+        (engine.activeRankedMode.ordinal shl 20) xor
+          (if (nebRec.isFactoryDefault) 0 else (nebRec.trimColorInt xor (nebRec.glowColorInt shl 3))) xor
+          ((nebRec.surfaceOpacity * 100f).roundToInt() shl 6) xor
+          abyssalQuant
+      if (nebTintKey != cachedNebulaTintKey) {
+        cachedNebulaTintKey = nebTintKey
+        val nebAlpha =
+          ((225f + 20f * abyssalBlend) * nebRec.surfaceOpacity.coerceIn(0.25f, 1.0f)).roundToInt().coerceIn(55, 250)
+        nebulaPrimaryPaint.alpha = nebAlpha
+        nebulaSecondaryPaint.alpha = nebAlpha
+        nebulaTertiaryPaint.alpha = (nebAlpha * 0.92f).roundToInt().coerceIn(50, 240)
+        if (!nebRec.isFactoryDefault) {
+          nebulaPrimaryPaint.colorFilter =
+            android.graphics.PorterDuffColorFilter(
+              Color.argb(165, Color.red(nebRec.glowColorInt), Color.green(nebRec.glowColorInt), Color.blue(nebRec.glowColorInt)),
+              android.graphics.PorterDuff.Mode.SRC_ATOP,
+            )
+          nebulaSecondaryPaint.colorFilter =
+            android.graphics.PorterDuffColorFilter(
+              Color.argb(165, Color.red(nebRec.trimColorInt), Color.green(nebRec.trimColorInt), Color.blue(nebRec.trimColorInt)),
+              android.graphics.PorterDuff.Mode.SRC_ATOP,
+            )
+          nebulaTertiaryPaint.colorFilter = nebulaSecondaryPaint.colorFilter
+        } else if (abyssalBlend > 0.02f) {
+          val mixAlpha = (145f * abyssalBlend).roundToInt().coerceIn(12, 165)
+          nebulaPrimaryPaint.colorFilter =
+            android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 0, 245, 196), android.graphics.PorterDuff.Mode.SRC_ATOP)
+          nebulaSecondaryPaint.colorFilter =
+            android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 16, 142, 178), android.graphics.PorterDuff.Mode.SRC_ATOP)
+          nebulaTertiaryPaint.colorFilter =
+            android.graphics.PorterDuffColorFilter(Color.argb(mixAlpha, 124, 58, 237), android.graphics.PorterDuff.Mode.SRC_ATOP)
+        } else {
+          nebulaPrimaryPaint.colorFilter = null
+          nebulaSecondaryPaint.colorFilter = null
+          nebulaTertiaryPaint.colorFilter = null
+        }
+      }
+
       for (nb in nebulaBlobs) {
         val scaledR = nb.radius * nebRec.pixelScale.coerceIn(0.65f, 1.45f) * (1f + 0.12f * abyssalBlend)
         val pad = scaledR + 36f
@@ -1651,8 +1663,9 @@ class RiftArenaView(
       }
     }
 
-    // [Z-2.5] Seamless Procedural Mid-Ground Dust Drifts & Rotating Deep-Space Asteroid Silhouettes
-    if (!RiftSpriteBaker.lowGraphicsMode) {
+    // [Z-2.5] Procedural Mid-Ground Dust Drifts & Rotating Deep-Space Asteroid Silhouettes
+    // Skipped whenever the seamless authored nebula backdrop is active or Low Graphics is enabled.
+    if (shouldRenderProceduralMidGroundPatches(RiftSpriteBaker.lowGraphicsMode, hasAuthoredDeepBg)) {
       for (db in parallaxDustBanks) {
         val pad = db.rx + 42f
         val wrapW = (vw + pad * 2f).coerceAtLeast(1f)

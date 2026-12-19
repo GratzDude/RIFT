@@ -12753,6 +12753,102 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build345_stripProceduralMidGroundPatchesOverAuthoredNebula_andVersionLockstep() {
+    // 1. Dynamic version lockstep & append-only changelog preservation (BUILD #1..#345)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 345",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 345,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #344 badgeLabel must be updated to NEBULA ASPECT FIX",
+      "NEBULA ASPECT FIX",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 344 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..345)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    // 2. Procedural mid-ground dust/asteroid patches must be skipped whenever authored deep nebula is active or Low Graphics is ON
+    assertFalse(
+      "High Graphics with active authored deep nebula must skip procedural mid-ground patches",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = false,
+        hasAuthoredDeepBackdrop = true,
+      ),
+    )
+    assertTrue(
+      "High Graphics with absent authored deep nebula must keep procedural mid-ground fallback active",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = false,
+        hasAuthoredDeepBackdrop = false,
+      ),
+    )
+    assertFalse(
+      "Low Graphics mode must skip heavy mid-ground procedural patches regardless of authored backdrop",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = true,
+        hasAuthoredDeepBackdrop = false,
+      ),
+    )
+    assertFalse(
+      "Low Graphics mode with authored backdrop flag must still skip mid-ground procedural patches",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = true,
+        hasAuthoredDeepBackdrop = true,
+      ),
+    )
+
+    // 3. Safe cached deep nebula lookup, bypassed tiled mid-ground asteroid art, and Low Graphics fallback
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    try {
+      RiftSpriteBaker.initHubAssetContext(context)
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val deepFirst = RiftSpriteBaker.getArenaParallaxDeepBitmap()
+      assertEquals(
+        "Repeated getArenaParallaxDeepBitmap() must return cached reference",
+        deepFirst,
+        RiftSpriteBaker.getArenaParallaxDeepBitmap(),
+      )
+      val deepResId = context.resources.getIdentifier("bg_arena_parallax_deep_3d", "drawable", context.packageName)
+      if (deepResId != 0) {
+        assertNotNull("Present bg_arena_parallax_deep_3d drawable must decode cleanly", deepFirst)
+        if (deepFirst != null) {
+          assertFalse("Decoded deep nebula backdrop must not be recycled", deepFirst.isRecycled)
+          assertTrue("Decoded deep nebula backdrop must have positive dimensions", deepFirst.width > 0 && deepFirst.height > 0)
+        }
+      } else {
+        assertNull("Absent optional deep nebula drawable must fall back cleanly to null", deepFirst)
+      }
+      assertNull(
+        "Tiled mid-ground asteroid bitmap must stay bypassed (null)",
+        RiftSpriteBaker.getArenaAsteroidsMidBitmap(),
+      )
+
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      assertNull("Low Graphics mode must fall back to procedural rendering (deep == null)", RiftSpriteBaker.getArenaParallaxDeepBitmap())
+      assertNull("Low Graphics mode must keep mid-ground asteroid art bypassed (null)", RiftSpriteBaker.getArenaAsteroidsMidBitmap())
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+    }
+  }
 }
 
 
