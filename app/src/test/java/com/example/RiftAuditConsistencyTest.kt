@@ -12354,6 +12354,76 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build339_multiPlaneParallaxDepthField_andSpacetimeWarpRipples() {
+    // 1. Version lockstep & append-only changelog preservation (BUILD #1..#339)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 339",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 339,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #338 badgeLabel must be updated from LATEST RELEASE",
+      "QUASAR HULL & SCALE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 338 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #338", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 338 })
+    assertTrue("Changelog must preserve Build #339", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 339 })
+
+    // 2. drawSpacetimeWarpRipple executes cleanly across progress values 0f, 0.35f, 0.75f, 1.0f
+    //    in High Graphics mode without requiring Low Graphics and without throwing
+    val prevLowGfx = RiftSpriteBaker.lowGraphicsMode
+    val scratchBmp = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      val scratchCanvas = android.graphics.Canvas(scratchBmp)
+      val primaryViolet = android.graphics.Color.rgb(124, 58, 237)
+      val secondaryCyan = android.graphics.Color.rgb(0, 245, 212)
+      val progressSteps = floatArrayOf(0f, 0.35f, 0.75f, 1.0f)
+      for (p in progressSteps) {
+        com.example.engine.RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+          canvas = scratchCanvas,
+          cx = 128f,
+          cy = 128f,
+          baseRadius = 46f,
+          progress = p,
+          primaryColor = primaryViolet,
+          secondaryColor = secondaryCyan,
+          alphaScale = 0.88f,
+        )
+      }
+      // Also verify safe handling of edge progress/alpha values
+      com.example.engine.RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+        canvas = scratchCanvas,
+        cx = 128f,
+        cy = 128f,
+        baseRadius = 0f,
+        progress = 0.25f,
+        primaryColor = primaryViolet,
+        secondaryColor = secondaryCyan,
+        alphaScale = 0f,
+      )
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
+      scratchBmp.recycle()
+    }
+  }
 }
 
 

@@ -56,6 +56,30 @@ private data class CelestialFeature(
   val alpha: Int,
 )
 
+private data class ParallaxDustBank(
+  val x: Float,
+  val y: Float,
+  val rx: Float,
+  val ry: Float,
+  val rotDeg: Float,
+  val parallax: Float,
+  val color: Int,
+  val alpha: Int,
+)
+
+private class ParallaxDeepAsteroid(
+  val x: Float,
+  val y: Float,
+  val radius: Float,
+  val parallax: Float,
+  val baseRotRad: Float,
+  val rotSpeedRadPerSec: Float,
+  val fillColor: Int,
+  val rimColor: Int,
+  val vxNorm: FloatArray,
+  val vyNorm: FloatArray,
+)
+
 private data class UtilityButtonSlot(
   val type: String,
   val title: String,
@@ -175,6 +199,75 @@ class RiftArenaView(
         alpha = 196,
       ),
     )
+
+  // [Z-2.5] Deterministic Zero-GC Multi-Plane Cosmic Dust Drifts (0.22f..0.30f, muted alpha 16..34)
+  private val parallaxDustBanks: List<ParallaxDustBank> = run {
+    val rng = Random(33901)
+    List(14) { i ->
+      val parallax = 0.22f + (i % 5) * 0.02f
+      val color =
+        when (i % 3) {
+          0 -> Color.rgb(30, 27, 75) // muted deep indigo
+          1 -> Color.rgb(22, 36, 56) // muted dark slate-blue
+          else -> Color.rgb(12, 46, 58) // muted deep teal
+        }
+      ParallaxDustBank(
+        x = rng.nextFloat() * 3200f,
+        y = rng.nextFloat() * 3200f,
+        rx = 160f + rng.nextFloat() * 170f,
+        ry = 48f + rng.nextFloat() * 54f,
+        rotDeg = -34f + rng.nextFloat() * 68f,
+        parallax = parallax,
+        color = color,
+        alpha = 16 + (rng.nextInt(19)), // 16..34 inclusive
+      )
+    }
+  }
+
+  // [Z-2.5] Deterministic Zero-GC Deep-Space Parallax Asteroid Silhouettes (0.26f & 0.40f sub-planes)
+  private val parallaxDeepAsteroids: List<ParallaxDeepAsteroid> = run {
+    val rng = Random(33918)
+    List(18) { i ->
+      val isMidPlane = i >= 10
+      val parallax = if (isMidPlane) 0.40f else 0.26f
+      val radius =
+        if (isMidPlane) 26f + rng.nextFloat() * 24f else 13f + rng.nextFloat() * 14f
+      val fillColor =
+        if (isMidPlane) {
+          Color.argb(176, 17, 23, 39) // muted dark-slate obsidian
+        } else {
+          Color.argb(138, 12, 16, 31) // deeper muted indigo-slate
+        }
+      val rimAlpha = if (isMidPlane) 42 else 28 // strictly <= 48
+      val rimColor =
+        if (isMidPlane) {
+          Color.argb(rimAlpha, 118, 146, 188)
+        } else {
+          Color.argb(rimAlpha, 88, 112, 154)
+        }
+      val vxNorm = FloatArray(7)
+      val vyNorm = FloatArray(7)
+      for (v in 0 until 7) {
+        val baseAng = (v * (2f * PI.toFloat() / 7f)) + (rng.nextFloat() - 0.5f) * 0.26f
+        val dist = 0.68f + rng.nextFloat() * 0.34f
+        vxNorm[v] = cos(baseAng) * dist
+        vyNorm[v] = sin(baseAng) * dist
+      }
+      val rotDir = if (i % 2 == 0) 1f else -1f
+      ParallaxDeepAsteroid(
+        x = rng.nextFloat() * 3200f,
+        y = rng.nextFloat() * 3200f,
+        radius = radius,
+        parallax = parallax,
+        baseRotRad = rng.nextFloat() * 2f * PI.toFloat(),
+        rotSpeedRadPerSec = rotDir * (0.045f + rng.nextFloat() * 0.065f),
+        fillColor = fillColor,
+        rimColor = rimColor,
+        vxNorm = vxNorm,
+        vyNorm = vyNorm,
+      )
+    }
+  }
 
   private val arenaStartElapsedNanos: Long = android.os.SystemClock.elapsedRealtimeNanos()
   private var currentMonoTimeSec: Float = 0f
@@ -650,6 +743,24 @@ class RiftArenaView(
     }
   private val cosmeticPath = Path()
   private val cosmeticRect = RectF()
+  private val parallaxDustPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
+  private val parallaxDustRect = RectF()
+  private val parallaxAsteroidFillPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
+  private val parallaxAsteroidRimPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 1.4f
+      strokeCap = Paint.Cap.ROUND
+      strokeJoin = Paint.Join.ROUND
+    }
+  private val parallaxAsteroidPath = Path()
+  private val parallaxAsteroidRimPath = Path()
   private val perimeterGlowPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -1413,6 +1524,70 @@ class RiftArenaView(
       }
     }
 
+    // [Z-2.5] Multi-Plane Parallax Cosmic Dust Drifts & Deep-Space Asteroid Silhouettes (skipped in Low Graphics)
+    if (!RiftSpriteBaker.lowGraphicsMode) {
+      for (db in parallaxDustBanks) {
+        val pad = db.rx + 42f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+        val dx = (((db.x - bgCamX * db.parallax + monoTimeSec * 3.2f) % wrapW + wrapW) % wrapW) - pad
+        val dy = (((db.y - bgCamY * db.parallax) % wrapH + wrapH) % wrapH) - pad
+        if (dx + pad < 0f || dx - pad > vw || dy + pad < 0f || dy - pad > vh) continue
+        parallaxDustPaint.color =
+          Color.argb(db.alpha, Color.red(db.color), Color.green(db.color), Color.blue(db.color))
+        canvas.save()
+        canvas.translate(dx, dy)
+        canvas.rotate(db.rotDeg)
+        parallaxDustRect.set(-db.rx, -db.ry, db.rx, db.ry)
+        canvas.drawOval(parallaxDustRect, parallaxDustPaint)
+        canvas.restore()
+      }
+
+      for (ast in parallaxDeepAsteroids) {
+        val pad = ast.radius + 32f
+        val wrapW = (vw + pad * 2f).coerceAtLeast(1f)
+        val wrapH = (vh + pad * 2f).coerceAtLeast(1f)
+        val ax = (((ast.x - bgCamX * ast.parallax) % wrapW + wrapW) % wrapW) - pad
+        val ay = (((ast.y - bgCamY * ast.parallax) % wrapH + wrapH) % wrapH) - pad
+        if (ax + pad < 0f || ax - pad > vw || ay + pad < 0f || ay - pad > vh) continue
+        val rot = ast.baseRotRad + monoTimeSec * ast.rotSpeedRadPerSec
+        val cosR = cos(rot)
+        val sinR = sin(rot)
+        parallaxAsteroidPath.reset()
+        parallaxAsteroidRimPath.reset()
+        var rimStarted = false
+        for (v in 0 until 7) {
+          val lx = ast.vxNorm[v] * ast.radius
+          val ly = ast.vyNorm[v] * ast.radius
+          val wx = ax + (lx * cosR - ly * sinR)
+          val wy = ay + (lx * sinR + ly * cosR)
+          if (v == 0) {
+            parallaxAsteroidPath.moveTo(wx, wy)
+          } else {
+            parallaxAsteroidPath.lineTo(wx, wy)
+          }
+          // Subtle top-left directional rim highlight edge (keeps depth reading clearly beneath foreground ships)
+          val rxDir = wx - ax
+          val ryDir = wy - ay
+          if (rxDir + ryDir <= ast.radius * 0.14f) {
+            if (!rimStarted) {
+              parallaxAsteroidRimPath.moveTo(wx, wy)
+              rimStarted = true
+            } else {
+              parallaxAsteroidRimPath.lineTo(wx, wy)
+            }
+          } else {
+            rimStarted = false
+          }
+        }
+        parallaxAsteroidPath.close()
+        parallaxAsteroidFillPaint.color = ast.fillColor
+        canvas.drawPath(parallaxAsteroidPath, parallaxAsteroidFillPaint)
+        parallaxAsteroidRimPaint.color = ast.rimColor
+        canvas.drawPath(parallaxAsteroidRimPath, parallaxAsteroidRimPaint)
+      }
+    }
+
     // 1v1 Bioluminescent Stardust Motes (pinpoint stars only — zero concentric coordinate rings)
     if (abyssalBlend > 0.01f) {
       for (spIdx in 0 until 22) {
@@ -1921,6 +2096,26 @@ class RiftArenaView(
             }
           }
         }
+      }
+
+      val riftAge = anom.maxLife - anom.life
+      if (anom.lastIngressTimer > 0.01f || riftAge in 0f..0.85f) {
+        val rippleProgress =
+          if (riftAge in 0f..0.85f) {
+            (riftAge / 0.85f).coerceIn(0f, 1f)
+          } else {
+            (1f - (anom.lastIngressTimer / 0.62f)).coerceIn(0f, 1f)
+          }
+        RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+          canvas = canvas,
+          cx = anom.x,
+          cy = anom.y,
+          baseRadius = effRimR * 0.82f,
+          progress = rippleProgress,
+          primaryColor = ingOuter,
+          secondaryColor = ingMid,
+          alphaScale = 0.65f * fadeAlpha,
+        )
       }
 
       if (anom.lastIngressTimer > 0.01f) {
@@ -8389,8 +8584,41 @@ class RiftArenaView(
     val fade = (1f - p).coerceIn(0f, 1f)
     if (fade <= 0.01f) return
     val spinDeg = p * 220f
+    val clampedStyle = style.coerceIn(0, 3)
 
-    when (style.coerceIn(0, 3)) {
+    // Base space-time warp ripple beneath all warp signature styles (smooth, non-strobing)
+    val ripplePrimary: Int
+    val rippleSecondary: Int
+    when (clampedStyle) {
+      1 -> {
+        ripplePrimary = Color.rgb(217, 119, 6)
+        rippleSecondary = Color.rgb(250, 204, 21)
+      }
+      2 -> {
+        ripplePrimary = Color.rgb(147, 51, 234)
+        rippleSecondary = Color.rgb(240, 171, 252)
+      }
+      3 -> {
+        ripplePrimary = Color.rgb(220, 38, 38)
+        rippleSecondary = Color.rgb(251, 113, 133)
+      }
+      else -> {
+        ripplePrimary = Color.rgb(124, 58, 237) // deep violet #7C3AED
+        rippleSecondary = Color.rgb(0, 245, 212) // electric cyan #00F5D4
+      }
+    }
+    RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+      canvas = canvas,
+      cx = cx,
+      cy = cy,
+      baseRadius = baseRadius,
+      progress = p,
+      primaryColor = ripplePrimary,
+      secondaryColor = rippleSecondary,
+      alphaScale = 0.88f,
+    )
+
+    when (clampedStyle) {
       1 -> {
         val rOut = baseRadius * (1.75f - 0.55f * p)
         val rIn = baseRadius * (0.72f + 0.52f * p)

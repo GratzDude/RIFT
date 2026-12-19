@@ -176,6 +176,20 @@ object RiftPlayfieldEntityRenderer {
       strokeWidth = 5.5f
     }
 
+  private val warpRippleFillPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
+
+  private val warpRippleStrokePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+      strokeJoin = Paint.Join.ROUND
+    }
+
+  private val warpRippleRect = RectF()
+
   private val stasisShaderPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.FILL
@@ -2204,6 +2218,90 @@ object RiftPlayfieldEntityRenderer {
     @Suppress("UNUSED_PARAMETER") alphaScale: Float = 1f,
   ) {
     // Extra flowing wings intentionally removed for all skins including skinStyle == 1.
+  }
+
+  /**
+   * Renders a smooth, seizure-safe, zero-allocation space-time warp-in ripple with a radial
+   * dark-indigo portal pocket bloom (`p in 0f..0.65f`), expanding primary wave ring (`0.45x..2.45x`),
+   * offset secondary chromatic refraction ring (`0.88x`), and 3 slowly rotating lensing arcs.
+   */
+  fun drawSpacetimeWarpRipple(
+    canvas: Canvas,
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    progress: Float,
+    primaryColor: Int,
+    secondaryColor: Int,
+    alphaScale: Float = 1f,
+  ) {
+    if (baseRadius <= 1f || alphaScale <= 0.01f) return
+    val p = progress.coerceIn(0f, 1f)
+    val inv = 1f - p
+    val alphaEnv = (inv * alphaScale).coerceIn(0f, 1f)
+    if (alphaEnv <= 0.01f) return
+    val easeOut = 1f - inv * inv
+
+    // 1. Portal Pocket Bloom (smooth dark-indigo/violet opening & closing over p in 0f..0.65f, zero white flash)
+    if (p <= 0.65f) {
+      val openT = (p / 0.14f).coerceIn(0f, 1f)
+      val openSmooth = openT * openT * (3f - 2f * openT)
+      val closeT = (1f - (p / 0.65f)).coerceIn(0f, 1f)
+      val pocketEnv = (openSmooth * closeT * closeT * alphaScale).coerceIn(0f, 1f)
+      if (pocketEnv > 0.01f) {
+        val pocketR = baseRadius * (0.34f + 0.62f * (1f - closeT * 0.42f))
+        warpRippleFillPaint.color = Color.argb((122f * pocketEnv).roundToInt().coerceIn(0, 140), 14, 10, 38)
+        canvas.drawCircle(cx, cy, pocketR, warpRippleFillPaint)
+
+        warpRippleFillPaint.color = Color.argb((46f * pocketEnv).roundToInt().coerceIn(0, 68), 67, 24, 138)
+        canvas.drawCircle(cx, cy, pocketR * 0.72f, warpRippleFillPaint)
+
+        warpRippleStrokePaint.strokeWidth = (baseRadius * 0.055f * closeT + 1.1f).coerceIn(1.1f, 3.8f)
+        warpRippleStrokePaint.color =
+          Color.argb(
+            (108f * pocketEnv).roundToInt().coerceIn(0, 132),
+            Color.red(primaryColor),
+            Color.green(primaryColor),
+            Color.blue(primaryColor),
+          )
+        canvas.drawCircle(cx, cy, pocketR * 0.96f, warpRippleStrokePaint)
+      }
+    }
+
+    // 2. Expanding Space-Time Shockwave & Chromatic Refraction Rim (0.45x -> 2.45x)
+    val waveR = baseRadius * (0.45f + 2.00f * easeOut)
+    warpRippleStrokePaint.strokeWidth = (baseRadius * 0.095f * inv + 1.3f).coerceIn(1.3f, 6.0f)
+    warpRippleStrokePaint.color =
+      Color.argb(
+        (172f * alphaEnv).roundToInt().coerceIn(0, 205),
+        Color.red(primaryColor),
+        Color.green(primaryColor),
+        Color.blue(primaryColor),
+      )
+    canvas.drawCircle(cx, cy, waveR, warpRippleStrokePaint)
+
+    val refractR = waveR * 0.88f
+    warpRippleStrokePaint.strokeWidth = (baseRadius * 0.052f * inv + 0.9f).coerceIn(0.9f, 3.4f)
+    warpRippleStrokePaint.color =
+      Color.argb(
+        (148f * alphaEnv).roundToInt().coerceIn(0, 180),
+        Color.red(secondaryColor),
+        Color.green(secondaryColor),
+        Color.blue(secondaryColor),
+      )
+    canvas.drawCircle(cx, cy, refractR, warpRippleStrokePaint)
+
+    // 3. Three calm curved lensing arcs rotating slowly around the outer wave rim
+    val lensR = waveR * 1.06f
+    warpRippleRect.set(cx - lensR, cy - lensR, cx + lensR, cy + lensR)
+    val baseRotDeg = p * 84f
+    warpRippleStrokePaint.strokeWidth = (baseRadius * 0.044f * inv + 0.9f).coerceIn(0.9f, 3.0f)
+    val arcAlpha = (128f * alphaEnv).roundToInt().coerceIn(0, 160)
+    for (i in 0 until 3) {
+      val col = if (i % 2 == 0) secondaryColor else primaryColor
+      warpRippleStrokePaint.color = Color.argb(arcAlpha, Color.red(col), Color.green(col), Color.blue(col))
+      canvas.drawArc(warpRippleRect, baseRotDeg + i * 120f, 48f, false, warpRippleStrokePaint)
+    }
   }
 }
 

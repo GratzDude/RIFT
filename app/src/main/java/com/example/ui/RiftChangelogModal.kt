@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 338
+const val CURRENT_RIFT_BUILD_VERSION = 339
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 339,
+      versionTag = "v1.0.339 // BUILD #339",
+      releaseDate = "Dec 18, 2026",
+      headline = "Multi-Plane Parallax Depth Field & Space-Time Warp-In Ripples",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Multi-Plane Deep-Space Parallax Field: Added a muted mid-ground depth plane behind stars and far beneath foreground ships featuring 14 slow-drifting cosmic dust banks and 18 rotating 7-sided deep-space asteroid silhouettes with subtle top-left rim highlights, all pre-allocated with zero per-frame garbage and cleanly skipped in Low Graphics mode.",
+          "Space-Time Warp-In Ripples & Portal Lensing Rims: Added a smooth, non-strobing space-time warp ripple helper featuring a radial dark-indigo portal pocket bloom, expanding shockwave and chromatic refraction rims, and three rotating lensing arcs layered beneath all ship warp-in animations and active Playfield Rift arrivals and transits.",
+          "Preserved Parity & Build #339 Regression Suite: Maintained the 8-ship roster with 100-point parity and identical center-based combat hitboxes, Quasar's Build #338 full-hull centering and Pulsar-matched playfield scale, multi-tone armor-only skins, and added Build #339 unit tests verifying version lockstep and ripple rendering across progress states.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 338,
       versionTag = "v1.0.338 // BUILD #338",
       releaseDate = "Dec 16, 2026",
       headline = "Quasar Full-Hull Centering, Exact Pulsar Scale & Aligned Playfield Core",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "QUASAR HULL & SCALE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
