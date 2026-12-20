@@ -352,6 +352,11 @@ class RiftViewportSmokeTest {
       HUB_MAIN_CORE_TAGS +
         listOf(
           "hub_bottom_utility_dock",
+          "hub_bottom_panel_frame_img",
+          "hub_shard_store_icon",
+          "hub_account_kd_icon",
+          "hub_ship_kd_icon",
+          "hub_helm_systems_icon",
           "hub_charged_ship_live_canvas",
           "hub_overwatch_portal_ring",
           "hub_comms_unread_pill",
@@ -360,7 +365,17 @@ class RiftViewportSmokeTest {
     )
     assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
 
-    // Verify the 5 taller cutout bottom dock buttons sit in one horizontal row, are >= 55.5dp tall (>= 48dp) & >= 48dp wide, and never overlap
+    // Verify the full-width #2 5-bay bottom cockpit dock frame spans full width, and all 5 slots sit in one horizontal row,
+    // are >= 55.5dp tall (>= 48dp), wider than tall (wDp > hDp), and never overlap
+    val dockContainerNode =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dockFrameNode =
+      composeTestRule.onAllNodesWithTag("hub_bottom_panel_frame_img", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dockDens = dockContainerNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "5-bay bottom cockpit panel frame must span full dock width (frame=${dockFrameNode.size.width}, dock=${dockContainerNode.size.width})",
+      abs(dockFrameNode.size.width - dockContainerNode.size.width) <= 4f * dockDens,
+    )
     val dockButtonYCenters = mutableListOf<Float>()
     HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
       val node = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -369,6 +384,7 @@ class RiftViewportSmokeTest {
       val wDp = node.size.width / dens
       assertTrue("Bottom dock button '$dockTag' height must be >= 55.5dp (was ${hDp}dp)", hDp >= 55.5f)
       assertTrue("Bottom dock button '$dockTag' width must be >= 48dp (was ${wDp}dp)", wDp >= 47.5f)
+      assertTrue("Bottom dock button '$dockTag' must be wider than tall (${wDp}dp x ${hDp}dp)", wDp > hDp)
       dockButtonYCenters.add(node.positionInRoot.y + node.size.height * 0.5f)
     }
     val dockRowSpreadPx = (dockButtonYCenters.maxOrNull() ?: 0f) - (dockButtonYCenters.minOrNull() ?: 0f)
@@ -461,10 +477,19 @@ class RiftViewportSmokeTest {
     assertTrue("Enlarged top-center RIFT HUB plate height must be >= 52dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 52f)
     assertTrue("Enlarged top-center RIFT HUB plate width must be >= 308dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 308f)
     val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
-    assertTrue(
-      "Authored top RIFT HUB plate drawable must resolve in res/drawable-nodpi",
-      appCtx.resources.getIdentifier("ic_hub_top_rift_hub_plate_3d", "drawable", appCtx.packageName) != 0,
-    )
+    listOf(
+      "ic_hub_top_rift_hub_plate_3d",
+      "ic_hub_rift_shard_3d",
+      "ic_hub_account_kd_crest_3d",
+      "ic_hub_ship_kd_crest_3d",
+      "ic_hub_helm_systems_3d",
+      "ic_hub_cockpit_bottom_panel_3d",
+    ).forEach { drawableName ->
+      assertTrue(
+        "Authored Hub drawable '$drawableName' must resolve in res/drawable-nodpi",
+        appCtx.resources.getIdentifier(drawableName, "drawable", appCtx.packageName) != 0,
+      )
+    }
     // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
     val liveHeaderTitleNodes =
       composeTestRule.onAllNodesWithTag("hub_top_header_title_text", useUnmergedTree = true).fetchSemanticsNodes()
@@ -548,8 +573,10 @@ class RiftViewportSmokeTest {
       topAccountResNodes.first().config[SemanticsProperties.Text].any { it.text.contains("320") },
     )
     assertTrue(
-      "Top bar account K/D must display canonical 'K/D' format",
-      topAccountKdNodes.first().config[SemanticsProperties.Text].any { it.text.startsWith("K/D ") && it.text.contains("/") },
+      "Top bar account K/D must display numeric kills/deaths without raw 'K/D' text (replaced by crest badge)",
+      topAccountKdNodes.first().config[SemanticsProperties.Text].any {
+        !it.text.contains("K/D", ignoreCase = true) && it.text.contains("/")
+      },
     )
 
     // Verify ENTER RIFT sits cleanly inside the bottom ring scoop, ACTIVE RIFTS line is removed, and telemetry sits directly beneath ENTER RIFT
@@ -660,8 +687,10 @@ class RiftViewportSmokeTest {
       shipResTextNode.config[SemanticsProperties.Text].any { it.text.isNotBlank() },
     )
     assertTrue(
-      "Left-stage lifetime ship K/D must display canonical 'K/D' format",
-      shipKdTextNode.config[SemanticsProperties.Text].any { it.text.startsWith("K/D ") && it.text.contains("/") },
+      "Left-stage lifetime ship K/D must display numeric kills/deaths without raw 'K/D' text (replaced by chevron crest badge)",
+      shipKdTextNode.config[SemanticsProperties.Text].any {
+        !it.text.contains("K/D", ignoreCase = true) && it.text.contains("/")
+      },
     )
     assertTrue(
       "Ship Resonance & K/D telemetry must sit directly beneath ship name and above ship visual",
@@ -1224,8 +1253,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 361 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 361,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 362 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 362,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1248,8 +1277,8 @@ class RiftViewportSmokeTest {
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
       assertTrue(
-        "Prior Build #360 entry must be demoted from LATEST RELEASE",
-        RIFT_FULL_CHANGELOG.first { it.buildNumber == 360 }.badgeLabel != "LATEST RELEASE",
+        "Prior Build #361 entry must be demoted from LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first { it.buildNumber == 361 }.badgeLabel != "LATEST RELEASE",
       )
       assertTrue(
         "Historical Build #1 entry must remain preserved in cumulative changelog",

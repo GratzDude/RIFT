@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 361
+const val CURRENT_RIFT_BUILD_VERSION = 362
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 362,
+      versionTag = "v1.0.362 // BUILD #362",
+      releaseDate = "Dec 20, 2026",
+      headline = "New Rift Hub 3D Badges, Pilot Helmet Icon & 5-Bay Cockpit Bottom Dock Frame",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Armored 3D Hub Badges & Pilot Helmet: Wired the bright armored Rift Shard icon into Shard Store, the crossed-blades account crest beside the top-bar account K/D ratio (removing raw K/D text), the double-chevron hull crest beside per-ship lifetime K/D beneath the ship name (removing raw K/D text), and the pilot helmet badge into Helm Systems with automatic Low Graphics procedural fallbacks.",
+          "Full-Width 5-Bay Cockpit Bottom Dock Frame: Wired the machined 5-bay armored cockpit panel behind Resonance, Squadron, Syndicates, Subspace Comms, and Practice / Guide with each wider-than-tall clickable bay aligned cleanly inside its recessed dark glass window, centered live Compose labels, an inset unread comms badge, and seamless procedural fallback in Low Graphics mode.",
+          "Viewport & Build #362 Verification: Verified all 5 bottom dock bays, top-bar badges, left-stage hull preview, and right-stage Overwatch ring stay unclipped, non-overlapping, and >= 48dp across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 361,
       versionTag = "v1.0.361 // BUILD #361",
       releaseDate = "Dec 20, 2026",
       headline = "Rift Hub Left-Stage Symmetry, Top Account Telemetry & Clean Hull Labels",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "LEFT-STAGE SYMMETRY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

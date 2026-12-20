@@ -113,6 +113,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -4775,7 +4776,7 @@ private fun OrbitalHubSpatialStage(
           maxOf(engine?.allTimeKills ?: 0L, localPrefs.getAllTimeKills(careerUid)).coerceAtLeast(0L)
         val accountDeaths =
           maxOf(engine?.allTimeDeaths ?: 0L, localPrefs.getAllTimeDeaths(careerUid)).coerceAtLeast(0L)
-        val accountKdText = "K/D $accountKills/$accountDeaths"
+        val accountKdText = "$accountKills/$accountDeaths"
         val chargedShipResonance = resolveLocalShipResonance(hangarIndicatedShipId).coerceAtLeast(0)
         val chargedShipResonanceText =
           remember(chargedShipResonance) { String.format(Locale.US, "%,d", chargedShipResonance) }
@@ -4791,7 +4792,7 @@ private fun OrbitalHubSpatialStage(
               localPrefs.getShipDeaths(hangarIndicatedShipId, careerUid),
             )
             .coerceAtLeast(0)
-        val chargedShipKdText = "K/D $chargedShipKills/$chargedShipDeaths"
+        val chargedShipKdText = "$chargedShipKills/$chargedShipDeaths"
 
         Column(
           modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 0.dp),
@@ -7432,7 +7433,8 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
-      // Compact Live Total Resonance + Account-Wide K/D Telemetry Pod (>= 48dp touch target)
+      // Compact Live Total Resonance + Account-Wide K/D Telemetry Pod (>= 48dp touch target, icon replaces raw K/D text)
+      val accountKdCrestResId = rememberHubChromeDrawableResId("ic_hub_account_kd_crest_3d")
       Column(
         modifier =
           Modifier.fillMaxHeight()
@@ -7467,20 +7469,38 @@ private fun TwinStageTopHeaderBar(
             modifier = Modifier.testTag("nexus_top_account_resonance_text"),
           )
         }
-        Text(
-          text = accountKdText,
-          color = Color(0xFF00F5D4),
-          fontSize = 7.8.sp,
-          fontWeight = FontWeight.Bold,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          modifier = Modifier.testTag("nexus_top_account_kd_text"),
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (accountKdCrestResId != 0) {
+            Image(
+              painter = painterResource(id = accountKdCrestResId),
+              contentDescription = "Account combat tally crest",
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.size(13.dp).testTag("hub_account_kd_icon"),
+            )
+          } else {
+            HubAccountKdFallbackGlyph(
+              modifier = Modifier.size(12.dp).testTag("hub_account_kd_icon"),
+            )
+          }
+          Text(
+            text = accountKdText,
+            color = Color(0xFF00F5D4),
+            fontSize = 8.2.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier.testTag("nexus_top_account_kd_text"),
+          )
+        }
       }
 
+      val riftShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
       Row(
         modifier =
           Modifier.fillMaxHeight()
@@ -7496,7 +7516,18 @@ private fun TwinStageTopHeaderBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        RiftShardGemIcon(sizeDp = 15.dp)
+        if (riftShardIconResId != 0) {
+          Image(
+            painter = painterResource(id = riftShardIconResId),
+            contentDescription = "Rift Shard crystal",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(21.dp).testTag("hub_shard_store_icon"),
+          )
+        } else {
+          Box(modifier = Modifier.testTag("hub_shard_store_icon")) {
+            RiftShardGemIcon(sizeDp = 15.dp)
+          }
+        }
         Column(
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.Start,
@@ -7777,6 +7808,7 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
+      val helmSystemsIconResId = rememberHubChromeDrawableResId("ic_hub_helm_systems_3d")
       Row(
         modifier =
           Modifier.fillMaxHeight()
@@ -7792,7 +7824,19 @@ private fun TwinStageTopHeaderBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
       ) {
-        HubHelmGearGlyph(modifier = Modifier.size(18.dp), tint = Color(0xFF38BDF8))
+        if (helmSystemsIconResId != 0) {
+          Image(
+            painter = painterResource(id = helmSystemsIconResId),
+            contentDescription = "Helm Systems pilot helmet",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(25.dp).testTag("hub_helm_systems_icon"),
+          )
+        } else {
+          HubHelmGearGlyph(
+            modifier = Modifier.size(18.dp).testTag("hub_helm_systems_icon"),
+            tint = Color(0xFF38BDF8),
+          )
+        }
         Column(
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.Start,
@@ -8011,18 +8055,36 @@ private fun TwinStageChargedShipShowcaseCard(
         softWrap = false,
         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
       )
-      Text(
-        text = shipKdText,
-        color = Color(0xFF00F5D4),
-        fontSize = 10.0.sp,
-        fontWeight = FontWeight.ExtraBold,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        modifier = Modifier.testTag("hub_charged_ship_kd_text"),
-      )
+      val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        if (shipKdCrestResId != 0) {
+          Image(
+            painter = painterResource(id = shipKdCrestResId),
+            contentDescription = "Ship combat tally crest",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(14.dp).testTag("hub_ship_kd_icon"),
+          )
+        } else {
+          HubShipKdFallbackGlyph(
+            modifier = Modifier.size(13.dp).testTag("hub_ship_kd_icon"),
+          )
+        }
+        Text(
+          text = shipKdText,
+          color = Color(0xFF00F5D4),
+          fontSize = 10.0.sp,
+          fontWeight = FontWeight.ExtraBold,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          modifier = Modifier.testTag("hub_charged_ship_kd_text"),
+        )
+      }
     }
 
     // Upscaled Live Charged Ship floating directly in open space (zero Hangar pad or card backdrop)
@@ -8053,6 +8115,75 @@ private fun rememberHubChromeDrawableResId(drawableName: String): Int {
 }
 
 @Composable
+private fun HubAccountKdFallbackGlyph(modifier: Modifier = Modifier) {
+  Box(
+    modifier =
+      modifier.drawWithCache {
+        val w = size.width
+        val h = size.height
+        val strokePx = 1.4.dp.toPx()
+        val rimStroke = Stroke(width = 1.0.dp.toPx())
+        val hexPath =
+          Path().apply {
+            moveTo(w * 0.50f, h * 0.04f)
+            lineTo(w * 0.94f, h * 0.28f)
+            lineTo(w * 0.94f, h * 0.72f)
+            lineTo(w * 0.50f, h * 0.96f)
+            lineTo(w * 0.06f, h * 0.72f)
+            lineTo(w * 0.06f, h * 0.28f)
+            close()
+          }
+        onDrawBehind {
+          drawPath(path = hexPath, color = Color(0xFF0A1624))
+          drawPath(path = hexPath, color = Color(0xFFFFD700), style = rimStroke)
+          drawLine(
+            color = Color(0xFF38BDF8),
+            start = Offset(w * 0.28f, h * 0.72f),
+            end = Offset(w * 0.72f, h * 0.28f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+          )
+          drawLine(
+            color = Color(0xFF00F5D4),
+            start = Offset(w * 0.28f, h * 0.28f),
+            end = Offset(w * 0.72f, h * 0.72f),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+          )
+        }
+      }
+  )
+}
+
+@Composable
+private fun HubShipKdFallbackGlyph(modifier: Modifier = Modifier) {
+  Box(
+    modifier =
+      modifier.drawWithCache {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Miter)
+        val topChev =
+          Path().apply {
+            moveTo(w * 0.14f, h * 0.20f)
+            lineTo(w * 0.50f, h * 0.52f)
+            lineTo(w * 0.86f, h * 0.20f)
+          }
+        val botChev =
+          Path().apply {
+            moveTo(w * 0.14f, h * 0.52f)
+            lineTo(w * 0.50f, h * 0.84f)
+            lineTo(w * 0.86f, h * 0.52f)
+          }
+        onDrawBehind {
+          drawPath(path = topChev, color = Color(0xFF38BDF8), style = stroke)
+          drawPath(path = botChev, color = Color(0xFFFACC15), style = stroke)
+        }
+      }
+  )
+}
+
+@Composable
 private fun HubBottomDockButton(
   modifier: Modifier = Modifier,
   title: String,
@@ -8063,126 +8194,167 @@ private fun HubBottomDockButton(
   statusDotColor: Color? = null,
   showSubtitleResonanceIcon: Boolean = false,
   unreadBadgeCount: Int = 0,
+  useAuthoredPanelBackdrop: Boolean = false,
   testTag: String,
   onClick: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 5f) }
-  val slotCutoutShape = remember { CutCornerShape(topStart = 11.dp, topEnd = 11.dp, bottomStart = 7.dp, bottomEnd = 7.dp) }
+  val slotCutoutShape = remember { CutCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 7.dp, bottomEnd = 7.dp) }
   val unreadPillShape = remember { RoundedCornerShape(999.dp) }
 
   Box(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
-        .heightIn(min = 56.dp)
+        .heightIn(min = 52.dp)
         .clip(slotCutoutShape)
-        .drawWithCache {
-          val w = size.width
-          val h = size.height
-          val topChamfer = 11.dp.toPx().coerceAtMost(h * 0.34f)
-          val botChamfer = 7.dp.toPx().coerceAtMost(h * 0.24f)
-          val inset = 2.5.dp.toPx()
-          val outerPath =
-            Path().apply {
-              moveTo(topChamfer, 0f)
-              lineTo(w - topChamfer, 0f)
-              lineTo(w, topChamfer)
-              lineTo(w, h - botChamfer)
-              lineTo(w - botChamfer, h)
-              lineTo(botChamfer, h)
-              lineTo(0f, h - botChamfer)
-              lineTo(0f, topChamfer)
-              close()
+        .then(
+          if (useAuthoredPanelBackdrop) {
+            Modifier.drawWithCache {
+              val w = size.width
+              val h = size.height
+              val bottomGlowBrush =
+                Brush.horizontalGradient(
+                  listOf(
+                    Color.Transparent,
+                    accent.copy(alpha = if (isHighlighted) 0.90f else 0.42f),
+                    Color.Transparent,
+                  ),
+                  startX = w * 0.18f,
+                  endX = w * 0.82f,
+                )
+              val accentBarStrokePx = 1.8.dp.toPx()
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                if (isHighlighted) {
+                  drawRect(color = accent.copy(alpha = 0.09f))
+                }
+                drawLine(
+                  brush = bottomGlowBrush,
+                  start = Offset(w * 0.20f, h - 3.dp.toPx()),
+                  end = Offset(w * 0.80f, h - 3.dp.toPx()),
+                  strokeWidth = accentBarStrokePx,
+                  cap = StrokeCap.Round,
+                )
+              }
             }
-          val innerPath =
-            Path().apply {
-              moveTo(topChamfer + inset * 0.6f, inset)
-              lineTo(w - topChamfer - inset * 0.6f, inset)
-              lineTo(w - inset, topChamfer + inset * 0.6f)
-              lineTo(w - inset, h - botChamfer - inset * 0.6f)
-              lineTo(w - botChamfer - inset * 0.6f, h - inset)
-              lineTo(botChamfer + inset * 0.6f, h - inset)
-              lineTo(inset, h - botChamfer - inset * 0.6f)
-              lineTo(inset, topChamfer + inset * 0.6f)
-              close()
+          } else {
+            Modifier.drawWithCache {
+              val w = size.width
+              val h = size.height
+              val topChamfer = 10.dp.toPx().coerceAtMost(h * 0.34f)
+              val botChamfer = 7.dp.toPx().coerceAtMost(h * 0.24f)
+              val inset = 2.5.dp.toPx()
+              val outerPath =
+                Path().apply {
+                  moveTo(topChamfer, 0f)
+                  lineTo(w - topChamfer, 0f)
+                  lineTo(w, topChamfer)
+                  lineTo(w, h - botChamfer)
+                  lineTo(w - botChamfer, h)
+                  lineTo(botChamfer, h)
+                  lineTo(0f, h - botChamfer)
+                  lineTo(0f, topChamfer)
+                  close()
+                }
+              val innerPath =
+                Path().apply {
+                  moveTo(topChamfer + inset * 0.6f, inset)
+                  lineTo(w - topChamfer - inset * 0.6f, inset)
+                  lineTo(w - inset, topChamfer + inset * 0.6f)
+                  lineTo(w - inset, h - botChamfer - inset * 0.6f)
+                  lineTo(w - botChamfer - inset * 0.6f, h - inset)
+                  lineTo(botChamfer + inset * 0.6f, h - inset)
+                  lineTo(inset, h - botChamfer - inset * 0.6f)
+                  lineTo(inset, topChamfer + inset * 0.6f)
+                  close()
+                }
+              val armorFillBrush =
+                Brush.verticalGradient(
+                  if (isHighlighted) {
+                    listOf(Color(0xE6152942), Color(0xEE0B182B), Color(0xF5050C17))
+                  } else {
+                    listOf(Color(0xE0101D30), Color(0xEA081220), Color(0xF2040912))
+                  },
+                )
+              val outerBorderBrush =
+                Brush.verticalGradient(
+                  listOf(
+                    accent.copy(alpha = if (isHighlighted) 0.92f else 0.56f),
+                    Color(0xFF475569).copy(alpha = 0.62f),
+                    accent.copy(alpha = if (isHighlighted) 0.80f else 0.44f),
+                  ),
+                )
+              val bottomGlowBrush =
+                Brush.horizontalGradient(
+                  listOf(
+                    Color.Transparent,
+                    accent.copy(alpha = if (isHighlighted) 0.95f else 0.65f),
+                    Color.Transparent,
+                  ),
+                  startX = w * 0.16f,
+                  endX = w * 0.84f,
+                )
+              val outerStroke = Stroke(width = if (isHighlighted) 1.5.dp.toPx() else 1.15.dp.toPx())
+              val innerStroke = Stroke(width = 0.9.dp.toPx())
+              val accentBarStrokePx = 2.0.dp.toPx()
+              val topRimStrokePx = 1.0.dp.toPx()
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                drawPath(path = outerPath, brush = armorFillBrush)
+                drawPath(path = innerPath, color = Color(0x2E94A3B8), style = innerStroke)
+                drawPath(path = outerPath, brush = outerBorderBrush, style = outerStroke)
+                drawLine(
+                  color = Color(0x40E2E8F0),
+                  start = Offset(topChamfer + inset, inset * 0.8f),
+                  end = Offset(w - topChamfer - inset, inset * 0.8f),
+                  strokeWidth = topRimStrokePx,
+                  cap = StrokeCap.Round,
+                )
+                drawLine(
+                  brush = bottomGlowBrush,
+                  start = Offset(w * 0.18f, h - 1.8.dp.toPx()),
+                  end = Offset(w * 0.82f, h - 1.8.dp.toPx()),
+                  strokeWidth = accentBarStrokePx,
+                  cap = StrokeCap.Round,
+                )
+              }
             }
-          val armorFillBrush =
-            Brush.verticalGradient(
-              if (isHighlighted) {
-                listOf(Color(0xE6152942), Color(0xEE0B182B), Color(0xF5050C17))
-              } else {
-                listOf(Color(0xE0101D30), Color(0xEA081220), Color(0xF2040912))
-              },
-            )
-          val outerBorderBrush =
-            Brush.verticalGradient(
-              listOf(
-                accent.copy(alpha = if (isHighlighted) 0.92f else 0.56f),
-                Color(0xFF475569).copy(alpha = 0.62f),
-                accent.copy(alpha = if (isHighlighted) 0.80f else 0.44f),
-              ),
-            )
-          val bottomGlowBrush =
-            Brush.horizontalGradient(
-              listOf(
-                Color.Transparent,
-                accent.copy(alpha = if (isHighlighted) 0.95f else 0.65f),
-                Color.Transparent,
-              ),
-              startX = w * 0.16f,
-              endX = w * 0.84f,
-            )
-          val outerStroke = Stroke(width = if (isHighlighted) 1.5.dp.toPx() else 1.15.dp.toPx())
-          val innerStroke = Stroke(width = 0.9.dp.toPx())
-          val accentBarStrokePx = 2.0.dp.toPx()
-          val topRimStrokePx = 1.0.dp.toPx()
-          onDrawBehind {
-            if (w <= 8f || h <= 8f) return@onDrawBehind
-            drawPath(path = outerPath, brush = armorFillBrush)
-            drawPath(path = innerPath, color = Color(0x2E94A3B8), style = innerStroke)
-            drawPath(path = outerPath, brush = outerBorderBrush, style = outerStroke)
-            drawLine(
-              color = Color(0x40E2E8F0),
-              start = Offset(topChamfer + inset, inset * 0.8f),
-              end = Offset(w - topChamfer - inset, inset * 0.8f),
-              strokeWidth = topRimStrokePx,
-              cap = StrokeCap.Round,
-            )
-            drawLine(
-              brush = bottomGlowBrush,
-              start = Offset(w * 0.18f, h - 1.8.dp.toPx()),
-              end = Offset(w * 0.82f, h - 1.8.dp.toPx()),
-              strokeWidth = accentBarStrokePx,
-              cap = StrokeCap.Round,
-            )
           }
-        }
+        )
         .clickable { onClick() }
         .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
     Row(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(
+            horizontal = if (useAuthoredPanelBackdrop) 7.dp else 10.dp,
+            vertical = 6.dp,
+          ),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-      if (emblemKey != null) {
-        Brawl3dMenuEmblem(iconKey = emblemKey, sizeDp = 22.dp)
-      } else {
-        Box(
-          modifier =
-            Modifier.size(21.dp)
-              .clip(CircleShape)
-              .background(accent.copy(alpha = 0.15f))
-              .border(1.dp, accent.copy(alpha = 0.70f), CircleShape),
-          contentAlignment = Alignment.Center,
-        ) {
+      if (!useAuthoredPanelBackdrop) {
+        if (emblemKey != null) {
+          Brawl3dMenuEmblem(iconKey = emblemKey, sizeDp = 22.dp)
+        } else {
           Box(
             modifier =
-              Modifier.size(6.5.dp)
+              Modifier.size(21.dp)
                 .clip(CircleShape)
-                .background(statusDotColor ?: accent)
-          )
+                .background(accent.copy(alpha = 0.15f))
+                .border(1.dp, accent.copy(alpha = 0.70f), CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier =
+                Modifier.size(6.5.dp)
+                  .clip(CircleShape)
+                  .background(statusDotColor ?: accent)
+            )
+          }
         }
       }
 
@@ -8194,10 +8366,10 @@ private fun HubBottomDockButton(
         Text(
           text = title,
           color = Color.White,
-          fontSize = 9.4.sp,
+          fontSize = if (useAuthoredPanelBackdrop) 9.2.sp else 9.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.35.sp,
+          letterSpacing = 0.30.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
@@ -8215,7 +8387,7 @@ private fun HubBottomDockButton(
           Text(
             text = subtitle,
             color = accent,
-            fontSize = 7.9.sp,
+            fontSize = 7.8.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -8232,7 +8404,10 @@ private fun HubBottomDockButton(
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
-            .padding(top = 5.dp, end = 12.dp)
+            .padding(
+              top = if (useAuthoredPanelBackdrop) 6.dp else 5.dp,
+              end = if (useAuthoredPanelBackdrop) 9.dp else 12.dp,
+            )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
             .padding(horizontal = 5.dp, vertical = 1.dp)
@@ -8274,67 +8449,106 @@ private fun HubFiveButtonBottomDock(
   onOpenComms: () -> Unit,
   onOpenPracticeGuide: () -> Unit,
 ) {
-  Row(
+  val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
+  val hasAuthoredPanel = bottomPanelResId != 0
+
+  BoxWithConstraints(
     modifier =
       Modifier.fillMaxWidth()
-        .height(60.dp)
-        .padding(top = 2.dp, bottom = 2.dp)
+        .height(64.dp)
         .testTag("hub_bottom_utility_dock"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "RESONANCE",
-      subtitle = resonanceSubtitle,
-      accent = Color(0xFFFFD700),
-      isHighlighted = resonanceHighlighted,
-      emblemKey = "RESONANCE",
-      showSubtitleResonanceIcon = true,
-      testTag = "nexus_node_resonance",
-      onClick = onOpenResonance,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SQUADRON",
-      subtitle = squadronSubtitle,
-      accent = Color(0xFF38BDF8),
-      isHighlighted = squadronHighlighted,
-      statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-      testTag = "nexus_top_wing",
-      onClick = onOpenSquadron,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SYNDICATES",
-      subtitle = syndicateSubtitle,
-      accent = Color(0xFFFACC15),
-      isHighlighted = syndicateHighlighted,
-      statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
-      testTag = "nexus_top_syn",
-      onClick = onOpenSyndicates,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SUBSPACE COMMS",
-      subtitle = commsSubtitle,
-      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
-      isHighlighted = commsHighlighted,
-      emblemKey = "SUBSPACE_COMMS",
-      unreadBadgeCount = unreadCommsCount,
-      testTag = "nexus_node_subspace_comms",
-      onClick = onOpenComms,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "PRACTICE / GUIDE",
-      subtitle = practiceSubtitle,
-      accent = Color(0xFFFACC15),
-      isHighlighted = false,
-      statusDotColor = Color(0xFF00F5D4),
-      testTag = "nexus_btn_how_to_play",
-      onClick = onOpenPracticeGuide,
-    )
+    if (hasAuthoredPanel) {
+      // Full-width #2 5-bay cockpit bottom panel anchored to bottom so transparent top margin is clipped cleanly
+      Box(modifier = Modifier.matchParentSize().graphicsLayer(clip = true)) {
+        Image(
+          painter = painterResource(id = bottomPanelResId),
+          contentDescription = null,
+          contentScale = ContentScale.FillBounds,
+          modifier =
+            Modifier.matchParentSize()
+              .graphicsLayer(
+                scaleX = 1.0f,
+                scaleY = 1.50f,
+                transformOrigin = TransformOrigin(0.5f, 1.0f),
+              )
+              .testTag("hub_bottom_panel_frame_img"),
+        )
+      }
+    }
+
+    // Align the 5 wider-than-tall clickable bays strictly inside the 5 recessed dark glass apertures (12.6% left/right wings)
+    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.126f).coerceIn(12.dp, 180.dp) else 0.dp
+    Row(
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(
+            start = sideWingPadDp,
+            end = sideWingPadDp,
+            top = if (hasAuthoredPanel) 4.dp else 2.dp,
+            bottom = if (hasAuthoredPanel) 4.dp else 2.dp,
+          ),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(if (hasAuthoredPanel) 5.dp else 8.dp),
+    ) {
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "RESONANCE",
+        subtitle = resonanceSubtitle,
+        accent = Color(0xFFFFD700),
+        isHighlighted = resonanceHighlighted,
+        emblemKey = "RESONANCE",
+        showSubtitleResonanceIcon = true,
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_node_resonance",
+        onClick = onOpenResonance,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SQUADRON",
+        subtitle = squadronSubtitle,
+        accent = Color(0xFF38BDF8),
+        isHighlighted = squadronHighlighted,
+        statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_top_wing",
+        onClick = onOpenSquadron,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SYNDICATES",
+        subtitle = syndicateSubtitle,
+        accent = Color(0xFFFACC15),
+        isHighlighted = syndicateHighlighted,
+        statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_top_syn",
+        onClick = onOpenSyndicates,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SUBSPACE COMMS",
+        subtitle = commsSubtitle,
+        accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
+        isHighlighted = commsHighlighted,
+        emblemKey = "SUBSPACE_COMMS",
+        unreadBadgeCount = unreadCommsCount,
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_node_subspace_comms",
+        onClick = onOpenComms,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "PRACTICE / GUIDE",
+        subtitle = practiceSubtitle,
+        accent = Color(0xFFFACC15),
+        isHighlighted = false,
+        statusDotColor = Color(0xFF00F5D4),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_btn_how_to_play",
+        onClick = onOpenPracticeGuide,
+      )
+    }
   }
 }
 
