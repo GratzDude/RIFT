@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 359
+const val CURRENT_RIFT_BUILD_VERSION = 361
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 361,
+      versionTag = "v1.0.361 // BUILD #361",
+      releaseDate = "Dec 20, 2026",
+      headline = "Rift Hub Left-Stage Symmetry, Top Account Telemetry & Clean Hull Labels",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top Bar Live Account Resonance & K/D: Added a compact interactive telemetry pod between Pilot Dossier and Shard Store displaying live total Resonance (with Resonance crest icon) and account-wide K/D while maintaining 48dp+ touch targets, safe cutout padding, and zero overlap with the centered RIFT HUB plate.",
+          "Clean Left-Stage Hull Telemetry & Hangar CTA: Removed the redundant HANGAR DECK - CHARGED eyebrow and EDIT SHIP - CUSTOMIZE copy on the left stage, placing active ship Resonance and lifetime ship K/D directly beneath the ship name above the 3:00 hull preview and streamlining the bottom trigger to HANGAR.",
+          "Equalized Twin-Stage Vertical Clearance & Build #361 Verification: Matched the vertical spacing from the top header to the ship-name block with the spacing from the bottom Hangar trigger to the bottom dock, verified unclipped and non-overlapping across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 360,
+      versionTag = "v1.0.360 // BUILD #360",
+      releaseDate = "Dec 20, 2026",
+      headline = "Rift Hub Twin-Stage Centering, Taller Cutout Dock, Ring Scaling & Top Plate Polish",
+      badgeLabel = "HUB STAGE POLISH",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True 50/50 Twin-Stage Centering & Expanded Overwatch Ring: Split the Rift Hub stage evenly at the horizontal midpoint so the 3:00 Charged Ship centers cleanly inside the left half and the upscaled Overwatch ring centers inside the right half with CONVERGENCE seated in the top ring opening, ENTER RIFT seated in the bottom scoop, the redundant ACTIVE RIFTS line removed, and compact timer/Resonance/pilot telemetry placed directly beneath ENTER RIFT.",
+          "Enlarged Text-Free Top RIFT HUB Plate & Live Version Text: Scaled up the top-center RIFT HUB armored plate housing to balance both top corner clusters cleanly with live Compose RIFT HUB and dynamic SYNCED/OFFLINE v1.0.360 text centered inside the beveled glass window.",
+          "Taller Chamfered Cutout Bottom Dock & Unclipped Labels: Raised the 5-button bottom cockpit dock height with sculpted chamfered cutout slots (removing boxy rectangular backing slabs), generous padding, unclipped centered labels across all five bays, and an inset unread badge inside SUBSPACE COMMS.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 359,
       versionTag = "v1.0.359 // BUILD #359",
       releaseDate = "Dec 20, 2026",
       headline = "Live Compose Rift Hub Header Text & Text-Free Armored Plate",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "LIVE HEADER TEXT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
