@@ -2471,8 +2471,33 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     }
   }
   val effectiveSelectedOverwatchKey = localOverwatchKeyOverride ?: params.selectedOverwatchKey
+  var sectorTransitionLabel by remember { mutableStateOf<String?>(null) }
+  var sectorTransitionTipIndex by remember { mutableIntStateOf(0) }
+  val sectorTransitionProgress = remember { Animatable(1f) }
+  LaunchedEffect(sectorTransitionLabel, sectorTransitionTipIndex) {
+    if (sectorTransitionLabel != null && !isHeadlessGlEnvironment()) {
+      sectorTransitionProgress.snapTo(0.12f)
+      sectorTransitionProgress.animateTo(
+        targetValue = 1.0f,
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+      )
+      sectorTransitionLabel = null
+    } else {
+      sectorTransitionLabel = null
+    }
+  }
+
   val handleSelectOverwatchKey: (String) -> Unit = { nextKey ->
     val normNext = nextKey.trim()
+    if (!normNext.equals(effectiveSelectedOverwatchKey, ignoreCase = true) && !isHeadlessGlEnvironment()) {
+      val matchedLabel =
+        resolvedOverwatchInstances
+          .firstOrNull { it.key.equals(normNext, ignoreCase = true) }
+          ?.modeTitle
+          ?: normNext.replace('_', ' ').uppercase(Locale.US)
+      sectorTransitionTipIndex += 1
+      sectorTransitionLabel = matchedLabel
+    }
     if (normNext.equals("FRACTURE", ignoreCase = true) ||
       normNext.equals("RIFT_IGNITION", ignoreCase = true) ||
       params.overwatchInstances.none { it.key.equals(normNext, ignoreCase = true) }
@@ -2710,6 +2735,18 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
           uidOrNull = params.currentUserId.ifBlank { null },
           localPrefs = localPrefs,
           onClose = { uiState.showHubSurvivalSpreadsheetModal = false },
+        )
+      }
+      val activeTransitionSector = sectorTransitionLabel
+      if (activeTransitionSector != null && sectorTransitionProgress.value < 0.995f) {
+        RiftSectorTransitionTipOverlay(
+          sectorLabel = activeTransitionSector,
+          progress = sectorTransitionProgress.value,
+          tacticalTip = selectRiftTacticalTip(sectorTransitionTipIndex),
+          modifier =
+            Modifier.align(Alignment.BottomCenter)
+              .padding(horizontal = 18.dp, vertical = 12.dp)
+              .zIndex(8f),
         )
       }
     }
@@ -7430,57 +7467,161 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Center: Universal RIFT HUB Return Button (>= 48dp, authored top plate with Low Graphics fallback)
+    // Top-Center: Universal RIFT HUB Return Button (>= 48dp, text-free armored housing + live dynamic Compose text)
     val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
     val hasTopPlate = topPlateResId != 0
-    val topPlateInnerScreenShape = remember { RoundedCornerShape(6.dp) }
-    val topPlateInnerScreenBrush =
-      remember {
-        Brush.verticalGradient(listOf(Color(0xF5071B26), Color(0xF50A2534)))
+    val headerStatusText =
+      remember(isNetworkOnline) {
+        formatRiftHubHeaderStatus(
+          isNetworkOnline = isNetworkOnline,
+          buildVersion = CURRENT_RIFT_BUILD_VERSION,
+        )
       }
     Box(
       modifier =
         Modifier.minimumInteractiveComponentSize()
-          .sizeIn(minWidth = if (hasTopPlate) 196.dp else 132.dp, minHeight = 48.dp)
+          .sizeIn(minWidth = 276.dp, minHeight = 48.dp)
           .fillMaxHeight()
-          .then(
-            if (!hasTopPlate) {
-              Modifier.cockpitReticleSurface(
-                accent = Color(0xFF00F5D4),
-                isSelected = true,
-                drawCornerTicks = true,
-                featherAlpha = 0.68f,
-              )
-            } else Modifier
-          )
           .clickable { onClickRiftHubHome() }
           .testTag("nexus_scoop_window_identifier"),
       contentAlignment = Alignment.Center,
     ) {
       if (hasTopPlate) {
+        // Machined 3D outer metallic wings & armored bezel from authored plate
         Image(
           painter = painterResource(id = topPlateResId),
           contentDescription = null,
           contentScale = ContentScale.FillBounds,
           modifier = Modifier.matchParentSize(),
         )
-      }
-      Row(
-        modifier =
-          Modifier.then(
-            if (hasTopPlate) {
-              Modifier.padding(horizontal = 30.dp, vertical = 6.dp)
-                .clip(topPlateInnerScreenShape)
-                .background(topPlateInnerScreenBrush)
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-            } else {
-              Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+        // 100%-opaque chamfered recessed glass aperture mask cleanly sealing out any baked raster text/icon
+        Box(
+          modifier =
+            Modifier.matchParentSize().drawWithCache {
+              val w = size.width
+              val h = size.height
+              val glassPath =
+                Path().apply {
+                  moveTo(w * 0.326f, h * 0.235f)
+                  lineTo(w * 0.674f, h * 0.235f)
+                  lineTo(w * 0.705f, h * 0.435f)
+                  lineTo(w * 0.674f, h * 0.900f)
+                  lineTo(w * 0.326f, h * 0.900f)
+                  lineTo(w * 0.295f, h * 0.435f)
+                  close()
+                }
+              val glassBrush =
+                Brush.verticalGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color(0xFF04101A),
+                      0.55f to Color(0xFF071B2A),
+                      1.00f to Color(0xFF0B2A3C),
+                    ),
+                  startY = h * 0.23f,
+                  endY = h * 0.90f,
+                )
+              val rimBrush =
+                Brush.horizontalGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color.Transparent,
+                      0.22f to Color(0xCC00F5D4),
+                      0.50f to Color(0xFF7DF9FF),
+                      0.78f to Color(0xCC00F5D4),
+                      1.00f to Color.Transparent,
+                    ),
+                  startX = w * 0.34f,
+                  endX = w * 0.66f,
+                )
+              val borderStroke = Stroke(width = 1.4.dp.toPx())
+              val rimStrokePx = 1.6.dp.toPx()
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                drawPath(path = glassPath, brush = glassBrush)
+                drawPath(path = glassPath, color = Color(0xD8020810), style = borderStroke)
+                drawLine(
+                  brush = rimBrush,
+                  start = Offset(w * 0.34f, h * 0.89f),
+                  end = Offset(w * 0.66f, h * 0.89f),
+                  strokeWidth = rimStrokePx,
+                  cap = StrokeCap.Round,
+                )
+              }
             }
-          ),
+        )
+      } else {
+        // Low Graphics / text-free procedural armored housing fallback matching the recessed glass silhouette
+        Box(
+          modifier =
+            Modifier.matchParentSize().drawWithCache {
+              val w = size.width
+              val h = size.height
+              val wingPath =
+                Path().apply {
+                  moveTo(w * 0.04f, 0f)
+                  lineTo(w * 0.96f, 0f)
+                  lineTo(w * 0.88f, h * 0.56f)
+                  lineTo(w * 0.72f, h * 0.56f)
+                  lineTo(w * 0.68f, h * 0.96f)
+                  lineTo(w * 0.32f, h * 0.96f)
+                  lineTo(w * 0.28f, h * 0.56f)
+                  lineTo(w * 0.12f, h * 0.56f)
+                  close()
+                }
+              val wingBrush =
+                Brush.verticalGradient(
+                  listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
+                )
+              val glassPath =
+                Path().apply {
+                  moveTo(w * 0.326f, h * 0.20f)
+                  lineTo(w * 0.674f, h * 0.20f)
+                  lineTo(w * 0.704f, h * 0.44f)
+                  lineTo(w * 0.674f, h * 0.90f)
+                  lineTo(w * 0.326f, h * 0.90f)
+                  lineTo(w * 0.296f, h * 0.44f)
+                  close()
+                }
+              val glassBrush =
+                Brush.verticalGradient(
+                  listOf(Color(0xFF04101A), Color(0xFF071C2B), Color(0xFF0B2A3C)),
+                  startY = h * 0.20f,
+                  endY = h * 0.90f,
+                )
+              val rimBrush =
+                Brush.horizontalGradient(
+                  listOf(Color.Transparent, Color(0xFF00F5D4), Color(0xFF7DF9FF), Color(0xFF00F5D4), Color.Transparent),
+                  startX = w * 0.34f,
+                  endX = w * 0.66f,
+                )
+              val wingStroke = Stroke(width = 1.2.dp.toPx())
+              val glassStroke = Stroke(width = 1.1.dp.toPx())
+              val rimStrokePx = 1.6.dp.toPx()
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                drawPath(path = wingPath, brush = wingBrush)
+                drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
+                drawPath(path = glassPath, brush = glassBrush)
+                drawPath(path = glassPath, color = Color(0xFF334155), style = glassStroke)
+                drawLine(
+                  brush = rimBrush,
+                  start = Offset(w * 0.34f, h * 0.89f),
+                  end = Offset(w * 0.66f, h * 0.89f),
+                  strokeWidth = rimStrokePx,
+                  cap = StrokeCap.Round,
+                )
+              }
+            }
+        )
+      }
+      // Live dynamic Compose text overlay centered cleanly inside the recessed glass window
+      Row(
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        SwirlingRiftVortexGlyph(modifier = Modifier.size(if (hasTopPlate) 18.dp else 20.dp), isStreaming = isStreaming)
+        SwirlingRiftVortexGlyph(modifier = Modifier.size(15.dp), isStreaming = isStreaming)
         Column(
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.Start,
@@ -7488,26 +7629,26 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "RIFT HUB",
             color = Color.White,
-            fontSize = 11.4.sp,
+            fontSize = 10.8.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.9.sp,
+            letterSpacing = 0.85.sp,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier.testTag("hub_top_header_title_text"),
           )
           Text(
-            text =
-              if (isNetworkOnline) "SYNCED • v1.0.$CURRENT_RIFT_BUILD_VERSION"
-              else "OFFLINE • v1.0.$CURRENT_RIFT_BUILD_VERSION",
+            text = headerStatusText,
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = 7.4.sp,
+            fontSize = 6.9.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.45.sp,
+            letterSpacing = 0.35.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier.testTag("hub_top_header_version_text"),
           )
         }
       }
@@ -18223,4 +18364,124 @@ private fun formatNexusMarkdown(raw: String): AnnotatedString = buildAnnotatedSt
     i++
   }
 }
+
+internal val RIFT_TACTICAL_LOADING_TIPS: List<String> =
+  listOf(
+    "Bank primary or secondary shots off obstacles for a +10% Bank-Shot damage bonus.",
+    "Flux recharges at 100% idle, 50% after primary fire, and 25% for 1.50s after taking damage.",
+    "Your 5.0s Hexagonal Emergence Shield blocks weapons and collisions until you open fire.",
+    "Drag any Secondary button to aim in 360 degrees, including Lance Beam and Tractor Web.",
+    "Shatter Crystal Asteroids for a guaranteed Supply Pod drop along the drift lane.",
+    "Hold the 560px Center Control Ring in Fracture for +35% team Flux recharge.",
+    "Clear Unstable Rift Convergences before 0.0s to avoid the inner core implosion.",
+    "Push the left stick past 80% for Afterburner boost and tap Retro-Brake to halt drift.",
+  )
+
+internal fun selectRiftTacticalTip(seedIndex: Int): String {
+  if (RIFT_TACTICAL_LOADING_TIPS.isEmpty()) return ""
+  val idx = ((seedIndex % RIFT_TACTICAL_LOADING_TIPS.size) + RIFT_TACTICAL_LOADING_TIPS.size) % RIFT_TACTICAL_LOADING_TIPS.size
+  return RIFT_TACTICAL_LOADING_TIPS[idx]
+}
+
+internal fun formatRiftHubHeaderStatus(
+  isNetworkOnline: Boolean,
+  buildVersion: Int = CURRENT_RIFT_BUILD_VERSION,
+): String =
+  if (isNetworkOnline) "SYNCED • v1.0.$buildVersion"
+  else "OFFLINE • v1.0.$buildVersion"
+
+internal fun formatRiftTransitionProgressPercent(progress: Float): String {
+  val clamped = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+  return "${(clamped * 100f).roundToInt().coerceIn(0, 100)}%"
+}
+
+/**
+ * Calm, non-blocking atmospheric transition progress & tactical tip readout rendered without
+ * intercepting touches or delaying match entry.
+ */
+@Composable
+internal fun RiftSectorTransitionTipOverlay(
+  sectorLabel: String,
+  progress: Float,
+  tacticalTip: String,
+  modifier: Modifier = Modifier,
+) {
+  val clampedProgress = if (progress.isFinite()) progress.coerceIn(0.05f, 1f) else 0.05f
+  val pctText = formatRiftTransitionProgressPercent(clampedProgress)
+  val cleanSector = sectorLabel.trim().ifBlank { "ACTIVE RIFT" }.uppercase(Locale.US)
+  Column(
+    modifier =
+      modifier
+        .widthIn(min = 280.dp, max = 520.dp)
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(10.dp))
+        .background(Color(0xDE040A16))
+        .border(
+          1.dp,
+          Brush.horizontalGradient(listOf(Color(0x9900F5D4), Color(0x6638BDF8), Color(0x88FACC15))),
+          RoundedCornerShape(10.dp),
+        )
+        .padding(horizontal = 14.dp, vertical = 8.dp)
+        .testTag("rift_transition_tip_overlay"),
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "SYNCING SECTOR // $cleanSector",
+        color = Color(0xFFE2E8F0),
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+      )
+      Text(
+        text = pctText,
+        color = Color(0xFF00F5D4),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        modifier = Modifier.testTag("rift_transition_progress_percent"),
+      )
+    }
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(4.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(Color(0xFF0F1E36))
+    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxHeight()
+            .fillMaxWidth(clampedProgress)
+            .clip(RoundedCornerShape(2.dp))
+            .background(
+              Brush.horizontalGradient(
+                listOf(Color(0xFF00F5D4), Color(0xFF38BDF8), Color(0xFFFACC15))
+              )
+            )
+      )
+    }
+    if (tacticalTip.isNotBlank()) {
+      Text(
+        text = "TIP: $tacticalTip",
+        color = Color(0xFF94A3B8),
+        fontSize = 9.0.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("rift_transition_tactical_tip"),
+      )
+    }
+  }
+}
+
 

@@ -141,6 +141,44 @@ class RiftArenaView(
     }
 
     /**
+     * Scales Fracture and Rift Ignition station artwork cleanly with Helm Background Brightness
+     * while preserving a readable structural silhouette at minimum brightness (0.25f..1.0f -> 155..255).
+     */
+    internal fun computeStationBackdropAlpha(backgroundBrightness: Float): Int {
+      val b =
+        if (backgroundBrightness.isFinite()) {
+          backgroundBrightness.coerceIn(
+            RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+            RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+          )
+        } else {
+          RiftCalibrationState.DEFAULT_BACKGROUND_BRIGHTNESS
+        }
+      val norm =
+        ((b - RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS) /
+            (RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS - RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS))
+          .coerceIn(0f, 1f)
+      return (155f + norm * 100f).roundToInt().coerceIn(155, 255)
+    }
+
+    /**
+     * Computes a restrained center contrast veil alpha over the authored deep-space nebula so ships,
+     * projectiles, and active Rifts pop immediately without a cloudy or glossy wash over the backdrop.
+     */
+    internal fun computeSecondaryBackdropContrastAlpha(backgroundBrightness: Float): Int {
+      val b =
+        if (backgroundBrightness.isFinite()) {
+          backgroundBrightness.coerceIn(
+            RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+            RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+          )
+        } else {
+          RiftCalibrationState.DEFAULT_BACKGROUND_BRIGHTNESS
+        }
+      return ((0.76f - b * 0.28f) * 255f).roundToInt().coerceIn(96, 176)
+    }
+
+    /**
      * Zero-allocation quadratic intercept-time solver (`|r + v*t| = s*t`) clamped safely so
      * stationary, flipping, or warping ships never divide by zero, yield NaN, or snap wildly.
      */
@@ -683,6 +721,7 @@ class RiftArenaView(
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
       isDither = true
     }
+  private val singleShipScratchList = ArrayList<ShipEntity>(1)
 
   private fun resolveFractureStationBitmap(): Bitmap? {
     if (RiftSpriteBaker.lowGraphicsMode) return null
@@ -1611,26 +1650,25 @@ class RiftArenaView(
             vh * 0.5f,
             (max(vw, vh) * 0.58f).coerceAtLeast(1f),
             intArrayOf(
-              Color.argb(74, 2, 5, 14),
-              Color.argb(42, 2, 5, 14),
+              Color.argb(56, 2, 5, 14),
+              Color.argb(28, 2, 5, 14),
               Color.argb(0, 2, 5, 14),
             ),
             floatArrayOf(0f, 0.48f, 1f),
             android.graphics.Shader.TileMode.CLAMP,
           )
       }
-      val safeBright =
-        bgBrightness.coerceIn(
-          RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
-          RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
-        )
-      arenaCenterContrastPaint.alpha =
-        ((1.12f - safeBright * 0.40f) * 255f).roundToInt().coerceIn(145, 255)
+      arenaCenterContrastPaint.alpha = computeSecondaryBackdropContrastAlpha(bgBrightness)
       canvas.drawRect(0f, 0f, vw, vh, arenaCenterContrastPaint)
     } else {
       // [Z-1] Ultra-Deep Parallax Celestial Bodies (0.034x crescent moon + 0.046x spiral galaxy)
+      val bgBrightnessFallback =
+        RiftCalibrationState.backgroundBrightness.coerceIn(
+          RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+          RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+        )
       val celestialScale = nebRec.pixelScale.coerceIn(0.70f, 1.35f)
-      val celestialOpacity = nebRec.surfaceOpacity.coerceIn(0.30f, 1.0f)
+      val celestialOpacity = (nebRec.surfaceOpacity.coerceIn(0.30f, 1.0f) * bgBrightnessFallback).coerceIn(0.20f, 1.0f)
       for (cf in celestialFeatures) {
         val cRad = cf.radius * celestialScale
         val pad = cRad + 48f
@@ -1638,7 +1676,7 @@ class RiftArenaView(
         val wrapH = (vh + pad * 2f).coerceAtLeast(cRad * 4f)
         val cxScreen = (((cf.x - bgCamX * cf.parallax) % wrapW + wrapW) % wrapW) - pad
         val cyScreen = (((cf.y - bgCamY * cf.parallax) % wrapH + wrapH) % wrapH) - pad
-        celestialBodyPaint.alpha = (cf.alpha * celestialOpacity).roundToInt().coerceIn(40, 225)
+        celestialBodyPaint.alpha = (cf.alpha * celestialOpacity).roundToInt().coerceIn(32, 225)
         nebulaDstRect.set(cxScreen - cRad, cyScreen - cRad, cxScreen + cRad, cyScreen + cRad)
         val stamp = if (cf.isSpiralGalaxy) RiftSpriteBaker.spiralGalaxyStamp else RiftSpriteBaker.distantCelestialMoonStamp
         canvas.drawBitmap(stamp, null, nebulaDstRect, celestialBodyPaint)
@@ -1646,18 +1684,22 @@ class RiftArenaView(
 
       // [Z-2] Soft Feathered Multi-Plane Volumetric Nebula & Stardust Clouds (#1E1B4B indigo, #3B0764 violet, #083344 deep cyan)
       val abyssalQuant = (abyssalBlend * 40f).roundToInt()
+      val bgBrightQuant = (bgBrightnessFallback * 100f).roundToInt()
       val nebTintKey =
         (engine.activeRankedMode.ordinal shl 20) xor
           (if (nebRec.isFactoryDefault) 0 else (nebRec.trimColorInt xor (nebRec.glowColorInt shl 3))) xor
           ((nebRec.surfaceOpacity * 100f).roundToInt() shl 6) xor
+          (bgBrightQuant shl 13) xor
           abyssalQuant
       if (nebTintKey != cachedNebulaTintKey) {
         cachedNebulaTintKey = nebTintKey
         val nebAlpha =
-          ((225f + 20f * abyssalBlend) * nebRec.surfaceOpacity.coerceIn(0.25f, 1.0f)).roundToInt().coerceIn(55, 250)
+          ((225f + 20f * abyssalBlend) * nebRec.surfaceOpacity.coerceIn(0.25f, 1.0f) * bgBrightnessFallback)
+            .roundToInt()
+            .coerceIn(40, 240)
         nebulaPrimaryPaint.alpha = nebAlpha
         nebulaSecondaryPaint.alpha = nebAlpha
-        nebulaTertiaryPaint.alpha = (nebAlpha * 0.92f).roundToInt().coerceIn(50, 240)
+        nebulaTertiaryPaint.alpha = (nebAlpha * 0.92f).roundToInt().coerceIn(36, 225)
         if (!nebRec.isFactoryDefault) {
           nebulaPrimaryPaint.colorFilter =
             android.graphics.PorterDuffColorFilter(
@@ -1772,15 +1814,15 @@ class RiftArenaView(
         val baseX = ((spIdx * 317f + monoTimeSec * (10f + (spIdx % 5) * 2.5f) - bgCamX * 0.11f) % vw + vw) % vw
         val baseY =
           ((spIdx * 193f + sin(monoTimeSec * 0.9f + spIdx) * 22f - bgCamY * 0.11f) % vh + vh) % vh
-        val sporePulse = 0.5f + 0.5f * sin(monoTimeSec * 2.2f + spIdx * 1.3f)
-        val spAlpha = (abyssalBlend * (60f + 105f * sporePulse)).roundToInt().coerceIn(0, 185)
+        val sporePulse = 0.5f + 0.5f * sin(monoTimeSec * 1.15f + spIdx * 1.3f)
+        val spAlpha = (abyssalBlend * (46f + 68f * sporePulse)).roundToInt().coerceIn(0, 128)
         starPaint.color =
           when (spIdx % 3) {
             0 -> Color.argb(spAlpha, 0, 245, 212)
             1 -> Color.argb(spAlpha, 52, 211, 153)
             else -> Color.argb(spAlpha, 196, 181, 253)
           }
-        canvas.drawCircle(baseX, baseY, 1.6f + 1.2f * sporePulse, starPaint)
+        canvas.drawCircle(baseX, baseY, 1.5f + 0.9f * sporePulse, starPaint)
       }
     }
 
@@ -2917,8 +2959,14 @@ class RiftArenaView(
     }
 
     // 10. 2x Playfield 3D Metallic Ship Sprites (88px) + Active Tractor Webs & Continuous Lance Beams + 3D Turn Banking:
-    val shipsToRender =
-      if (engine.hasJoinedMatch || isHubOverwatchMode || engine.isHubOverwatchActive) engine.ships else listOf(p)
+    val shipsToRender: List<ShipEntity> =
+      if (engine.hasJoinedMatch || isHubOverwatchMode || engine.isHubOverwatchActive) {
+        engine.ships
+      } else {
+        singleShipScratchList.clear()
+        singleShipScratchList.add(p)
+        singleShipScratchList
+      }
     for (beamOwner in shipsToRender) {
       if (beamOwner.respawnTimer > 0f) continue
       val aimRad =
@@ -4272,6 +4320,7 @@ class RiftArenaView(
       if (cx + arenaR >= viewLeft && cx - arenaR <= viewRight &&
         cy + arenaR >= viewTop && cy - arenaR <= viewBottom
       ) {
+        fractureStationPaint.alpha = computeStationBackdropAlpha(RiftCalibrationState.backgroundBrightness)
         fractureStationDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
         canvas.drawBitmap(stationBmp, null, fractureStationDestRect, fractureStationPaint)
       }
@@ -4782,6 +4831,7 @@ class RiftArenaView(
       if (cx + arenaR >= viewLeft && cx - arenaR <= viewRight &&
         cy + arenaR >= viewTop && cy - arenaR <= viewBottom
       ) {
+        fractureStationPaint.alpha = computeStationBackdropAlpha(RiftCalibrationState.backgroundBrightness)
         ignitionDestRect.set(cx - arenaR, cy - arenaR, cx + arenaR, cy + arenaR)
         canvas.drawBitmap(baseBmp, null, ignitionDestRect, fractureStationPaint)
       }
@@ -5339,7 +5389,7 @@ class RiftArenaView(
       )
     }
 
-    val rimPulse = 0.5f + 0.5f * sin(tSec * (if (isLockedOut) 9.5f else 2.6f))
+    val rimPulse = 0.5f + 0.5f * sin(tSec * (if (isLockedOut) 3.2f else 1.6f))
     val hubAccent =
       if (isLockedOut) {
         if (rimPulse > 0.5f) Color.parseColor("#EF4444") else Color.parseColor("#F59E0B")
@@ -5657,13 +5707,13 @@ class RiftArenaView(
       val px = cx + cos(baseAng) * r
       val py = cy + sin(baseAng) * r
       if (px < viewLeft - 280f || px > viewRight + 280f || py < viewTop - 280f || py > viewBottom + 280f) continue
-      val flashWave = 0.5f + 0.5f * sin(monoSec * 5.2f + i * 2.71f) * cos(monoSec * 3.1f - i * 1.83f)
-      if (flashWave > 0.84f) {
-        val env = ((flashWave - 0.84f) / 0.16f).coerceIn(0.15f, 1.0f)
-        val spanAng = baseAng + (twoPi / segCount.toFloat()) * (1.35f + 0.45f * sin(monoSec + i))
-        val r0 = r - 48f + sin(monoSec * 1.4f + i) * 32f
-        val r1 = r + 18f + cos(monoSec * 1.7f - i) * 28f
-        val colorMix = 0.5f + 0.5f * sin(monoSec * 1.5f + i * 1.3f)
+      val flashWave = 0.5f + 0.5f * sin(monoSec * 1.85f + i * 2.71f) * cos(monoSec * 1.25f - i * 1.83f)
+      if (flashWave > 0.85f) {
+        val env = ((flashWave - 0.85f) / 0.15f).coerceIn(0.15f, 1.0f)
+        val spanAng = baseAng + (twoPi / segCount.toFloat()) * (1.35f + 0.45f * sin(monoSec * 0.7f + i))
+        val r0 = r - 48f + sin(monoSec * 1.1f + i) * 28f
+        val r1 = r + 18f + cos(monoSec * 1.25f - i) * 24f
+        val colorMix = 0.5f + 0.5f * sin(monoSec * 1.0f + i * 1.3f)
         val sheetCol = blendColorsInt(perimTrim, perimGlow, colorMix)
         drawLightningBoltBranch(
           canvas = canvas,
@@ -5671,10 +5721,10 @@ class RiftArenaView(
           y0 = cy + sin(baseAng) * r0,
           x1 = cx + cos(spanAng) * r1,
           y1 = cy + sin(spanAng) * r1,
-          jitterAmp = 20f,
-          seedPhase = monoSec * 2.4f + i * 1.7f,
-          outerCol = Color.argb((115 * perimOpacity * env).roundToInt().coerceIn(22, 190), 124, 58, 237),
-          midCol = Color.argb((220 * perimOpacity * env).roundToInt().coerceIn(45, 250), Color.red(sheetCol), Color.green(sheetCol), Color.blue(sheetCol)),
+          jitterAmp = 18f,
+          seedPhase = monoSec * 1.4f + i * 1.7f,
+          outerCol = Color.argb((96 * perimOpacity * env).roundToInt().coerceIn(20, 165), 124, 58, 237),
+          midCol = Color.argb((185 * perimOpacity * env).roundToInt().coerceIn(40, 215), Color.red(sheetCol), Color.green(sheetCol), Color.blue(sheetCol)),
         )
       }
     }
@@ -9312,9 +9362,9 @@ private const val SAFE_NEXUS_RIFT_AGSL =
     float stormOuter = 1.0 - smoothstep(1.06, 1.30, r + (n1 - 0.5) * 0.07);
     float stormBand = stormInner * stormOuter;
 
-    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.35 + n1 * 4.2);
+    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.15 + n1 * 3.8);
     float ridge = clamp(1.0 - abs(n1 - n2) * 2.9, 0.0, 1.0);
-    float lightningVein = pow(ridge, 3.4) * stormBand * (0.55 + 0.45 * sin(uTime * 4.6 + n2 * 5.0));
+    float lightningVein = pow(ridge, 3.4) * stormBand * (0.76 + 0.24 * sin(uTime * 1.35 + n2 * 3.0));
 
     float3 calmBase = mix(float3(0.012, 0.039, 0.086), float3(0.11, 0.015, 0.025), locked);
     float3 shieldGlow = mix(float3(0.00, 0.96, 0.83), float3(0.96, 0.24, 0.28), locked);
@@ -9323,11 +9373,11 @@ private const val SAFE_NEXUS_RIFT_AGSL =
     float3 riftCyan = float3(0.00, 0.96, 0.83);
     float3 riftViolet = float3(0.49, 0.23, 0.93);
     float3 riftMagenta = float3(0.93, 0.28, 0.60);
-    float3 openStorm = mix(riftViolet, mix(riftMagenta, riftCyan, paletteShift), billow) + float3(0.88, 0.98, 1.0) * (lightningVein * 0.95 * glow);
-    float3 lockedStorm = mix(float3(0.60, 0.11, 0.11), float3(0.98, 0.58, 0.18), billow) + float3(1.0, 0.92, 0.86) * (lightningVein * 0.90 * glow);
+    float3 openStorm = mix(riftViolet, mix(riftMagenta, riftCyan, paletteShift), billow) + float3(0.88, 0.98, 1.0) * (lightningVein * 0.62 * glow);
+    float3 lockedStorm = mix(float3(0.60, 0.11, 0.11), float3(0.98, 0.58, 0.18), billow) + float3(1.0, 0.92, 0.86) * (lightningVein * 0.60 * glow);
     float3 stormCol = mix(openStorm, lockedStorm, locked);
 
-    float stormAlpha = stormBand * (0.34 + 0.62 * billow) + lightningVein * 0.34;
+    float stormAlpha = stormBand * (0.34 + 0.58 * billow) + lightningVein * 0.24;
     float calmAlpha = calmMask * 0.48;
     float3 col = mix(calmCol, stormCol, clamp(stormBand * 1.15, 0.0, 1.0));
     float alpha = clamp(max(calmAlpha, stormAlpha) * uOpacity, 0.0, 0.94);
@@ -9399,17 +9449,17 @@ private const val STORM_BOUNDARY_AGSL =
     float outwardMask = 1.0 - smoothstep(10.0, 235.0, pertOut);
     float stormEnvelope = inwardMask * (outwardMask * outwardMask);
 
-    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.25 + cloudA * 4.4);
+    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.05 + cloudA * 3.8);
     float ridge = clamp(1.0 - abs(cloudA - cloudB) * 3.1, 0.0, 1.0);
-    float flash = 0.55 + 0.45 * sin(uTime * 4.8 + cloudB * 5.6 + cloudA * 3.2);
+    float flash = 0.78 + 0.22 * sin(uTime * 1.35 + cloudB * 3.2 + cloudA * 2.0);
     float lightningVein = pow(ridge, 3.6) * flash * stormEnvelope;
 
     float3 deepViolet = float3(0.18, 0.08, 0.38);
     float3 midStorm = mix(deepViolet, uTrimRGB * 0.78, clamp(billow * 0.85 + paletteShift * 0.25, 0.0, 1.0));
-    float3 highStorm = mix(midStorm, uGlowRGB * clamp(0.76 + 0.26 * glow, 0.4, 1.7), smoothstep(0.26, 0.82, billow));
-    float3 col = highStorm + float3(0.88, 0.98, 1.0) * (lightningVein * 1.05 * glow);
+    float3 highStorm = mix(midStorm, uGlowRGB * clamp(0.76 + 0.24 * glow, 0.4, 1.65), smoothstep(0.26, 0.82, billow));
+    float3 col = highStorm + float3(0.88, 0.98, 1.0) * (lightningVein * 0.64 * glow);
 
-    float alpha = clamp((stormEnvelope * (0.28 + 0.66 * billow) + lightningVein * 0.38) * clamp(uOpacity, 0.2, 1.0), 0.0, 0.95);
+    float alpha = clamp((stormEnvelope * (0.28 + 0.62 * billow) + lightningVein * 0.26) * clamp(uOpacity, 0.2, 1.0), 0.0, 0.94);
     return half4(half3(col * alpha), half(alpha));
   }
   """

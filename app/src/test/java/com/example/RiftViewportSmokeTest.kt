@@ -435,6 +435,45 @@ class RiftViewportSmokeTest {
       "Authored 5-bay bottom cockpit panel drawable must resolve in res/drawable-nodpi",
       appCtx.resources.getIdentifier("ic_hub_cockpit_bottom_panel_3d", "drawable", appCtx.packageName) != 0,
     )
+    // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
+    val liveHeaderTitleNodes =
+      composeTestRule.onAllNodesWithTag("hub_top_header_title_text", useUnmergedTree = true).fetchSemanticsNodes()
+    assertTrue("Top-center header must render live Compose RIFT HUB title", liveHeaderTitleNodes.isNotEmpty())
+    val liveHeaderVersionNodes =
+      composeTestRule.onAllNodesWithTag("hub_top_header_version_text", useUnmergedTree = true).fetchSemanticsNodes()
+    assertTrue("Top-center header must render live Compose version status text", liveHeaderVersionNodes.isNotEmpty())
+    val liveVersionDisplayed =
+      composeTestRule.onAllNodesWithText(
+        "v1.0.$CURRENT_RIFT_BUILD_VERSION",
+        substring = true,
+        useUnmergedTree = true,
+      ).fetchSemanticsNodes()
+    assertTrue(
+      "Top-center header must dynamically display live version v1.0.$CURRENT_RIFT_BUILD_VERSION",
+      liveVersionDisplayed.isNotEmpty(),
+    )
+    assertTrue(
+      "Top-center header must not render stale baked v1.0.356 text in live Compose semantics",
+      composeTestRule.onAllNodesWithText("v1.0.356", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
+    val headerTitleNode = liveHeaderTitleNodes.first()
+    val headerVersionNode = liveHeaderVersionNodes.first()
+    val plateTolerancePx = 2f * portalDensity
+    listOf("hub_top_header_title_text" to headerTitleNode, "hub_top_header_version_text" to headerVersionNode).forEach { (label, textNode) ->
+      assertTrue(
+        "$label must sit cleanly inside nexus_scoop_window_identifier horizontally",
+        textNode.positionInRoot.x >= riftHubNode.positionInRoot.x - plateTolerancePx &&
+          textNode.positionInRoot.x + textNode.size.width <= riftHubNode.positionInRoot.x + riftHubNode.size.width + plateTolerancePx,
+      )
+      assertTrue(
+        "$label must sit cleanly inside nexus_scoop_window_identifier vertically",
+        textNode.positionInRoot.y >= riftHubNode.positionInRoot.y - plateTolerancePx &&
+          textNode.positionInRoot.y + textNode.size.height <= riftHubNode.positionInRoot.y + riftHubNode.size.height + plateTolerancePx,
+      )
+    }
+    assertNoTagOverlap("nexus_top_shards", "nexus_scoop_window_identifier")
 
     // Verify top-left and top-right header corner clusters are pulled safely inward from screen edges
     val topCallsignNode =
@@ -1026,8 +1065,18 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 357 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 357,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 359 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 359,
+      )
+      assertEquals(
+        "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+        BuildConfig.VERSION_CODE,
+        CURRENT_RIFT_BUILD_VERSION,
+      )
+      assertEquals(
+        "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+        "1.0.$CURRENT_RIFT_BUILD_VERSION",
+        BuildConfig.VERSION_NAME,
       )
       assertEquals(
         "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
@@ -1038,6 +1087,10 @@ class RiftViewportSmokeTest {
         "Latest changelog entry badgeLabel must be LATEST RELEASE",
         "LATEST RELEASE",
         RIFT_FULL_CHANGELOG.first().badgeLabel,
+      )
+      assertTrue(
+        "Prior Build #358 entry must be demoted from LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first { it.buildNumber == 358 }.badgeLabel != "LATEST RELEASE",
       )
       assertTrue(
         "Historical Build #1 entry must remain preserved in cumulative changelog",

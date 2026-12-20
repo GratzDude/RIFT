@@ -13004,7 +13004,117 @@ class RiftAuditConsistencyTest {
     assertTrue("Default 0.62f nebula alpha must be dimmed below full brightness", alphaDefault in 110..155)
     assertEquals("NaN brightness must compute default nebula alpha", alphaDefault, com.example.engine.RiftArenaView.computeAuthoredNebulaAlpha(Float.NaN))
   }
+
+  @Test
+  fun build358_nightshoalVisualPolish_calmBackdrop_zeroGcShaders_loadingTip_andVersionLockstep() {
+    // 1. Dynamic version lockstep & append-only changelog preservation (BUILD #1..#358)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 358",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 358,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #357 must be demoted from LATEST RELEASE",
+      "HUB CHROME PLATES",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 357 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..358)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    // 2. Procedural mid-ground dust/asteroid patches remain disabled over authored deep nebula
+    assertFalse(
+      "Mid-ground procedural dust/asteroids must stay disabled when authored deep nebula is active",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = false,
+        hasAuthoredDeepBackdrop = true,
+      ),
+    )
+    assertFalse(
+      "Mid-ground procedural dust/asteroids must stay disabled in Low Graphics mode",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = true,
+        hasAuthoredDeepBackdrop = false,
+      ),
+    )
+    assertTrue(
+      "Mid-ground procedural patches must remain available as High Graphics fallback when authored nebula is absent",
+      com.example.engine.RiftArenaView.shouldRenderProceduralMidGroundPatches(
+        lowGraphicsMode = false,
+        hasAuthoredDeepBackdrop = false,
+      ),
+    )
+
+    // 3. Calm secondary contrast veil & unified Helm Background Brightness scaling for Fracture / Rift Ignition
+    val stationMin = com.example.engine.RiftArenaView.computeStationBackdropAlpha(0.25f)
+    val stationDefault = com.example.engine.RiftArenaView.computeStationBackdropAlpha(0.62f)
+    val stationMax = com.example.engine.RiftArenaView.computeStationBackdropAlpha(1.0f)
+    assertTrue(
+      "Station backdrop alpha must scale strictly monotonically ($stationMin < $stationDefault < $stationMax)",
+      stationMin < stationDefault && stationDefault < stationMax,
+    )
+    assertTrue("Station backdrop remains readable at minimum brightness", stationMin in 150..165)
+    assertEquals("Station backdrop reaches full opacity at max brightness", 255, stationMax)
+    assertEquals(
+      "NaN brightness must safely compute default station backdrop alpha",
+      stationDefault,
+      com.example.engine.RiftArenaView.computeStationBackdropAlpha(Float.NaN),
+    )
+
+    val contrastDefault = com.example.engine.RiftArenaView.computeSecondaryBackdropContrastAlpha(0.62f)
+    assertTrue(
+      "Secondary backdrop contrast veil must stay calm and restrained ($contrastDefault)",
+      contrastDefault in 96..176,
+    )
+
+    // 4. Monotonic elapsedRealtimeNanos() shader clock in RiftPlayfieldEntityRenderer
+    val t0 = com.example.engine.RiftPlayfieldEntityRenderer.currentMonotonicTimeSec()
+    val t1 = com.example.engine.RiftPlayfieldEntityRenderer.currentMonotonicTimeSec()
+    assertTrue("Monotonic shader clock must be finite and non-negative", t0.isFinite() && t0 >= 0f)
+    assertTrue("Monotonic shader clock must never run backwards ($t0 -> $t1)", t1 >= t0)
+
+    // 5. Cohesive single-line canonical RIFT tactical loading tips & percentage formatting
+    val bannedTerms =
+      listOf("Nexus Hub", "Nexus AI", "HVT", "Dyson", "Bounty", "Clans", "Doomsday", "Strike Wing", "Pilot Level", "Safe Harbor", "Star Forge", "Rift In", "Rift Out", "How To?")
+    assertTrue("RIFT_TACTICAL_LOADING_TIPS must provide multiple canonical tips", com.example.ui.RIFT_TACTICAL_LOADING_TIPS.size >= 6)
+    for (tip in com.example.ui.RIFT_TACTICAL_LOADING_TIPS) {
+      assertTrue("Tip must be concise single-line text without newlines: $tip", tip.isNotBlank() && !tip.contains('\n') && tip.length <= 120)
+      assertFalse("Tip must not contain Unicode emojis: $tip", tip.any { ch -> ch.code >= 0x2600 })
+      for (banned in bannedTerms) {
+        assertFalse("Tip must not contain retired term '$banned': $tip", tip.contains(banned, ignoreCase = true))
+      }
+    }
+    assertEquals("0%", com.example.ui.formatRiftTransitionProgressPercent(0f))
+    assertEquals("64%", com.example.ui.formatRiftTransitionProgressPercent(0.64f))
+    assertEquals("100%", com.example.ui.formatRiftTransitionProgressPercent(1.25f))
+    assertEquals("0%", com.example.ui.formatRiftTransitionProgressPercent(Float.NaN))
+    assertTrue(
+      "selectRiftTacticalTip must handle negative and wrapped indices cleanly",
+      com.example.ui.selectRiftTacticalTip(-3) in com.example.ui.RIFT_TACTICAL_LOADING_TIPS,
+    )
+  }
 }
+
 
 
 

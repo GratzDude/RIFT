@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 357
+const val CURRENT_RIFT_BUILD_VERSION = 359
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 359,
+      versionTag = "v1.0.359 // BUILD #359",
+      releaseDate = "Dec 20, 2026",
+      headline = "Live Compose Rift Hub Header Text & Text-Free Armored Plate",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Text-Free Top Armored Header Housing: Replaced reliance on baked-in raster text inside the top-center RIFT HUB plate with a 100%-opaque chamfered recessed glass center mask framed by the machined outer titanium wings, paired with a matching text-free procedural armored housing in Low Graphics mode.",
+          "Live Dynamic Compose Version & Sync Text: Centered live Compose RIFT HUB, SYNCED/OFFLINE status, and dynamic v1.0.359 version overlays directly inside the recessed glass aperture so every future build updates automatically without re-exporting art.",
+          "Preserved Layout Clearance & Build #359 Verification: Kept the 48dp+ nexus_scoop_window_identifier touch target and non-overlapping clearance above the Live Sector header and Overwatch ring verified across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 358,
+      versionTag = "v1.0.358 // BUILD #358",
+      releaseDate = "Dec 20, 2026",
+      headline = "Nightshoal Visual Polish: Calm Backdrop, Zero-GC Shaders & Loading Tip Cohesion",
+      badgeLabel = "NIGHTSHOAL POLISH",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Calm Backdrop & Unified Brightness Control: Kept procedural mid-ground dust and asteroid clutter disabled over the authored deep nebula while preserving moving distant stars, dialed back secondary contrast haze glare so ships and ordnance pop cleanly, and wired Helm Background Brightness across Standard Rifts, Fracture, and Rift Ignition.",
+          "Lightweight Zero-GC Shader Discipline: Replaced the remaining wall-clock fallback with monotonic elapsedRealtimeNanos() timing, removed per-frame ship list allocation, and calmed Storm Wall, Rift Station Sanctuary, and Stasis Dome AGSL vein frequencies for smooth, non-strobing energy gradients.",
+          "Cohesive Rift Transition Tip Strip & Build #358 Verification: Added a non-blocking atmospheric sector-transition progress strip with live percentage readout and concise single-line canonical RIFT tactical tips, verified with Build #358 lockstep regression tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 357,
       versionTag = "v1.0.357 // BUILD #357",
       releaseDate = "Dec 20, 2026",
       headline = "Rift Hub Top Header Plate & 5-Bay Cockpit Bottom Panel",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB CHROME PLATES",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

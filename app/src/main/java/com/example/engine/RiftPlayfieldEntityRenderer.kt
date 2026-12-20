@@ -14,6 +14,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.os.Build
+import android.os.SystemClock
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -31,6 +32,11 @@ import kotlin.math.sin
  * pre-allocated once at object initialization so frame draws perform zero heap allocations.
  */
 object RiftPlayfieldEntityRenderer {
+  private val rendererStartElapsedNanos: Long = SystemClock.elapsedRealtimeNanos()
+
+  internal fun currentMonotonicTimeSec(): Float =
+    ((SystemClock.elapsedRealtimeNanos() - rendererStartElapsedNanos).coerceAtLeast(0L) / 1_000_000_000.0).toFloat()
+
   private const val COL_CYAN = 0xFF00F5D4.toInt()
   private const val COL_SKY = 0xFF38BDF8.toInt()
   private const val COL_GOLD = 0xFFFACC15.toInt()
@@ -1373,7 +1379,7 @@ object RiftPlayfieldEntityRenderer {
     val rollSkewY = if (hasBankRoll) sinRoll * 0.22f else 0f
     val pitchSkewX = if (hasBankRoll && hasClimbPitch) -sinRoll * effectiveClimb * 0.14f else 0f
     val altitudeScale = 1f + effectiveClimb * 0.30f
-    val fxTimeSec = if (tSec >= 0f) tSec else (System.currentTimeMillis() % 100_000L) / 1000f
+    val fxTimeSec = if (tSec >= 0f && tSec.isFinite()) tSec else currentMonotonicTimeSec()
 
     // Build true 3D projective perspective matrices (zero per-frame heap allocations):
     // 1) Local ship vertical flip pitch (around lateral Y axis) + aileron roll (around +X flight axis)
@@ -2369,17 +2375,17 @@ private const val STASIS_CONTAINMENT_AGSL =
     float outerFade = 1.0 - smoothstep(0.92, 1.18, pertR);
     float rimShelf = smoothstep(0.60, 0.94, pertR) * outerFade;
     float ridge = clamp(1.0 - abs(cA - cB) * 3.0, 0.0, 1.0);
-    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.2 + cA * 3.6);
-    float lightningVein = pow(ridge, 3.5) * rimShelf * (0.72 + 0.28 * sin(uTime * 2.1 + cB * 4.2));
+    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.05 + cA * 3.4);
+    float lightningVein = pow(ridge, 3.5) * rimShelf * (0.78 + 0.22 * sin(uTime * 1.25 + cB * 3.2));
 
-    float3 interiorMist = mix(float3(0.010, 0.020, 0.046), uOuterRGB * 0.42, billow * 0.58);
-    float3 rimStorm = mix(uOuterRGB * 0.78, uMidRGB, clamp(billow * 0.75 + paletteShift * 0.30, 0.0, 1.0));
-    float3 col = mix(interiorMist, rimStorm, clamp(rimShelf * 1.18, 0.0, 1.0));
-    col += uCoreRGB * (lightningVein * 1.05 * glow);
+    float3 interiorMist = mix(float3(0.010, 0.020, 0.046), uOuterRGB * 0.42, billow * 0.56);
+    float3 rimStorm = mix(uOuterRGB * 0.78, uMidRGB, clamp(billow * 0.75 + paletteShift * 0.28, 0.0, 1.0));
+    float3 col = mix(interiorMist, rimStorm, clamp(rimShelf * 1.15, 0.0, 1.0));
+    col += uCoreRGB * (lightningVein * 0.66 * glow);
 
     float interiorAlpha = (1.0 - smoothstep(0.0, 0.98, pertR)) * (0.10 + 0.07 * billow);
-    float rimAlpha = rimShelf * (0.30 + 0.58 * billow) + lightningVein * 0.38;
-    float alpha = clamp((interiorAlpha + rimAlpha) * uOpacity, 0.0, 0.94);
+    float rimAlpha = rimShelf * (0.30 + 0.55 * billow) + lightningVein * 0.26;
+    float alpha = clamp((interiorAlpha + rimAlpha) * uOpacity, 0.0, 0.92);
     return half4(half3(col * alpha), half(alpha));
   }
   """
