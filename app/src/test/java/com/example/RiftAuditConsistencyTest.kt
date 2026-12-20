@@ -12911,6 +12911,99 @@ class RiftAuditConsistencyTest {
       RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
+
+  @Test
+  fun build347_backgroundBrightnessSlider_dimmedNebula_darkShotHalos_andVersionLockstep() {
+    // 1. Dynamic version lockstep & append-only changelog preservation (BUILD #1..#347)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 347",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 347,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badge must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertEquals(
+      "Build #346 badgeLabel must be updated to CLEAR NEBULA",
+      "CLEAR NEBULA",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 346 }.badgeLabel,
+    )
+    val numbers = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    for (b in listOf(1, 20, 30, 47) + (56..76) + (78..347)) {
+      assertTrue("Changelog must preserve BUILD #$b", numbers.contains(b))
+    }
+
+    // 2. backgroundBrightness clamps to 0.25f..1.0f, persists under background_brightness, reloads, bumps revision, and resets to 0.62f
+    val prevBgBrightness = RiftCalibrationState.backgroundBrightness
+    try {
+      val prefs = context.getSharedPreferences("rift_ui_layout_prefs", android.content.Context.MODE_PRIVATE)
+      RiftCalibrationState.resetLayoutOffsets(context)
+      assertEquals(
+        "backgroundBrightness must default to 0.62f after reset",
+        0.62f,
+        RiftCalibrationState.backgroundBrightness,
+        0.0001f,
+      )
+      assertEquals(
+        "Prefs must persist background_brightness=0.62f on reset",
+        0.62f,
+        prefs.getFloat("background_brightness", -1f),
+        0.0001f,
+      )
+
+      val revBefore = RiftCalibrationState.calibrationRevision
+      RiftCalibrationState.setBackgroundBrightness(0.05f, context)
+      assertEquals("Values below 0.25f must clamp to 0.25f", 0.25f, RiftCalibrationState.backgroundBrightness, 0.0001f)
+      assertTrue("setBackgroundBrightness must increment calibrationRevision", RiftCalibrationState.calibrationRevision > revBefore)
+      assertEquals("Clamped low value must persist", 0.25f, prefs.getFloat("background_brightness", -1f), 0.0001f)
+
+      RiftCalibrationState.setBackgroundBrightness(1.75f, context)
+      assertEquals("Values above 1.0f must clamp to 1.0f", 1.0f, RiftCalibrationState.backgroundBrightness, 0.0001f)
+      assertEquals("Clamped high value must persist", 1.0f, prefs.getFloat("background_brightness", -1f), 0.0001f)
+
+      RiftCalibrationState.setBackgroundBrightness(Float.NaN, context)
+      assertEquals("NaN must safely fall back to 0.62f default", 0.62f, RiftCalibrationState.backgroundBrightness, 0.0001f)
+
+      RiftCalibrationState.setBackgroundBrightness(0.42f, context)
+      RiftCalibrationState.backgroundBrightness = 0.95f
+      RiftCalibrationState.loadPersistedLayout(context)
+      assertEquals(
+        "loadPersistedLayout must restore persisted background_brightness=0.42f",
+        0.42f,
+        RiftCalibrationState.backgroundBrightness,
+        0.0001f,
+      )
+
+      RiftCalibrationState.resetLayoutOffsets(context)
+      assertEquals(
+        "resetLayoutOffsets must restore backgroundBrightness=0.62f",
+        0.62f,
+        RiftCalibrationState.backgroundBrightness,
+        0.0001f,
+      )
+    } finally {
+      RiftCalibrationState.setBackgroundBrightness(prevBgBrightness, context)
+    }
+
+    // 3. Dimmed authored nebula alpha scales monotonically with backgroundBrightness and stays calmer at default 0.62f
+    val alphaMin = com.example.engine.RiftArenaView.computeAuthoredNebulaAlpha(0.25f)
+    val alphaDefault = com.example.engine.RiftArenaView.computeAuthoredNebulaAlpha(0.62f)
+    val alphaMax = com.example.engine.RiftArenaView.computeAuthoredNebulaAlpha(1.0f)
+    assertTrue("Authored nebula alpha must scale strictly monotonically ($alphaMin < $alphaDefault < $alphaMax)", alphaMin < alphaDefault && alphaDefault < alphaMax)
+    assertTrue("Default 0.62f nebula alpha must be dimmed below full brightness", alphaDefault in 110..155)
+    assertEquals("NaN brightness must compute default nebula alpha", alphaDefault, com.example.engine.RiftArenaView.computeAuthoredNebulaAlpha(Float.NaN))
+  }
 }
 
 

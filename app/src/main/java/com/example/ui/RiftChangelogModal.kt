@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 346
+const val CURRENT_RIFT_BUILD_VERSION = 347
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 347,
+      versionTag = "v1.0.347 // BUILD #347",
+      releaseDate = "Dec 19, 2026",
+      headline = "Lower Default Nebula Brightness, Helm Brightness Slider & Dark Shot Halos",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Persisted Background Brightness Slider in Helm Systems: Added a saved BACKGROUND BRIGHTNESS slider (25% to 100%, default 62%) inside Helm Systems Display & Graphics backed by background_brightness in device preferences with full 48dp touch height, immediate live preview, and clean default reset.",
+          "Calibrated Nebula Dimming & Center Contrast Pass: Wired the authored deep nebula backdrop opacity directly to Background Brightness with a subtle edge-faded dark center-weighted contrast pass so bright dust bands never wash out ships or projectiles while keeping moving multi-plane stars and Low Graphics procedural fallback intact.",
+          "Zero-Allocation Dark Shot Under-Halos & Build #347 Lockstep: Added pre-allocated dark under-halos behind primary bolts, station fire, warheads, mines, missiles, chakrams, and swarm drones for crisp separation over bright space clouds with zero per-frame allocations inside onDraw, and locked Build #347 while preserving BUILD #1 through BUILD #347.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 346,
       versionTag = "v1.0.346 // BUILD #346",
       releaseDate = "Dec 19, 2026",
       headline = "Lifted Background Haze Veil Over Authored Nebula, Moving Stars & Lockstep Build",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLEAR NEBULA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

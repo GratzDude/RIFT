@@ -127,6 +127,19 @@ class RiftArenaView(
       hasAuthoredDeepBackdrop: Boolean,
     ): Boolean = !lowGraphicsMode && !hasAuthoredDeepBackdrop
 
+    internal fun computeAuthoredNebulaAlpha(backgroundBrightness: Float): Int {
+      val b =
+        if (backgroundBrightness.isFinite()) {
+          backgroundBrightness.coerceIn(
+            RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+            RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+          )
+        } else {
+          RiftCalibrationState.DEFAULT_BACKGROUND_BRIGHTNESS
+        }
+      return (b * AUTHORED_NEBULA_BACKDROP_ALPHA).roundToInt().coerceIn(48, AUTHORED_NEBULA_BACKDROP_ALPHA)
+    }
+
     /**
      * Zero-allocation quadratic intercept-time solver (`|r + v*t| = s*t`) clamped safely so
      * stationary, flipping, or warping ships never divide by zero, yield NaN, or snap wildly.
@@ -834,9 +847,15 @@ class RiftArenaView(
   private val parallaxAsteroidRimPath = Path()
   private val arenaParallaxDeepPaint =
     Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      alpha = AUTHORED_NEBULA_BACKDROP_ALPHA
+      alpha = computeAuthoredNebulaAlpha(RiftCalibrationState.DEFAULT_BACKGROUND_BRIGHTNESS)
       colorFilter = null
     }
+  private val arenaCenterContrastPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
+  private var cachedCenterContrastW: Float = -1f
+  private var cachedCenterContrastH: Float = -1f
   private val arenaParallaxDstRect = RectF()
   private val targetAssistRingPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1034,6 +1053,19 @@ class RiftArenaView(
       style = Paint.Style.STROKE
       strokeWidth = 2.8f
       color = Color.WHITE
+    }
+
+  private val shotDarkHaloStrokePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+      color = Color.argb(156, 2, 5, 14)
+    }
+
+  private val shotDarkHaloFillPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+      color = Color.argb(148, 2, 5, 14)
     }
 
   private val bombPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1556,8 +1588,10 @@ class RiftArenaView(
     val hasAuthoredDeepBg = authoredDeepBg != null && !authoredDeepBg.isRecycled
 
     if (authoredDeepBg != null && !authoredDeepBg.isRecycled) {
-      // [Z-1.5] Clear Seamless Authored Deep-Space Nebula Backdrop (native aspect ratio,
-      // elliptically edge-feathered, zero smoky haze veil or desaturated wash over open space)
+      // [Z-1.5] Dimmed Seamless Authored Deep-Space Nebula Backdrop driven by Helm Background Brightness
+      // plus a subtle edge-faded dark center-weighted contrast pass so bright dust bands never wash out ordnance.
+      val bgBrightness = RiftCalibrationState.backgroundBrightness
+      arenaParallaxDeepPaint.alpha = computeAuthoredNebulaAlpha(bgBrightness)
       drawSeamlessNebulaBackdrop(
         canvas = canvas,
         bmp = authoredDeepBg,
@@ -1568,6 +1602,31 @@ class RiftArenaView(
         timeSec = monoTimeSec,
         paint = arenaParallaxDeepPaint,
       )
+      if (vw != cachedCenterContrastW || vh != cachedCenterContrastH) {
+        cachedCenterContrastW = vw
+        cachedCenterContrastH = vh
+        arenaCenterContrastPaint.shader =
+          android.graphics.RadialGradient(
+            vw * 0.5f,
+            vh * 0.5f,
+            (max(vw, vh) * 0.58f).coerceAtLeast(1f),
+            intArrayOf(
+              Color.argb(74, 2, 5, 14),
+              Color.argb(42, 2, 5, 14),
+              Color.argb(0, 2, 5, 14),
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+          )
+      }
+      val safeBright =
+        bgBrightness.coerceIn(
+          RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+          RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+        )
+      arenaCenterContrastPaint.alpha =
+        ((1.12f - safeBright * 0.40f) * 255f).roundToInt().coerceIn(145, 255)
+      canvas.drawRect(0f, 0f, vw, vh, arenaCenterContrastPaint)
     } else {
       // [Z-1] Ultra-Deep Parallax Celestial Bodies (0.034x crescent moon + 0.046x spiral galaxy)
       val celestialScale = nebRec.pixelScale.coerceIn(0.70f, 1.35f)
@@ -2449,6 +2508,9 @@ class RiftArenaView(
         val len = (if (isCascade) 27f else 31f) * projScale
         val tailX = b.x - dirX * len
         val tailY = b.y - dirY * len
+        shotDarkHaloStrokePaint.strokeWidth = (if (isCascade) 11.4f else 12.2f) * projScale
+        canvas.drawLine(b.x, b.y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(b.x, b.y, 8.4f * projScale, shotDarkHaloFillPaint)
         bulletPaint.color = if (isCascade) Color.parseColor("#38BDF8") else Color.parseColor("#FACC15")
         bulletPaint.strokeWidth = (if (isCascade) 5.6f else 6.4f) * projScale
         bulletCorePaint.strokeWidth = 2.6f * projScale
@@ -2460,6 +2522,17 @@ class RiftArenaView(
       }
 
       val archetype = RiftPlayfieldEntityRenderer.resolvePrimaryArchetypeForShip(b.ownerShipId)
+      val isOverchargedShot = b.weaponLabel.contains("Overcharged")
+      drawPrimaryShotDarkHalo(
+        canvas = canvas,
+        x = b.x,
+        y = b.y,
+        vx = b.vx,
+        vy = b.vy,
+        archetype = archetype,
+        projScale = projScale,
+        isOvercharged = isOverchargedShot,
+      )
       RiftPlayfieldEntityRenderer.drawPrimaryProjectile(
         canvas = canvas,
         x = b.x,
@@ -2470,7 +2543,7 @@ class RiftArenaView(
         colorInt = b.color,
         projScale = projScale,
         nowSpinRad = nowSpinRad,
-        isOvercharged = b.weaponLabel.contains("Overcharged"),
+        isOvercharged = isOverchargedShot,
         streamIndex = bi,
       )
     }
@@ -2481,6 +2554,16 @@ class RiftArenaView(
       if (bm.x < viewLeft - cullPad || bm.x > viewRight + cullPad || bm.y < viewTop - cullPad || bm.y > viewBottom + cullPad) {
         continue
       }
+      drawSecondaryOrdnanceDarkHalo(
+        canvas = canvas,
+        type = bm.type,
+        x = bm.x,
+        y = bm.y,
+        vx = bm.vx,
+        vy = bm.vy,
+        radius = bm.radius,
+        projScale = projScale,
+      )
       when (bm.type) {
         "SIEGE" -> {
           RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
@@ -2726,14 +2809,26 @@ class RiftArenaView(
       if (dr.x < viewLeft - 70f || dr.x > viewRight + 70f || dr.y < viewTop - 70f || dr.y > viewBottom + 70f) {
         continue
       }
+      val droneVx = cos(dr.angle) * 320f
+      val droneVy = sin(dr.angle) * 320f
+      drawSecondaryOrdnanceDarkHalo(
+        canvas = canvas,
+        type = "SWARM_DRONE",
+        x = dr.x,
+        y = dr.y,
+        vx = droneVx,
+        vy = droneVy,
+        radius = 16f,
+        projScale = projScale,
+      )
       val isFriendlyDrone = engine.isDroneAlliedWithShip(dr, p)
       RiftPlayfieldEntityRenderer.drawSecondaryOrdnance(
         canvas = canvas,
         type = "SWARM_DRONE",
         x = dr.x,
         y = dr.y,
-        vx = cos(dr.angle) * 320f,
-        vy = sin(dr.angle) * 320f,
+        vx = droneVx,
+        vy = droneVy,
         radius = 16f,
         projScale = projScale,
         tSec = tSec,
@@ -8733,6 +8828,140 @@ class RiftArenaView(
       cy + drawH * 0.5f,
     )
     canvas.drawBitmap(bmp, null, arenaParallaxDstRect, paint)
+  }
+
+  /**
+   * Zero-allocation dark under-halo behind primary bolts and plasma shots so bright/pale
+   * projectiles maintain crisp visual separation across bright nebula dust clouds.
+   */
+  private fun drawPrimaryShotDarkHalo(
+    canvas: Canvas,
+    x: Float,
+    y: Float,
+    vx: Float,
+    vy: Float,
+    archetype: String,
+    projScale: Float,
+    isOvercharged: Boolean,
+  ) {
+    val speed = hypot(vx, vy).coerceAtLeast(1f)
+    val dirX = vx / speed
+    val dirY = vy / speed
+    when (archetype) {
+      "TWIN_SCATTER" -> {
+        canvas.drawCircle(x, y, 11.2f * projScale, shotDarkHaloFillPaint)
+      }
+      "HEAVY_PLASMA" -> {
+        val tailX = x - dirX * (28f * projScale)
+        val tailY = y - dirY * (28f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 17.5f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 12.6f * projScale, shotDarkHaloFillPaint)
+      }
+      "ION_NEEDLER" -> {
+        val tailX = x - dirX * (16f * projScale)
+        val tailY = y - dirY * (16f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 10.6f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 10.6f * projScale, shotDarkHaloFillPaint)
+      }
+      "SNIPER_RAIL" -> {
+        val len = (if (isOvercharged) 46f else 34f) * projScale
+        val tailX = x - dirX * len
+        val tailY = y - dirY * len
+        shotDarkHaloStrokePaint.strokeWidth = (if (isOvercharged) 13.2f else 10.4f) * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, (if (isOvercharged) 9.6f else 8.2f) * projScale, shotDarkHaloFillPaint)
+      }
+      "PARALLEL_AUTOCANNON" -> {
+        val tailX = x - dirX * (24f * projScale)
+        val tailY = y - dirY * (24f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 9.8f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 6.8f * projScale, shotDarkHaloFillPaint)
+      }
+      "TRI_PRISM" -> {
+        val tailX = x - dirX * (26f * projScale)
+        val tailY = y - dirY * (26f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 12.6f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 7.6f * projScale, shotDarkHaloFillPaint)
+      }
+      "ANGLED_PULSE" -> {
+        val tailX = x - dirX * (28f * projScale)
+        val tailY = y - dirY * (28f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 11.6f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 8.0f * projScale, shotDarkHaloFillPaint)
+      }
+      else -> {
+        val tailX = x - dirX * (26f * projScale)
+        val tailY = y - dirY * (26f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 11.0f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 7.4f * projScale, shotDarkHaloFillPaint)
+      }
+    }
+  }
+
+  /**
+   * Zero-allocation dark under-halo behind secondary warheads, mines, missiles, chakrams, and
+   * swarm drones for instant readability over bright nebula sections.
+   */
+  private fun drawSecondaryOrdnanceDarkHalo(
+    canvas: Canvas,
+    type: String,
+    x: Float,
+    y: Float,
+    vx: Float,
+    vy: Float,
+    radius: Float,
+    projScale: Float,
+  ) {
+    when (type) {
+      "SIEGE" -> {
+        canvas.drawCircle(x, y, 31f * projScale, shotDarkHaloFillPaint)
+      }
+      "PROX" -> {
+        canvas.drawCircle(x, y, 23f * projScale, shotDarkHaloFillPaint)
+      }
+      "BOUNCE" -> {
+        canvas.drawCircle(x, y, 23.5f * projScale, shotDarkHaloFillPaint)
+      }
+      "MINE" -> {
+        canvas.drawCircle(x, y, 25f * projScale, shotDarkHaloFillPaint)
+      }
+      "MISSILE", "PROX_MISSILE" -> {
+        val spd = hypot(vx, vy).coerceAtLeast(1f)
+        val dx = vx / spd
+        val dy = vy / spd
+        val headX = x + dx * (22f * projScale)
+        val headY = y + dy * (22f * projScale)
+        val tailX = x - dx * (30f * projScale)
+        val tailY = y - dy * (30f * projScale)
+        shotDarkHaloStrokePaint.strokeWidth = 16.5f * projScale
+        canvas.drawLine(headX, headY, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 13.5f * projScale, shotDarkHaloFillPaint)
+      }
+      "CHAKRAM" -> {
+        canvas.drawCircle(x, y, (radius.coerceAtLeast(16f) + 6f) * projScale, shotDarkHaloFillPaint)
+      }
+      "SWARM_DRONE" -> {
+        val spd = hypot(vx, vy).coerceAtLeast(1f)
+        val dx = vx / spd
+        val dy = vy / spd
+        shotDarkHaloStrokePaint.strokeWidth = 11.5f * projScale
+        canvas.drawLine(x, y, x - dx * (20f * projScale), y - dy * (20f * projScale), shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, 15.5f * projScale, shotDarkHaloFillPaint)
+      }
+      else -> {
+        val tailX = x - vx * 0.05f
+        val tailY = y - vy * 0.05f
+        shotDarkHaloStrokePaint.strokeWidth = 13.5f * projScale
+        canvas.drawLine(x, y, tailX, tailY, shotDarkHaloStrokePaint)
+        canvas.drawCircle(x, y, (radius.coerceAtLeast(10f) + 6.5f) * projScale, shotDarkHaloFillPaint)
+      }
+    }
   }
 
   private fun drawTargetAssistLeadReticle(

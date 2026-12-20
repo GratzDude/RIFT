@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -5146,6 +5148,7 @@ internal fun HelmLeftSystemsBay(
   var graphicsTier by remember { mutableIntStateOf(RiftCalibrationState.graphicsQualityTier) }
   var preferMaxHz by remember { mutableStateOf(RiftCalibrationState.preferMaxRefreshRate) }
   var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
+  var bgBrightness by remember { mutableStateOf(RiftCalibrationState.backgroundBrightness) }
   val shipArtPrefs = remember(context) { context.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE) }
   var activeShipArtSet by remember {
     mutableIntStateOf(
@@ -6798,6 +6801,60 @@ internal fun HelmLeftSystemsBay(
               fontFamily = FontFamily.Monospace,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "BACKGROUND BRIGHTNESS",
+                color = Color(0xFF38BDF8),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+              Text(
+                text = "${(bgBrightness * 100f).roundToInt()}%",
+                color = Color(0xFF00F5D4),
+                fontSize = 9.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+              )
+            }
+            Slider(
+              value = bgBrightness.coerceIn(
+                RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+                RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+              ),
+              onValueChange = { raw ->
+                val clamped =
+                  raw.coerceIn(
+                    RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+                    RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+                  )
+                bgBrightness = clamped
+                RiftCalibrationState.setBackgroundBrightness(clamped, context)
+              },
+              valueRange =
+                RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS..RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+              colors =
+                SliderDefaults.colors(
+                  thumbColor = Color(0xFF00F5D4),
+                  activeTrackColor = Color(0xFF00F5D4),
+                  inactiveTrackColor = Color(0xFF1E293B),
+                ),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .heightIn(min = 48.dp)
+                  .testTag("helm_background_brightness_slider"),
             )
           }
 

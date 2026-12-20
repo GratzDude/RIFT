@@ -123,10 +123,28 @@ object RiftCalibrationState {
   var showScreenEdgeFluxGlow by mutableStateOf(false)
   var showBottomFluxBar by mutableStateOf(true)
   var targetAssistEnabled by mutableStateOf(true)
+  const val DEFAULT_BACKGROUND_BRIGHTNESS = 0.62f
+  const val MIN_BACKGROUND_BRIGHTNESS = 0.25f
+  const val MAX_BACKGROUND_BRIGHTNESS = 1.0f
+  var backgroundBrightness by mutableStateOf(DEFAULT_BACKGROUND_BRIGHTNESS)
   var aliveTeamSpectateDurationSec by mutableFloatStateOf(5.0f)
 
   fun setTargetAssistEnabled(enabled: Boolean, context: Context? = null) {
     targetAssistEnabled = enabled
+    calibrationRevision++
+    if (context != null) {
+      savePersistedLayout(context)
+    }
+  }
+
+  fun setBackgroundBrightness(brightness: Float, context: Context? = null) {
+    val clamped =
+      if (brightness.isFinite()) {
+        brightness.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS)
+      } else {
+        DEFAULT_BACKGROUND_BRIGHTNESS
+      }
+    backgroundBrightness = clamped
     calibrationRevision++
     if (context != null) {
       savePersistedLayout(context)
@@ -1924,6 +1942,13 @@ object RiftCalibrationState {
     showScreenEdgeFluxGlow = prefs.getBoolean("showScreenEdgeFluxGlow", false)
     showBottomFluxBar = prefs.getBoolean("showBottomFluxBar", true)
     targetAssistEnabled = prefs.getBoolean("target_assist_enabled", true)
+    val loadedBgBrightness = prefs.getFloat("background_brightness", DEFAULT_BACKGROUND_BRIGHTNESS)
+    backgroundBrightness =
+      if (loadedBgBrightness.isFinite()) {
+        loadedBgBrightness.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS)
+      } else {
+        DEFAULT_BACKGROUND_BRIGHTNESS
+      }
     aliveTeamSpectateDurationSec = prefs.getFloat("aliveTeamSpectateDurationSec", 5.0f).coerceIn(1.0f, 15.0f)
 
     val hiddenCsv = prefs.getString(KEY_HIDDEN_SET, "") ?: ""
@@ -2090,6 +2115,10 @@ object RiftCalibrationState {
     editor.putBoolean("showScreenEdgeFluxGlow", showScreenEdgeFluxGlow)
     editor.putBoolean("showBottomFluxBar", showBottomFluxBar)
     editor.putBoolean("target_assist_enabled", targetAssistEnabled)
+    editor.putFloat(
+      "background_brightness",
+      backgroundBrightness.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS),
+    )
     editor.putFloat("aliveTeamSpectateDurationSec", aliveTeamSpectateDurationSec.coerceIn(1.0f, 15.0f))
     editor.putString(KEY_HIDDEN_SET, hiddenCalibrationKeys.joinToString(","))
 
@@ -2210,6 +2239,7 @@ object RiftCalibrationState {
     showScreenEdgeFluxGlow = false
     showBottomFluxBar = true
     targetAssistEnabled = true
+    backgroundBrightness = DEFAULT_BACKGROUND_BRIGHTNESS
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
 
@@ -2252,6 +2282,7 @@ object RiftCalibrationState {
     showScreenEdgeFluxGlow = false
     showBottomFluxBar = true
     targetAssistEnabled = true
+    backgroundBrightness = DEFAULT_BACKGROUND_BRIGHTNESS
     aliveTeamSpectateDurationSec = 5.0f
     clearLiveSpectate()
     calibrationRevision++
