@@ -416,11 +416,24 @@ class RiftViewportSmokeTest {
     )
     val riftHubNode =
       composeTestRule.onAllNodesWithTag("nexus_scoop_window_identifier", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val riftHubHeightDp = riftHubNode.size.height / portalDensity
+    val riftHubWidthDp = riftHubNode.size.width / portalDensity
+    assertTrue("Top-center RIFT HUB return button height must be >= 48dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 47.5f)
+    assertTrue("Top-center RIFT HUB return button width must be >= 48dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 47.5f)
     val riftHubBottomPx = riftHubNode.positionInRoot.y + riftHubNode.size.height
     val headerToTopLabelGapDp = (topLabelNode.positionInRoot.y - riftHubBottomPx) / portalDensity
     assertTrue(
       "Overwatch Live Sector label must sit tightly underneath RIFT HUB with minimal vertical gap (gap=${headerToTopLabelGapDp}dp)",
       headerToTopLabelGapDp in -0.5f..4f,
+    )
+    val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
+    assertTrue(
+      "Authored top RIFT HUB plate drawable must resolve in res/drawable-nodpi",
+      appCtx.resources.getIdentifier("ic_hub_top_rift_hub_plate_3d", "drawable", appCtx.packageName) != 0,
+    )
+    assertTrue(
+      "Authored 5-bay bottom cockpit panel drawable must resolve in res/drawable-nodpi",
+      appCtx.resources.getIdentifier("ic_hub_cockpit_bottom_panel_3d", "drawable", appCtx.packageName) != 0,
     )
 
     // Verify top-left and top-right header corner clusters are pulled safely inward from screen edges
@@ -1013,8 +1026,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 356 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 356,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 357 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 357,
       )
       assertEquals(
         "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",

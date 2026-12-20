@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 356
+const val CURRENT_RIFT_BUILD_VERSION = 357
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 357,
+      versionTag = "v1.0.357 // BUILD #357",
+      releaseDate = "Dec 20, 2026",
+      headline = "Rift Hub Top Header Plate & 5-Bay Cockpit Bottom Panel",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top-Center RIFT HUB Header Plate: Wired the machined 3D metallic top header plate behind the universal RIFT HUB return button with clean FillBounds framing, a recessed glass backing for live build/sync status, and automatic fallback to the procedural header frame in Low Graphics mode.",
+          "5-Bay Cockpit Bottom Dock Panel: Wired the 5-bay machined metallic cockpit bottom panel behind Resonance, Squadron, Syndicates, Subspace Comms, and Practice / Guide with centered single-line typography, unread comms badge support, full 48dp+ touch targets, and clean Low Graphics fallback.",
+          "Preserved Twin-Stage Balance & Build #357 Verification: Kept the 3:00 left-stage Charged Ship, enlarged right-stage Overwatch window, raised Live Sector header, and safe corner insets verified unclipped and non-overlapping across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 356,
       versionTag = "v1.0.356 // BUILD #356",
       releaseDate = "Dec 20, 2026",
       headline = "Maximized Overwatch Ring & Tight Vertical Fit on Rift Hub",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH FIT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

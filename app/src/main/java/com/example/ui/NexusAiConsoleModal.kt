@@ -126,6 +126,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -7429,53 +7430,86 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Center: Universal RIFT HUB Return Button (>= 48dp, zero OVERWATCH header label)
-    Row(
+    // Top-Center: Universal RIFT HUB Return Button (>= 48dp, authored top plate with Low Graphics fallback)
+    val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
+    val hasTopPlate = topPlateResId != 0
+    val topPlateInnerScreenShape = remember { RoundedCornerShape(6.dp) }
+    val topPlateInnerScreenBrush =
+      remember {
+        Brush.verticalGradient(listOf(Color(0xF5071B26), Color(0xF50A2534)))
+      }
+    Box(
       modifier =
         Modifier.minimumInteractiveComponentSize()
-          .sizeIn(minWidth = 132.dp, minHeight = 48.dp)
+          .sizeIn(minWidth = if (hasTopPlate) 196.dp else 132.dp, minHeight = 48.dp)
           .fillMaxHeight()
-          .cockpitReticleSurface(
-            accent = Color(0xFF00F5D4),
-            isSelected = true,
-            drawCornerTicks = true,
-            featherAlpha = 0.68f,
+          .then(
+            if (!hasTopPlate) {
+              Modifier.cockpitReticleSurface(
+                accent = Color(0xFF00F5D4),
+                isSelected = true,
+                drawCornerTicks = true,
+                featherAlpha = 0.68f,
+              )
+            } else Modifier
           )
           .clickable { onClickRiftHubHome() }
-          .padding(horizontal = 14.dp, vertical = 4.dp)
           .testTag("nexus_scoop_window_identifier"),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(7.dp),
+      contentAlignment = Alignment.Center,
     ) {
-      SwirlingRiftVortexGlyph(modifier = Modifier.size(20.dp), isStreaming = isStreaming)
-      Column(
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.Start,
+      if (hasTopPlate) {
+        Image(
+          painter = painterResource(id = topPlateResId),
+          contentDescription = null,
+          contentScale = ContentScale.FillBounds,
+          modifier = Modifier.matchParentSize(),
+        )
+      }
+      Row(
+        modifier =
+          Modifier.then(
+            if (hasTopPlate) {
+              Modifier.padding(horizontal = 30.dp, vertical = 6.dp)
+                .clip(topPlateInnerScreenShape)
+                .background(topPlateInnerScreenBrush)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+            } else {
+              Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            }
+          ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
       ) {
-        Text(
-          text = "RIFT HUB",
-          color = Color.White,
-          fontSize = 11.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.9.sp,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Text(
-          text =
-            if (isNetworkOnline) "SYNCED • v1.0.$CURRENT_RIFT_BUILD_VERSION"
-            else "OFFLINE • v1.0.$CURRENT_RIFT_BUILD_VERSION",
-          color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-          fontSize = 7.5.sp,
-          fontWeight = FontWeight.Bold,
-          fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.5.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+        SwirlingRiftVortexGlyph(modifier = Modifier.size(if (hasTopPlate) 18.dp else 20.dp), isStreaming = isStreaming)
+        Column(
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.Start,
+        ) {
+          Text(
+            text = "RIFT HUB",
+            color = Color.White,
+            fontSize = 11.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.9.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+          Text(
+            text =
+              if (isNetworkOnline) "SYNCED • v1.0.$CURRENT_RIFT_BUILD_VERSION"
+              else "OFFLINE • v1.0.$CURRENT_RIFT_BUILD_VERSION",
+            color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
+            fontSize = 7.4.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.45.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
       }
     }
 
@@ -7826,6 +7860,23 @@ private fun TwinStageChargedShipShowcaseCard(
 }
 
 @Composable
+private fun rememberHubChromeDrawableResId(drawableName: String): Int {
+  val context = LocalContext.current
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
+  return remember(context, drawableName, lowGraphics) {
+    if (lowGraphics) {
+      0
+    } else {
+      try {
+        context.resources.getIdentifier(drawableName, "drawable", context.packageName)
+      } catch (_: Throwable) {
+        0
+      }
+    }
+  }
+}
+
+@Composable
 private fun HubBottomDockButton(
   modifier: Modifier = Modifier,
   title: String,
@@ -7836,6 +7887,7 @@ private fun HubBottomDockButton(
   statusDotColor: Color? = null,
   showSubtitleResonanceIcon: Boolean = false,
   unreadBadgeCount: Int = 0,
+  useAuthoredPanelBackdrop: Boolean = false,
   testTag: String,
   onClick: () -> Unit,
 ) {
@@ -7857,11 +7909,21 @@ private fun HubBottomDockButton(
         .minimumInteractiveComponentSize()
         .heightIn(min = 48.dp)
         .clip(tileShape)
-        .background(tileBgBrush)
-        .border(
-          width = if (isHighlighted) 1.25.dp else 0.95.dp,
-          color = accent.copy(alpha = if (isHighlighted) 0.88f else 0.50f),
-          shape = tileShape,
+        .then(
+          if (useAuthoredPanelBackdrop) {
+            if (isHighlighted) {
+              Modifier.background(accent.copy(alpha = 0.10f))
+            } else {
+              Modifier
+            }
+          } else {
+            Modifier.background(tileBgBrush)
+              .border(
+                width = if (isHighlighted) 1.25.dp else 0.95.dp,
+                color = accent.copy(alpha = if (isHighlighted) 0.88f else 0.50f),
+                shape = tileShape,
+              )
+          }
         )
         .clickable { onClick() }
         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -7981,66 +8043,88 @@ private fun HubFiveButtonBottomDock(
   onOpenComms: () -> Unit,
   onOpenPracticeGuide: () -> Unit,
 ) {
-  Row(
+  val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
+  val hasAuthoredPanel = bottomPanelResId != 0
+
+  Box(
     modifier =
       Modifier.fillMaxWidth()
         .height(48.dp)
         .testTag("hub_bottom_utility_dock"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "RESONANCE",
-      subtitle = resonanceSubtitle,
-      accent = Color(0xFFFFD700),
-      isHighlighted = resonanceHighlighted,
-      emblemKey = "RESONANCE",
-      showSubtitleResonanceIcon = true,
-      testTag = "nexus_node_resonance",
-      onClick = onOpenResonance,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SQUADRON",
-      subtitle = squadronSubtitle,
-      accent = Color(0xFF38BDF8),
-      isHighlighted = squadronHighlighted,
-      statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-      testTag = "nexus_top_wing",
-      onClick = onOpenSquadron,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SYNDICATES",
-      subtitle = syndicateSubtitle,
-      accent = Color(0xFFFACC15),
-      isHighlighted = syndicateHighlighted,
-      statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
-      testTag = "nexus_top_syn",
-      onClick = onOpenSyndicates,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "SUBSPACE COMMS",
-      subtitle = commsSubtitle,
-      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
-      isHighlighted = commsHighlighted,
-      emblemKey = "SUBSPACE_COMMS",
-      unreadBadgeCount = unreadCommsCount,
-      testTag = "nexus_node_subspace_comms",
-      onClick = onOpenComms,
-    )
-    HubBottomDockButton(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
-      title = "PRACTICE / GUIDE",
-      subtitle = practiceSubtitle,
-      accent = Color(0xFFFACC15),
-      isHighlighted = false,
-      statusDotColor = Color(0xFF00F5D4),
-      testTag = "nexus_btn_how_to_play",
-      onClick = onOpenPracticeGuide,
-    )
+    if (hasAuthoredPanel) {
+      Image(
+        painter = painterResource(id = bottomPanelResId),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier.matchParentSize(),
+      )
+    }
+    Row(
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(horizontal = if (hasAuthoredPanel) 14.dp else 0.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(if (hasAuthoredPanel) 8.dp else 6.dp),
+    ) {
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "RESONANCE",
+        subtitle = resonanceSubtitle,
+        accent = Color(0xFFFFD700),
+        isHighlighted = resonanceHighlighted,
+        emblemKey = "RESONANCE",
+        showSubtitleResonanceIcon = true,
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_node_resonance",
+        onClick = onOpenResonance,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SQUADRON",
+        subtitle = squadronSubtitle,
+        accent = Color(0xFF38BDF8),
+        isHighlighted = squadronHighlighted,
+        statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_top_wing",
+        onClick = onOpenSquadron,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SYNDICATES",
+        subtitle = syndicateSubtitle,
+        accent = Color(0xFFFACC15),
+        isHighlighted = syndicateHighlighted,
+        statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_top_syn",
+        onClick = onOpenSyndicates,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "SUBSPACE COMMS",
+        subtitle = commsSubtitle,
+        accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
+        isHighlighted = commsHighlighted,
+        emblemKey = "SUBSPACE_COMMS",
+        unreadBadgeCount = unreadCommsCount,
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_node_subspace_comms",
+        onClick = onOpenComms,
+      )
+      HubBottomDockButton(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        title = "PRACTICE / GUIDE",
+        subtitle = practiceSubtitle,
+        accent = Color(0xFFFACC15),
+        isHighlighted = false,
+        statusDotColor = Color(0xFF00F5D4),
+        useAuthoredPanelBackdrop = hasAuthoredPanel,
+        testTag = "nexus_btn_how_to_play",
+        onClick = onOpenPracticeGuide,
+      )
+    }
   }
 }
 
