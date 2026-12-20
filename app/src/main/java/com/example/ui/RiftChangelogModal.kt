@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 347
+const val CURRENT_RIFT_BUILD_VERSION = 356
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,137 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 356,
+      versionTag = "v1.0.356 // BUILD #356",
+      releaseDate = "Dec 20, 2026",
+      headline = "Maximized Overwatch Ring & Tight Vertical Fit on Rift Hub",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Tight Upper Live Sector Label Fit: Shifted the Live Sector Feed / mode label right underneath the top RIFT HUB header with a top-anchored reticle plate inside its full 48dp+ touch target, eliminating excess vertical dead air above the Overwatch portal.",
+          "Maximized Circular Overwatch Window: Reclaimed vertical inter-band margins across the Rift Hub and widened the right stage to enlarge the circular Overwatch window cleanly between the upper sector label and the lower ENTER RIFT and pilot-count row with zero overlap against the 5-button bottom dock.",
+          "Preserved 3:00 Ship Stage, Safe Insets & Build #356 Verification: Kept the 3:00 left-stage Charged Ship, displayCutout-safe corner header insets, 48dp+ touch targets, and all navigation controls verified unclipped and non-overlapping across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 355,
+      versionTag = "v1.0.355 // BUILD #355",
+      releaseDate = "Dec 20, 2026",
+      headline = "Centered Bottom Dock Text, Raised Overwatch Header & Safe-Inset Corners",
+      badgeLabel = "CENTERED HUB DOCK",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Centered 5-Button Bottom Dock Typography: Centered title and subtitle labels inside Resonance, Squadron, Syndicates, Subspace Comms, and Practice / Guide with balanced alignment, single-line ellipsis safety, and full 48dp+ touch targets.",
+          "Raised Live Sector Label Above Overwatch Ring: Moved the Live Sector Feed / mode label into a dedicated non-overlapping row cleanly above the circular Overwatch portal with breathing room beneath the top-center RIFT HUB button.",
+          "Safe-Cutout Corner Header Insets & Build #355 Verification: Pulled the top-left Pilot Dossier / Shard Store and top-right Patch Log / Helm Systems clusters slightly inward with displayCutout-aware horizontal padding without shrinking the 960x540 stage, verified across phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 354,
+      versionTag = "v1.0.354 // BUILD #354",
+      releaseDate = "Dec 20, 2026",
+      headline = "3:00 Roster Ship Heading, Expanded Overwatch Window & Bold Lower-Rim CTA",
+      badgeLabel = "3:00 ROSTER HUB",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Consistent 3:00 Ship Heading Across All 8 Hulls: Added per-hull 3:00 heading resolution on the Rift Hub left stage so Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame all orient horizontally along +X without clipping stage bounds or overlapping HANGAR DECK or EDIT SHIP.",
+          "Expanded Right-Stage Overwatch Window & Bold Lower-Rim ENTER RIFT Trigger: Shifted twin-stage balance to 0.42/0.58 and tightened vertical margins to enlarge the circular Overwatch portal cleanly below the top-center RIFT HUB button while anchoring a bolder ENTER RIFT trigger tightly beneath the lower rim with zero text overlap.",
+          "Preserved 5-Button Dock & Build #354 Verification: Kept the 5-button bottom dock (Resonance, Squadron, Syndicates, Subspace Comms, Practice / Guide) and all 48dp+ touch targets verified unclipped and non-overlapping across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 353,
+      versionTag = "v1.0.353 // BUILD #353",
+      releaseDate = "Dec 20, 2026",
+      headline = "Raised Overwatch Ring Clear of Bottom Text & 3:00 Ship Orientation",
+      badgeLabel = "3:00 HUB HEADING",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Raised Circular Overwatch Ring Above Bottom Controls: Shifted the right-stage Overwatch portal upward into the open upper space and placed the live timer telemetry and ENTER RIFT trigger in a dedicated non-overlapping row cleanly beneath the ring.",
+          "3:00 Charged Ship Orientation on Rift Hub: Oriented the left-stage active Charged Ship preview horizontally with its nose pointing cleanly toward 3:00 (0 radians / +X) across all 8 hulls without clipping or overlapping HANGAR DECK or EDIT SHIP.",
+          "Aligned Twin-Stage Baseline & Build #353 Verification: Aligned EDIT SHIP and ENTER RIFT along one clean horizontal baseline above the 5-button bottom dock and verified zero overlap or clipping at 960x540 phone and 8.8-inch tablet sizes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 352,
+      versionTag = "v1.0.352 // BUILD #352",
+      releaseDate = "Dec 20, 2026",
+      headline = "Enlarged Rift Hub Overwatch Window & Tightened Twin-Stage Balance",
+      badgeLabel = "OVERWATCH BALANCE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Enlarged Circular Overwatch Portal: Expanded the right-stage weight and Overwatch window diameter so the live arena portal fills noticeably more vertical and horizontal space while keeping clean clearance below the top-center RIFT HUB return button and above the 5-button bottom dock.",
+          "Refined 4:30 Ship Framing & Lower-Rim ENTER RIFT Anchor: Shifted the left-stage 4:30 Charged Ship slightly inward toward the center split without crossing the center lane or overlapping HANGAR DECK or EDIT SHIP, and anchored the ENTER RIFT trigger cleanly to the enlarged ring's lower rim.",
+          "Preserved Hub Controls & Build #352 Verification: Kept all navigation testTags, 48dp+ touch targets, live calm swirling core, multi-tone armor skins, and zero per-frame allocations verified unclipped and non-overlapping across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 351,
+      versionTag = "v1.0.351 // BUILD #351",
+      releaseDate = "Dec 20, 2026",
+      headline = "Rift Hub Left-Stage Charged Ship Oriented to 4:30 Clock Heading",
+      badgeLabel = "4:30 HUB HEADING",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "4:30 Hero Hull Orientation on Rift Hub: Rotated the active Charged Ship showcase on the left stage so its nose aims cleanly toward 4:30 on a clock face (45 degrees downward-right from 3 o'clock / 135 degrees clockwise from 12 o'clock) across all 8 hulls without clipping or overlapping HANGAR DECK or EDIT SHIP.",
+          "Live Core, Armor Skins & Zero Per-Frame Allocations: Preserved the live calm swirling Rift Core, multi-tone armor skin rendering, smooth high-quality bitmap filtering, Low Graphics procedural fallback, and zero per-frame Canvas allocations.",
+          "Preserved 5-Button Dock & Build #351 Verification: Kept the 5-button bottom Hub dock, universal top-center RIFT HUB return button, right-stage Overwatch portal with ENTER RIFT, and verified unclipped non-overlapping layout at 960x540 phone and 8.8-inch tablet sizes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 350,
+      versionTag = "v1.0.350 // BUILD #350",
+      releaseDate = "Dec 20, 2026",
+      headline = "Bottom 5-Button Rift Hub Dock, Cleaner Left Ship Stage & Overwatch Rim CTA",
+      badgeLabel = "5-BUTTON DOCK",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Single Horizontal 5-Button Bottom Dock: Replaced the 2x3 left-side card grid with a dedicated 5-button bottom Hub dock (Resonance, Squadron, Syndicates, Subspace Comms with compact unread badge, and Practice / Guide), each at 48dp+ touch height with single-line labels and ellipsis safety.",
+          "Cleaner Left Charged Ship Stage & Subtle Top Metadata: Upscaled the active Charged Ship preview in open space with a concise HANGAR DECK header and EDIT SHIP / CUSTOMIZE action (zero stacked multi-line stat clutter), while moving sync and Patch Log metadata into subtle top-header status so the 5 dock buttons own the bottom edge.",
+          "Anchored Overwatch Rim CTA & Build #350 Verification: Preserved the top-center universal RIFT HUB return button, top-left Pilot Dossier and Shard Store, top-right Helm Systems, and lower-rim ENTER RIFT CTA on the always-open circular Overwatch portal, verified unclipped and non-overlapping at 960x540 phone and 8.8-inch tablet sizes.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 349,
+      versionTag = "v1.0.349 // BUILD #349",
+      releaseDate = "Dec 20, 2026",
+      headline = "Upscaled Active Charged Ship Showcase on Rift Hub & Clean Open-Space Left Stage",
+      badgeLabel = "OPEN SHIP STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Open-Space Left Stage: Removed the extra Hangar launch pad platform and boxed card backdrop above the quick-open bay cards on the main Rift Hub so the active Charged Ship floats cleanly over deep space.",
+          "Upscaled Live Charged Ship Preview: Scaled up the active Charged Ship showcase with smooth high-quality bitmap filtering, live calm swirling core animation, multi-tone armor skin rendering, and zero per-frame allocations while keeping zero clipping or overlap with the 2x3 quick-open bay rows.",
+          "Preserved Command Bridge & Build #349 Lockstep: Kept the top-center universal RIFT HUB return button, right-stage always-open circular Overwatch portal with ENTER RIFT, bottom utility dock, and verified zero clipping or overlap across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 348,
+      versionTag = "v1.0.348 // BUILD #348",
+      releaseDate = "Dec 20, 2026",
+      headline = "Twin-Stage Rift Hub Redesign, Left Info/Nav Drawer & Universal RIFT HUB Header Button",
+      badgeLabel = "TWIN-STAGE HUB",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Universal RIFT HUB Return Header: Replaced the top-center OVERWATCH label with a universal RIFT HUB return button (48dp+ touch height) that anchors the top command bridge and returns pilots smoothly to the main Hub from any sub-bay.",
+          "Variation 2 Twin-Stage Command Bridge: Rebuilt the Rift Hub around a balanced twin-stage deck with Pilot Dossier and Shard Store on the top-left, Helm Systems with a precision gear glyph on the top-right, a Left Stage pairing the Live Charged Ship showcase (with calm swirling core) above a compact 2x3 quick-open drawer for Hangar Deck, Resonance, Squadron, Syndicates, Subspace Comms, and Practice / Guide, and a Right Stage featuring the always-open circular Overwatch portal with live telemetry and an anchored bottom-rim ENTER RIFT button.",
+          "Unified Bottom Utility Dock & Viewport Verification: Consolidated hub status telemetry, Conduit Rank, online counts, and Patch Log access into one evenly spaced bottom utility dock with zero loose floating edge labels, and verified zero clipping or overlap across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 347,
       versionTag = "v1.0.347 // BUILD #347",
       releaseDate = "Dec 19, 2026",
       headline = "Lower Default Nebula Brightness, Helm Brightness Slider & Dark Shot Halos",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DIMMED NEBULA",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

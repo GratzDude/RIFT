@@ -25,6 +25,8 @@ import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
+import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.resolveHubChargedShipHeadingRad
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
 import com.example.ui.NexusCoreNode
@@ -117,6 +119,32 @@ class RiftViewportSmokeTest {
         "Tag '$tag' clipped bottom: bottom=${bottomPx}px, rootBottom=${rootBottomPx}px",
         bottomPx <= rootBottomPx + tolerancePx,
       )
+    }
+  }
+
+  private fun assertNoTagOverlap(tagA: String, tagB: String) {
+    val nodeA = composeTestRule.onAllNodesWithTag(tagA, useUnmergedTree = true).fetchSemanticsNodes().first()
+    val nodeB = composeTestRule.onAllNodesWithTag(tagB, useUnmergedTree = true).fetchSemanticsNodes().first()
+    val aLeft = nodeA.positionInRoot.x
+    val aTop = nodeA.positionInRoot.y
+    val aRight = aLeft + nodeA.size.width
+    val aBottom = aTop + nodeA.size.height
+    val bLeft = nodeB.positionInRoot.x
+    val bTop = nodeB.positionInRoot.y
+    val bRight = bLeft + nodeB.size.width
+    val bBottom = bTop + nodeB.size.height
+    val overlaps = aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop
+    assertFalse(
+      "Expected '$tagA' ($aLeft,$aTop-$aRight,$aBottom) not to overlap '$tagB' ($bLeft,$bTop-$bRight,$bBottom)",
+      overlaps,
+    )
+  }
+
+  private fun assertAllTagsMutuallyNonOverlapping(tags: List<String>) {
+    for (i in tags.indices) {
+      for (j in i + 1 until tags.size) {
+        assertNoTagOverlap(tags[i], tags[j])
+      }
     }
   }
 
@@ -288,6 +316,7 @@ class RiftViewportSmokeTest {
             activeShipId = 1,
             bestShipId = 1,
             riftShards = 999L,
+            unreadCommsCount = 2,
             currentUserId = "pilot_1",
             totalOnlinePilots = 3,
             syndicateOnlineCount = 2,
@@ -319,8 +348,165 @@ class RiftViewportSmokeTest {
   }
 
   private fun verifyHubMainAndFullBaySweep(state: HubHarnessCounters) {
-    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    assertAllVisibleTagsInsideRoot(
+      HUB_MAIN_CORE_TAGS +
+        listOf(
+          "hub_bottom_utility_dock",
+          "hub_charged_ship_live_canvas",
+          "hub_overwatch_portal_ring",
+          "hub_comms_unread_pill",
+          "hub_dock_changelog_btn",
+        ),
+    )
+    assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
+
+    // Verify the 5 bottom dock buttons sit in one horizontal row, are >= 48dp tall & wide, and never overlap
+    val dockButtonYCenters = mutableListOf<Float>()
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val node = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val hDp = node.size.height / dens
+      val wDp = node.size.width / dens
+      assertTrue("Bottom dock button '$dockTag' height must be >= 48dp (was ${hDp}dp)", hDp >= 47.5f)
+      assertTrue("Bottom dock button '$dockTag' width must be >= 48dp (was ${wDp}dp)", wDp >= 47.5f)
+      dockButtonYCenters.add(node.positionInRoot.y + node.size.height * 0.5f)
+    }
+    val dockRowSpreadPx = (dockButtonYCenters.maxOrNull() ?: 0f) - (dockButtonYCenters.minOrNull() ?: 0f)
+    assertTrue("All 5 bottom dock buttons must share one horizontal row (spread=${dockRowSpreadPx}px)", dockRowSpreadPx <= 4f)
+    assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
+    assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_hangar_deck")
+    assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_convergence_gate")
+    assertNoTagOverlap("hub_bottom_utility_dock", "nexus_overwatch_bottom_scoop_readout")
+    assertNoTagOverlap("hub_dock_changelog_btn", "nexus_scoop_window_identifier")
+    assertNoTagOverlap("hub_dock_changelog_btn", "nexus_node_helm_systems")
+
+    // Verify raised Live Sector label sits cleanly above the Overwatch ring with breathing room below RIFT HUB,
+    // and the Overwatch ring never overlaps the top label, bottom telemetry, or ENTER RIFT
+    val hubRootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val portalRingNode =
+      composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val portalDensity = portalRingNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val portalDiameterDp = minOf(portalRingNode.size.width, portalRingNode.size.height) / portalDensity
+    val rootHeightDp = hubRootNode.size.height / portalDensity
+    val minExpectedPortalDp = if (rootHeightDp >= 580f) 380f else 282f
+    assertTrue(
+      "Enlarged circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
+      portalDiameterDp >= minExpectedPortalDp,
+    )
+    assertNoTagOverlap("nexus_overwatch_terminal_readout", "hub_overwatch_portal_ring")
+    assertNoTagOverlap("nexus_overwatch_terminal_readout", "nexus_scoop_window_identifier")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_scoop_window_identifier")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "hub_bottom_utility_dock")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "hub_charged_ship_showcase")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "hub_charged_ship_live_canvas")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_node_hangar_deck")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_overwatch_bottom_scoop_readout")
+    assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_node_convergence_gate")
+
+    val topLabelNode =
+      composeTestRule.onAllNodesWithTag("nexus_overwatch_terminal_readout", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topLabelHeightDp = topLabelNode.size.height / portalDensity
+    assertTrue("Overwatch Live Sector label height must be >= 48dp (was ${topLabelHeightDp}dp)", topLabelHeightDp >= 47.5f)
+    val topLabelBottomPx = topLabelNode.positionInRoot.y + topLabelNode.size.height
+    val portalTopPx = portalRingNode.positionInRoot.y
+    val topLabelToPortalGapDp = (portalTopPx - topLabelBottomPx) / portalDensity
+    assertTrue(
+      "Overwatch Live Sector label must sit cleanly and tightly above the ring rim without overlap (gap=${topLabelToPortalGapDp}dp)",
+      topLabelToPortalGapDp in -0.5f..6f,
+    )
+    val riftHubNode =
+      composeTestRule.onAllNodesWithTag("nexus_scoop_window_identifier", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val riftHubBottomPx = riftHubNode.positionInRoot.y + riftHubNode.size.height
+    val headerToTopLabelGapDp = (topLabelNode.positionInRoot.y - riftHubBottomPx) / portalDensity
+    assertTrue(
+      "Overwatch Live Sector label must sit tightly underneath RIFT HUB with minimal vertical gap (gap=${headerToTopLabelGapDp}dp)",
+      headerToTopLabelGapDp in -0.5f..4f,
+    )
+
+    // Verify top-left and top-right header corner clusters are pulled safely inward from screen edges
+    val topCallsignNode =
+      composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topHelmNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val leftInsetDp = (topCallsignNode.positionInRoot.x - hubRootNode.positionInRoot.x) / portalDensity
+    val rightInsetDp =
+      ((hubRootNode.positionInRoot.x + hubRootNode.size.width) - (topHelmNode.positionInRoot.x + topHelmNode.size.width)) / portalDensity
+    assertTrue("Top-left Pilot Dossier cluster must be safely inset >= 15dp (was ${leftInsetDp}dp)", leftInsetDp >= 15f)
+    assertTrue("Top-right Helm Systems cluster must be safely inset >= 15dp (was ${rightInsetDp}dp)", rightInsetDp >= 15f)
+    assertTrue("Top-left Pilot Dossier height must be >= 48dp", topCallsignNode.size.height / portalDensity >= 47.5f)
+    assertTrue("Top-right Helm Systems height must be >= 48dp", topHelmNode.size.height / portalDensity >= 47.5f)
+
+    val enterRiftNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_convergence_gate", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val enterRiftHeightDp = enterRiftNode.size.height / portalDensity
+    val enterRiftWidthDp = enterRiftNode.size.width / portalDensity
+    assertTrue("ENTER RIFT button height must be >= 48dp (was ${enterRiftHeightDp}dp)", enterRiftHeightDp >= 47.5f)
+    assertTrue("ENTER RIFT button width must be >= 48dp (was ${enterRiftWidthDp}dp)", enterRiftWidthDp >= 47.5f)
+    val portalBottomPx = portalRingNode.positionInRoot.y + portalRingNode.size.height
+    val enterRiftTopPx = enterRiftNode.positionInRoot.y
+    assertTrue(
+      "ENTER RIFT trigger must sit cleanly below the Overwatch ring without overlap (ringBottom=$portalBottomPx, ctaTop=$enterRiftTopPx)",
+      enterRiftTopPx >= portalBottomPx - 2f * portalDensity && enterRiftTopPx - portalBottomPx <= 16f * portalDensity,
+    )
+
+    val shipCanvasNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val shipCanvasDensity = shipCanvasNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val shipCanvasMinDp = minOf(shipCanvasNode.size.width, shipCanvasNode.size.height) / shipCanvasDensity
+    assertTrue(
+      "Rift Hub Charged Ship heading must aim at 3:00 (0 rad / +X, was $HUB_CHARGED_SHIP_HEADING_RAD)",
+      abs(HUB_CHARGED_SHIP_HEADING_RAD - 0f) < 0.001f,
+    )
+    listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { rosterShipId ->
+      val resolvedHeading = resolveHubChargedShipHeadingRad(rosterShipId)
+      assertTrue(
+        "Ship id=$rosterShipId must resolve to 3:00 (0 rad / +X, was $resolvedHeading)",
+        abs(resolvedHeading - 0f) < 0.001f,
+      )
+    }
+    assertTrue(
+      "Upscaled Charged Ship live canvas on Rift Hub must be >= 180dp (was ${shipCanvasMinDp}dp)",
+      shipCanvasMinDp >= 180f,
+    )
+    val showcaseNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_showcase", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val shipCanvasRightPx = shipCanvasNode.positionInRoot.x + shipCanvasNode.size.width
+    val showcaseRightPx = showcaseNode.positionInRoot.x + showcaseNode.size.width
+    assertTrue(
+      "Inward-framed 3:00 Charged Ship must stay strictly inside the left stage without crossing the center split (shipRight=$shipCanvasRightPx, stageRight=$showcaseRightPx)",
+      shipCanvasRightPx <= showcaseRightPx + 2f * shipCanvasDensity,
+    )
+    (HUB_BOTTOM_DOCK_TAGS + listOf("nexus_node_hangar_deck", "nexus_scoop_window_identifier", "hub_bottom_utility_dock")).forEach { navTag ->
+      assertNoTagOverlap("hub_charged_ship_live_canvas", navTag)
+    }
+    assertTrue(
+      "Extra Hangar launch pad artwork must not render on the main Rift Hub",
+      composeTestRule
+        .onAllNodes(
+          SemanticsMatcher("hangar_launch_pad_desc") { node ->
+            SemanticsProperties.ContentDescription in node.config &&
+              node.config[SemanticsProperties.ContentDescription].any { it.equals("Hangar launch pad", ignoreCase = true) }
+          },
+          useUnmergedTree = true,
+        )
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
     assertNoBannedCopyOrEmojis()
+    assertTrue(
+      "Universal top-center header must display RIFT HUB on Twin-Stage Hub",
+      composeTestRule
+        .onAllNodesWithText("RIFT HUB", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isNotEmpty(),
+    )
+    assertTrue(
+      "Right-stage Overwatch bottom rim must render ENTER RIFT",
+      composeTestRule
+        .onAllNodesWithText("ENTER RIFT", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isNotEmpty(),
+    )
     if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
       assertTrue(
         "Tester Shard treasury invariant must render 999 on Rift Hub",
@@ -330,6 +516,14 @@ class RiftViewportSmokeTest {
           .isNotEmpty(),
       )
     }
+
+    // 0. Overwatch Live Sector Inspect -> Universal RIFT HUB return button returns to Twin-Stage Hub
+    clickFirstTag("nexus_overwatch_terminal_readout")
+    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier", "nexus_overwatch_bottom_scoop_readout"))
+    assertNoBannedCopyOrEmojis()
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
 
     // 1. Hangar Deck -> Unified 5 stat tiles + Primary/Secondary sockets + Closeup toggle -> Cosmetics -> Weapon Intel -> Compare -> Rift Frame click-only inspect/install/compare
     val allFiveStatTags =
@@ -819,8 +1013,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 318 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 318,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 356 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 356,
       )
       assertEquals(
         "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
@@ -1054,21 +1248,27 @@ class RiftViewportSmokeTest {
   }
 
   companion object {
+    private val HUB_BOTTOM_DOCK_TAGS =
+      listOf(
+        "nexus_node_resonance",
+        "nexus_top_wing",
+        "nexus_top_syn",
+        "nexus_node_subspace_comms",
+        "nexus_btn_how_to_play",
+      )
+
     private val HUB_MAIN_CORE_TAGS =
       listOf(
         "nexus_top_callsign",
-        "nexus_btn_how_to_play",
         "nexus_top_shards",
+        "nexus_scoop_window_identifier",
         "nexus_node_helm_systems",
-        "nexus_top_syn",
-        "nexus_top_wing",
+        "hub_charged_ship_showcase",
         "nexus_node_hangar_deck",
-        "nexus_node_resonance",
-        "nexus_node_subspace_comms",
-        "nexus_node_convergence_gate",
         "nexus_overwatch_terminal_readout",
         "nexus_overwatch_bottom_scoop_readout",
-      )
+        "nexus_node_convergence_gate",
+      ) + HUB_BOTTOM_DOCK_TAGS
 
     private val LEGACY_HUD_FORBIDDEN_PATTERNS =
       listOf(
