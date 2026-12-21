@@ -2680,9 +2680,24 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       )
     }
 
+    if (
+      params.activeNode == NexusCoreNode.ORBITAL_HUB &&
+        uiState.sideBayMode == RiftHubSideBayMode.HUB_MAIN
+    ) {
+      // FULL-BLEED PERIMETER COCKPIT FRAME: Rendered edge-to-edge on the root Hub container OUTSIDE safeDrawing/displayCutout
+      // behind all live Compose chrome (cleanly falls back to machined-armor cockpit housing in Low Graphics or if drawable is missing/opaque)
+      HubFullPerimeterCockpitFrameOverlay(
+        modifier =
+          Modifier.fillMaxSize()
+            .graphicsLayer { alpha = hubStageAlpha }
+            .zIndex(0f),
+      )
+    }
+
     Box(
       modifier =
         Modifier.fillMaxSize()
+          .zIndex(1f)
           .windowInsetsPadding(WindowInsets.safeDrawing)
           .imePadding(),
       contentAlignment = Alignment.Center,
@@ -4810,11 +4825,6 @@ private fun OrbitalHubSpatialStage(
           }
 
         Box(modifier = Modifier.fillMaxSize()) {
-          // 0. FULL-PERIMETER COCKPIT FRAME OVERLAY (edge-to-edge bg_hub_cockpit_perimeter_frame_3d with cached transparency/aspect guard + seamless machined-armor Low Graphics fallback)
-          HubFullPerimeterCockpitFrameOverlay(
-            modifier = Modifier.matchParentSize().zIndex(0f),
-          )
-
           Column(
             modifier = Modifier.fillMaxSize().zIndex(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -4942,7 +4952,7 @@ private fun OrbitalHubSpatialStage(
               val topRingGap = if (isTabletDeck) 9.dp else 7.dp
               val bottomRingGap = if (isTabletDeck) 9.dp else 7.dp
               val verticalBottomPad = if (isTabletDeck) 4.dp else 3.dp
-              val headerSlotHeight = 50.dp
+              val headerSlotHeight = if (isTabletDeck) 52.dp else 51.dp
               val ctaSlotHeight = 48.dp
               val availableRingHeight =
                 (maxHeight - verticalTopPad - headerSlotHeight - topRingGap - bottomRingGap - ctaSlotHeight - verticalBottomPad)
@@ -4962,7 +4972,7 @@ private fun OrbitalHubSpatialStage(
                   modifier =
                     Modifier.zIndex(5f)
                       .minimumInteractiveComponentSize()
-                      .widthIn(min = 232.dp)
+                      .widthIn(min = 240.dp)
                       .height(headerSlotHeight)
                       .clickable { showInRingRiftIntel = !showInRingRiftIntel }
                       .testTag("nexus_overwatch_terminal_readout"),
@@ -4976,7 +4986,7 @@ private fun OrbitalHubSpatialStage(
                           drawCornerTicks = true,
                           featherAlpha = 0.78f,
                         )
-                        .padding(horizontal = 26.dp, vertical = 4.dp),
+                        .padding(horizontal = 28.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                   ) {
@@ -4988,32 +4998,35 @@ private fun OrbitalHubSpatialStage(
                       Text(
                         text = "$countdownText •",
                         color = Color(0xFF00F5D4),
-                        fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+                        fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
-                      ResonanceCrestIcon(sizeDp = 12.dp)
+                      ResonanceCrestIcon(sizeDp = 13.dp)
                       Text(
                         text = "${formatOverwatchResonance(liveAvgResonance)} •",
                         color = Color(0xFFFFD700),
-                        fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+                        fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
                       Text(
                         text = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS",
                         color = if (humanCount > 0) Color(0xFF7DD3FC) else Color(0xFFE2E8F0),
-                        fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+                        fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
                       if (overwatchZoom > 1.03f) {
@@ -5026,11 +5039,12 @@ private fun OrbitalHubSpatialStage(
                           Text(
                             text = "1x",
                             color = Color(0xFF00F5D4),
-                            fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+                            fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                           )
                         }
@@ -5039,12 +5053,13 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = modeHeaderLine,
                       color = Color.White,
-                      fontSize = if (isTabletDeck) 16.6.sp else 15.6.sp,
+                      fontSize = if (isTabletDeck) 17.2.sp else 16.2.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       letterSpacing = 1.1.sp,
                       textAlign = TextAlign.Center,
                       maxLines = 1,
+                      softWrap = false,
                       overflow = TextOverflow.Ellipsis,
                       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                     )
@@ -5102,7 +5117,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "RIFT INTEL • $modeHeaderLine",
                           color = Color(0xFF00F5D4),
-                          fontSize = if (isTabletDeck) 12.0.sp else 11.2.sp,
+                          fontSize = if (isTabletDeck) 12.6.sp else 11.8.sp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
                           letterSpacing = 0.8.sp,
@@ -5114,11 +5129,11 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = shortRiftObjective,
                           color = Color(0xFFF1F5F9),
-                          fontSize = if (isTabletDeck) 12.4.sp else 11.4.sp,
+                          fontSize = if (isTabletDeck) 12.8.sp else 11.8.sp,
                           fontWeight = FontWeight.SemiBold,
                           fontFamily = FontFamily.Monospace,
                           textAlign = TextAlign.Center,
-                          lineHeight = if (isTabletDeck) 15.8.sp else 14.4.sp,
+                          lineHeight = if (isTabletDeck) 16.2.sp else 14.8.sp,
                           maxLines = 3,
                           overflow = TextOverflow.Ellipsis,
                           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -5144,7 +5159,7 @@ private fun OrbitalHubSpatialStage(
                             Text(
                               text = "LIVE PILOTS",
                               color = Color(0xFFE2E8F0),
-                              fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+                              fontSize = if (isTabletDeck) 10.8.sp else 10.2.sp,
                               fontWeight = FontWeight.Bold,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
@@ -5154,11 +5169,12 @@ private fun OrbitalHubSpatialStage(
                             Text(
                               text = "$inRingPilotCount",
                               color = if (inRingPilotCount > 0) Color(0xFF38BDF8) else Color(0xFFE2E8F0),
-                              fontSize = if (isTabletDeck) 14.4.sp else 13.6.sp,
+                              fontSize = if (isTabletDeck) 15.0.sp else 14.2.sp,
                               fontWeight = FontWeight.Black,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
                               softWrap = false,
+                              overflow = TextOverflow.Ellipsis,
                             )
                           }
                           Column(
@@ -5175,7 +5191,7 @@ private fun OrbitalHubSpatialStage(
                             Text(
                               text = "RIFT K/D",
                               color = Color(0xFFE2E8F0),
-                              fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+                              fontSize = if (isTabletDeck) 10.8.sp else 10.2.sp,
                               fontWeight = FontWeight.Bold,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
@@ -5185,11 +5201,12 @@ private fun OrbitalHubSpatialStage(
                             Text(
                               text = "$currentRiftKills/$currentRiftDeaths",
                               color = Color(0xFF00F5D4),
-                              fontSize = if (isTabletDeck) 14.4.sp else 13.6.sp,
+                              fontSize = if (isTabletDeck) 15.0.sp else 14.2.sp,
                               fontWeight = FontWeight.Black,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
                               softWrap = false,
+                              overflow = TextOverflow.Ellipsis,
                             )
                           }
                           Column(
@@ -5206,7 +5223,7 @@ private fun OrbitalHubSpatialStage(
                             Text(
                               text = hangarPrimaryStat,
                               color = Color(0xFFE2E8F0),
-                              fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+                              fontSize = if (isTabletDeck) 10.8.sp else 10.2.sp,
                               fontWeight = FontWeight.Bold,
                               fontFamily = FontFamily.Monospace,
                               maxLines = 1,
@@ -5221,11 +5238,12 @@ private fun OrbitalHubSpatialStage(
                               Text(
                                 text = chargedShipResonanceText,
                                 color = Color(0xFFFFD700),
-                                fontSize = if (isTabletDeck) 14.2.sp else 13.4.sp,
+                                fontSize = if (isTabletDeck) 14.8.sp else 14.0.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                               )
                             }
                           }
@@ -5240,17 +5258,18 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = activePilotRosterPreview,
                           color = Color(0xFFE2E8F0),
-                          fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+                          fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
                           fontWeight = FontWeight.Bold,
                           fontFamily = FontFamily.Monospace,
                           textAlign = TextAlign.Center,
                           maxLines = 1,
+                          softWrap = false,
                           overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                           text = "TAP $modeHeaderLine TO CLOSE",
                           color = Color(0xFFCBD5E1),
-                          fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+                          fontSize = if (isTabletDeck) 10.8.sp else 10.2.sp,
                           fontWeight = FontWeight.Bold,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5273,7 +5292,7 @@ private fun OrbitalHubSpatialStage(
                       Modifier.align(Alignment.Center)
                         .zIndex(5f)
                         .minimumInteractiveComponentSize()
-                        .widthIn(min = 190.dp)
+                        .widthIn(min = 194.dp)
                         .height(ctaSlotHeight)
                         .clickable {
                           showInRingRiftIntel = false
@@ -5300,11 +5319,12 @@ private fun OrbitalHubSpatialStage(
                       Text(
                         text = "ENTER RIFT",
                         color = Color.White,
-                        fontSize = if (isTabletDeck) 16.2.sp else 15.2.sp,
+                        fontSize = if (isTabletDeck) 16.8.sp else 15.8.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 1.0.sp,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
@@ -5317,7 +5337,7 @@ private fun OrbitalHubSpatialStage(
                         .zIndex(5f)
                         .padding(end = 10.dp)
                         .minimumInteractiveComponentSize()
-                        .widthIn(min = 82.dp)
+                        .widthIn(min = 84.dp)
                         .height(ctaSlotHeight)
                         .clickable {
                           showInRingRiftIntel = false
@@ -5343,7 +5363,7 @@ private fun OrbitalHubSpatialStage(
                       Text(
                         text = "RIFT",
                         color = Color.White,
-                        fontSize = if (isTabletDeck) 14.6.sp else 13.8.sp,
+                        fontSize = if (isTabletDeck) 15.2.sp else 14.4.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 0.8.sp,
@@ -5355,7 +5375,7 @@ private fun OrbitalHubSpatialStage(
                       Text(
                         text = "MODES",
                         color = Color(0xFF00F5D4),
-                        fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+                        fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 0.5.sp,
@@ -7662,9 +7682,9 @@ private fun TwinStageTopHeaderBar(
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val callsignFontSize =
     if (pilotIdentityLabel.length > 14) {
-      if (isTabletDeck) 12.2.sp else 11.4.sp
+      if (isTabletDeck) 12.6.sp else 11.8.sp
     } else {
-      if (isTabletDeck) 13.4.sp else 12.6.sp
+      if (isTabletDeck) 13.8.sp else 13.0.sp
     }
 
   Row(
@@ -7693,7 +7713,7 @@ private fun TwinStageTopHeaderBar(
               secondaryBorder = Color(0xFF38BDF8),
             )
             .clickable { onClickCallsign() }
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 5.dp, vertical = 4.dp)
             .testTag("nexus_top_callsign"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -7715,13 +7735,14 @@ private fun TwinStageTopHeaderBar(
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = "PILOT DOSSIER",
             color = Color(0xFF7DD3FC),
-            fontSize = if (isTabletDeck) 10.2.sp else 9.6.sp,
+            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7745,21 +7766,21 @@ private fun TwinStageTopHeaderBar(
               secondaryBorder = Color(0xFF00F5D4),
             )
             .clickable { onClickAccountTelemetry() }
-            .padding(horizontal = 5.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("nexus_top_account_telemetry"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
       ) {
         if (accountKdCrestResId != 0) {
           Image(
             painter = rememberHubHighQualityBitmapPainter(accountKdCrestResId),
             contentDescription = "Account combat crest",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(19.dp).testTag("hub_account_kd_icon"),
+            modifier = Modifier.size(18.dp).testTag("hub_account_kd_icon"),
           )
         } else {
           HubAccountKdFallbackGlyph(
-            modifier = Modifier.size(18.dp).testTag("hub_account_kd_icon"),
+            modifier = Modifier.size(17.dp).testTag("hub_account_kd_icon"),
           )
         }
         Column(
@@ -7774,7 +7795,7 @@ private fun TwinStageTopHeaderBar(
             Text(
               text = accountResonanceText,
               color = Color(0xFFFFD700),
-              fontSize = if (isTabletDeck) 13.6.sp else 12.8.sp,
+              fontSize = if (isTabletDeck) 14.0.sp else 13.2.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -7787,7 +7808,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "RESONANCE",
             color = Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7809,17 +7830,17 @@ private fun TwinStageTopHeaderBar(
               secondaryBorder = Color(0xFFFFD700),
             )
             .clickable { onClickShards() }
-            .padding(horizontal = 5.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("nexus_top_shards"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         if (riftShardIconResId != 0) {
           Image(
             painter = rememberHubHighQualityBitmapPainter(riftShardIconResId),
             contentDescription = "Rift Shard crystal",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(20.dp).testTag("hub_shard_store_icon"),
+            modifier = Modifier.size(19.dp).testTag("hub_shard_store_icon"),
           )
         } else {
           Box(modifier = Modifier.testTag("hub_shard_store_icon")) {
@@ -7833,7 +7854,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = shardText,
             color = Color(0xFFD8B4FE),
-            fontSize = if (isTabletDeck) 13.6.sp else 12.8.sp,
+            fontSize = if (isTabletDeck) 14.0.sp else 13.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7844,7 +7865,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "SHARD STORE",
             color = Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7856,7 +7877,9 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Center: Doubled-Scale Universal RIFT HUB Plate (>= 48dp, FilterQuality.High text-free armored plate + centered live dynamic Compose text, zero right-side duplicate)
+    // Top-Center: Doubled-Scale Universal RIFT HUB Plate (>= 48dp, FilterQuality.High text-free armored plate or full-perimeter top recess + centered live dynamic Compose text, zero right-side duplicate)
+    val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+    val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
     val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
     val hasTopPlate = topPlateResId != 0
     val headerStatusText =
@@ -7875,7 +7898,14 @@ private fun TwinStageTopHeaderBar(
           .testTag("nexus_scoop_window_identifier"),
       contentAlignment = Alignment.Center,
     ) {
-      if (hasTopPlate) {
+      if (hasValidFullPerimeterFrame) {
+        // Keep the authored perimeter frame's blank top-center header recess visible behind live Compose text
+        Box(
+          modifier =
+            Modifier.matchParentSize()
+              .testTag("hub_top_plate_frame_img"),
+        )
+      } else if (hasTopPlate) {
         // Doubled-scale 3D metallic armored top plate rendered at FilterQuality.High filling the full header depth
         Box(
           modifier =
@@ -7957,19 +7987,20 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "RIFT HUB",
             color = Color.White,
-            fontSize = if (isTabletDeck) 17.6.sp else 16.8.sp,
+            fontSize = if (isTabletDeck) 18.2.sp else 17.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 1.1.sp,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             modifier = Modifier.testTag("hub_top_header_title_text"),
           )
           Text(
             text = headerStatusText,
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+            fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 0.45.sp,
@@ -7995,7 +8026,7 @@ private fun TwinStageTopHeaderBar(
             Modifier.fillMaxHeight()
               .minimumInteractiveComponentSize()
               .clickable { onClickSyncOrPatchMeta() }
-              .padding(horizontal = 6.dp, vertical = 4.dp)
+              .padding(horizontal = 5.dp, vertical = 4.dp)
               .testTag("hub_dock_changelog_btn"),
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.End,
@@ -8005,20 +8036,22 @@ private fun TwinStageTopHeaderBar(
               if (claimableDirectives > 0) "$claimableDirectives DIRECTIVES"
               else "PATCH LOG",
             color = if (claimableDirectives > 0) Color(0xFFFFD700) else Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
+            fontSize = if (isTabletDeck) 12.0.sp else 11.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = if (isNetworkOnline) "CLOUD SYNCED" else "OFFLINE",
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = if (isTabletDeck) 10.2.sp else 9.6.sp,
+            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
@@ -8043,7 +8076,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "EXIT RIFT",
             color = Color(0xFFFB7185),
-            fontSize = 11.6.sp,
+            fontSize = 12.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8054,7 +8087,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "LEAVE",
             color = Color(0xFFE2E8F0),
-            fontSize = 9.6.sp,
+            fontSize = 10.4.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8082,7 +8115,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "RETURN >",
             color = Color(0xFF00F5D4),
-            fontSize = 11.6.sp,
+            fontSize = 12.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8093,7 +8126,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "MATCH",
             color = Color(0xFFE2E8F0),
-            fontSize = 9.6.sp,
+            fontSize = 10.4.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8115,17 +8148,17 @@ private fun TwinStageTopHeaderBar(
               secondaryBorder = Color(0xFF00F5D4),
             )
             .clickable { onOpenHelmSystems() }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 7.dp, vertical = 4.dp)
             .testTag("nexus_node_helm_systems"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
         if (helmSystemsIconResId != 0) {
           Image(
             painter = rememberHubHighQualityBitmapPainter(helmSystemsIconResId),
             contentDescription = "Helm Systems pilot helmet",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(25.dp).testTag("hub_helm_systems_icon"),
+            modifier = Modifier.size(24.dp).testTag("hub_helm_systems_icon"),
           )
         } else {
           HubHelmGearGlyph(
@@ -8140,7 +8173,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = if (isInMatch) "HELM" else "HELM SYSTEMS",
             color = Color(0xFFF8FAFC),
-            fontSize = if (isTabletDeck) 13.2.sp else 12.4.sp,
+            fontSize = if (isTabletDeck) 13.6.sp else 12.8.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8151,7 +8184,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "AUDIO & CODEX",
             color = Color(0xFF00F5D4),
-            fontSize = if (isTabletDeck) 10.4.sp else 9.8.sp,
+            fontSize = if (isTabletDeck) 11.2.sp else 10.4.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8341,11 +8374,11 @@ private fun TwinStageChargedShipShowcaseCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        ResonanceCrestIcon(sizeDp = 14.dp)
+        ResonanceCrestIcon(sizeDp = 15.dp)
         Text(
           text = shipResonanceText,
           color = Color(0xFFFFD700),
-          fontSize = if (isTabletDeck) 14.6.sp else 13.8.sp,
+          fontSize = if (isTabletDeck) 15.4.sp else 14.6.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -8399,18 +8432,14 @@ private fun rememberHubHighQualityBitmapPainter(resId: Int): Painter {
   return highQualityPainter ?: painterResource(id = resId)
 }
 
-/**
- * Decodes and validates the full-perimeter Rift Hub cockpit overlay drawable (`bg_hub_cockpit_perimeter_frame_3d`).
- * Enforces landscape orientation and a genuinely transparent center viewport so an opaque or portrait image can
- * never cover the live arena backdrop, falling back cleanly to the procedural full-perimeter cockpit housing.
- */
-@Composable
-private fun rememberValidatedHubPerimeterFramePainter(resId: Int): Painter? {
-  val context = LocalContext.current
-  return remember(context, resId) {
-    if (resId == 0) {
-      null
-    } else {
+private object HubPerimeterFrameValidationCache {
+  private var cachedResId: Int = -1
+  private var cachedPainter: Painter? = null
+
+  fun getOrResolve(context: android.content.Context, resId: Int): Painter? {
+    if (resId == 0) return null
+    if (cachedResId == resId) return cachedPainter
+    val resolved =
       runCatching {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
@@ -8439,7 +8468,22 @@ private fun rememberValidatedHubPerimeterFramePainter(resId: Int): Painter? {
           BitmapPainter(image = bmp.asImageBitmap(), filterQuality = FilterQuality.High)
         }
       }.getOrNull()
-    }
+    cachedResId = resId
+    cachedPainter = resolved
+    return resolved
+  }
+}
+
+/**
+ * Decodes and validates the full-perimeter Rift Hub cockpit overlay drawable (`bg_hub_cockpit_perimeter_frame_3d`).
+ * Enforces landscape orientation and a genuinely transparent center viewport so an opaque or portrait image can
+ * never cover the live arena backdrop, falling back cleanly to the procedural full-perimeter cockpit housing.
+ */
+@Composable
+private fun rememberValidatedHubPerimeterFramePainter(resId: Int): Painter? {
+  val context = LocalContext.current
+  return remember(context, resId) {
+    HubPerimeterFrameValidationCache.getOrResolve(context, resId)
   }
 }
 
@@ -8458,72 +8502,124 @@ private fun HubFullPerimeterCockpitFrameOverlay(
       modifier = modifier.testTag("hub_cockpit_perimeter_frame"),
     )
   } else {
-    // Seamless full-perimeter machined-armor cockpit canopy frame uniting the top header bay, outer side rails, and 5-bay bottom dock edge-to-edge
+    // Full-bleed machined-armor cockpit canopy frame uniting the top header bridge, tapered side canopy pillars,
+    // and lower corner gussets seamlessly into the edge-to-edge 5-bay bottom dock (zero thin-edge clipping, zero central occlusion)
     Box(
       modifier =
         modifier
           .drawWithCache {
             val w = size.width
             val h = size.height
-            val sideW = 9.dp.toPx().coerceAtMost(w * 0.02f)
-            val topRailH = 9.dp.toPx().coerceAtMost(h * 0.03f)
-            val shoulderDrop = 26.dp.toPx().coerceAtMost(h * 0.08f)
-            val bottomJoinY = (h - 62.dp.toPx()).coerceAtLeast(h * 0.78f)
-            val cornerChamfer = 24.dp.toPx().coerceAtMost(w * 0.045f)
+            val sideTopW = 16.dp.toPx().coerceAtMost(w * 0.022f)
+            val sideMidW = 12.dp.toPx().coerceAtMost(w * 0.017f)
+            val sideBotW = 24.dp.toPx().coerceAtMost(w * 0.032f)
+            val topBrowH = 14.dp.toPx().coerceAtMost(h * 0.032f)
+            val topShoulderDrop = 54.dp.toPx().coerceAtMost(h * 0.12f)
+            val topCornerChamfer = 46.dp.toPx().coerceAtMost(w * 0.065f)
+            val bottomJoinY = (h - 68.dp.toPx()).coerceAtLeast(h * 0.78f)
+            val bottomGussetTopY = (bottomJoinY - 30.dp.toPx()).coerceAtLeast(h * 0.68f)
 
-            val topCanopyRailPath =
+            val topCanopyBridgePath =
               Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
-                lineTo(w, shoulderDrop)
-                lineTo(w - sideW, shoulderDrop * 0.72f)
-                lineTo(w - cornerChamfer, topRailH)
-                lineTo(cornerChamfer, topRailH)
-                lineTo(sideW, shoulderDrop * 0.72f)
-                lineTo(0f, shoulderDrop)
+                lineTo(w, topShoulderDrop)
+                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - topCornerChamfer, topBrowH)
+                lineTo(topCornerChamfer, topBrowH)
+                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(0f, topShoulderDrop)
                 close()
               }
-            val leftRailPath =
+            val leftCanopyPillarPath =
               Path().apply {
                 moveTo(0f, 0f)
-                lineTo(sideW, topRailH)
-                lineTo(sideW, bottomJoinY)
-                lineTo(sideW * 1.65f, h)
+                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(sideMidW, h * 0.48f)
+                lineTo(sideMidW, bottomGussetTopY)
+                lineTo(sideBotW, bottomJoinY + 8.dp.toPx())
+                lineTo(sideBotW * 1.45f, h)
                 lineTo(0f, h)
                 close()
               }
-            val rightRailPath =
+            val rightCanopyPillarPath =
               Path().apply {
                 moveTo(w, 0f)
-                lineTo(w - sideW, topRailH)
-                lineTo(w - sideW, bottomJoinY)
-                lineTo(w - sideW * 1.65f, h)
+                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - sideMidW, h * 0.48f)
+                lineTo(w - sideMidW, bottomGussetTopY)
+                lineTo(w - sideBotW, bottomJoinY + 8.dp.toPx())
+                lineTo(w - sideBotW * 1.45f, h)
                 lineTo(w, h)
                 close()
               }
-            val innerPerimeterEdgePath =
+            val innerCanopyBevelPath =
               Path().apply {
-                moveTo(sideW, bottomJoinY)
-                lineTo(sideW, shoulderDrop * 0.72f)
-                lineTo(cornerChamfer, topRailH)
-                lineTo(w - cornerChamfer, topRailH)
-                lineTo(w - sideW, shoulderDrop * 0.72f)
-                lineTo(w - sideW, bottomJoinY)
+                moveTo(sideBotW, bottomJoinY + 8.dp.toPx())
+                lineTo(sideMidW, bottomGussetTopY)
+                lineTo(sideMidW, h * 0.48f)
+                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(topCornerChamfer, topBrowH)
+                lineTo(w - topCornerChamfer, topBrowH)
+                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - sideMidW, h * 0.48f)
+                lineTo(w - sideMidW, bottomGussetTopY)
+                lineTo(w - sideBotW, bottomJoinY + 8.dp.toPx())
               }
-            val railMetalBrush =
+            val topMetalBrush =
               Brush.verticalGradient(
-                listOf(Color(0xE6222E3E), Color(0xD9111926), Color(0xE60B121D), Color(0xEB182230)),
+                listOf(Color(0xF0243244), Color(0xE8131D2B), Color(0xE00B121D)),
+                startY = 0f,
+                endY = topShoulderDrop,
               )
-            val bevelStroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val outerEdgeStroke = Stroke(width = 1.5.dp.toPx())
+            val sideMetalBrush =
+              Brush.verticalGradient(
+                listOf(Color(0xEC1F2C3D), Color(0xE00F1724), Color(0xE60B121D), Color(0xF01A2535)),
+              )
+            val bevelStroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val highlightStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val outerEdgeStroke = Stroke(width = 1.6.dp.toPx())
+            val seamY1 = h * 0.34f
+            val seamY2 = h * 0.64f
 
             onDrawBehind {
-              if (w <= 16f || h <= 16f) return@onDrawBehind
-              drawPath(path = topCanopyRailPath, brush = railMetalBrush)
-              drawPath(path = leftRailPath, brush = railMetalBrush)
-              drawPath(path = rightRailPath, brush = railMetalBrush)
-              drawPath(path = innerPerimeterEdgePath, color = Color(0x88475569), style = bevelStroke)
-              drawRect(color = Color(0x66334155), style = outerEdgeStroke)
+              if (w <= 24f || h <= 24f) return@onDrawBehind
+              drawPath(path = topCanopyBridgePath, brush = topMetalBrush)
+              drawPath(path = leftCanopyPillarPath, brush = sideMetalBrush)
+              drawPath(path = rightCanopyPillarPath, brush = sideMetalBrush)
+              drawPath(path = innerCanopyBevelPath, color = Color(0xAA475569), style = bevelStroke)
+              drawLine(
+                color = Color(0x5594A3B8),
+                start = Offset(topCornerChamfer, topBrowH - 1.dp.toPx()),
+                end = Offset(w - topCornerChamfer, topBrowH - 1.dp.toPx()),
+                strokeWidth = highlightStroke.width,
+              )
+              // Subtle machined bulkhead panel seams on left/right armored pillars
+              drawLine(
+                color = Color(0x99020611),
+                start = Offset(2.dp.toPx(), seamY1),
+                end = Offset(sideMidW - 1.dp.toPx(), seamY1),
+                strokeWidth = 1.2.dp.toPx(),
+              )
+              drawLine(
+                color = Color(0x99020611),
+                start = Offset(2.dp.toPx(), seamY2),
+                end = Offset(sideMidW - 1.dp.toPx(), seamY2),
+                strokeWidth = 1.2.dp.toPx(),
+              )
+              drawLine(
+                color = Color(0x99020611),
+                start = Offset(w - sideMidW + 1.dp.toPx(), seamY1),
+                end = Offset(w - 2.dp.toPx(), seamY1),
+                strokeWidth = 1.2.dp.toPx(),
+              )
+              drawLine(
+                color = Color(0x99020611),
+                start = Offset(w - sideMidW + 1.dp.toPx(), seamY2),
+                end = Offset(w - 2.dp.toPx(), seamY2),
+                strokeWidth = 1.2.dp.toPx(),
+              )
+              drawRect(color = Color(0x78334155), style = outerEdgeStroke)
             }
           }
           .testTag("hub_cockpit_perimeter_frame"),
@@ -8749,10 +8845,10 @@ private fun HubBottomDockButton(
         Text(
           text = title,
           color = Color.White,
-          fontSize = if (isTabletDeck) 13.0.sp else 12.2.sp,
+          fontSize = if (isTabletDeck) 13.6.sp else 12.8.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.35.sp,
+          letterSpacing = 0.25.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
@@ -8770,7 +8866,7 @@ private fun HubBottomDockButton(
           Text(
             text = subtitle,
             color = accent,
-            fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
+            fontSize = if (isTabletDeck) 11.8.sp else 11.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -8784,28 +8880,31 @@ private fun HubBottomDockButton(
     }
 
     if (unreadBadgeCount > 0) {
+      // Pulled cleanly downward and inward inside the bay bounds so it never touches or overlaps the upper dock seam or title
       Box(
         modifier =
-          Modifier.align(Alignment.TopEnd)
+          Modifier.align(Alignment.BottomEnd)
             .padding(
-              top = 5.dp,
-              end = 7.dp,
+              bottom = 9.dp,
+              end = 10.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
-            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .border(1.dp, Color(0xFF020611), unreadPillShape)
+            .padding(horizontal = 6.dp, vertical = 1.5.dp)
             .testTag("hub_comms_unread_pill"),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = if (unreadBadgeCount > 99) "99+" else unreadBadgeCount.toString(),
           color = Color(0xFF02040A),
-          fontSize = if (isTabletDeck) 10.0.sp else 9.6.sp,
+          fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
+          overflow = TextOverflow.Ellipsis,
           style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
@@ -8833,8 +8932,10 @@ private fun HubFiveButtonBottomDock(
   onOpenComms: () -> Unit,
   onOpenPracticeGuide: () -> Unit,
 ) {
+  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+  val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
   val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
-  val hasAuthoredPanel = bottomPanelResId != 0
+  val hasAuthoredPanel = hasValidFullPerimeterFrame || bottomPanelResId != 0
 
   BoxWithConstraints(
     modifier =
@@ -8843,7 +8944,7 @@ private fun HubFiveButtonBottomDock(
         .testTag("hub_bottom_utility_dock"),
   ) {
     // Wider edge-to-edge 5-bay capacity smoothly uniting into the outer perimeter canopy rails
-    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.056f).coerceIn(10.dp, 68.dp) else 10.dp
+    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.048f).coerceIn(10.dp, 58.dp) else 10.dp
     val sideWingFrac = (sideWingPadDp / maxWidth.coerceAtLeast(1.dp)).coerceIn(0.01f, 0.16f)
 
     // Continuous unified housing silhouette with subtle concave top-edge scoops at the 4 inter-bay boundaries so the top edge breaks up the straight line without detaching buttons
@@ -8878,7 +8979,14 @@ private fun HubFiveButtonBottomDock(
         }
       }
 
-    if (hasAuthoredPanel) {
+    if (hasValidFullPerimeterFrame) {
+      // Keep the authored full-perimeter frame's 5 bottom bays visible behind live Compose labels
+      Box(
+        modifier =
+          Modifier.matchParentSize()
+            .testTag("hub_bottom_panel_frame_img"),
+      )
+    } else if (bottomPanelResId != 0) {
       // Full-width #2 5-bay cockpit bottom panel flipped vertically inside the unified top-edge scoop silhouette
       Box(
         modifier =

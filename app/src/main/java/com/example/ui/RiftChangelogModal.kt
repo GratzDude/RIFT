@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 365
+const val CURRENT_RIFT_BUILD_VERSION = 366
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 366,
+      versionTag = "v1.0.366 // BUILD #366",
+      releaseDate = "Dec 20, 2026",
+      headline = "Full-Bleed Perimeter Hub Frame, Inset Comms Badge & High-Contrast Hub Typography",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full-Bleed Perimeter Cockpit Frame Draw Order: Hoisted the Rift Hub perimeter frame overlay to the full-bleed root viewport outside safe-area insets so bg_hub_cockpit_perimeter_frame_3d (and the upgraded machined-armor canopy fallback when Low Graphics is active or the asset is unavailable) spans edge-to-edge behind live Compose chrome without thin-margin clipping or central viewport occlusion.",
+          "Cleanly Inset Subspace Comms Badge: Repositioned the Subspace Comms unread count pill downward and inward inside the bay bounds so it stays well clear of the upper dock seam and labels while preserving 48dp+ touch targets across all five bottom dock bays.",
+          "Readable Hub Typography & Overwatch Clearance: Stepped up the smallest Hub captions, top-bar status lines, telemetry counters, in-ring Rift Intel labels, and bottom dock subtitles with single-line ellipsis protection across 960x540 phone and 8.8-inch tablet layouts while preserving CONVERGENCE breathing room, ENTER RIFT ring clearance, and the bottom-right RIFT modes trigger.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 365,
       versionTag = "v1.0.365 // BUILD #365",
       releaseDate = "Dec 20, 2026",
       headline = "Full-Perimeter Rift Hub Frame, Edge-to-Edge Dock Scoops & Scaled Hub Typography",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PERIMETER FRAME & DOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

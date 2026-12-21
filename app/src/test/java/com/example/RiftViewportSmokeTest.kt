@@ -412,29 +412,39 @@ class RiftViewportSmokeTest {
     }
     val dockRowSpreadPx = (dockButtonYCenters.maxOrNull() ?: 0f) - (dockButtonYCenters.minOrNull() ?: 0f)
     assertTrue("All 5 bottom dock buttons must share one horizontal row (spread=${dockRowSpreadPx}px)", dockRowSpreadPx <= 4f)
-    listOf("RESONANCE", "SQUADRON", "SYNDICATES", "SUBSPACE COMMS", "PRACTICE / GUIDE").forEach { dockLabel ->
+    listOf(
+      "RESONANCE",
+      "SQUADRON",
+      "SYNDICATES",
+      "SUBSPACE COMMS",
+      "PRACTICE / GUIDE",
+      "RANGE & TUTORIAL",
+      "1/5 PILOTS",
+    ).forEach { dockLabel ->
       assertTrue(
-        "Bottom dock must render unclipped label '$dockLabel'",
+        "Bottom dock must render unclipped scaled label/subtitle '$dockLabel'",
         composeTestRule.onAllNodesWithText(dockLabel, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
       )
     }
-    // Verify unread comms badge is inset strictly inside the SUBSPACE COMMS dock slot bounds
+    // Verify unread comms badge is pulled cleanly downward & inward inside SUBSPACE COMMS bay bounds (well clear of upper dock seam)
     val commsSlotNode =
       composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms", useUnmergedTree = true).fetchSemanticsNodes().first()
     val unreadPillNode =
       composeTestRule.onAllNodesWithTag("hub_comms_unread_pill", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val commsTolPx = 2f * commsSlotNode.layoutInfo.density.density
+    val commsDens = commsSlotNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val unreadLeftInsetDp = (unreadPillNode.positionInRoot.x - commsSlotNode.positionInRoot.x) / commsDens
+    val unreadRightInsetDp =
+      ((commsSlotNode.positionInRoot.x + commsSlotNode.size.width) - (unreadPillNode.positionInRoot.x + unreadPillNode.size.width)) / commsDens
+    val unreadTopInsetDp = (unreadPillNode.positionInRoot.y - commsSlotNode.positionInRoot.y) / commsDens
+    val unreadBottomInsetDp =
+      ((commsSlotNode.positionInRoot.y + commsSlotNode.size.height) - (unreadPillNode.positionInRoot.y + unreadPillNode.size.height)) / commsDens
     assertTrue(
-      "Unread comms badge must stay inset inside SUBSPACE COMMS slot horizontally",
-      unreadPillNode.positionInRoot.x >= commsSlotNode.positionInRoot.x - commsTolPx &&
-        unreadPillNode.positionInRoot.x + unreadPillNode.size.width <=
-          commsSlotNode.positionInRoot.x + commsSlotNode.size.width + commsTolPx,
+      "Unread comms badge must stay inset inside SUBSPACE COMMS slot horizontally (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
+      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 6f,
     )
     assertTrue(
-      "Unread comms badge must stay inset inside SUBSPACE COMMS slot vertically",
-      unreadPillNode.positionInRoot.y >= commsSlotNode.positionInRoot.y - commsTolPx &&
-        unreadPillNode.positionInRoot.y + unreadPillNode.size.height <=
-          commsSlotNode.positionInRoot.y + commsSlotNode.size.height + commsTolPx,
+      "Unread comms badge must sit cleanly below upper seam and inside SUBSPACE COMMS slot vertically (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
+      unreadTopInsetDp >= 12f && unreadBottomInsetDp >= 5f,
     )
 
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
@@ -1341,8 +1351,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 365 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 365,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 366 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 366,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1365,8 +1375,8 @@ class RiftViewportSmokeTest {
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
       assertTrue(
-        "Prior Build #364 entry must be demoted from LATEST RELEASE",
-        RIFT_FULL_CHANGELOG.first { it.buildNumber == 364 }.badgeLabel != "LATEST RELEASE",
+        "Prior Build #365 entry must be demoted from LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first { it.buildNumber == 365 }.badgeLabel != "LATEST RELEASE",
       )
       assertTrue(
         "Historical Build #1 entry must remain preserved in cumulative changelog",
