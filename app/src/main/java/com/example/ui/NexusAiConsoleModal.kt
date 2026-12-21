@@ -4793,6 +4793,21 @@ private fun OrbitalHubSpatialStage(
         val chargedShipResonance = resolveLocalShipResonance(hangarIndicatedShipId).coerceAtLeast(0)
         val chargedShipResonanceText =
           remember(chargedShipResonance) { String.format(Locale.US, "%,d", chargedShipResonance) }
+        val uidForShipStats = currentUserId.ifBlank { null }
+        val chargedShipHistoricKills =
+          maxOf(
+            engine?.getShipKills(hangarIndicatedShipId) ?: 0,
+            localPrefs.getShipKills(hangarIndicatedShipId, uidForShipStats),
+          ).coerceAtLeast(0)
+        val chargedShipHistoricDeaths =
+          maxOf(
+            engine?.getShipDeaths(hangarIndicatedShipId) ?: 0,
+            localPrefs.getShipDeaths(hangarIndicatedShipId, uidForShipStats),
+          ).coerceAtLeast(0)
+        val chargedShipHistoricRatioText =
+          remember(chargedShipHistoricKills, chargedShipHistoricDeaths) {
+            "$chargedShipHistoricKills/$chargedShipHistoricDeaths"
+          }
         val inActiveOverwatchMatch =
           engine?.hasJoinedMatch == true &&
             !engine.isEphemeralPracticeRift &&
@@ -4829,23 +4844,16 @@ private fun OrbitalHubSpatialStage(
             modifier = Modifier.fillMaxSize().zIndex(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
           ) {
-            // 1. TOP COMMAND HEADER BAR: Pilot Dossier + Live Resonance/Crest + Shard Store (Left) | Enlarged RIFT HUB Plate (Center) | Patch Log + Helm Systems (Right)
+            // 1. TOP COMMAND HEADER BAR: Pilot Dossier + Shard Store (Left) | Single Centered RIFT HUB Header | Helm Systems (Right) inside symmetric safe-cutout insets
             TwinStageTopHeaderBar(
               pilotIdentityLabel = pilotIdentityLabel,
-              accountResonanceText = formattedLiveResonance,
               shardText = shardText,
               isGoogleAuthenticated = isGoogleAuthenticated,
               isNetworkOnline = isNetworkOnline,
-              claimableDirectives = claimableDirectives,
               isStreaming = isStreaming,
               isInMatch = isInMatch,
               isTabletDeck = isTabletDeck,
               onClickCallsign = onClickCallsign,
-              onClickAccountTelemetry = {
-                showInRingRiftIntel = false
-                onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
-                onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
-              },
               onClickShards = onClickShards,
               onClickRiftHubHome = {
                 showInRingRiftIntel = false
@@ -4855,15 +4863,6 @@ private fun OrbitalHubSpatialStage(
                   onResetOverwatchCamera()
                 }
                 onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
-              },
-              onClickSyncOrPatchMeta = {
-                showInRingRiftIntel = false
-                if (claimableDirectives > 0) {
-                  onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
-                  onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
-                } else {
-                  onOpenChangelogModal()
-                }
               },
               onOpenHelmSystems = {
                 showInRingRiftIntel = false
@@ -4943,33 +4942,59 @@ private fun OrbitalHubSpatialStage(
                       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       modifier = Modifier.testTag("hub_charged_ship_name"),
                     )
+                    val shipTelemetryFontSp =
+                      computeAutoFitMonospaceSp(
+                        text = "$chargedShipHistoricRatioText $chargedShipResonanceText",
+                        availableWidthDp = (leftFlankWidthDp.value - 48f).coerceAtLeast(72f),
+                        maxByHeightSp = if (isTabletDeck) 14.8f else 14.0f,
+                        minSp = 10.6f,
+                        maxSp = if (isTabletDeck) 14.8f else 14.0f,
+                        letterSpacingSp = 0.1f,
+                      ).sp
                     Row(
                       modifier = Modifier.testTag("hub_charged_ship_telemetry"),
                       verticalAlignment = Alignment.CenterVertically,
                       horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
-                      val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
-                      if (shipKdCrestResId != 0) {
-                        Image(
-                          painter = rememberHubHighQualityBitmapPainter(shipKdCrestResId),
-                          contentDescription = "Ship combat crest",
-                          contentScale = ContentScale.Fit,
-                          modifier = Modifier.size(21.dp).testTag("hub_ship_kd_icon"),
-                        )
-                      } else {
-                        HubShipKdFallbackGlyph(
-                          modifier = Modifier.size(17.dp).testTag("hub_ship_kd_icon"),
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      ) {
+                        val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
+                        if (shipKdCrestResId != 0) {
+                          Image(
+                            painter = rememberHubHighQualityBitmapPainter(shipKdCrestResId),
+                            contentDescription = "Ship combat crest",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(19.dp).testTag("hub_ship_kd_icon"),
+                          )
+                        } else {
+                          HubShipKdFallbackGlyph(
+                            modifier = Modifier.size(16.dp).testTag("hub_ship_kd_icon"),
+                          )
+                        }
+                        Text(
+                          text = chargedShipHistoricRatioText,
+                          color = Color(0xFF7DD3FC),
+                          fontSize = shipTelemetryFontSp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          overflow = TextOverflow.Ellipsis,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                          modifier = Modifier.testTag("hub_charged_ship_historic_ratio_text"),
                         )
                       }
                       Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                       ) {
-                        ResonanceCrestIcon(sizeDp = 15.dp)
+                        ResonanceCrestIcon(sizeDp = 14.dp)
                         Text(
                           text = chargedShipResonanceText,
                           color = Color(0xFFFFD700),
-                          fontSize = if (isTabletDeck) 15.4.sp else 14.6.sp,
+                          fontSize = shipTelemetryFontSp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -7761,19 +7786,15 @@ internal fun computeAutoFitMonospaceSp(
 @Composable
 private fun TwinStageTopHeaderBar(
   pilotIdentityLabel: String,
-  accountResonanceText: String,
   shardText: String,
   isGoogleAuthenticated: Boolean,
   isNetworkOnline: Boolean,
-  claimableDirectives: Int,
   isStreaming: Boolean,
   isInMatch: Boolean,
   isTabletDeck: Boolean,
   onClickCallsign: () -> Unit,
-  onClickAccountTelemetry: () -> Unit,
   onClickShards: () -> Unit,
   onClickRiftHubHome: () -> Unit,
-  onClickSyncOrPatchMeta: () -> Unit,
   onOpenHelmSystems: () -> Unit,
   onLeaveMatch: () -> Unit,
   onReturnToActiveMatch: () -> Unit,
@@ -7808,109 +7829,73 @@ private fun TwinStageTopHeaderBar(
     val wingInnerWidthDp =
       ((maxWidth - outerHorizontalPadDp * 2 - centerPlateWidthDp - 8.dp) * 0.5f - symmetricCornerShoulderPadDp)
         .coerceAtLeast(180.dp)
-    val leftPodsSpanDp = (wingInnerWidthDp.value - 8f).coerceAtLeast(156f)
-    val callsignPodWidthDp = leftPodsSpanDp * (1.06f / 3.0f)
-    val resonancePodWidthDp = leftPodsSpanDp * (0.96f / 3.0f)
-    val shardPodWidthDp = leftPodsSpanDp * (0.98f / 3.0f)
+    val leftPodsSpanDp = (wingInnerWidthDp.value - 6f).coerceAtLeast(156f)
+    val callsignPodWidthDp = leftPodsSpanDp * (1.10f / 2.0f)
+    val shardPodWidthDp = leftPodsSpanDp * (0.90f / 2.0f)
 
     val callsignValueSp =
       computeAutoFitMonospaceSp(
         text = pilotIdentityLabel,
-        availableWidthDp = (callsignPodWidthDp - 14f).coerceAtLeast(36f),
-        maxByHeightSp = 14.2f,
-        minSp = 9.4f,
-        maxSp = if (isTabletDeck) 13.8f else 13.0f,
-        letterSpacingSp = 0.1f,
+        availableWidthDp = (callsignPodWidthDp - 16f).coerceAtLeast(48f),
+        maxByHeightSp = 14.6f,
+        minSp = 9.8f,
+        maxSp = if (isTabletDeck) 14.4f else 13.6f,
+        letterSpacingSp = 0.15f,
       ).sp
     val dossierLabelSp =
       computeAutoFitMonospaceSp(
         text = "PILOT DOSSIER",
-        availableWidthDp = (callsignPodWidthDp - 6f).coerceAtLeast(40f),
-        maxByHeightSp = 11.8f,
-        minSp = 8.8f,
-        maxSp = if (isTabletDeck) 11.4f else 10.6f,
-        letterSpacingSp = 0.1f,
-      ).sp
-
-    val resonanceValueSp =
-      computeAutoFitMonospaceSp(
-        text = accountResonanceText,
-        availableWidthDp = (resonancePodWidthDp - 34f).coerceAtLeast(32f),
-        maxByHeightSp = 14.2f,
-        minSp = 9.6f,
-        maxSp = if (isTabletDeck) 13.8f else 13.0f,
-        letterSpacingSp = 0.1f,
-      ).sp
-    val resonanceLabelSp =
-      computeAutoFitMonospaceSp(
-        text = "RESONANCE",
-        availableWidthDp = (resonancePodWidthDp - 6f).coerceAtLeast(40f),
-        maxByHeightSp = 11.8f,
-        minSp = 8.8f,
-        maxSp = if (isTabletDeck) 11.4f else 10.6f,
-        letterSpacingSp = 0.1f,
+        availableWidthDp = (callsignPodWidthDp - 8f).coerceAtLeast(48f),
+        maxByHeightSp = 12.0f,
+        minSp = 9.0f,
+        maxSp = if (isTabletDeck) 11.6f else 10.8f,
+        letterSpacingSp = 0.12f,
       ).sp
 
     val shardValueSp =
       computeAutoFitMonospaceSp(
         text = shardText,
-        availableWidthDp = (shardPodWidthDp - 24f).coerceAtLeast(32f),
-        maxByHeightSp = 14.2f,
-        minSp = 9.6f,
-        maxSp = if (isTabletDeck) 13.8f else 13.0f,
-        letterSpacingSp = 0.1f,
+        availableWidthDp = (shardPodWidthDp - 24f).coerceAtLeast(40f),
+        maxByHeightSp = 14.6f,
+        minSp = 9.8f,
+        maxSp = if (isTabletDeck) 14.4f else 13.6f,
+        letterSpacingSp = 0.15f,
       ).sp
     val shardLabelSp =
       computeAutoFitMonospaceSp(
         text = "SHARD STORE",
-        availableWidthDp = (shardPodWidthDp - 6f).coerceAtLeast(40f),
-        maxByHeightSp = 11.8f,
-        minSp = 8.8f,
-        maxSp = if (isTabletDeck) 11.4f else 10.6f,
-        letterSpacingSp = 0.1f,
+        availableWidthDp = (shardPodWidthDp - 8f).coerceAtLeast(48f),
+        maxByHeightSp = 12.0f,
+        minSp = 9.0f,
+        maxSp = if (isTabletDeck) 11.6f else 10.8f,
+        letterSpacingSp = 0.12f,
       ).sp
 
     val rightPodsSpanDp = (wingInnerWidthDp.value - 6f).coerceAtLeast(156f)
-    val patchPodWidthDp = rightPodsSpanDp * 0.46f
-    val helmPodWidthDp = if (isInMatch) rightPodsSpanDp * 0.36f else rightPodsSpanDp * 0.54f
-    val patchTitleText = if (claimableDirectives > 0) "$claimableDirectives DIRECTIVES" else "PATCH LOG"
-    val patchSubText = if (isNetworkOnline) "CLOUD SYNCED" else "OFFLINE"
-    val patchTitleSp =
-      computeAutoFitMonospaceSp(
-        text = patchTitleText,
-        availableWidthDp = (patchPodWidthDp - 8f).coerceAtLeast(48f),
-        maxByHeightSp = 13.2f,
-        minSp = 9.2f,
-        maxSp = if (isTabletDeck) 12.6f else 11.8f,
-        letterSpacingSp = 0.15f,
-      ).sp
-    val patchSubSp =
-      computeAutoFitMonospaceSp(
-        text = patchSubText,
-        availableWidthDp = (patchPodWidthDp - 8f).coerceAtLeast(48f),
-        maxByHeightSp = 11.8f,
-        minSp = 8.8f,
-        maxSp = if (isTabletDeck) 11.4f else 10.6f,
-        letterSpacingSp = 0.1f,
-      ).sp
+    val helmPodWidthDp =
+      if (isInMatch) {
+        rightPodsSpanDp * 0.36f
+      } else {
+        (wingInnerWidthDp.value * 0.80f).coerceIn(160f, 228f)
+      }
     val helmTitleText = if (isInMatch) "HELM" else "HELM SYSTEMS"
     val helmTitleSp =
       computeAutoFitMonospaceSp(
         text = helmTitleText,
-        availableWidthDp = (helmPodWidthDp - 34f).coerceAtLeast(44f),
-        maxByHeightSp = 14.0f,
-        minSp = 9.4f,
-        maxSp = if (isTabletDeck) 13.6f else 12.8f,
+        availableWidthDp = (helmPodWidthDp - 36f).coerceAtLeast(48f),
+        maxByHeightSp = 14.4f,
+        minSp = 9.6f,
+        maxSp = if (isTabletDeck) 14.0f else 13.2f,
         letterSpacingSp = 0.15f,
       ).sp
     val helmSubSp =
       computeAutoFitMonospaceSp(
         text = "AUDIO & CODEX",
-        availableWidthDp = (helmPodWidthDp - 34f).coerceAtLeast(44f),
-        maxByHeightSp = 11.8f,
-        minSp = 8.8f,
-        maxSp = if (isTabletDeck) 11.6f else 10.8f,
-        letterSpacingSp = 0.1f,
+        availableWidthDp = (helmPodWidthDp - 36f).coerceAtLeast(48f),
+        maxByHeightSp = 12.0f,
+        minSp = 9.0f,
+        maxSp = if (isTabletDeck) 11.8f else 11.0f,
+        letterSpacingSp = 0.12f,
       ).sp
 
     Row(
@@ -7920,7 +7905,7 @@ private fun TwinStageTopHeaderBar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      // Top-Left Upper Frame Bevel: Symmetric Safe-Cutout Shoulder Pad + Evenly Distributed Pilot Dossier, Live Account Resonance, and Shard Store
+      // Top-Left Upper Frame Bevel: Symmetric Safe-Cutout Shoulder Pad + Pilot Dossier & Shard Store (redundant top-bar RESONANCE removed)
       Row(
         modifier =
           Modifier.weight(1f)
@@ -7928,12 +7913,12 @@ private fun TwinStageTopHeaderBar(
             .padding(start = symmetricCornerShoulderPadDp, top = 4.dp, bottom = 4.dp)
             .testTag("hub_top_left_bevel_cluster"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
       ) {
         Column(
           modifier =
-            Modifier.weight(1.06f)
-              .widthIn(min = 72.dp)
+            Modifier.weight(1.10f)
+              .widthIn(min = 84.dp)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .chamferedSciFiPodSurface(
@@ -7942,7 +7927,7 @@ private fun TwinStageTopHeaderBar(
                 secondaryBorder = Color(0xFF38BDF8),
               )
               .clickable { onClickCallsign() }
-              .padding(horizontal = 3.dp, vertical = 4.dp)
+              .padding(horizontal = 6.dp, vertical = 4.dp)
               .testTag("nexus_top_callsign"),
           verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -7983,74 +7968,11 @@ private fun TwinStageTopHeaderBar(
           )
         }
 
-        // Compact Live Account Resonance + Armored Combat Crest Pod (zero raw lifetime K/D numbers, >= 48dp touch target)
-        val accountKdCrestResId = rememberHubChromeDrawableResId("ic_hub_account_kd_crest_3d")
-        Column(
-          modifier =
-            Modifier.weight(0.96f)
-              .widthIn(min = 66.dp)
-              .fillMaxHeight()
-              .minimumInteractiveComponentSize()
-              .chamferedSciFiPodSurface(
-                isRightSide = false,
-                primaryBorder = Color(0xFFFFD700),
-                secondaryBorder = Color(0xFF00F5D4),
-              )
-              .clickable { onClickAccountTelemetry() }
-              .padding(horizontal = 3.dp, vertical = 4.dp)
-              .testTag("nexus_top_account_telemetry"),
-          verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-          ) {
-            if (accountKdCrestResId != 0) {
-              Image(
-                painter = rememberHubHighQualityBitmapPainter(accountKdCrestResId),
-                contentDescription = "Account combat crest",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(16.dp).testTag("hub_account_kd_icon"),
-              )
-            } else {
-              HubAccountKdFallbackGlyph(
-                modifier = Modifier.size(15.dp).testTag("hub_account_kd_icon"),
-              )
-            }
-            ResonanceCrestIcon(sizeDp = 11.dp)
-            Text(
-              text = accountResonanceText,
-              color = Color(0xFFFFD700),
-              fontSize = resonanceValueSp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              modifier = Modifier.testTag("nexus_top_account_resonance_text"),
-            )
-          }
-          Text(
-            text = "RESONANCE",
-            color = Color(0xFFE2E8F0),
-            fontSize = resonanceLabelSp,
-            fontWeight = FontWeight.ExtraBold,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
-        }
-
         val riftShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
         Column(
           modifier =
-            Modifier.weight(0.98f)
-              .widthIn(min = 66.dp)
+            Modifier.weight(0.90f)
+              .widthIn(min = 76.dp)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .chamferedSciFiPodSurface(
@@ -8059,14 +7981,14 @@ private fun TwinStageTopHeaderBar(
                 secondaryBorder = Color(0xFFFFD700),
               )
               .clickable { onClickShards() }
-              .padding(horizontal = 3.dp, vertical = 4.dp)
+              .padding(horizontal = 6.dp, vertical = 4.dp)
               .testTag("nexus_top_shards"),
           verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
           ) {
             if (riftShardIconResId != 0) {
               Image(
@@ -8229,7 +8151,7 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
-      // Top-Right Upper Frame Bevel: Symmetric Safe-Cutout Shoulder Pad + Evenly Distributed Patch Log & Helm Systems (+ active match controls when in match)
+      // Top-Right Upper Frame Bevel: Symmetric Safe-Cutout Shoulder Pad + Balanced Helm Systems (redundant top-bar PATCH LOG removed; active match controls when in match)
       Row(
         modifier =
           Modifier.weight(1f)
@@ -8239,49 +8161,6 @@ private fun TwinStageTopHeaderBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
       ) {
-        if (!isInMatch) {
-          Column(
-            modifier =
-              Modifier.weight(0.46f)
-                .fillMaxHeight()
-                .minimumInteractiveComponentSize()
-                .chamferedSciFiPodSurface(
-                  isRightSide = true,
-                  primaryBorder = Color(0xFF00F5D4),
-                  secondaryBorder = Color(0xFF38BDF8),
-                )
-                .clickable { onClickSyncOrPatchMeta() }
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-                .testTag("hub_dock_changelog_btn"),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Text(
-              text = patchTitleText,
-              color = if (claimableDirectives > 0) Color(0xFFFFD700) else Color(0xFFE2E8F0),
-              fontSize = patchTitleSp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            Text(
-              text = patchSubText,
-              color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-              fontSize = patchSubSp,
-              fontWeight = FontWeight.ExtraBold,
-              fontFamily = FontFamily.Monospace,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-          }
-        }
         if (isInMatch) {
           Column(
             modifier =
@@ -8367,7 +8246,11 @@ private fun TwinStageTopHeaderBar(
         val helmSystemsIconResId = rememberHubChromeDrawableResId("ic_hub_helm_systems_3d")
         Row(
           modifier =
-            Modifier.weight(if (isInMatch) 0.36f else 0.54f)
+            (if (isInMatch) {
+              Modifier.weight(0.36f)
+            } else {
+              Modifier.fillMaxWidth(0.80f).widthIn(min = 160.dp, max = 228.dp)
+            })
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .chamferedSciFiPodSurface(
@@ -8376,10 +8259,10 @@ private fun TwinStageTopHeaderBar(
                 secondaryBorder = Color(0xFF00F5D4),
               )
               .clickable { onOpenHelmSystems() }
-              .padding(horizontal = 6.dp, vertical = 4.dp)
+              .padding(horizontal = 8.dp, vertical = 4.dp)
               .testTag("nexus_node_helm_systems"),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
           if (helmSystemsIconResId != 0) {
             Image(
@@ -9004,47 +8887,6 @@ private fun HubFullPerimeterCockpitFrameOverlay(
           .testTag("hub_cockpit_perimeter_frame"),
     )
   }
-}
-
-@Composable
-private fun HubAccountKdFallbackGlyph(modifier: Modifier = Modifier) {
-  Box(
-    modifier =
-      modifier.drawWithCache {
-        val w = size.width
-        val h = size.height
-        val strokePx = 1.4.dp.toPx()
-        val rimStroke = Stroke(width = 1.0.dp.toPx())
-        val hexPath =
-          Path().apply {
-            moveTo(w * 0.50f, h * 0.04f)
-            lineTo(w * 0.94f, h * 0.28f)
-            lineTo(w * 0.94f, h * 0.72f)
-            lineTo(w * 0.50f, h * 0.96f)
-            lineTo(w * 0.06f, h * 0.72f)
-            lineTo(w * 0.06f, h * 0.28f)
-            close()
-          }
-        onDrawBehind {
-          drawPath(path = hexPath, color = Color(0xFF0A1624))
-          drawPath(path = hexPath, color = Color(0xFFFFD700), style = rimStroke)
-          drawLine(
-            color = Color(0xFF38BDF8),
-            start = Offset(w * 0.28f, h * 0.72f),
-            end = Offset(w * 0.72f, h * 0.28f),
-            strokeWidth = strokePx,
-            cap = StrokeCap.Round,
-          )
-          drawLine(
-            color = Color(0xFF00F5D4),
-            start = Offset(w * 0.28f, h * 0.28f),
-            end = Offset(w * 0.72f, h * 0.72f),
-            strokeWidth = strokePx,
-            cap = StrokeCap.Round,
-          )
-        }
-      }
-  )
 }
 
 @Composable

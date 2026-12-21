@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 376
+const val CURRENT_RIFT_BUILD_VERSION = 377
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 377,
+      versionTag = "v1.0.377 // BUILD #377",
+      releaseDate = "Dec 21, 2026",
+      headline = "Clean Top Bar, Ship Historic Ratio, Auto-Fit 5-Bay Dock & Overwatch Clearance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Streamlined Top Bar & Symmetric Cutout Insets: Removed redundant top-bar RESONANCE and PATCH LOG triggers (keeping Patch Log inside Helm Systems and Resonance in the bottom dock), preserved the single centered RIFT HUB header, and balanced Pilot Dossier, Shard Store, and Helm Systems symmetrically inside safe-cutout insets without cropping the perimeter frame.",
+          "Restored Ship Historic Ratio Without Literal K/D Text: Restored the active hull's historic eliminations/losses ratio directly beside the ship combat crest and Resonance readout inside the left-flank ship stack (with zero literal K/D text), while keeping the hull identity and HANGAR left-flanked and RIFT MODES centered above SYNDICATES.",
+          "Auto-Fit 5-Bay Dock & Overwatch Clearance: Preserved auto-fit horizontal and vertical centering across all five bottom dock bays with >= 48dp touch targets, clean inset placement for the Subspace Comms unread badge, and unclipped CONVERGENCE Rift Intel and ENTER RIFT clearance.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 376,
       versionTag = "v1.0.376 // BUILD #376",
       releaseDate = "Dec 21, 2026",
       headline = "Center 5-Bay Dock Text, Left-Flank Ship & Hangar, Right-Shifted Overwatch & Centered Rift Modes",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DOCK & STAGE LAYOUT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
