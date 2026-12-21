@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -66,6 +67,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -116,6 +118,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -4771,51 +4775,64 @@ private fun OrbitalHubSpatialStage(
         val commsStatusSubtitle =
           if (!isNetworkOnline) "OFFLINE" else "$onlineCommsCount ONLINE"
 
-        val careerUid = currentUserId.ifBlank { null }
-        val accountKills =
-          maxOf(engine?.allTimeKills ?: 0L, localPrefs.getAllTimeKills(careerUid)).coerceAtLeast(0L)
-        val accountDeaths =
-          maxOf(engine?.allTimeDeaths ?: 0L, localPrefs.getAllTimeDeaths(careerUid)).coerceAtLeast(0L)
-        val accountKdText = "$accountKills/$accountDeaths"
         val chargedShipResonance = resolveLocalShipResonance(hangarIndicatedShipId).coerceAtLeast(0)
         val chargedShipResonanceText =
           remember(chargedShipResonance) { String.format(Locale.US, "%,d", chargedShipResonance) }
-        val chargedShipKills =
-          maxOf(
-              engine?.getShipKills(hangarIndicatedShipId) ?: 0,
-              localPrefs.getShipKills(hangarIndicatedShipId, careerUid),
-            )
-            .coerceAtLeast(0)
-        val chargedShipDeaths =
-          maxOf(
-              engine?.getShipDeaths(hangarIndicatedShipId) ?: 0,
-              localPrefs.getShipDeaths(hangarIndicatedShipId, careerUid),
-            )
-            .coerceAtLeast(0)
-        val chargedShipKdText = "$chargedShipKills/$chargedShipDeaths"
+        val inActiveOverwatchMatch =
+          engine?.hasJoinedMatch == true &&
+            !engine.isEphemeralPracticeRift &&
+            engine.activeMatchSectorTag().equals(activeOverwatchInstance.key, ignoreCase = true)
+        val currentRiftKills = if (inActiveOverwatchMatch) (engine?.localPlayer?.kills ?: 0).coerceAtLeast(0) else 0
+        val currentRiftDeaths = if (inActiveOverwatchMatch) (engine?.localPlayer?.deaths ?: 0).coerceAtLeast(0) else 0
+        val inRingPilotCount = maxOf(humanCount, overwatchMatchedPilots.size)
+        var showInRingRiftIntel by remember(activeOverwatchInstance.key) { mutableStateOf(false) }
+        val shortRiftObjective =
+          remember(activeOverwatchInstance.rankedMode, activeOverwatchInstance.customConfig) {
+            val customCfg = activeOverwatchInstance.customConfig
+            when {
+              customCfg != null ->
+                "Custom Rift (${customCfg.baseMode.name.replace("_", " ")}). Contest Supply Crates and Playfield Rifts."
+              activeOverwatchInstance.rankedMode == RankedGameMode.FLUX_CORE ->
+                "Capture and escort the central Flux Core across 10 Overcharge Tiers."
+              activeOverwatchInstance.rankedMode == RankedGameMode.FRACTURE ->
+                "Destroy the enemy 25,000 HP Capacitor. Hold Center Ring for +35% Flux recharge."
+              activeOverwatchInstance.rankedMode == RankedGameMode.RIFT_SKIRMISH ->
+                "Best-of-3 team combat with Ship Lock ON and Rift Station Sanctuary OFF."
+              activeOverwatchInstance.rankedMode == RankedGameMode.RIFT_CONTROL ->
+                "Capture and hold Alpha and Omega Rifts to reach 1,000 points first."
+              activeOverwatchInstance.rankedMode == RankedGameMode.STASIS_BREACH ->
+                "Detain enemies into Stasis Vaults or smash the 6,000 Flux Vault Core."
+              activeOverwatchInstance.rankedMode == RankedGameMode.SYNDICATE_WARS ->
+                "Direct Syndicate-vs-Syndicate team clash with Ship Lock ON."
+              else ->
+                "Open FFA arena around Rift Station Sanctuary. Build Resonance, harvest Supply Crates, and ride Playfield Rifts."
+            }
+          }
 
         Column(
           modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 0.dp),
           verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-          // 1. TOP COMMAND HEADER BAR: Pilot Dossier + Live Resonance/K/D + Shard Store (Left) | Universal RIFT HUB + Sync Meta (Center) | Subtle Patch Log + Helm Systems (Right)
+          // 1. TOP COMMAND HEADER BAR: Pilot Dossier + Live Resonance/Crest + Shard Store (Left) | Enlarged RIFT HUB Plate (Center) | Patch Log + Helm Systems (Right)
           TwinStageTopHeaderBar(
             pilotIdentityLabel = pilotIdentityLabel,
             accountResonanceText = formattedLiveResonance,
-            accountKdText = accountKdText,
             shardText = shardText,
             isGoogleAuthenticated = isGoogleAuthenticated,
             isNetworkOnline = isNetworkOnline,
             claimableDirectives = claimableDirectives,
             isStreaming = isStreaming,
             isInMatch = isInMatch,
+            isTabletDeck = isTabletDeck,
             onClickCallsign = onClickCallsign,
             onClickAccountTelemetry = {
+              showInRingRiftIntel = false
               onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
               onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
             },
             onClickShards = onClickShards,
             onClickRiftHubHome = {
+              showInRingRiftIntel = false
               isActiveRiftsConduitOpen = false
               onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
               if (overwatchZoom > 1.03f) {
@@ -4824,6 +4841,7 @@ private fun OrbitalHubSpatialStage(
               onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
             },
             onClickSyncOrPatchMeta = {
+              showInRingRiftIntel = false
               if (claimableDirectives > 0) {
                 onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
                 onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
@@ -4831,17 +4849,20 @@ private fun OrbitalHubSpatialStage(
                 onOpenChangelogModal()
               }
             },
-            onOpenHelmSystems = { onSelectNode(7, NexusCoreNode.HELM_SYSTEMS) },
+            onOpenHelmSystems = {
+              showInRingRiftIntel = false
+              onSelectNode(7, NexusCoreNode.HELM_SYSTEMS)
+            },
             onLeaveMatch = onLeaveMatch,
             onReturnToActiveMatch = onCloseModal,
           )
 
-          // 2. TWIN-STAGE BODY: Clean 50/50 Split — Left Centered Charged Ship Stage | Right Centered Expanded Overwatch Portal + Beneath-Scoop Telemetry
+          // 2. TWIN-STAGE BODY: Clean 50/50 Split — Left Centered Charged Ship Stage | Right Centered Enlarged Overwatch Ring + Top Telemetry + In-Ring Intel + ENTER RIFT / RIFT
           Row(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
           ) {
-            // LEFT HALF (0.50f): Symmetric Top/Bottom Clearance + Ship Name / Ship Resonance & Lifetime K/D + 3:00 Charged Ship + Clean HANGAR CTA
+            // LEFT HALF (0.50f): Symmetric Top/Bottom Clearance + Ship Name / Ship Resonance & Crest + 3:00 Charged Ship + Ship-Scale HANGAR CTA
             Column(
               modifier =
                 Modifier.weight(0.50f)
@@ -4866,17 +4887,16 @@ private fun OrbitalHubSpatialStage(
                 shipId = hangarIndicatedShipId,
                 shipName = hangarPrimaryStat,
                 shipResonanceText = chargedShipResonanceText,
-                shipKdText = chargedShipKdText,
                 shipAccentColor = Color(indicatedShipSpec.accentColorHex),
                 trimStyleOverride = equippedChargedTrim,
                 isTabletDeck = isTabletDeck,
                 onClickOpenHangar = openHangarForChargedHull,
               )
 
-              // Centered Clean HANGAR Action Button (preserves canonical nexus_node_hangar_deck tag, >= 48dp)
+              // Centered Clean HANGAR Action Button (matches ship title text scale, preserves canonical nexus_node_hangar_deck tag, >= 48dp)
               Row(
                 modifier =
-                  Modifier.widthIn(min = 168.dp)
+                  Modifier.widthIn(min = 186.dp)
                     .minimumInteractiveComponentSize()
                     .height(48.dp)
                     .cockpitReticleSurface(
@@ -4886,230 +4906,426 @@ private fun OrbitalHubSpatialStage(
                       featherAlpha = 0.66f,
                     )
                     .clickable { openHangarForChargedHull() }
-                    .padding(horizontal = 24.dp, vertical = 4.dp)
+                    .padding(horizontal = 24.dp, vertical = 2.dp)
                     .testTag("nexus_node_hangar_deck"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
               ) {
-                FluxToroidIcon(sizeDp = 13.dp)
+                FluxToroidIcon(sizeDp = 17.dp)
                 Text(
                   text = "HANGAR",
                   color = Color.White,
-                  fontSize = 11.8.sp,
+                  fontSize = if (isTabletDeck) 23.sp else 20.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
-                  letterSpacing = 1.0.sp,
+                  letterSpacing = 1.2.sp,
                   maxLines = 1,
+                  softWrap = false,
                   overflow = TextOverflow.Ellipsis,
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  modifier = Modifier.testTag("hub_hangar_button_label"),
                 )
               }
             }
 
-            // RIGHT HALF (0.50f): Expanded Circular Overwatch Ring with Top Opening CONVERGENCE, Bottom Scoop ENTER RIFT & Beneath-Scoop Telemetry
-            Column(
+            // RIGHT HALF (0.50f): Enlarged Circular Overwatch Ring using reclaimed bottom room, Top Telemetry + CONVERGENCE Intel toggle, Inward-Angled ENTER RIFT & Experimental RIFT Button
+            BoxWithConstraints(
               modifier = Modifier.weight(0.50f).fillMaxHeight(),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-              BoxWithConstraints(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+              val portalDiameterDp = minOf(maxWidth - 16.dp, maxHeight - 12.dp).coerceIn(240.dp, 460.dp)
+              val intelInnerDiameterDp = (portalDiameterDp * 0.84f).coerceAtLeast(180.dp)
+
+              Box(
+                modifier = Modifier.align(Alignment.Center).size(portalDiameterDp),
               ) {
-                val portalDiameterDp = minOf(maxWidth, maxHeight).coerceIn(240.dp, 460.dp)
+                renderOverwatchAperture(
+                  Modifier.matchParentSize()
+                    .zIndex(2f)
+                    .testTag("hub_overwatch_portal_ring")
+                    .then(
+                      if (hubTutorialStep in listOf(1, 2, 4)) {
+                        Modifier.border(
+                          2.dp,
+                          Color(0xFFFFD700).copy(alpha = tutorialPulseAlpha),
+                          CircleShape,
+                        )
+                      } else Modifier
+                    ),
+                )
 
-                Box(
-                  modifier = Modifier.align(Alignment.Center).size(portalDiameterDp),
+                // In-Ring Rift Intel Overlay toggled by tapping CONVERGENCE (never disturbs rest of Hub)
+                androidx.compose.animation.AnimatedVisibility(
+                  visible = showInRingRiftIntel,
+                  enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                  exit = fadeOut(tween(150, easing = FastOutSlowInEasing)),
+                  modifier =
+                    Modifier.align(Alignment.Center)
+                      .size(intelInnerDiameterDp)
+                      .zIndex(3f),
                 ) {
-                  renderOverwatchAperture(
-                    Modifier.matchParentSize()
-                      .zIndex(2f)
-                      .testTag("hub_overwatch_portal_ring")
-                      .then(
-                        if (hubTutorialStep in listOf(1, 2, 4)) {
-                          Modifier.border(
-                            2.dp,
-                            Color(0xFFFFD700).copy(alpha = tutorialPulseAlpha),
-                            CircleShape,
-                          )
-                        } else Modifier
-                      ),
-                  )
-
-                  // Top Ring Opening: CONVERGENCE seated cleanly inside the 12 o'clock bezel opening (>= 48dp touch target)
-                  Box(
+                  Column(
                     modifier =
-                      Modifier.align(Alignment.TopCenter)
-                        .zIndex(4f)
-                        .minimumInteractiveComponentSize()
-                        .widthIn(min = 148.dp)
-                        .height(48.dp)
-                        .clickable {
-                          onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                          onChangeSideBayMode(RiftHubSideBayMode.OVERWATCH_INSPECT_BAY)
-                        }
-                        .padding(top = 2.dp)
-                        .testTag("nexus_overwatch_terminal_readout"),
-                    contentAlignment = Alignment.TopCenter,
+                      Modifier.fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Color(0xE8040B16))
+                        .border(1.2.dp, Color(0x9900F5D4), CircleShape)
+                        .clickable { showInRingRiftIntel = false }
+                        .padding(top = 46.dp, bottom = 50.dp, start = 22.dp, end = 22.dp)
+                        .testTag("hub_in_ring_rift_intel_overlay"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                   ) {
-                    Column(
-                      modifier =
-                        Modifier.cockpitReticleSurface(
-                            accent = Color(0xFF38BDF8),
-                            isSelected = false,
-                            drawCornerTicks = true,
-                            featherAlpha = 0.74f,
-                          )
-                          .padding(horizontal = 14.dp, vertical = 2.dp),
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                      Text(
-                        text = "LIVE SECTOR",
-                        color = Color(0xFF38BDF8),
-                        fontSize = 7.4.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.85.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                      )
-                      Text(
-                        text = modeHeaderLine,
-                        color = Color.White,
-                        fontSize = 11.4.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.6.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                      )
-                    }
-                  }
+                    Text(
+                      text = "RIFT INTEL • $modeHeaderLine",
+                      color = Color(0xFF00F5D4),
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      letterSpacing = 0.8.sp,
+                      maxLines = 1,
+                      softWrap = false,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                    Text(
+                      text = shortRiftObjective,
+                      color = Color(0xFFE2E8F0),
+                      fontSize = if (isTabletDeck) 9.8.sp else 9.0.sp,
+                      fontWeight = FontWeight.SemiBold,
+                      fontFamily = FontFamily.Monospace,
+                      textAlign = TextAlign.Center,
+                      lineHeight = 12.5.sp,
+                      maxLines = 3,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      modifier = Modifier.fillMaxWidth().testTag("hub_in_ring_rift_intel_objective"),
+                    )
 
-                  // Bottom Ring Scoop: Clean ENTER RIFT CTA seated inside the 6 o'clock bezel scoop (>= 48dp touch target)
-                  Box(
-                    modifier =
-                      Modifier.align(Alignment.BottomCenter)
-                        .zIndex(4f)
-                        .minimumInteractiveComponentSize()
-                        .widthIn(min = 156.dp)
-                        .height(48.dp)
-                        .clickable {
-                          onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                          onChangeSideBayMode(RiftHubSideBayMode.GAME_MODES_BAY)
-                        }
-                        .padding(bottom = 2.dp)
-                        .testTag("nexus_node_convergence_gate"),
-                    contentAlignment = Alignment.BottomCenter,
-                  ) {
                     Row(
-                      modifier =
-                        Modifier.cockpitReticleSurface(
-                            accent = Color(0xFFFFD700),
-                            isSelected = true,
-                            drawCornerTicks = true,
-                            featherAlpha = 0.88f,
-                          )
-                          .padding(horizontal = 18.dp, vertical = 7.dp),
-                      verticalAlignment = Alignment.CenterVertically,
+                      modifier = Modifier.fillMaxWidth(),
                       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                      verticalAlignment = Alignment.CenterVertically,
                     ) {
-                      FluxToroidIcon(sizeDp = 13.dp)
-                      Text(
-                        text = "ENTER RIFT",
-                        color = Color.White,
-                        fontSize = 12.0.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.95.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                      )
+                      Column(
+                        modifier =
+                          Modifier.weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xD90A1525))
+                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("hub_in_ring_intel_pilots"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                      ) {
+                        Text(
+                          text = "LIVE PILOTS",
+                          color = Color(0xFF94A3B8),
+                          fontSize = 6.8.sp,
+                          fontWeight = FontWeight.Bold,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                        )
+                        Text(
+                          text = "$inRingPilotCount",
+                          color = if (inRingPilotCount > 0) Color(0xFF38BDF8) else Color(0xFFCBD5E1),
+                          fontSize = 11.4.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                        )
+                      }
+                      Column(
+                        modifier =
+                          Modifier.weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xD90A1525))
+                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("hub_in_ring_intel_kd"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                      ) {
+                        Text(
+                          text = "RIFT K/D",
+                          color = Color(0xFF94A3B8),
+                          fontSize = 6.8.sp,
+                          fontWeight = FontWeight.Bold,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                        )
+                        Text(
+                          text = "$currentRiftKills/$currentRiftDeaths",
+                          color = Color(0xFF00F5D4),
+                          fontSize = 11.4.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                        )
+                      }
+                      Column(
+                        modifier =
+                          Modifier.weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xD90A1525))
+                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("hub_in_ring_intel_ship_res"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                      ) {
+                        Text(
+                          text = hangarPrimaryStat,
+                          color = Color(0xFF94A3B8),
+                          fontSize = 6.8.sp,
+                          fontWeight = FontWeight.Bold,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                          ResonanceCrestIcon(sizeDp = 10.dp)
+                          Text(
+                            text = chargedShipResonanceText,
+                            color = Color(0xFFFFD700),
+                            fontSize = 11.0.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false,
+                          )
+                        }
+                      }
                     }
+
+                    val activePilotRosterPreview =
+                      if (overwatchMatchedPilots.isNotEmpty()) {
+                        overwatchMatchedPilots.take(3).joinToString(" • ") { it.callsign }
+                      } else {
+                        "OPEN SECTOR • READY TO DEPLOY"
+                      }
+                    Text(
+                      text = activePilotRosterPreview,
+                      color = Color(0xFF94A3B8),
+                      fontSize = 7.4.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      textAlign = TextAlign.Center,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = "TAP $modeHeaderLine TO CLOSE",
+                      color = Color(0xFF64748B),
+                      fontSize = 6.8.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
                   }
                 }
-              }
 
-              // Compact Live Telemetry Row Directly Beneath ENTER RIFT (Timer • Resonance • Pilot Count, >= 48dp touch target)
-              Box(
-                modifier =
-                  Modifier.zIndex(3f)
-                    .minimumInteractiveComponentSize()
-                    .height(48.dp)
-                    .clickable {
-                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                      onChangeSideBayMode(RiftHubSideBayMode.OVERWATCH_INSPECT_BAY)
-                    }
-                    .testTag("nexus_overwatch_bottom_scoop_readout"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Row(
+                // Top Ring Opening: Match Timer • Resonance • Pilot Count directly above CONVERGENCE (replaces LIVE SECTOR, toggles In-Ring Rift Intel, >= 48dp touch target)
+                Box(
                   modifier =
-                    Modifier.cockpitReticleSurface(
-                        accent = Color(0xFF00F5D4),
-                        isSelected = false,
-                        drawCornerTicks = false,
-                        featherAlpha = 0.64f,
-                      )
-                      .padding(horizontal = 12.dp, vertical = 5.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.align(Alignment.TopCenter)
+                      .zIndex(5f)
+                      .minimumInteractiveComponentSize()
+                      .widthIn(min = 176.dp)
+                      .height(48.dp)
+                      .clickable { showInRingRiftIntel = !showInRingRiftIntel }
+                      .padding(top = 0.dp)
+                      .testTag("nexus_overwatch_terminal_readout"),
+                  contentAlignment = Alignment.TopCenter,
                 ) {
-                  Text(
-                    text = "$countdownText •",
-                    color = Color(0xFF00F5D4),
-                    fontSize = 9.0.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                  ResonanceCrestIcon(sizeDp = 10.dp)
-                  Text(
-                    text = "${formatOverwatchResonance(liveAvgResonance)} •",
-                    color = Color(0xFFFFD700),
-                    fontSize = 9.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                  Text(
-                    text = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS",
-                    color = if (humanCount > 0) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-                    fontSize = 9.0.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                  )
-                  if (overwatchZoom > 1.03f) {
-                    Box(
-                      modifier =
-                        Modifier.clickable { onResetOverwatchCamera() }
-                          .padding(horizontal = 4.dp, vertical = 1.dp)
-                          .testTag("nexus_overwatch_zoom_reset"),
+                  Column(
+                    modifier =
+                      Modifier.cockpitReticleSurface(
+                          accent = if (showInRingRiftIntel) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                          isSelected = showInRingRiftIntel,
+                          drawCornerTicks = true,
+                          featherAlpha = 0.78f,
+                        )
+                        .padding(horizontal = 13.dp, vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                  ) {
+                    Row(
+                      modifier = Modifier.testTag("nexus_overwatch_telemetry_row"),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                     ) {
                       Text(
-                        text = "1x",
+                        text = "$countdownText •",
                         color = Color(0xFF00F5D4),
-                        fontSize = 9.0.sp,
+                        fontSize = 7.8.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      )
+                      ResonanceCrestIcon(sizeDp = 9.dp)
+                      Text(
+                        text = "${formatOverwatchResonance(liveAvgResonance)} •",
+                        color = Color(0xFFFFD700),
+                        fontSize = 7.8.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                         softWrap = false,
                         style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
+                      Text(
+                        text = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS",
+                        color = if (humanCount > 0) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                        fontSize = 7.8.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      )
+                      if (overwatchZoom > 1.03f) {
+                        Box(
+                          modifier =
+                            Modifier.clickable { onResetOverwatchCamera() }
+                              .padding(horizontal = 3.dp, vertical = 0.dp)
+                              .testTag("nexus_overwatch_zoom_reset"),
+                        ) {
+                          Text(
+                            text = "1x",
+                            color = Color(0xFF00F5D4),
+                            fontSize = 7.8.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                          )
+                        }
+                      }
                     }
+                    Text(
+                      text = modeHeaderLine,
+                      color = Color.White,
+                      fontSize = 11.6.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      letterSpacing = 0.6.sp,
+                      textAlign = TextAlign.Center,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
                   }
+                }
+
+                // Bottom Ring Scoop: Clean ENTER RIFT CTA with top-left & top-right reticle brackets angled inward away from ring (>= 48dp touch target)
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                      .zIndex(5f)
+                      .minimumInteractiveComponentSize()
+                      .widthIn(min = 156.dp)
+                      .height(48.dp)
+                      .clickable {
+                        showInRingRiftIntel = false
+                        onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                        onChangeSideBayMode(RiftHubSideBayMode.GAME_MODES_BAY)
+                      }
+                      .padding(bottom = 0.dp)
+                      .testTag("nexus_node_convergence_gate"),
+                  contentAlignment = Alignment.BottomCenter,
+                ) {
+                  Row(
+                    modifier =
+                      Modifier.cockpitReticleSurface(
+                          accent = Color(0xFFFFD700),
+                          isSelected = true,
+                          drawCornerTicks = true,
+                          featherAlpha = 0.88f,
+                          angleTopCornersInward = true,
+                        )
+                        .padding(horizontal = 20.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                  ) {
+                    FluxToroidIcon(sizeDp = 13.dp)
+                    Text(
+                      text = "ENTER RIFT",
+                      color = Color.White,
+                      fontSize = 12.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      letterSpacing = 0.95.sp,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                  }
+                }
+              }
+
+              // Experimental RIFT Selector Button bottom-right of ENTER RIFT (opens all-Rifts selector, >= 48dp touch target)
+              Box(
+                modifier =
+                  Modifier.align(Alignment.BottomEnd)
+                    .zIndex(5f)
+                    .padding(end = 8.dp, bottom = 6.dp)
+                    .minimumInteractiveComponentSize()
+                    .widthIn(min = 66.dp)
+                    .height(48.dp)
+                    .clickable {
+                      showInRingRiftIntel = false
+                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                      onChangeSideBayMode(RiftHubSideBayMode.GAME_MODES_BAY)
+                    }
+                    .testTag("hub_overwatch_rift_selector_btn"),
+                contentAlignment = Alignment.BottomCenter,
+              ) {
+                Column(
+                  modifier =
+                    Modifier.cockpitReticleSurface(
+                        accent = Color(0xFF00F5D4),
+                        isSelected = true,
+                        drawCornerTicks = true,
+                        featherAlpha = 0.82f,
+                        angleTopCornersInward = true,
+                      )
+                      .padding(horizontal = 13.dp, vertical = 5.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                  Text(
+                    text = "RIFT",
+                    color = Color.White,
+                    fontSize = 11.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  Text(
+                    text = "MODES",
+                    color = Color(0xFF00F5D4),
+                    fontSize = 6.6.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
                 }
               }
             }
@@ -7189,81 +7405,117 @@ internal fun Modifier.cockpitReticleSurface(
   isSelected: Boolean = true,
   drawCornerTicks: Boolean = isSelected,
   featherAlpha: Float = if (isSelected) 0.52f else 0.24f,
+  angleTopCornersInward: Boolean = false,
 ): Modifier =
-  this.drawBehind {
+  this.drawWithCache {
     val w = size.width
     val h = size.height
-    if (w <= 6f || h <= 6f) return@drawBehind
     val centerPt = Offset(w * 0.5f, h * 0.5f)
-    val featherR = maxOf(w * 0.58f, h * 0.72f)
-    if (featherAlpha > 0.01f) {
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colorStops =
-              arrayOf(
-                0.00f to Color(0xFF020714).copy(alpha = featherAlpha),
-                0.60f to Color(0xFF040D1E).copy(alpha = featherAlpha * 0.45f),
-                1.00f to Color.Transparent,
-              ),
-            center = centerPt,
-            radius = featherR,
-          ),
-        radius = featherR,
-        center = centerPt,
-      )
-    }
-    if (isSelected) {
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colorStops =
-              arrayOf(
-                0.00f to accent.copy(alpha = 0.18f),
-                0.62f to accent.copy(alpha = 0.05f),
-                1.00f to Color.Transparent,
-              ),
-            center = centerPt,
-            radius = featherR * 0.92f,
-          ),
-        radius = featherR * 0.92f,
-        center = centerPt,
-      )
-      if (drawCornerTicks) {
-        val tick = minOf(5.5.dp.toPx(), w * 0.16f, h * 0.30f)
-        val sw = 1.15.dp.toPx()
-        val c = accent.copy(alpha = 0.92f)
-        // Top-left open bracket
-        drawLine(c, Offset(1f, tick), Offset(1f, 1f), sw, StrokeCap.Round)
-        drawLine(c, Offset(1f, 1f), Offset(tick, 1f), sw, StrokeCap.Round)
-        // Top-right open bracket
-        drawLine(c, Offset(w - tick, 1f), Offset(w - 1f, 1f), sw, StrokeCap.Round)
-        drawLine(c, Offset(w - 1f, 1f), Offset(w - 1f, tick), sw, StrokeCap.Round)
-        // Bottom-left open bracket
-        drawLine(c, Offset(1f, h - tick), Offset(1f, h - 1f), sw, StrokeCap.Round)
-        drawLine(c, Offset(1f, h - 1f), Offset(tick, h - 1f), sw, StrokeCap.Round)
-        // Bottom-right open bracket
-        drawLine(c, Offset(w - tick, h - 1f), Offset(w - 1f, h - 1f), sw, StrokeCap.Round)
-        drawLine(c, Offset(w - 1f, h - tick), Offset(w - 1f, h - 1f), sw, StrokeCap.Round)
+    val featherR = maxOf(w * 0.58f, h * 0.72f).coerceAtLeast(1f)
+    val darkFeatherBrush =
+      if (featherAlpha > 0.01f) {
+        Brush.radialGradient(
+          colorStops =
+            arrayOf(
+              0.00f to Color(0xFF020714).copy(alpha = featherAlpha),
+              0.60f to Color(0xFF040D1E).copy(alpha = featherAlpha * 0.45f),
+              1.00f to Color.Transparent,
+            ),
+          center = centerPt,
+          radius = featherR,
+        )
+      } else null
+    val selectedGlowBrush =
+      if (isSelected) {
+        Brush.radialGradient(
+          colorStops =
+            arrayOf(
+              0.00f to accent.copy(alpha = 0.18f),
+              0.62f to accent.copy(alpha = 0.05f),
+              1.00f to Color.Transparent,
+            ),
+          center = centerPt,
+          radius = (featherR * 0.92f).coerceAtLeast(1f),
+        )
+      } else null
+    val bottomLineBrush =
+      if (isSelected) {
+        Brush.horizontalGradient(
+          colorStops =
+            arrayOf(
+              0.00f to Color.Transparent,
+              0.22f to accent.copy(alpha = 0.82f),
+              0.50f to Color.White.copy(alpha = 0.88f),
+              0.78f to accent.copy(alpha = 0.82f),
+              1.00f to Color.Transparent,
+            ),
+        )
+      } else null
+    val inwardTopChamfer = minOf(8.dp.toPx(), w * 0.18f, h * 0.36f)
+    val inwardFillPath =
+      if (angleTopCornersInward) {
+        Path().apply {
+          moveTo(inwardTopChamfer, 1f)
+          lineTo(w - inwardTopChamfer, 1f)
+          lineTo(w - 1f, inwardTopChamfer)
+          lineTo(w - 1f, h - 1f)
+          lineTo(1f, h - 1f)
+          lineTo(1f, inwardTopChamfer)
+          close()
+        }
+      } else null
+    val tick = minOf(5.5.dp.toPx(), w * 0.16f, h * 0.30f)
+    val sw = 1.15.dp.toPx()
+    val bottomLineSw = 1.4.dp.toPx()
+    val lineY = (h - 1.dp.toPx()).coerceAtLeast(1f)
+    val c = accent.copy(alpha = 0.92f)
+
+    onDrawBehind {
+      if (w <= 6f || h <= 6f) return@onDrawBehind
+      if (inwardFillPath != null) {
+        drawPath(path = inwardFillPath, color = Color(0xFF040D1E).copy(alpha = (featherAlpha * 0.78f).coerceIn(0.25f, 0.82f)))
+      } else if (darkFeatherBrush != null) {
+        drawCircle(brush = darkFeatherBrush, radius = featherR, center = centerPt)
       }
-      val lineY = (h - 1.dp.toPx()).coerceAtLeast(1f)
-      drawLine(
-        brush =
-          Brush.horizontalGradient(
-            colorStops =
-              arrayOf(
-                0.00f to Color.Transparent,
-                0.22f to accent.copy(alpha = 0.82f),
-                0.50f to Color.White.copy(alpha = 0.88f),
-                0.78f to accent.copy(alpha = 0.82f),
-                1.00f to Color.Transparent,
-              ),
-          ),
-        start = Offset(w * 0.08f, lineY),
-        end = Offset(w * 0.92f, lineY),
-        strokeWidth = 1.4.dp.toPx(),
-        cap = StrokeCap.Round,
-      )
+      if (isSelected) {
+        if (selectedGlowBrush != null && inwardFillPath == null) {
+          drawCircle(brush = selectedGlowBrush, radius = featherR * 0.92f, center = centerPt)
+        }
+        if (drawCornerTicks) {
+          if (angleTopCornersInward) {
+            // Top-left bracket angled inward away from circular ring bezel
+            drawLine(c, Offset(1f, inwardTopChamfer + tick * 0.65f), Offset(1f, inwardTopChamfer), sw, StrokeCap.Round)
+            drawLine(c, Offset(1f, inwardTopChamfer), Offset(inwardTopChamfer, 1f), sw, StrokeCap.Round)
+            drawLine(c, Offset(inwardTopChamfer, 1f), Offset(inwardTopChamfer + tick, 1f), sw, StrokeCap.Round)
+            // Top-right bracket angled inward away from circular ring bezel
+            drawLine(c, Offset(w - inwardTopChamfer - tick, 1f), Offset(w - inwardTopChamfer, 1f), sw, StrokeCap.Round)
+            drawLine(c, Offset(w - inwardTopChamfer, 1f), Offset(w - 1f, inwardTopChamfer), sw, StrokeCap.Round)
+            drawLine(c, Offset(w - 1f, inwardTopChamfer), Offset(w - 1f, inwardTopChamfer + tick * 0.65f), sw, StrokeCap.Round)
+          } else {
+            // Top-left open bracket
+            drawLine(c, Offset(1f, tick), Offset(1f, 1f), sw, StrokeCap.Round)
+            drawLine(c, Offset(1f, 1f), Offset(tick, 1f), sw, StrokeCap.Round)
+            // Top-right open bracket
+            drawLine(c, Offset(w - tick, 1f), Offset(w - 1f, 1f), sw, StrokeCap.Round)
+            drawLine(c, Offset(w - 1f, 1f), Offset(w - 1f, tick), sw, StrokeCap.Round)
+          }
+          // Bottom-left open bracket
+          drawLine(c, Offset(1f, h - tick), Offset(1f, h - 1f), sw, StrokeCap.Round)
+          drawLine(c, Offset(1f, h - 1f), Offset(tick, h - 1f), sw, StrokeCap.Round)
+          // Bottom-right open bracket
+          drawLine(c, Offset(w - tick, h - 1f), Offset(w - 1f, h - 1f), sw, StrokeCap.Round)
+          drawLine(c, Offset(w - 1f, h - tick), Offset(w - 1f, h - 1f), sw, StrokeCap.Round)
+        }
+        if (bottomLineBrush != null) {
+          drawLine(
+            brush = bottomLineBrush,
+            start = Offset(w * 0.08f, lineY),
+            end = Offset(w * 0.92f, lineY),
+            strokeWidth = bottomLineSw,
+            cap = StrokeCap.Round,
+          )
+        }
+      }
     }
   }
 
@@ -7349,13 +7601,13 @@ private fun HubHelmGearGlyph(
 private fun TwinStageTopHeaderBar(
   pilotIdentityLabel: String,
   accountResonanceText: String,
-  accountKdText: String,
   shardText: String,
   isGoogleAuthenticated: Boolean,
   isNetworkOnline: Boolean,
   claimableDirectives: Int,
   isStreaming: Boolean,
   isInMatch: Boolean,
+  isTabletDeck: Boolean,
   onClickCallsign: () -> Unit,
   onClickAccountTelemetry: () -> Unit,
   onClickShards: () -> Unit,
@@ -7371,15 +7623,15 @@ private fun TwinStageTopHeaderBar(
   Row(
     modifier =
       Modifier.fillMaxWidth()
-        .height(54.dp)
+        .height(64.dp)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-        .padding(horizontal = 10.dp),
+        .padding(horizontal = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    // Top-Left Corner: Pilot Dossier + Live Account Resonance/K/D Telemetry + Shard Store
+    // Top-Left Corner: Pilot Dossier + Live Account Resonance/Crest Pod (zero raw K/D numbers) + Shard Store
     Row(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
+      modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
     ) {
@@ -7422,7 +7674,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "PILOT DOSSIER",
             color = Color(0xFF38BDF8),
-            fontSize = 7.8.sp,
+            fontSize = 7.6.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7433,12 +7685,12 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
-      // Compact Live Total Resonance + Account-Wide K/D Telemetry Pod (>= 48dp touch target, icon replaces raw K/D text)
+      // Compact Live Account Resonance + Armored Combat Crest Pod (zero raw lifetime K/D numbers, >= 48dp touch target)
       val accountKdCrestResId = rememberHubChromeDrawableResId("ic_hub_account_kd_crest_3d")
-      Column(
+      Row(
         modifier =
           Modifier.fillMaxHeight()
-            .widthIn(min = 62.dp)
+            .widthIn(min = 66.dp)
             .minimumInteractiveComponentSize()
             .chamferedSciFiPodSurface(
               isRightSide = false,
@@ -7448,54 +7700,53 @@ private fun TwinStageTopHeaderBar(
             .clickable { onClickAccountTelemetry() }
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("nexus_top_account_telemetry"),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          ResonanceCrestIcon(sizeDp = 11.dp)
-          Text(
-            text = accountResonanceText,
-            color = Color(0xFFFFD700),
-            fontSize = 10.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.testTag("nexus_top_account_resonance_text"),
+        if (accountKdCrestResId != 0) {
+          Image(
+            painter = rememberHubHighQualityBitmapPainter(accountKdCrestResId),
+            contentDescription = "Account combat crest",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(21.dp).testTag("hub_account_kd_icon"),
+          )
+        } else {
+          HubAccountKdFallbackGlyph(
+            modifier = Modifier.size(18.dp).testTag("hub_account_kd_icon"),
           )
         }
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.Start,
         ) {
-          if (accountKdCrestResId != 0) {
-            Image(
-              painter = painterResource(id = accountKdCrestResId),
-              contentDescription = "Account combat tally crest",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.size(13.dp).testTag("hub_account_kd_icon"),
-            )
-          } else {
-            HubAccountKdFallbackGlyph(
-              modifier = Modifier.size(12.dp).testTag("hub_account_kd_icon"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            ResonanceCrestIcon(sizeDp = 10.dp)
+            Text(
+              text = accountResonanceText,
+              color = Color(0xFFFFD700),
+              fontSize = 10.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.testTag("nexus_top_account_resonance_text"),
             )
           }
           Text(
-            text = accountKdText,
-            color = Color(0xFF00F5D4),
-            fontSize = 8.2.sp,
+            text = "RESONANCE",
+            color = Color(0xFFCBD5E1),
+            fontSize = 6.8.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.testTag("nexus_top_account_kd_text"),
           )
         }
       }
@@ -7518,14 +7769,14 @@ private fun TwinStageTopHeaderBar(
       ) {
         if (riftShardIconResId != 0) {
           Image(
-            painter = painterResource(id = riftShardIconResId),
+            painter = rememberHubHighQualityBitmapPainter(riftShardIconResId),
             contentDescription = "Rift Shard crystal",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(21.dp).testTag("hub_shard_store_icon"),
+            modifier = Modifier.size(22.dp).testTag("hub_shard_store_icon"),
           )
         } else {
           Box(modifier = Modifier.testTag("hub_shard_store_icon")) {
-            RiftShardGemIcon(sizeDp = 15.dp)
+            RiftShardGemIcon(sizeDp = 16.dp)
           }
         }
         Column(
@@ -7546,7 +7797,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "SHARD STORE",
             color = Color(0xFFCBD5E1),
-            fontSize = 7.6.sp,
+            fontSize = 7.4.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7558,7 +7809,7 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Center: Enlarged Universal RIFT HUB Return Button (>= 48dp, clean text-free armored plate + live dynamic Compose text)
+    // Top-Center: Doubled-Scale Universal RIFT HUB Plate (>= 48dp, FilterQuality.High text-free armored plate + centered live dynamic Compose text, zero right-side duplicate)
     val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
     val hasTopPlate = topPlateResId != 0
     val headerStatusText =
@@ -7571,24 +7822,31 @@ private fun TwinStageTopHeaderBar(
     Box(
       modifier =
         Modifier.minimumInteractiveComponentSize()
-          .sizeIn(minWidth = 312.dp, minHeight = 54.dp)
+          .sizeIn(minWidth = if (isTabletDeck) 368.dp else 356.dp, minHeight = 64.dp)
           .fillMaxHeight()
           .clickable { onClickRiftHubHome() }
           .testTag("nexus_scoop_window_identifier"),
       contentAlignment = Alignment.Center,
     ) {
       if (hasTopPlate) {
-        // Clean text-free 3D metallic armored top plate scaled to fill the header bar cleanly without transparent vertical squash
-        Box(modifier = Modifier.matchParentSize().graphicsLayer(clip = true)) {
+        // Doubled-scale 3D metallic armored top plate rendered at FilterQuality.High filling the full header depth
+        Box(
+          modifier =
+            Modifier.matchParentSize()
+              .graphicsLayer(clip = true)
+              .testTag("hub_top_plate_frame_img"),
+        ) {
           Image(
-            painter = painterResource(id = topPlateResId),
+            painter = rememberHubHighQualityBitmapPainter(topPlateResId),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
-            modifier = Modifier.matchParentSize().graphicsLayer(scaleX = 1.04f, scaleY = 1.72f),
+            modifier =
+              Modifier.matchParentSize()
+                .graphicsLayer(scaleX = 1.24f, scaleY = 2.38f),
           )
         }
       } else {
-        // Low Graphics / text-free procedural armored housing fallback matching the beveled glass silhouette
+        // Low Graphics / text-free procedural armored housing fallback matching the enlarged beveled glass silhouette
         Box(
           modifier =
             Modifier.matchParentSize().drawWithCache {
@@ -7596,14 +7854,14 @@ private fun TwinStageTopHeaderBar(
               val h = size.height
               val wingPath =
                 Path().apply {
-                  moveTo(w * 0.04f, h * 0.08f)
-                  lineTo(w * 0.96f, h * 0.08f)
-                  lineTo(w * 0.90f, h * 0.62f)
-                  lineTo(w * 0.72f, h * 0.62f)
-                  lineTo(w * 0.68f, h * 0.94f)
-                  lineTo(w * 0.32f, h * 0.94f)
-                  lineTo(w * 0.28f, h * 0.62f)
-                  lineTo(w * 0.10f, h * 0.62f)
+                  moveTo(w * 0.02f, h * 0.06f)
+                  lineTo(w * 0.98f, h * 0.06f)
+                  lineTo(w * 0.91f, h * 0.64f)
+                  lineTo(w * 0.74f, h * 0.64f)
+                  lineTo(w * 0.69f, h * 0.96f)
+                  lineTo(w * 0.31f, h * 0.96f)
+                  lineTo(w * 0.26f, h * 0.64f)
+                  lineTo(w * 0.09f, h * 0.64f)
                   close()
                 }
               val wingBrush =
@@ -7612,64 +7870,50 @@ private fun TwinStageTopHeaderBar(
                 )
               val glassPath =
                 Path().apply {
-                  moveTo(w * 0.30f, h * 0.14f)
-                  lineTo(w * 0.70f, h * 0.14f)
-                  lineTo(w * 0.72f, h * 0.50f)
-                  lineTo(w * 0.68f, h * 0.88f)
-                  lineTo(w * 0.32f, h * 0.88f)
-                  lineTo(w * 0.28f, h * 0.50f)
+                  moveTo(w * 0.27f, h * 0.10f)
+                  lineTo(w * 0.73f, h * 0.10f)
+                  lineTo(w * 0.75f, h * 0.50f)
+                  lineTo(w * 0.70f, h * 0.90f)
+                  lineTo(w * 0.30f, h * 0.90f)
+                  lineTo(w * 0.25f, h * 0.50f)
                   close()
                 }
               val glassBrush =
                 Brush.verticalGradient(
                   listOf(Color(0xFF04101A), Color(0xFF071C2B), Color(0xFF0B2A3C)),
-                  startY = h * 0.14f,
-                  endY = h * 0.88f,
-                )
-              val rimBrush =
-                Brush.horizontalGradient(
-                  listOf(Color.Transparent, Color(0xFF00F5D4), Color(0xFF7DF9FF), Color(0xFF00F5D4), Color.Transparent),
-                  startX = w * 0.32f,
-                  endX = w * 0.68f,
+                  startY = h * 0.10f,
+                  endY = h * 0.90f,
                 )
               val wingStroke = Stroke(width = 1.2.dp.toPx())
               val glassStroke = Stroke(width = 1.1.dp.toPx())
-              val rimStrokePx = 1.6.dp.toPx()
               onDrawBehind {
                 if (w <= 8f || h <= 8f) return@onDrawBehind
                 drawPath(path = wingPath, brush = wingBrush)
                 drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
                 drawPath(path = glassPath, brush = glassBrush)
                 drawPath(path = glassPath, color = Color(0xFF334155), style = glassStroke)
-                drawLine(
-                  brush = rimBrush,
-                  start = Offset(w * 0.33f, h * 0.87f),
-                  end = Offset(w * 0.67f, h * 0.87f),
-                  strokeWidth = rimStrokePx,
-                  cap = StrokeCap.Round,
-                )
               }
             }
         )
       }
-      // Live dynamic Compose text overlay centered cleanly inside the beveled glass aperture
+      // Live dynamic Compose text overlay centered cleanly inside the enlarged beveled glass aperture
       Row(
-        modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
       ) {
-        SwirlingRiftVortexGlyph(modifier = Modifier.size(15.dp), isStreaming = isStreaming)
+        SwirlingRiftVortexGlyph(modifier = Modifier.size(18.dp), isStreaming = isStreaming)
         Column(
           verticalArrangement = Arrangement.Center,
-          horizontalAlignment = Alignment.Start,
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
             text = "RIFT HUB",
             color = Color.White,
-            fontSize = 11.2.sp,
+            fontSize = 14.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.9.sp,
+            letterSpacing = 1.1.sp,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -7678,10 +7922,10 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = headerStatusText,
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = 7.2.sp,
+            fontSize = 8.4.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.35.sp,
+            letterSpacing = 0.4.sp,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -7691,9 +7935,9 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Right Corner: Subtle Sync/Patch Log Metadata + Helm Systems Gear/Label (+ active match controls when in match)
+    // Top-Right Corner: Subtle Sync/Patch Log Metadata + Helm Systems Pilot Helmet (+ active match controls when in match)
     Row(
-      modifier = Modifier.weight(1f).fillMaxHeight(),
+      modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
     ) {
@@ -7826,7 +8070,7 @@ private fun TwinStageTopHeaderBar(
       ) {
         if (helmSystemsIconResId != 0) {
           Image(
-            painter = painterResource(id = helmSystemsIconResId),
+            painter = rememberHubHighQualityBitmapPainter(helmSystemsIconResId),
             contentDescription = "Helm Systems pilot helmet",
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(25.dp).testTag("hub_helm_systems_icon"),
@@ -7990,7 +8234,6 @@ private fun TwinStageChargedShipShowcaseCard(
   shipId: Int,
   shipName: String,
   shipResonanceText: String,
-  shipKdText: String,
   shipAccentColor: Color,
   trimStyleOverride: Int,
   isTabletDeck: Boolean,
@@ -8008,7 +8251,7 @@ private fun TwinStageChargedShipShowcaseCard(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(3.dp),
   ) {
-    // Clean active Charged Ship name + per-ship Resonance and lifetime ship K/D directly beneath
+    // Clean active Charged Ship name + per-ship Resonance & hull combat crest directly beneath (zero raw K/D numbers)
     Text(
       text = shipName,
       color = Color.White,
@@ -8025,8 +8268,21 @@ private fun TwinStageChargedShipShowcaseCard(
     Row(
       modifier = Modifier.testTag("hub_charged_ship_telemetry"),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
     ) {
+      val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
+      if (shipKdCrestResId != 0) {
+        Image(
+          painter = rememberHubHighQualityBitmapPainter(shipKdCrestResId),
+          contentDescription = "Ship combat crest",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(18.dp).testTag("hub_ship_kd_icon"),
+        )
+      } else {
+        HubShipKdFallbackGlyph(
+          modifier = Modifier.size(15.dp).testTag("hub_ship_kd_icon"),
+        )
+      }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -8035,7 +8291,7 @@ private fun TwinStageChargedShipShowcaseCard(
         Text(
           text = shipResonanceText,
           color = Color(0xFFFFD700),
-          fontSize = 10.2.sp,
+          fontSize = 10.6.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
@@ -8043,46 +8299,6 @@ private fun TwinStageChargedShipShowcaseCard(
           overflow = TextOverflow.Ellipsis,
           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           modifier = Modifier.testTag("hub_charged_ship_resonance_text"),
-        )
-      }
-      Text(
-        text = "•",
-        color = Color(0xFF64748B),
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
-      val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        if (shipKdCrestResId != 0) {
-          Image(
-            painter = painterResource(id = shipKdCrestResId),
-            contentDescription = "Ship combat tally crest",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(14.dp).testTag("hub_ship_kd_icon"),
-          )
-        } else {
-          HubShipKdFallbackGlyph(
-            modifier = Modifier.size(13.dp).testTag("hub_ship_kd_icon"),
-          )
-        }
-        Text(
-          text = shipKdText,
-          color = Color(0xFF00F5D4),
-          fontSize = 10.0.sp,
-          fontWeight = FontWeight.ExtraBold,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          modifier = Modifier.testTag("hub_charged_ship_kd_text"),
         )
       }
     }
@@ -8112,6 +8328,21 @@ private fun rememberHubChromeDrawableResId(drawableName: String): Int {
       }
     }
   }
+}
+
+@Composable
+private fun rememberHubHighQualityBitmapPainter(resId: Int): Painter {
+  val context = LocalContext.current
+  val highQualityPainter =
+    remember(context, resId) {
+      runCatching {
+        val opts = BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()?.let { bmp ->
+          BitmapPainter(image = bmp, filterQuality = FilterQuality.High)
+        }
+      }.getOrNull()
+    }
+  return highQualityPainter ?: painterResource(id = resId)
 }
 
 @Composable
@@ -8184,6 +8415,54 @@ private fun HubShipKdFallbackGlyph(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun HubBottomDockSteppedDivider(
+  index: Int,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier =
+      modifier
+        .width(7.dp)
+        .fillMaxHeight()
+        .drawWithCache {
+          val w = size.width
+          val h = size.height
+          val notchH = 7.dp.toPx().coerceAtMost(h * 0.22f)
+          val bulkheadPath =
+            Path().apply {
+              moveTo(0f, notchH)
+              lineTo(w * 0.34f, 0f)
+              lineTo(w * 0.66f, 0f)
+              lineTo(w, notchH)
+              lineTo(w, h - notchH)
+              lineTo(w * 0.66f, h)
+              lineTo(w * 0.34f, h)
+              lineTo(0f, h - notchH)
+              close()
+            }
+          val metalBrush =
+            Brush.horizontalGradient(
+              listOf(Color(0xFF0A101A), Color(0xFF233041), Color(0xFF0E1622), Color(0xFF233041), Color(0xFF0A101A)),
+            )
+          val rimStroke = Stroke(width = 0.85.dp.toPx())
+          val seamWidth = 1.2.dp.toPx()
+          onDrawBehind {
+            if (w <= 2f || h <= 6f) return@onDrawBehind
+            drawPath(path = bulkheadPath, brush = metalBrush)
+            drawPath(path = bulkheadPath, color = Color(0xFF334155), style = rimStroke)
+            drawLine(
+              color = Color(0xFF02050A),
+              start = Offset(w * 0.5f, notchH * 0.6f),
+              end = Offset(w * 0.5f, h - notchH * 0.6f),
+              strokeWidth = seamWidth,
+            )
+          }
+        }
+        .testTag("hub_bottom_dock_divider_$index"),
+  )
+}
+
+@Composable
 private fun HubBottomDockButton(
   modifier: Modifier = Modifier,
   title: String,
@@ -8199,7 +8478,30 @@ private fun HubBottomDockButton(
   onClick: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 5f) }
-  val slotCutoutShape = remember { CutCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 7.dp, bottomEnd = 7.dp) }
+  // Stepped dark-metal notched bay clip shape so every bay reads as a distinct recessed module (zero flat bar / zero neon glow)
+  val notchedBayShape =
+    remember {
+      GenericShape { size, _ ->
+        val w = size.width
+        val h = size.height
+        val cTop = (h * 0.16f).coerceIn(5f, 12f)
+        val cBot = (h * 0.14f).coerceIn(4f, 10f)
+        val stepW = (w * 0.06f).coerceIn(4f, 9f)
+        moveTo(cTop, 0f)
+        lineTo(w * 0.5f - stepW, 0f)
+        lineTo(w * 0.5f - stepW * 0.6f, 2.5f)
+        lineTo(w * 0.5f + stepW * 0.6f, 2.5f)
+        lineTo(w * 0.5f + stepW, 0f)
+        lineTo(w - cTop, 0f)
+        lineTo(w, cTop)
+        lineTo(w, h - cBot)
+        lineTo(w - cBot, h)
+        lineTo(cBot, h)
+        lineTo(0f, h - cBot)
+        lineTo(0f, cTop)
+        close()
+      }
+    }
   val unreadPillShape = remember { RoundedCornerShape(999.dp) }
 
   Box(
@@ -8207,121 +8509,75 @@ private fun HubBottomDockButton(
       modifier
         .minimumInteractiveComponentSize()
         .heightIn(min = 52.dp)
-        .clip(slotCutoutShape)
-        .then(
-          if (useAuthoredPanelBackdrop) {
-            Modifier.drawWithCache {
-              val w = size.width
-              val h = size.height
-              val bottomGlowBrush =
-                Brush.horizontalGradient(
-                  listOf(
-                    Color.Transparent,
-                    accent.copy(alpha = if (isHighlighted) 0.90f else 0.42f),
-                    Color.Transparent,
-                  ),
-                  startX = w * 0.18f,
-                  endX = w * 0.82f,
-                )
-              val accentBarStrokePx = 1.8.dp.toPx()
-              onDrawBehind {
-                if (w <= 8f || h <= 8f) return@onDrawBehind
+        .clip(notchedBayShape)
+        .drawWithCache {
+          val w = size.width
+          val h = size.height
+          val cTop = (h * 0.16f).coerceIn(5f, 12f)
+          val cBot = (h * 0.14f).coerceIn(4f, 10f)
+          val inset = 2.2.dp.toPx()
+          val outerPath =
+            Path().apply {
+              moveTo(cTop, 0f)
+              lineTo(w - cTop, 0f)
+              lineTo(w, cTop)
+              lineTo(w, h - cBot)
+              lineTo(w - cBot, h)
+              lineTo(cBot, h)
+              lineTo(0f, h - cBot)
+              lineTo(0f, cTop)
+              close()
+            }
+          val innerPath =
+            Path().apply {
+              moveTo(cTop + inset * 0.5f, inset)
+              lineTo(w - cTop - inset * 0.5f, inset)
+              lineTo(w - inset, cTop + inset * 0.5f)
+              lineTo(w - inset, h - cBot - inset * 0.5f)
+              lineTo(w - cBot - inset * 0.5f, h - inset)
+              lineTo(cBot + inset * 0.5f, h - inset)
+              lineTo(inset, h - cBot - inset * 0.5f)
+              lineTo(inset, cTop + inset * 0.5f)
+              close()
+            }
+          val recessedFillBrush =
+            Brush.verticalGradient(
+              if (useAuthoredPanelBackdrop) {
                 if (isHighlighted) {
-                  drawRect(color = accent.copy(alpha = 0.09f))
+                  listOf(Color(0x99122030), Color(0x8808111E), Color(0xB8040912))
+                } else {
+                  listOf(Color(0x8A0A1320), Color(0x70060D17), Color(0xA603070E))
                 }
-                drawLine(
-                  brush = bottomGlowBrush,
-                  start = Offset(w * 0.20f, h - 3.dp.toPx()),
-                  end = Offset(w * 0.80f, h - 3.dp.toPx()),
-                  strokeWidth = accentBarStrokePx,
-                  cap = StrokeCap.Round,
-                )
-              }
-            }
-          } else {
-            Modifier.drawWithCache {
-              val w = size.width
-              val h = size.height
-              val topChamfer = 10.dp.toPx().coerceAtMost(h * 0.34f)
-              val botChamfer = 7.dp.toPx().coerceAtMost(h * 0.24f)
-              val inset = 2.5.dp.toPx()
-              val outerPath =
-                Path().apply {
-                  moveTo(topChamfer, 0f)
-                  lineTo(w - topChamfer, 0f)
-                  lineTo(w, topChamfer)
-                  lineTo(w, h - botChamfer)
-                  lineTo(w - botChamfer, h)
-                  lineTo(botChamfer, h)
-                  lineTo(0f, h - botChamfer)
-                  lineTo(0f, topChamfer)
-                  close()
+              } else {
+                if (isHighlighted) {
+                  listOf(Color(0xF0152334), Color(0xF50B1422), Color(0xFA050B14))
+                } else {
+                  listOf(Color(0xEB0E1826), Color(0xF208101B), Color(0xF8040810))
                 }
-              val innerPath =
-                Path().apply {
-                  moveTo(topChamfer + inset * 0.6f, inset)
-                  lineTo(w - topChamfer - inset * 0.6f, inset)
-                  lineTo(w - inset, topChamfer + inset * 0.6f)
-                  lineTo(w - inset, h - botChamfer - inset * 0.6f)
-                  lineTo(w - botChamfer - inset * 0.6f, h - inset)
-                  lineTo(botChamfer + inset * 0.6f, h - inset)
-                  lineTo(inset, h - botChamfer - inset * 0.6f)
-                  lineTo(inset, topChamfer + inset * 0.6f)
-                  close()
-                }
-              val armorFillBrush =
-                Brush.verticalGradient(
-                  if (isHighlighted) {
-                    listOf(Color(0xE6152942), Color(0xEE0B182B), Color(0xF5050C17))
-                  } else {
-                    listOf(Color(0xE0101D30), Color(0xEA081220), Color(0xF2040912))
-                  },
-                )
-              val outerBorderBrush =
-                Brush.verticalGradient(
-                  listOf(
-                    accent.copy(alpha = if (isHighlighted) 0.92f else 0.56f),
-                    Color(0xFF475569).copy(alpha = 0.62f),
-                    accent.copy(alpha = if (isHighlighted) 0.80f else 0.44f),
-                  ),
-                )
-              val bottomGlowBrush =
-                Brush.horizontalGradient(
-                  listOf(
-                    Color.Transparent,
-                    accent.copy(alpha = if (isHighlighted) 0.95f else 0.65f),
-                    Color.Transparent,
-                  ),
-                  startX = w * 0.16f,
-                  endX = w * 0.84f,
-                )
-              val outerStroke = Stroke(width = if (isHighlighted) 1.5.dp.toPx() else 1.15.dp.toPx())
-              val innerStroke = Stroke(width = 0.9.dp.toPx())
-              val accentBarStrokePx = 2.0.dp.toPx()
-              val topRimStrokePx = 1.0.dp.toPx()
-              onDrawBehind {
-                if (w <= 8f || h <= 8f) return@onDrawBehind
-                drawPath(path = outerPath, brush = armorFillBrush)
-                drawPath(path = innerPath, color = Color(0x2E94A3B8), style = innerStroke)
-                drawPath(path = outerPath, brush = outerBorderBrush, style = outerStroke)
-                drawLine(
-                  color = Color(0x40E2E8F0),
-                  start = Offset(topChamfer + inset, inset * 0.8f),
-                  end = Offset(w - topChamfer - inset, inset * 0.8f),
-                  strokeWidth = topRimStrokePx,
-                  cap = StrokeCap.Round,
-                )
-                drawLine(
-                  brush = bottomGlowBrush,
-                  start = Offset(w * 0.18f, h - 1.8.dp.toPx()),
-                  end = Offset(w * 0.82f, h - 1.8.dp.toPx()),
-                  strokeWidth = accentBarStrokePx,
-                  cap = StrokeCap.Round,
-                )
-              }
-            }
+              },
+            )
+          val outerMetalStroke = Stroke(width = 1.25.dp.toPx())
+          val innerShadowStroke = Stroke(width = 1.0.dp.toPx())
+          val topBevelStrokePx = 0.9.dp.toPx()
+          onDrawBehind {
+            if (w <= 8f || h <= 8f) return@onDrawBehind
+            // Pure machined dark-metal recessed bay — ZERO outer neon/pastel glow halos or border blooms
+            drawPath(path = outerPath, brush = recessedFillBrush)
+            drawPath(path = innerPath, color = Color(0xAA02050B), style = innerShadowStroke)
+            drawPath(
+              path = outerPath,
+              color = if (isHighlighted) Color(0xFF475569) else Color(0xFF283546),
+              style = outerMetalStroke,
+            )
+            drawLine(
+              color = Color(0x2ECBD5E1),
+              start = Offset(cTop + inset, inset * 0.75f),
+              end = Offset(w - cTop - inset, inset * 0.75f),
+              strokeWidth = topBevelStrokePx,
+              cap = StrokeCap.Round,
+            )
           }
-        )
+        }
         .clickable { onClick() }
         .testTag(testTag),
     contentAlignment = Alignment.Center,
@@ -8330,7 +8586,7 @@ private fun HubBottomDockButton(
       modifier =
         Modifier.fillMaxSize()
           .padding(
-            horizontal = if (useAuthoredPanelBackdrop) 7.dp else 10.dp,
+            horizontal = if (useAuthoredPanelBackdrop) 7.dp else 9.dp,
             vertical = 6.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
@@ -8338,19 +8594,19 @@ private fun HubBottomDockButton(
     ) {
       if (!useAuthoredPanelBackdrop) {
         if (emblemKey != null) {
-          Brawl3dMenuEmblem(iconKey = emblemKey, sizeDp = 22.dp)
+          Brawl3dMenuEmblem(iconKey = emblemKey, sizeDp = 20.dp)
         } else {
           Box(
             modifier =
-              Modifier.size(21.dp)
+              Modifier.size(19.dp)
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.15f))
-                .border(1.dp, accent.copy(alpha = 0.70f), CircleShape),
+                .background(Color(0xFF0C1624))
+                .border(1.dp, Color(0xFF334155), CircleShape),
             contentAlignment = Alignment.Center,
           ) {
             Box(
               modifier =
-                Modifier.size(6.5.dp)
+                Modifier.size(6.dp)
                   .clip(CircleShape)
                   .background(statusDotColor ?: accent)
             )
@@ -8366,10 +8622,10 @@ private fun HubBottomDockButton(
         Text(
           text = title,
           color = Color.White,
-          fontSize = if (useAuthoredPanelBackdrop) 9.2.sp else 9.4.sp,
+          fontSize = 9.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.30.sp,
+          letterSpacing = 0.28.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
@@ -8406,7 +8662,7 @@ private fun HubBottomDockButton(
           Modifier.align(Alignment.TopEnd)
             .padding(
               top = if (useAuthoredPanelBackdrop) 6.dp else 5.dp,
-              end = if (useAuthoredPanelBackdrop) 9.dp else 12.dp,
+              end = if (useAuthoredPanelBackdrop) 9.dp else 10.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
@@ -8459,37 +8715,74 @@ private fun HubFiveButtonBottomDock(
         .testTag("hub_bottom_utility_dock"),
   ) {
     if (hasAuthoredPanel) {
-      // Full-width #2 5-bay cockpit bottom panel anchored to bottom so transparent top margin is clipped cleanly
-      Box(modifier = Modifier.matchParentSize().graphicsLayer(clip = true)) {
+      // Full-width #2 5-bay cockpit bottom panel flipped vertically so side scoops rise toward the outer top tip edges (and transparent top band clips cleanly below)
+      Box(
+        modifier =
+          Modifier.matchParentSize()
+            .graphicsLayer(clip = true)
+            .testTag("hub_bottom_panel_frame_img"),
+      ) {
         Image(
-          painter = painterResource(id = bottomPanelResId),
+          painter = rememberHubHighQualityBitmapPainter(bottomPanelResId),
           contentDescription = null,
           contentScale = ContentScale.FillBounds,
           modifier =
             Modifier.matchParentSize()
               .graphicsLayer(
                 scaleX = 1.0f,
-                scaleY = 1.50f,
-                transformOrigin = TransformOrigin(0.5f, 1.0f),
-              )
-              .testTag("hub_bottom_panel_frame_img"),
+                scaleY = -1.50f,
+                transformOrigin = TransformOrigin(0.5f, 0.60f),
+              ),
         )
       }
+    } else {
+      // Low Graphics procedural housing fallback with upward-flipped outer side scoops and flat dark-metal base
+      Box(
+        modifier =
+          Modifier.matchParentSize()
+            .drawWithCache {
+              val w = size.width
+              val h = size.height
+              val housingPath =
+                Path().apply {
+                  moveTo(0f, h * 0.22f)
+                  lineTo(w * 0.08f, h * 0.22f)
+                  lineTo(w * 0.12f, 0f)
+                  lineTo(w * 0.88f, 0f)
+                  lineTo(w * 0.92f, h * 0.22f)
+                  lineTo(w, h * 0.22f)
+                  lineTo(w, h)
+                  lineTo(0f, h)
+                  close()
+                }
+              val housingBrush =
+                Brush.verticalGradient(
+                  listOf(Color(0xFF1F2B3A), Color(0xFF111925), Color(0xFF090E16)),
+                )
+              val rimStroke = Stroke(width = 1.2.dp.toPx())
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                drawPath(path = housingPath, brush = housingBrush)
+                drawPath(path = housingPath, color = Color(0xFF334155), style = rimStroke)
+              }
+            }
+            .testTag("hub_bottom_panel_frame_img"),
+      )
     }
 
-    // Align the 5 wider-than-tall clickable bays strictly inside the 5 recessed dark glass apertures (12.6% left/right wings)
-    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.126f).coerceIn(12.dp, 180.dp) else 0.dp
+    // Align the 5 wider-than-tall recessed bays inside the 5 dark glass apertures with stepped dark-metal dividers between every bay
+    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.126f).coerceIn(12.dp, 180.dp) else 8.dp
     Row(
       modifier =
         Modifier.fillMaxSize()
           .padding(
             start = sideWingPadDp,
             end = sideWingPadDp,
-            top = if (hasAuthoredPanel) 4.dp else 2.dp,
-            bottom = if (hasAuthoredPanel) 4.dp else 2.dp,
+            top = 4.dp,
+            bottom = 4.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(if (hasAuthoredPanel) 5.dp else 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -8503,6 +8796,7 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_node_resonance",
         onClick = onOpenResonance,
       )
+      HubBottomDockSteppedDivider(index = 0)
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         title = "SQUADRON",
@@ -8514,6 +8808,7 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_top_wing",
         onClick = onOpenSquadron,
       )
+      HubBottomDockSteppedDivider(index = 1)
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         title = "SYNDICATES",
@@ -8525,6 +8820,7 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_top_syn",
         onClick = onOpenSyndicates,
       )
+      HubBottomDockSteppedDivider(index = 2)
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         title = "SUBSPACE COMMS",
@@ -8537,6 +8833,7 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_node_subspace_comms",
         onClick = onOpenComms,
       )
+      HubBottomDockSteppedDivider(index = 3)
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         title = "PRACTICE / GUIDE",

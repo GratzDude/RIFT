@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 362
+const val CURRENT_RIFT_BUILD_VERSION = 363
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 363,
+      versionTag = "v1.0.363 // BUILD #363",
+      releaseDate = "Dec 20, 2026",
+      headline = "Rift Hub Lockstep Polish: Flipped Dock Scoops, Bay Notches, Ring Math & In-Ring Rift Intel",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Bottom 5-Bay Cockpit Dock Overhaul: Flipped the bottom dock side scoops upward toward the outer tip edge, purged outer neon and pastel glow halos across all five bays, and added stepped dark-metal cutouts and dividers between Resonance, Squadron, Syndicates, Subspace Comms, and Practice / Guide with inset unread badge and unclipped 48dp+ touch targets.",
+          "Clean Top Header Plate & Crest Badges: Removed raw account lifetime K/D and per-ship K/D numbers while keeping the Rift Shard, account crest, ship crest, and Helm Systems pilot helmet badges rendered at FilterQuality.High, and doubled the centered RIFT HUB header plate scale with live dynamic v1.0.363 Compose text.",
+          "Overwatch Ring Math, In-Ring Rift Intel & Controls: Replaced LIVE SECTOR with live match timer, Resonance, and pilot count directly above CONVERGENCE, enlarged the right-half Overwatch ring into the reclaimed bottom space, angled ENTER RIFT top corners inward away from the ring, added the experimental RIFT selector trigger bottom-right, matched HANGAR label scale to the ship title, and wired CONVERGENCE tap to toggle the in-ring Rift Intel overlay.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 362,
       versionTag = "v1.0.362 // BUILD #362",
       releaseDate = "Dec 20, 2026",
       headline = "New Rift Hub 3D Badges, Pilot Helmet Icon & 5-Bay Cockpit Bottom Dock Frame",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB BADGES & 5-BAY DOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
