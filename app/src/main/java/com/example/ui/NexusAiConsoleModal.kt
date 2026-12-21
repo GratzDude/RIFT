@@ -5007,7 +5007,7 @@ private fun OrbitalHubSpatialStage(
                     }
                   }
 
-                  // Left-Flank Clean HANGAR Action Button (matches ship title text scale, preserves canonical nexus_node_hangar_deck tag, >= 48dp)
+                  // Left-Flank Clean HANGAR Action Button (clean angled bracket framing matching RIFT MODES & ENTER RIFT, preserves canonical nexus_node_hangar_deck tag, >= 48dp)
                   Row(
                     modifier =
                       Modifier.fillMaxWidth()
@@ -5015,9 +5015,10 @@ private fun OrbitalHubSpatialStage(
                         .height(48.dp)
                         .cockpitReticleSurface(
                           accent = if (hasChargedShip) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                          isSelected = focusedOrbitalIndex == 1 || hasChargedShip,
-                          drawCornerTicks = false,
-                          featherAlpha = 0.56f,
+                          isSelected = true,
+                          drawCornerTicks = true,
+                          featherAlpha = 0.76f,
+                          angleTopCornersInward = true,
                         )
                         .clickable { openHangarForChargedHull() }
                         .padding(horizontal = 12.dp, vertical = 2.dp)
@@ -7815,8 +7816,9 @@ private fun TwinStageTopHeaderBar(
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
   val outerHorizontalPadDp = if (hasValidFullPerimeterFrame) 14.dp else 12.dp
-  val symmetricCornerShoulderPadDp = 8.dp
+  val symmetricCornerShoulderPadDp = 10.dp
   val density = LocalDensity.current
+  val safeFontScale = density.fontScale.coerceAtLeast(1.0f)
   val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
   val cutoutLeftDp = with(density) { WindowInsets.displayCutout.getLeft(density, layoutDir).toDp() }
   val cutoutRightDp = with(density) { WindowInsets.displayCutout.getRight(density, layoutDir).toDp() }
@@ -7857,67 +7859,46 @@ private fun TwinStageTopHeaderBar(
     val callsignValueSp =
       computeAutoFitMonospaceSp(
         text = pilotIdentityLabel,
-        availableWidthDp = (callsignPodWidthDp - 16f).coerceAtLeast(48f),
-        maxByHeightSp = 14.6f,
-        minSp = 9.8f,
-        maxSp = if (isTabletDeck) 14.4f else 13.6f,
-        letterSpacingSp = 0.15f,
+        availableWidthDp = ((callsignPodWidthDp - 24f) / safeFontScale).coerceAtLeast(48f),
+        maxByHeightSp = 14.4f,
+        minSp = 9.2f,
+        maxSp = if (isTabletDeck) 14.2f else 13.4f,
+        letterSpacingSp = 0.12f,
+        glyphWidthRatio = 0.68f,
       ).sp
     val dossierLabelSp =
       computeAutoFitMonospaceSp(
         text = "PILOT DOSSIER",
-        availableWidthDp = (callsignPodWidthDp - 8f).coerceAtLeast(48f),
-        maxByHeightSp = 12.0f,
-        minSp = 9.0f,
-        maxSp = if (isTabletDeck) 11.6f else 10.8f,
-        letterSpacingSp = 0.12f,
+        availableWidthDp = ((callsignPodWidthDp - 14f) / safeFontScale).coerceAtLeast(48f),
+        maxByHeightSp = 11.8f,
+        minSp = 8.6f,
+        maxSp = if (isTabletDeck) 11.4f else 10.6f,
+        letterSpacingSp = 0.10f,
+        glyphWidthRatio = 0.68f,
       ).sp
 
     val shardValueSp =
       computeAutoFitMonospaceSp(
         text = shardText,
-        availableWidthDp = (shardPodWidthDp - 24f).coerceAtLeast(40f),
-        maxByHeightSp = 14.6f,
-        minSp = 9.8f,
-        maxSp = if (isTabletDeck) 14.4f else 13.6f,
-        letterSpacingSp = 0.15f,
+        availableWidthDp = ((shardPodWidthDp - 34f) / safeFontScale).coerceAtLeast(40f),
+        maxByHeightSp = 14.4f,
+        minSp = 9.2f,
+        maxSp = if (isTabletDeck) 14.2f else 13.4f,
+        letterSpacingSp = 0.12f,
+        glyphWidthRatio = 0.68f,
       ).sp
     val shardLabelSp =
       computeAutoFitMonospaceSp(
         text = "SHARD STORE",
-        availableWidthDp = (shardPodWidthDp - 8f).coerceAtLeast(48f),
-        maxByHeightSp = 12.0f,
-        minSp = 9.0f,
-        maxSp = if (isTabletDeck) 11.6f else 10.8f,
-        letterSpacingSp = 0.12f,
+        availableWidthDp = ((shardPodWidthDp - 14f) / safeFontScale).coerceAtLeast(48f),
+        maxByHeightSp = 11.8f,
+        minSp = 8.6f,
+        maxSp = if (isTabletDeck) 11.4f else 10.6f,
+        letterSpacingSp = 0.10f,
+        glyphWidthRatio = 0.68f,
       ).sp
 
-    val rightPodsSpanDp = (wingInnerWidthDp.value - 6f).coerceAtLeast(156f)
-    val helmPodWidthDp =
-      if (isInMatch) {
-        rightPodsSpanDp * 0.36f
-      } else {
-        (wingInnerWidthDp.value * 0.80f).coerceIn(160f, 228f)
-      }
     val helmTitleText = if (isInMatch) "HELM" else "HELM SYSTEMS"
-    val helmTitleSp =
-      computeAutoFitMonospaceSp(
-        text = helmTitleText,
-        availableWidthDp = (helmPodWidthDp - 36f).coerceAtLeast(48f),
-        maxByHeightSp = 14.4f,
-        minSp = 9.6f,
-        maxSp = if (isTabletDeck) 14.0f else 13.2f,
-        letterSpacingSp = 0.15f,
-      ).sp
-    val helmSubSp =
-      computeAutoFitMonospaceSp(
-        text = "AUDIO & CODEX",
-        availableWidthDp = (helmPodWidthDp - 36f).coerceAtLeast(48f),
-        maxByHeightSp = 12.0f,
-        minSp = 9.0f,
-        maxSp = if (isTabletDeck) 11.8f else 11.0f,
-        letterSpacingSp = 0.12f,
-      ).sp
 
     Row(
       modifier =
@@ -7973,6 +7954,7 @@ private fun TwinStageTopHeaderBar(
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.testTag("hub_top_callsign_text"),
             )
           }
           Text(
@@ -8033,6 +8015,7 @@ private fun TwinStageTopHeaderBar(
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.testTag("hub_top_shards_text"),
             )
           }
           Text(
@@ -8265,12 +8248,12 @@ private fun TwinStageTopHeaderBar(
         }
 
         val helmSystemsIconResId = rememberHubChromeDrawableResId("ic_hub_helm_systems_3d")
-        Row(
+        BoxWithConstraints(
           modifier =
             (if (isInMatch) {
-              Modifier.weight(0.36f)
+              Modifier.weight(0.38f)
             } else {
-              Modifier.fillMaxWidth(0.80f).widthIn(min = 160.dp, max = 228.dp)
+              Modifier.fillMaxWidth(0.88f).widthIn(min = 176.dp, max = 244.dp)
             })
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
@@ -8280,50 +8263,83 @@ private fun TwinStageTopHeaderBar(
                 secondaryBorder = Color(0xFF00F5D4),
               )
               .clickable { onOpenHelmSystems() }
-              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .padding(horizontal = 10.dp, vertical = 4.dp)
               .testTag("nexus_node_helm_systems"),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+          contentAlignment = Alignment.Center,
         ) {
-          if (helmSystemsIconResId != 0) {
-            Image(
-              painter = rememberHubHighQualityBitmapPainter(helmSystemsIconResId),
-              contentDescription = "Helm Systems pilot helmet",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.size(22.dp).testTag("hub_helm_systems_icon"),
-            )
-          } else {
-            HubHelmGearGlyph(
-              modifier = Modifier.size(18.dp).testTag("hub_helm_systems_icon"),
-              tint = Color(0xFF38BDF8),
-            )
-          }
-          Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.Start,
-          ) {
-            Text(
+          val helmIconSizeDp = if (helmSystemsIconResId != 0) 22.dp else 18.dp
+          val helmIconGapDp = 8.dp
+          val helmTextAvailableWidthDp =
+            ((maxWidth.value - helmIconSizeDp.value - helmIconGapDp.value - 6f) / safeFontScale)
+              .coerceAtLeast(56f)
+          val measuredHelmTitleSp =
+            computeAutoFitMonospaceSp(
               text = helmTitleText,
-              color = Color(0xFFF8FAFC),
-              fontSize = helmTitleSp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            Text(
+              availableWidthDp = helmTextAvailableWidthDp,
+              maxByHeightSp = 14.2f,
+              minSp = 9.0f,
+              maxSp = if (isTabletDeck) 13.8f else 13.0f,
+              letterSpacingSp = 0.12f,
+              glyphWidthRatio = 0.68f,
+            ).sp
+          val measuredHelmSubSp =
+            computeAutoFitMonospaceSp(
               text = "AUDIO & CODEX",
-              color = Color(0xFF00F5D4),
-              fontSize = helmSubSp,
-              fontWeight = FontWeight.ExtraBold,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
+              availableWidthDp = helmTextAvailableWidthDp,
+              maxByHeightSp = 11.8f,
+              minSp = 8.6f,
+              maxSp = if (isTabletDeck) 11.6f else 10.8f,
+              letterSpacingSp = 0.10f,
+              glyphWidthRatio = 0.68f,
+            ).sp
+          Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(helmIconGapDp, Alignment.CenterHorizontally),
+          ) {
+            if (helmSystemsIconResId != 0) {
+              Image(
+                painter = rememberHubHighQualityBitmapPainter(helmSystemsIconResId),
+                contentDescription = "Helm Systems pilot helmet",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(helmIconSizeDp).testTag("hub_helm_systems_icon"),
+              )
+            } else {
+              HubHelmGearGlyph(
+                modifier = Modifier.size(helmIconSizeDp).testTag("hub_helm_systems_icon"),
+                tint = Color(0xFF38BDF8),
+              )
+            }
+            Column(
+              modifier = Modifier.weight(1f, fill = false),
+              verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+              horizontalAlignment = Alignment.Start,
+            ) {
+              Text(
+                text = helmTitleText,
+                color = Color(0xFFF8FAFC),
+                fontSize = measuredHelmTitleSp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier.testTag("hub_helm_systems_title_text"),
+              )
+              Text(
+                text = "AUDIO & CODEX",
+                color = Color(0xFF00F5D4),
+                fontSize = measuredHelmSubSp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier.testTag("hub_helm_systems_subtitle_text"),
+              )
+            }
           }
         }
       }
@@ -9063,6 +9079,7 @@ private fun HubBottomDockButton(
     val innerWidthDp = (maxWidth - innerSideBevelDp * 2).coerceAtLeast(48.dp)
     val innerHeightDp = (maxHeight - innerVerticalBevelDp * 2).coerceAtLeast(32.dp)
 
+    val dockFontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
     val emblemReserveDp = if (!useAuthoredPanelBackdrop) 26f else 0f
     val subtitleIconReserveDp = if (showSubtitleResonanceIcon) 16f else 0f
     val unreadTitleReserveDp = if (unreadBadgeCount > 0) 22f else 0f
@@ -9075,20 +9092,22 @@ private fun HubBottomDockButton(
     val titleFontSizeSp =
       computeAutoFitMonospaceSp(
         text = title,
-        availableWidthDp = (innerWidthDp.value - emblemReserveDp - unreadTitleReserveDp).coerceAtLeast(36f),
+        availableWidthDp = ((innerWidthDp.value - emblemReserveDp - unreadTitleReserveDp) / dockFontScale).coerceAtLeast(36f),
         maxByHeightSp = innerHeightDp.value * 0.34f,
-        minSp = 9.5f,
+        minSp = 9.0f,
         maxSp = titleMaxSp,
-        letterSpacingSp = 0.25f,
+        letterSpacingSp = 0.22f,
+        glyphWidthRatio = 0.66f,
       ).sp
     val subtitleFontSizeSp =
       computeAutoFitMonospaceSp(
         text = subtitle,
-        availableWidthDp = (innerWidthDp.value - emblemReserveDp - subtitleIconReserveDp).coerceAtLeast(36f),
+        availableWidthDp = ((innerWidthDp.value - emblemReserveDp - subtitleIconReserveDp) / dockFontScale).coerceAtLeast(36f),
         maxByHeightSp = innerHeightDp.value * 0.27f,
-        minSp = 8.8f,
+        minSp = 8.4f,
         maxSp = if (isTabletDeck) 12.6f else 11.8f,
-        letterSpacingSp = 0.15f,
+        letterSpacingSp = 0.14f,
+        glyphWidthRatio = 0.66f,
       ).sp
 
     Box(

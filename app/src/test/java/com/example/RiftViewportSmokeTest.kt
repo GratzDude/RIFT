@@ -383,9 +383,13 @@ class RiftViewportSmokeTest {
           "hub_bottom_dock_divider_2",
           "hub_bottom_dock_divider_3",
           "hub_shard_store_icon",
+          "hub_top_callsign_text",
+          "hub_top_shards_text",
           "hub_ship_kd_icon",
           "hub_charged_ship_historic_ratio_text",
           "hub_helm_systems_icon",
+          "hub_helm_systems_title_text",
+          "hub_helm_systems_subtitle_text",
           "hub_charged_ship_live_canvas",
           "hub_overwatch_portal_ring",
           "nexus_overwatch_telemetry_row",
@@ -575,14 +579,53 @@ class RiftViewportSmokeTest {
       ((perimeterRootNode.positionInRoot.x + perimeterRootNode.size.width) -
         (cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width)) / dockDens
     assertTrue(
-      "Top-left (${topLeftCornerInsetDp}dp) and top-right (${topRightCornerInsetDp}dp) header clusters must keep symmetric safe-cutout insets >= 21.5dp",
-      topLeftCornerInsetDp >= 21.5f &&
-        topRightCornerInsetDp >= 21.5f &&
+      "Top-left (${topLeftCornerInsetDp}dp) and top-right (${topRightCornerInsetDp}dp) header clusters must keep symmetric safe-cutout insets >= 23.5dp",
+      topLeftCornerInsetDp >= 23.5f &&
+        topRightCornerInsetDp >= 23.5f &&
         abs(topLeftCornerInsetDp - topRightCornerInsetDp) <= 2.5f,
     )
     assertTrue(
       "HELM SYSTEMS button height must be >= 48dp (was ${cornerHelmNode.size.height / dockDens}dp)",
       cornerHelmNode.size.height / dockDens >= 47.5f,
+    )
+    // Verify HELM SYSTEMS title (including leading 'H') and subtitle sit 100% unclipped inside their pod and clear of the icon
+    val helmTitleNode =
+      composeTestRule.onAllNodesWithTag("hub_helm_systems_title_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val helmSubtitleNode =
+      composeTestRule.onAllNodesWithTag("hub_helm_systems_subtitle_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val helmIconNode =
+      composeTestRule.onAllNodesWithTag("hub_helm_systems_icon", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val helmTextTolPx = 1f * dockDens
+    listOf("hub_helm_systems_title_text" to helmTitleNode, "hub_helm_systems_subtitle_text" to helmSubtitleNode).forEach { (label, textNode) ->
+      assertTrue(
+        "$label must remain 100% unclipped inside nexus_node_helm_systems bounds",
+        textNode.positionInRoot.x >= cornerHelmNode.positionInRoot.x - helmTextTolPx &&
+          textNode.positionInRoot.x + textNode.size.width <= cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width + helmTextTolPx &&
+          textNode.positionInRoot.y >= cornerHelmNode.positionInRoot.y - helmTextTolPx &&
+          textNode.positionInRoot.y + textNode.size.height <= cornerHelmNode.positionInRoot.y + cornerHelmNode.size.height + helmTextTolPx,
+      )
+      assertTrue(
+        "$label must sit strictly to the right of hub_helm_systems_icon with zero overlap on leading characters",
+        textNode.positionInRoot.x >= helmIconNode.positionInRoot.x + helmIconNode.size.width - helmTextTolPx,
+      )
+    }
+    assertNoTagOverlap("hub_helm_systems_icon", "hub_helm_systems_title_text")
+    assertNoTagOverlap("hub_helm_systems_icon", "hub_helm_systems_subtitle_text")
+    val topCallsignTextNode =
+      composeTestRule.onAllNodesWithTag("hub_top_callsign_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topShardsPodNode =
+      composeTestRule.onAllNodesWithTag("nexus_top_shards", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topShardsTextNode =
+      composeTestRule.onAllNodesWithTag("hub_top_shards_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "Top-left Pilot Dossier text must sit 100% unclipped inside nexus_top_callsign",
+      topCallsignTextNode.positionInRoot.x >= cornerCallsignNode.positionInRoot.x - helmTextTolPx &&
+        topCallsignTextNode.positionInRoot.x + topCallsignTextNode.size.width <= cornerCallsignNode.positionInRoot.x + cornerCallsignNode.size.width + helmTextTolPx,
+    )
+    assertTrue(
+      "Top-left Shard Store text must sit 100% unclipped inside nexus_top_shards",
+      topShardsTextNode.positionInRoot.x >= topShardsPodNode.positionInRoot.x - helmTextTolPx &&
+        topShardsTextNode.positionInRoot.x + topShardsTextNode.size.width <= topShardsPodNode.positionInRoot.x + topShardsPodNode.size.width + helmTextTolPx,
     )
     // Verify 5 bottom dock bays are symmetrically centered inside the cockpit perimeter frame
     val firstBayNode =
@@ -1608,8 +1651,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 379 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 379,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 380 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 380,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 379
+const val CURRENT_RIFT_BUILD_VERSION = 380
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 380,
+      versionTag = "v1.0.380 // BUILD #380",
+      releaseDate = "Dec 21, 2026",
+      headline = "Helm Systems Unclipped Auto-Fit, Symmetric Top Cutout Padding, Clean Hangar Brackets & 5-Bay Dock Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero-Clip HELM SYSTEMS & Top-Bar Auto-Fit: Measured the real HELM SYSTEMS pod width via BoxWithConstraints with fontScale-aware monospace sizing, weighted text layout, and 10dp symmetric corner shoulder padding plus displayCutout mirroring so the full HELM SYSTEMS title (including the leading H), AUDIO & CODEX, Pilot Dossier, and Shard Store never clip while bg_hub_cockpit_perimeter_frame_3d stays full-bleed.",
+          "Unified Left-Flank HANGAR Framing & Right-Flank Balance: Upgraded the left-flank HANGAR button to crisp inward-angled reticle brackets matching CONVERGENCE, RIFT MODES, and ENTER RIFT while removing the orphaned underline framing bar.",
+          "Font-Scale-Safe 5-Bay Dock Centering & Comms Badge Clearance: Applied fontScale-aware monospace auto-sizing across all five bottom dock bays with horizontal and vertical centering inside measured bay bounds (>= 48dp touch targets) and the Subspace Comms unread badge cleanly inset at top = 6dp, end = 12dp.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 379,
       versionTag = "v1.0.379 // BUILD #379",
       releaseDate = "Dec 21, 2026",
       headline = "Rift Hub Alignment Cleanup: 5-Bay Dock Centering, Comms Badge Inset, Enter Rift & Cutout Symmetry",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB ALIGNMENT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
