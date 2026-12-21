@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 371
+const val CURRENT_RIFT_BUILD_VERSION = 372
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 372,
+      versionTag = "v1.0.372 // BUILD #372",
+      releaseDate = "Dec 21, 2026",
+      headline = "Rift Hub Alignment, Comms Badge Inset, Corner Padding & Right-Flank Balance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Subspace Comms Unread Badge Inset & 5-Bay Dock Alignment: Seated the Subspace Comms unread badge cleanly inside its bay at Alignment.TopEnd (6dp top, 10dp end) well clear of the top and right bay seams, while keeping all five bottom dock bays centered inside the cockpit frame with >= 48dp touch targets.",
+          "Symmetric Safe-Cutout Corner Padding on Top Header Clusters: Added matching symmetric safe-cutout horizontal shoulder padding to both top-left (Callsign, Resonance, Shard Store) and top-right (Patch Log, Helm Systems) header clusters while preserving full-bleed edge-to-edge rendering of the perimeter frame.",
+          "Balanced Right-Flank RIFT MODES, ENTER RIFT & CONVERGENCE Spacing: Harmonized top/bottom margins (8dp), right-rail alignment (6dp), and 10dp vertical spacing between RIFT MODES and ENTER RIFT beside the Overwatch ring with generous radial clearance and unclipped CONVERGENCE telemetry and in-ring Rift Intel across phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 371,
       versionTag = "v1.0.371 // BUILD #371",
       releaseDate = "Dec 21, 2026",
       headline = "Landscape 16:9 Rift Hub Perimeter Frame Across Phones & Tablets",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PERIMETER FRAME",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -4954,7 +4954,7 @@ private fun OrbitalHubSpatialStage(
               modifier = Modifier.weight(0.50f).fillMaxHeight(),
             ) {
               val maxRingByHeight = (maxHeight - if (isTabletDeck) 40.dp else 28.dp).coerceAtLeast(240.dp)
-              val maxRingByWidth = (maxWidth - if (isTabletDeck) 96.dp else 114.dp).coerceAtLeast(240.dp)
+              val maxRingByWidth = (maxWidth - if (isTabletDeck) 96.dp else 116.dp).coerceAtLeast(240.dp)
               val portalDiameterDp = minOf(maxRingByHeight, maxRingByWidth).coerceIn(260.dp, 430.dp)
               val intelInnerDiameterDp = (portalDiameterDp * 0.82f).coerceIn(228.dp, 344.dp)
 
@@ -5169,14 +5169,14 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Top-Right rail matched with ENTER RIFT, strictly clear of circular rim, >= 48dp)
+              // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Symmetric top/bottom 8dp rail matched with ENTER RIFT, strictly clear of circular rim, >= 48dp)
               Box(
                 modifier =
                   Modifier.align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 4.dp)
+                    .padding(top = 8.dp, end = 6.dp)
                     .zIndex(5f)
                     .minimumInteractiveComponentSize()
-                    .width(162.dp)
+                    .width(160.dp)
                     .height(56.dp)
                     .clickable { showInRingRiftIntel = !showInRingRiftIntel }
                     .testTag("nexus_overwatch_terminal_readout"),
@@ -5271,19 +5271,19 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              // 3. Right-Docked Paired RIFT MODES + ENTER RIFT Command Stack (flush right rail matching CONVERGENCE, balanced spacing, >= 48dp each)
+              // 3. Right-Docked Paired RIFT MODES + ENTER RIFT Command Stack (flush right rail matching CONVERGENCE, balanced 10dp spacing, >= 48dp each)
               Column(
                 modifier =
                   Modifier.align(Alignment.BottomEnd)
-                    .padding(bottom = 6.dp, end = 4.dp)
+                    .padding(bottom = 8.dp, end = 6.dp)
                     .zIndex(5f),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
               ) {
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .width(124.dp)
+                      .width(118.dp)
                       .height(48.dp)
                       .clickable {
                         showInRingRiftIntel = false
@@ -5303,7 +5303,7 @@ private fun OrbitalHubSpatialStage(
                           featherAlpha = 0.82f,
                           angleTopCornersInward = true,
                         )
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                   ) {
@@ -5337,7 +5337,7 @@ private fun OrbitalHubSpatialStage(
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .width(162.dp)
+                      .width(160.dp)
                       .height(50.dp)
                       .clickable {
                         showInRingRiftIntel = false
@@ -7678,25 +7678,27 @@ private fun TwinStageTopHeaderBar(
 
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
+  val symmetricCornerShoulderPadDp = 6.dp
 
   Row(
     modifier =
       Modifier.fillMaxWidth()
         .height(64.dp)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-        .padding(horizontal = if (hasValidFullPerimeterFrame) 20.dp else 16.dp),
+        .padding(horizontal = if (hasValidFullPerimeterFrame) 14.dp else 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Top-Left Corner: Pilot Dossier + Live Account Resonance/Crest Pod (zero raw K/D numbers) + Shard Store
+    // Top-Left Corner: Symmetric Safe-Cutout Shoulder Pad + Pilot Dossier + Live Account Resonance/Crest Pod (zero raw K/D numbers) + Shard Store
     Row(
-      modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp),
+      modifier = Modifier.weight(1f).fillMaxHeight().padding(start = symmetricCornerShoulderPadDp, top = 4.dp, bottom = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start),
+      horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.Start),
     ) {
       Row(
         modifier =
           Modifier.weight(1f, fill = false)
+            .widthIn(min = 72.dp)
             .fillMaxHeight()
             .minimumInteractiveComponentSize()
             .chamferedSciFiPodSurface(
@@ -7705,7 +7707,7 @@ private fun TwinStageTopHeaderBar(
               secondaryBorder = Color(0xFF38BDF8),
             )
             .clickable { onClickCallsign() }
-            .padding(horizontal = 5.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
             .testTag("nexus_top_callsign"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -7882,7 +7884,7 @@ private fun TwinStageTopHeaderBar(
     Box(
       modifier =
         Modifier.minimumInteractiveComponentSize()
-          .sizeIn(minWidth = if (isTabletDeck) 364.dp else 350.dp, minHeight = 64.dp)
+          .sizeIn(minWidth = 350.dp, minHeight = 64.dp)
           .fillMaxHeight()
           .clickable { onClickRiftHubHome() }
           .testTag("nexus_scoop_window_identifier"),
@@ -8004,9 +8006,9 @@ private fun TwinStageTopHeaderBar(
       }
     }
 
-    // Top-Right Corner: Subtle Sync/Patch Log Metadata + Helm Systems Pilot Helmet (+ active match controls when in match)
+    // Top-Right Corner: Symmetric Safe-Cutout Shoulder Pad + Sync/Patch Log Metadata + Helm Systems Pilot Helmet (+ active match controls when in match)
     Row(
-      modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp),
+      modifier = Modifier.weight(1f).fillMaxHeight().padding(end = symmetricCornerShoulderPadDp, top = 4.dp, bottom = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
     ) {
@@ -9087,13 +9089,13 @@ private fun HubBottomDockButton(
     }
 
     if (unreadBadgeCount > 0) {
-      // Seated cleanly inside the upper-right interior of the SUBSPACE COMMS bay with safe inner padding
+      // Seated cleanly inside the upper-right interior of the SUBSPACE COMMS bay well clear of top and right seams
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .padding(
-              top = if (bypassProceduralBayChrome) 5.dp else 4.dp,
-              end = if (bypassProceduralBayChrome) 8.dp else 6.dp,
+              top = 6.dp,
+              end = 10.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))

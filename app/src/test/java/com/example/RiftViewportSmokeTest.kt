@@ -466,13 +466,29 @@ class RiftViewportSmokeTest {
     val commsSlotCenterXPx = commsSlotNode.positionInRoot.x + commsSlotNode.size.width * 0.5f
     val commsSlotCenterYPx = commsSlotNode.positionInRoot.y + commsSlotNode.size.height * 0.5f
     assertTrue(
-      "Unread comms badge must stay inset inside SUBSPACE COMMS slot horizontally (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
-      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 4.5f,
+      "Unread comms badge must stay inset well clear of SUBSPACE COMMS right seam (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
+      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 9.5f,
     )
     assertTrue(
-      "Unread comms badge must sit inside upper-right interior of SUBSPACE COMMS slot (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
-      unreadTopInsetDp >= 2.5f && unreadBottomInsetDp >= 4f &&
+      "Unread comms badge must sit inside upper-right interior well clear of top seam (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
+      unreadTopInsetDp >= 5.5f && unreadBottomInsetDp >= 4f &&
         unreadCenterXPx > commsSlotCenterXPx && unreadCenterYPx < commsSlotCenterYPx,
+    )
+
+    // Verify top-left and top-right HUD clusters share symmetric safe-cutout horizontal insets without cropping the full-bleed perimeter frame
+    val cornerCallsignNode =
+      composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val cornerHelmNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topLeftCornerInsetDp = (cornerCallsignNode.positionInRoot.x - perimeterRootNode.positionInRoot.x) / dockDens
+    val topRightCornerInsetDp =
+      ((perimeterRootNode.positionInRoot.x + perimeterRootNode.size.width) -
+        (cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width)) / dockDens
+    assertTrue(
+      "Top-left (${topLeftCornerInsetDp}dp) and top-right (${topRightCornerInsetDp}dp) header clusters must keep symmetric safe-cutout insets >= 20dp",
+      topLeftCornerInsetDp >= 19.5f &&
+        topRightCornerInsetDp >= 19.5f &&
+        abs(topLeftCornerInsetDp - topRightCornerInsetDp) <= 2.5f,
     )
 
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
@@ -734,8 +750,8 @@ class RiftViewportSmokeTest {
     assertTrue("RIFT modes button height must be >= 48dp (was ${riftSelectorHeightDp}dp)", riftSelectorHeightDp >= 47.5f)
     assertTrue("RIFT modes button width must be >= 110dp (was ${riftSelectorWidthDp}dp)", riftSelectorWidthDp >= 110f)
     assertTrue(
-      "RIFT modes button must dock to the right of Overwatch ring center cleanly above ENTER RIFT (gap=${riftModesToEnterGapDp}dp)",
-      riftSelectorCenterXPx > portalCenterXPx && riftModesToEnterGapDp >= 6f,
+      "RIFT modes button must dock to the right of Overwatch ring center cleanly above ENTER RIFT with balanced spacing (gap=${riftModesToEnterGapDp}dp)",
+      riftSelectorCenterXPx > portalCenterXPx && riftModesToEnterGapDp >= 9.5f,
     )
     assertTrue(
       "Right-flank CONVERGENCE, RIFT MODES, and ENTER RIFT must share a flush right rail",
@@ -1454,8 +1470,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 371 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 371,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 372 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 372,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
