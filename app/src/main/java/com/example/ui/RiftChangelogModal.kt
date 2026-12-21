@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 375
+const val CURRENT_RIFT_BUILD_VERSION = 376
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 376,
+      versionTag = "v1.0.376 // BUILD #376",
+      releaseDate = "Dec 21, 2026",
+      headline = "Center 5-Bay Dock Text, Left-Flank Ship & Hangar, Right-Shifted Overwatch & Centered Rift Modes",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Centered 5-Bay Dock Typography & Comms Badge Inset: Re-centered all five bottom dock bays (RESONANCE, SQUADRON, SYNDICATES, SUBSPACE COMMS, PRACTICE / GUIDE) horizontally and vertically inside each measured bay with auto-fit single-line text sizing, >= 48dp touch targets, and the Subspace Comms unread badge cleanly inset at top = 6dp, end = 12dp off the seam.",
+          "Left-Flank Ship Identity & Hangar Pairing: Moved the active charged ship title/crest and HANGAR button into the open left flank beside the live 3:00 ship visual to eliminate dead left margin while keeping zero overlap and >= 48dp touch targets.",
+          "Further Right-Shifted Overwatch Ring & Centered RIFT MODES: Shifted the Overwatch ring further right inside the right half (~32dp past midpoint) with unclipped CONVERGENCE telemetry and ENTER RIFT, and relocated RIFT MODES to bottom-center directly above SYNDICATES with clean vertical clearance from both the ring and bottom dock.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 375,
       versionTag = "v1.0.375 // BUILD #375",
       releaseDate = "Dec 21, 2026",
       headline = "Dynamic 5-Bay Text Fitting, Right-Shifted Overwatch & Full-Bevel Top Bar",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DYNAMIC TEXT FIT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
