@@ -351,6 +351,7 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       HUB_MAIN_CORE_TAGS +
         listOf(
+          "hub_cockpit_perimeter_frame",
           "hub_bottom_utility_dock",
           "hub_bottom_panel_frame_img",
           "hub_bottom_dock_divider_0",
@@ -371,13 +372,29 @@ class RiftViewportSmokeTest {
     )
     assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
 
-    // Verify the full-width #2 5-bay bottom cockpit dock frame spans full width, and all 5 stepped slots sit in one horizontal row,
-    // are >= 55.5dp tall (>= 48dp), wider than tall (wDp > hDp), separated by dark-metal dividers, and never overlap
+    // Verify full-perimeter cockpit frame and edge-to-edge 5-bay bottom cockpit dock span full root bounds,
+    // and all 5 stepped slots sit in one horizontal row, are >= 55.5dp tall (>= 48dp), wider than tall (wDp > hDp),
+    // separated by hairline seams, and never overlap
+    val perimeterRootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val perimeterFrameNode =
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().first()
     val dockContainerNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
     val dockFrameNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_panel_frame_img", useUnmergedTree = true).fetchSemanticsNodes().first()
     val dockDens = dockContainerNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Full-perimeter Hub cockpit frame must span full root width edge-to-edge (frame=${perimeterFrameNode.size.width}, root=${perimeterRootNode.size.width})",
+      abs(perimeterFrameNode.size.width - perimeterRootNode.size.width) <= 4f * dockDens,
+    )
+    assertTrue(
+      "Full-perimeter Hub cockpit frame must span full root height edge-to-edge (frame=${perimeterFrameNode.size.height}, root=${perimeterRootNode.size.height})",
+      abs(perimeterFrameNode.size.height - perimeterRootNode.size.height) <= 4f * dockDens,
+    )
+    assertTrue(
+      "5-bay bottom cockpit dock must span full root width edge-to-edge (dock=${dockContainerNode.size.width}, root=${perimeterRootNode.size.width})",
+      abs(dockContainerNode.size.width - perimeterRootNode.size.width) <= 4f * dockDens,
+    )
     assertTrue(
       "5-bay bottom cockpit panel frame must span full dock width (frame=${dockFrameNode.size.width}, dock=${dockContainerNode.size.width})",
       abs(dockFrameNode.size.width - dockContainerNode.size.width) <= 4f * dockDens,
@@ -511,6 +528,7 @@ class RiftViewportSmokeTest {
     )
     val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
     listOf(
+      "bg_hub_cockpit_perimeter_frame_3d",
       "ic_hub_top_rift_hub_plate_3d",
       "ic_hub_rift_shard_3d",
       "ic_hub_account_kd_crest_3d",
@@ -1323,8 +1341,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 364 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 364,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 365 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 365,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1347,8 +1365,8 @@ class RiftViewportSmokeTest {
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
       assertTrue(
-        "Prior Build #363 entry must be demoted from LATEST RELEASE",
-        RIFT_FULL_CHANGELOG.first { it.buildNumber == 363 }.badgeLabel != "LATEST RELEASE",
+        "Prior Build #364 entry must be demoted from LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first { it.buildNumber == 364 }.badgeLabel != "LATEST RELEASE",
       )
       assertTrue(
         "Historical Build #1 entry must remain preserved in cumulative changelog",

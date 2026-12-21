@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 364
+const val CURRENT_RIFT_BUILD_VERSION = 365
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 365,
+      versionTag = "v1.0.365 // BUILD #365",
+      releaseDate = "Dec 20, 2026",
+      headline = "Full-Perimeter Rift Hub Frame, Edge-to-Edge Dock Scoops & Scaled Hub Typography",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full-Perimeter Rift Hub Cockpit Frame: Wired bg_hub_cockpit_perimeter_frame_3d edge-to-edge around the Rift Hub with cached aspect/alpha validation and a continuous machined-armor Low Graphics and fallback perimeter housing so the top header bay, side canopy rails, and bottom 5-bay dock unite seamlessly without detached ends.",
+          "Wider Edge-to-Edge 5-Bay Dock with Top-Edge Scoops: Expanded the continuous bottom cockpit dock edge-to-edge with subtle concave top-edge scoops between bays (zero whole-button cutouts), wider bay capacity for larger labels, an inset Subspace Comms unread pill, and 48dp+ touch targets.",
+          "Enhanced Overwatch Clearance, Rift Intel & High-Contrast Hub Typography: Widened horizontal and vertical breathing room around CONVERGENCE (preserving tap-to-toggle in-ring Rift Intel) and ENTER RIFT plus the bottom-right RIFT modes trigger, while scaling up the smallest Hub captions, telemetry counts, and dock labels across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 364,
       versionTag = "v1.0.364 // BUILD #364",
       releaseDate = "Dec 20, 2026",
       headline = "Bottom Dock Top-Edge Scoops, Overwatch Ring Clearance & Scaled Hub Typography",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DOCK SCOOPS & CLEARANCE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
