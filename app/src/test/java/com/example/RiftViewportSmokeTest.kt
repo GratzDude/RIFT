@@ -26,6 +26,7 @@ import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.HubPerimeterFrameValidationCache
 import com.example.ui.resolveHubChargedShipHeadingRad
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
@@ -572,6 +573,32 @@ class RiftViewportSmokeTest {
         appCtx.resources.getIdentifier(drawableName, "drawable", appCtx.packageName) != 0,
       )
     }
+    // Verify safe perimeter frame downsampling & landscape/transparent-center guardrails
+    assertEquals(
+      "3072x4080 asset must downsample by inSampleSize=2 to stay <= 2048px",
+      2,
+      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(3072, 4080, 2048),
+    )
+    assertEquals(
+      "1920x1080 asset must decode at full resolution (inSampleSize=1)",
+      1,
+      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(1920, 1080, 2048),
+    )
+    assertTrue(
+      "Landscape transparent-center perimeter frame must validate as active",
+      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1920, 1080, 0, 0, 0),
+    )
+    assertFalse(
+      "Portrait or opaque perimeter bitmap must safely fall back",
+      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1536, 2040, 255, 255, 255),
+    )
+    val perimeterResId = appCtx.resources.getIdentifier("bg_hub_cockpit_perimeter_frame_3d", "drawable", appCtx.packageName)
+    HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId)
+    assertTrue(
+      "Perimeter frame resolution must record an explicit diagnostic status (was '${HubPerimeterFrameValidationCache.lastResolutionStatus}')",
+      HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") ||
+        HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("FALLBACK_"),
+    )
     // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
     val liveHeaderTitleNodes =
       composeTestRule.onAllNodesWithTag("hub_top_header_title_text", useUnmergedTree = true).fetchSemanticsNodes()
@@ -874,6 +901,35 @@ class RiftViewportSmokeTest {
           "hub_in_ring_intel_ship_res",
         ),
     )
+    val intelOverlayNode =
+      composeTestRule.onAllNodesWithTag("hub_in_ring_rift_intel_overlay", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val ringCx = portalRingNode.positionInRoot.x + portalRingNode.size.width * 0.5f
+    val ringCy = portalRingNode.positionInRoot.y + portalRingNode.size.height * 0.5f
+    val ringRadiusPx = minOf(portalRingNode.size.width, portalRingNode.size.height) * 0.5f
+    assertTrue(
+      "In-ring Rift Intel overlay diameter must sit cleanly inside the Overwatch ring bezel",
+      maxOf(intelOverlayNode.size.width, intelOverlayNode.size.height) <= minOf(portalRingNode.size.width, portalRingNode.size.height) * 0.86f + 2f * portalDensity,
+    )
+    listOf(
+      "hub_in_ring_rift_intel_objective",
+      "hub_in_ring_intel_pilots",
+      "hub_in_ring_intel_kd",
+      "hub_in_ring_intel_ship_res",
+    ).forEach { intelChildTag ->
+      val childNode = composeTestRule.onAllNodesWithTag(intelChildTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val corners =
+        listOf(
+          childNode.positionInRoot.x to childNode.positionInRoot.y,
+          (childNode.positionInRoot.x + childNode.size.width) to childNode.positionInRoot.y,
+          childNode.positionInRoot.x to (childNode.positionInRoot.y + childNode.size.height),
+          (childNode.positionInRoot.x + childNode.size.width) to (childNode.positionInRoot.y + childNode.size.height),
+        )
+      val maxCornerDistPx = corners.maxOf { (cx, cy) -> hypot(cx - ringCx, cy - ringCy) }
+      assertTrue(
+        "In-ring Intel child '$intelChildTag' must stay inside Overwatch ring bezel (maxDist=${maxCornerDistPx}px, ringR=${ringRadiusPx}px)",
+        maxCornerDistPx <= ringRadiusPx - 4f * portalDensity,
+      )
+    }
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_overwatch_terminal_readout")
     composeTestRule.mainClock.advanceTimeBy(300L)
@@ -1381,8 +1437,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 368 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 368,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 370 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 370,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1405,7 +1461,7 @@ class RiftViewportSmokeTest {
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
       assertTrue(
-        "Prior Build #367 and all older changelog entries must be demoted from LATEST RELEASE",
+        "All older changelog entries must be demoted from LATEST RELEASE",
         RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
       )
       assertTrue(

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 369
+const val CURRENT_RIFT_BUILD_VERSION = 370
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 370,
+      versionTag = "v1.0.370 // BUILD #370",
+      releaseDate = "Dec 21, 2026",
+      headline = "Perimeter Frame Safe Decode, Legacy Chrome Bypass & Tighter Rift Intel Padding",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Safe Bounds/SampleSize Perimeter Frame Decode & Diagnostics: Hardened bg_hub_cockpit_perimeter_frame_3d decoding with two-pass inJustDecodeBounds and power-of-two inSampleSize downsampling (capped <= 2048px, ARGB_8888) plus landscape transparent-center validation and explicit diagnostic status logging so oversized assets never hit texture limits and opaque/portrait assets fall back cleanly without covering the space backdrop.",
+          "Full Legacy Chrome Bypass & Transparent Bottom Bays: Ensured that whenever a valid perimeter frame bitmap is active in High Graphics, standalone top plate, standalone bottom panel, dividers, and procedural button fills/borders/glows are completely bypassed so all five bottom bays act as clean transparent >= 48dp touch targets with centered labels and the Subspace Comms unread badge cleanly inset at TopEnd (4dp/6dp).",
+          "Wider In-Ring Convergence Rift Intel Padding: Tightened the circular Rift Intel overlay diameter and expanded its horizontal and vertical inner padding so the mode title, objective, pilot count, Rift K/D, and ship Resonance rows stay cleanly clear of the circular Overwatch bezel across phone and tablet viewports.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 369,
       versionTag = "v1.0.369 // BUILD #369",
       releaseDate = "Dec 21, 2026",
       headline = "Rifts, Explosions & Warp-In VFX Polish (Zero-GC & Seizure-Safe)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "VFX POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

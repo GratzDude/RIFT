@@ -4951,7 +4951,7 @@ private fun OrbitalHubSpatialStage(
               val maxRingByHeight = (maxHeight - if (isTabletDeck) 40.dp else 28.dp).coerceAtLeast(240.dp)
               val maxRingByWidth = (maxWidth - if (isTabletDeck) 96.dp else 114.dp).coerceAtLeast(240.dp)
               val portalDiameterDp = minOf(maxRingByHeight, maxRingByWidth).coerceIn(260.dp, 430.dp)
-              val intelInnerDiameterDp = (portalDiameterDp * 0.86f).coerceAtLeast(240.dp)
+              val intelInnerDiameterDp = (portalDiameterDp * 0.82f).coerceIn(228.dp, 344.dp)
 
               // 1. Expanded Circular Overwatch Aperture + In-Ring Rift Intel Overlay spanning vertical height inside right half
               Box(
@@ -4976,7 +4976,7 @@ private fun OrbitalHubSpatialStage(
                     ),
                 )
 
-                // In-Ring Rift Intel Overlay toggled by tapping CONVERGENCE (never disturbs rest of Hub)
+                // In-Ring Rift Intel Overlay toggled by tapping CONVERGENCE (generous inner padding so zero text touches or clips the ring bezel)
                 androidx.compose.animation.AnimatedVisibility(
                   visible = showInRingRiftIntel,
                   enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
@@ -4993,10 +4993,10 @@ private fun OrbitalHubSpatialStage(
                         .background(Color(0xEB040B16))
                         .border(1.2.dp, Color(0xAA00F5D4), CircleShape)
                         .clickable { showInRingRiftIntel = false }
-                        .padding(horizontal = 28.dp, vertical = 20.dp)
+                        .padding(horizontal = 34.dp, vertical = 26.dp)
                         .testTag("hub_in_ring_rift_intel_overlay"),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                   ) {
                     Text(
                       text = "RIFT INTEL • $modeHeaderLine",
@@ -8416,42 +8416,97 @@ private fun rememberHubHighQualityBitmapPainter(resId: Int): Painter {
   return highQualityPainter ?: painterResource(id = resId)
 }
 
-private object HubPerimeterFrameValidationCache {
+internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
   private var cachedPainter: Painter? = null
+  @Volatile var lastResolutionStatus: String = "UNINITIALIZED"
+    private set
+
+  internal fun computeSafePerimeterSampleSize(outW: Int, outH: Int, maxDimPx: Int = 2048): Int {
+    if (outW <= 0 || outH <= 0 || maxDimPx <= 0) return 1
+    var sample = 1
+    while (outW / sample > maxDimPx || outH / sample > maxDimPx) {
+      sample *= 2
+    }
+    return sample.coerceAtLeast(1)
+  }
+
+  internal fun evaluatePerimeterBitmapForHud(
+    width: Int,
+    height: Int,
+    centerAlpha: Int,
+    leftMidAlpha: Int,
+    rightMidAlpha: Int,
+  ): Boolean =
+    width > 0 &&
+      height > 0 &&
+      width > height &&
+      centerAlpha < 64 &&
+      leftMidAlpha < 64 &&
+      rightMidAlpha < 64
 
   fun getOrResolve(context: android.content.Context, resId: Int): Painter? {
-    if (resId == 0) return null
+    if (resId == 0) {
+      lastResolutionStatus = "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES"
+      return null
+    }
     if (cachedResId == resId) return cachedPainter
+    var resolvedStatus = "FALLBACK_DECODE_ERROR"
     val resolved =
       runCatching {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
         val outW = boundsOpts.outWidth
         val outH = boundsOpts.outHeight
-        if (outW <= 0 || outH <= 0 || outW <= outH) {
+        if (outW <= 0 || outH <= 0) {
+          resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
           return@runCatching null
         }
-        var sample = 1
-        while (outW / sample > 2048 || outH / sample > 2048) {
-          sample *= 2
-        }
+        val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2048)
         val decodeOpts =
           BitmapFactory.Options().apply {
             inScaled = false
             inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
           }
-        val bmp = BitmapFactory.decodeResource(context.resources, resId, decodeOpts) ?: return@runCatching null
+        val bmp = BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+        if (bmp == null) {
+          resolvedStatus = "FALLBACK_DECODE_NULL(raw=${outW}x${outH},sample=$sample)"
+          return@runCatching null
+        }
         val centerAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2))
         val leftMidAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 4, bmp.height / 2))
         val rightMidAlpha = android.graphics.Color.alpha(bmp.getPixel((bmp.width * 3) / 4, bmp.height / 2))
-        if (centerAlpha >= 64 || leftMidAlpha >= 64 || rightMidAlpha >= 64) {
+        val isValid =
+          evaluatePerimeterBitmapForHud(
+            width = bmp.width,
+            height = bmp.height,
+            centerAlpha = centerAlpha,
+            leftMidAlpha = leftMidAlpha,
+            rightMidAlpha = rightMidAlpha,
+          )
+        if (!isValid) {
+          resolvedStatus =
+            "FALLBACK_NON_LANDSCAPE_OR_OPAQUE(raw=${outW}x${outH},decoded=${bmp.width}x${bmp.height},sample=$sample,centerAlpha=$centerAlpha)"
           bmp.recycle()
           null
         } else {
+          resolvedStatus =
+            "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${bmp.width}x${bmp.height},sample=$sample,centerAlpha=$centerAlpha)"
           BitmapPainter(image = bmp.asImageBitmap(), filterQuality = FilterQuality.High)
         }
-      }.getOrNull()
+      }.getOrElse { err ->
+        resolvedStatus = "FALLBACK_EXCEPTION(${err.javaClass.simpleName})"
+        null
+      }
+    lastResolutionStatus = resolvedStatus
+    runCatching {
+      if (resolved != null) {
+        android.util.Log.i("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
+      } else {
+        android.util.Log.w("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
+      }
+    }
     cachedResId = resId
     cachedPainter = resolved
     return resolved
@@ -8792,53 +8847,61 @@ private fun HubBottomDockButton(
   showSubtitleResonanceIcon: Boolean = false,
   unreadBadgeCount: Int = 0,
   useAuthoredPanelBackdrop: Boolean = false,
+  bypassProceduralBayChrome: Boolean = false,
   testTag: String,
   onClick: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val unreadPillShape = remember { RoundedCornerShape(999.dp) }
 
-  // Flush, integrated recessed bay slot inside the unified continuous cockpit bar (zero detached floating boxes, zero outer neon halos)
+  // When the full-perimeter frame is active, keep each bay a purely transparent >= 48dp touch target aligned
+  // inside the frame's bottom recesses (zero procedural box fills, borders, or glow halos).
   Box(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
         .heightIn(min = 52.dp)
-        .drawWithCache {
-          val w = size.width
-          val h = size.height
-          val recessedFillBrush =
-            Brush.verticalGradient(
-              if (useAuthoredPanelBackdrop) {
+        .then(
+          if (bypassProceduralBayChrome) {
+            Modifier
+          } else {
+            Modifier.drawWithCache {
+              val w = size.width
+              val h = size.height
+              val recessedFillBrush =
+                Brush.verticalGradient(
+                  if (useAuthoredPanelBackdrop) {
+                    if (isHighlighted) {
+                      listOf(Color(0x52122234), Color(0x4A08111E), Color(0x70040912))
+                    } else {
+                      listOf(Color(0x3D0A1320), Color(0x36060D17), Color(0x5C03070E))
+                    }
+                  } else {
+                    if (isHighlighted) {
+                      listOf(Color(0x78152538), Color(0x6E0B1422), Color(0x8A050B14))
+                    } else {
+                      listOf(Color(0x520E1826), Color(0x5008101B), Color(0x70040810))
+                    }
+                  },
+                )
+              val topHighlightPx = 0.9.dp.toPx()
+              val sidePadPx = 5.dp.toPx()
+              onDrawBehind {
+                if (w <= 8f || h <= 8f) return@onDrawBehind
+                drawRect(brush = recessedFillBrush)
                 if (isHighlighted) {
-                  listOf(Color(0x52122234), Color(0x4A08111E), Color(0x70040912))
-                } else {
-                  listOf(Color(0x3D0A1320), Color(0x36060D17), Color(0x5C03070E))
+                  drawLine(
+                    color = Color(0x40CBD5E1),
+                    start = Offset(sidePadPx, topHighlightPx),
+                    end = Offset(w - sidePadPx, topHighlightPx),
+                    strokeWidth = topHighlightPx,
+                    cap = StrokeCap.Round,
+                  )
                 }
-              } else {
-                if (isHighlighted) {
-                  listOf(Color(0x78152538), Color(0x6E0B1422), Color(0x8A050B14))
-                } else {
-                  listOf(Color(0x520E1826), Color(0x5008101B), Color(0x70040810))
-                }
-              },
-            )
-          val topHighlightPx = 0.9.dp.toPx()
-          val sidePadPx = 5.dp.toPx()
-          onDrawBehind {
-            if (w <= 8f || h <= 8f) return@onDrawBehind
-            drawRect(brush = recessedFillBrush)
-            if (isHighlighted) {
-              drawLine(
-                color = Color(0x40CBD5E1),
-                start = Offset(sidePadPx, topHighlightPx),
-                end = Offset(w - sidePadPx, topHighlightPx),
-                strokeWidth = topHighlightPx,
-                cap = StrokeCap.Round,
-              )
+              }
             }
           }
-        }
+        )
         .clickable { onClick() }
         .testTag(testTag),
     contentAlignment = Alignment.Center,
@@ -9146,6 +9209,7 @@ private fun HubFiveButtonBottomDock(
         emblemKey = "RESONANCE",
         showSubtitleResonanceIcon = true,
         useAuthoredPanelBackdrop = hasAuthoredPanel,
+        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_node_resonance",
         onClick = onOpenResonance,
       )
@@ -9159,6 +9223,7 @@ private fun HubFiveButtonBottomDock(
         isHighlighted = squadronHighlighted,
         statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
         useAuthoredPanelBackdrop = hasAuthoredPanel,
+        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_top_wing",
         onClick = onOpenSquadron,
       )
@@ -9172,6 +9237,7 @@ private fun HubFiveButtonBottomDock(
         isHighlighted = syndicateHighlighted,
         statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
         useAuthoredPanelBackdrop = hasAuthoredPanel,
+        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_top_syn",
         onClick = onOpenSyndicates,
       )
@@ -9186,6 +9252,7 @@ private fun HubFiveButtonBottomDock(
         emblemKey = "SUBSPACE_COMMS",
         unreadBadgeCount = unreadCommsCount,
         useAuthoredPanelBackdrop = hasAuthoredPanel,
+        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_node_subspace_comms",
         onClick = onOpenComms,
       )
@@ -9199,6 +9266,7 @@ private fun HubFiveButtonBottomDock(
         isHighlighted = false,
         statusDotColor = Color(0xFF00F5D4),
         useAuthoredPanelBackdrop = hasAuthoredPanel,
+        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_btn_how_to_play",
         onClick = onOpenPracticeGuide,
       )
