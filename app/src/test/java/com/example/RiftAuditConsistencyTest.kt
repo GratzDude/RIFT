@@ -746,6 +746,7 @@ class RiftAuditConsistencyTest {
   @Test
   fun `stage5 max gravity rift pulls obstacles and repulsor inner core triggers supersonic slingshot`() {
     engine.deployToRankedMode(com.example.engine.RankedGameMode.SECTOR_CONVERGENCE)
+    engine.preMatchObjectiveSplashSec = 0f
     val p = engine.localPlayer
     engine.ships.retainAll { it === p }
     engine.walls.clear()
@@ -8934,6 +8935,25 @@ class RiftAuditConsistencyTest {
     assertTrue("fireSecondaryBomb must spawn 0 bombs during countdown", testEngine.bombs.isEmpty())
     assertFalse("triggerImmelmanFlip must be blocked during countdown", testEngine.triggerImmelmanFlip(pilot))
     assertFalse("activateOvercharge must be blocked during countdown", testEngine.activateOvercharge(pilot))
+    // Place both a Gravity Rift and Repulsor Rift within active field range of the starting grid to verify countdown lock blocks stray anomaly forces
+    testEngine.anomalies.add(
+      SpatialAnomalyEntity(
+        id = "countdown_repulsor_guard",
+        type = AnomalyType.REPULSOR_RIFT,
+        x = startX + 220f,
+        y = startY,
+        physicalRadius = 150f,
+      )
+    )
+    testEngine.anomalies.add(
+      SpatialAnomalyEntity(
+        id = "countdown_gravity_guard",
+        type = AnomalyType.GRAVITY_RIFT,
+        x = startX - 240f,
+        y = startY,
+        physicalRadius = 150f,
+      )
+    )
     testEngine.stepSimulation(0.20f)
     assertEquals("Ship must remain stationary on X during countdown", startX, pilot.x, 0.01f)
     assertEquals("Ship must remain stationary on Y during countdown", startY, pilot.y, 0.01f)
@@ -13229,6 +13249,77 @@ class RiftAuditConsistencyTest {
       com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(priorLowGfx)
       bmp.recycle()
     }
+  }
+
+  @Test
+  fun build378_countdownLockSpatialAnomalyGuard_andVersionLockstep() {
+    // 1. Version lockstep & cumulative changelog preservation (BUILD #1..378)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 378",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 378,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "All older changelog entries must be demoted from LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #377", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 377 })
+    assertTrue("Changelog must preserve Build #378", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 378 })
+
+    // 2. Countdown-lock guard prevents Gravity/Repulsor Rift velocity injection while still advancing calm visual spinAngle
+    val testEngine = RiftGameEngine(sfx = RiftSoundSynthesizer())
+    testEngine.deployToRankedMode(RankedGameMode.RIFT_CONTROL, teamSizeBracket = 5)
+    assertTrue("Match must start countdown-locked", testEngine.isMatchCountdownLocked())
+
+    val pilot = testEngine.localPlayer
+    val startX = pilot.x
+    val startY = pilot.y
+    testEngine.anomalies.clear()
+    val repulsor =
+      SpatialAnomalyEntity(
+        id = "b378_repulsor",
+        type = AnomalyType.REPULSOR_RIFT,
+        x = startX + 180f,
+        y = startY,
+        physicalRadius = 150f,
+      )
+    val initialSpin = repulsor.spinAngle
+    testEngine.anomalies.add(repulsor)
+
+    testEngine.stepSimulation(0.20f)
+    assertEquals("Countdown-locked ship X must not shift under adjacent Repulsor Rift", startX, pilot.x, 0.01f)
+    assertEquals("Countdown-locked ship Y must not shift under adjacent Repulsor Rift", startY, pilot.y, 0.01f)
+    assertEquals("Countdown-locked ship vx must remain 0 under adjacent Repulsor Rift", 0f, pilot.vx, 0.01f)
+    assertEquals("Countdown-locked ship vy must remain 0 under adjacent Repulsor Rift", 0f, pilot.vy, 0.01f)
+    assertTrue("Playfield Rift visual spinAngle must still advance smoothly during countdown", repulsor.spinAngle > initialSpin)
+
+    // Once countdown finishes, Repulsor Rift physics resumes normally
+    testEngine.preMatchObjectiveSplashSec = 0f
+    testEngine.stepSimulation(0.20f)
+    assertTrue(
+      "Repulsor Rift must push ship once pre-match countdown lock releases (vx=${pilot.vx})",
+      kotlin.math.abs(pilot.vx) > 10f,
+    )
   }
 }
 

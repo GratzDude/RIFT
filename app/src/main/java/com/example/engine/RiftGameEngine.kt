@@ -18945,6 +18945,8 @@ class RiftGameEngine(
       return
     }
 
+    val countdownLocked = isMatchCountdownLocked()
+
     // 1b. Live Unstable Rift Convergence: when ANY two active Playfield Rifts (including Paired Phase Rifts) overlap, merge into a calm-spinning 10.0s Unstable Rift!
     var mergedPairFound = true
     while (mergedPairFound && anomalies.size >= 2) {
@@ -19045,7 +19047,7 @@ class RiftGameEngine(
 
           val livingTargetsSnapshot = ships.toList()
           for (s in livingTargetsSnapshot) {
-            if ((isInLobbyStaging && s.isLocalPlayer) || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+            if (countdownLocked || (isInLobbyStaging && s.isLocalPlayer) || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
             val dist = hypot(s.x - anom.x, s.y - anom.y)
             if (dist > shockwaveR) continue
             if (dist <= coreR) {
@@ -19136,7 +19138,7 @@ class RiftGameEngine(
         val pullR = anom.physicalRadius * 2.15f
         val shearR = anom.physicalRadius * 0.68f
         for (s in ships) {
-          if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+          if (countdownLocked || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
           val dx = anom.x - s.x
           val dy = anom.y - s.y
           val dist = hypot(dx, dy).coerceAtLeast(0.01f)
@@ -19394,7 +19396,7 @@ class RiftGameEngine(
           PlayfieldRiftKind.VOID_RIFT -> {
             // Void Rift: Entering grants a 2.0s cloak on a 15.0s cooldown; never blocks entry; requires full exit & re-entry to trigger again
             for (s in ships) {
-              if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+              if (countdownLocked || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
               val dist = hypot(s.x - anom.x, s.y - anom.y)
               if (dist <= anom.physicalRadius) {
                 s.insideVoidRiftThisStep = true
@@ -19453,7 +19455,7 @@ class RiftGameEngine(
             }
 
             for (s in ships) {
-              if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+              if (countdownLocked || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
               if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
               if (s.kineticRiftLaunchCooldownTimer > 0f) continue
               val dx = anom.x - s.x
@@ -19608,7 +19610,7 @@ class RiftGameEngine(
           val tearRadius = anom.physicalRadius
           val dmgPct = RiftCalibrationState.plasmaRiftDamagePct
           for (s in ships) {
-            if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+            if (countdownLocked || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
             val dist = hypot(s.x - anom.x, s.y - anom.y)
             if (dist < tearRadius + s.radius * 0.4f && s.plasmaRiftTickTimer <= 0f) {
               s.plasmaRiftTickTimer = 0.60f
@@ -19705,7 +19707,7 @@ class RiftGameEngine(
           val slingshotCoreRadius = anom.physicalRadius * 0.58f
           val customSpd = currentCustomGame?.speedMult ?: 1.0f
           for (s in ships) {
-            if (s.respawnTimer > 0f) continue
+            if (countdownLocked || s.respawnTimer > 0f) continue
             if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
             val dx = s.x - anom.x
             val dy = s.y - anom.y
@@ -19838,7 +19840,7 @@ class RiftGameEngine(
           val coreRadius = anom.physicalRadius * 0.44f
 
           for (s in ships) {
-            if (s.respawnTimer > 0f) continue
+            if (countdownLocked || s.respawnTimer > 0f) continue
             if (isEphemeralPracticeRift && practiceBotsPaused && !s.isHuman && !s.isLocalPlayer) continue
             val dx = anom.x - s.x
             val dy = anom.y - s.y
@@ -20329,7 +20331,7 @@ class RiftGameEngine(
           val partner = anomalies.firstOrNull { it.id == anom.partnerId }
           if (partner != null) {
             for (s in ships) {
-              if (s.respawnTimer > 0f) continue
+              if (countdownLocked || s.respawnTimer > 0f) continue
               if (s.phaseRiftCooldownTimer <= 0f && hypot(s.x - anom.x, s.y - anom.y) < nodeRadius + s.radius * 0.5f) {
                 val entryAng = atan2(s.y - anom.y, s.x - anom.x)
                 val exitAng = atan2(s.vy, s.vx)
@@ -20410,7 +20412,7 @@ class RiftGameEngine(
         AnomalyType.CHRONO_RIFT -> {
           val fieldR = chronoFieldRadius(anom)
           for (s in ships) {
-            if (s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
+            if (countdownLocked || s.respawnTimer > 0f || isInsideSafeZone(s.x, s.y)) continue
             val dist = hypot(s.x - anom.x, s.y - anom.y)
             if (dist <= fieldR) {
               anom.registerEffectPulse(5.0f, 0.55f)

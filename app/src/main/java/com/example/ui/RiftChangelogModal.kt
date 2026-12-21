@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 377
+const val CURRENT_RIFT_BUILD_VERSION = 378
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,24 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 378,
+      versionTag = "v1.0.378 // BUILD #378",
+      releaseDate = "Dec 21, 2026",
+      headline = "Pre-Match Countdown Spatial Rift Physics Guard & Deterministic Audit Verification",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Countdown-Lock Playfield Rift Physics Guard: Paused Gravity, Repulsor, Plasma, Phase, and Unstable Rift physics forces, warping, and damage during the 3.5-second pre-match countdown lock while keeping calm visual swirl rotation active so spawned ships never receive stray velocity before weapons go hot.",
+          "Deterministic Countdown & Bounds Regression Coverage: Hardened build301 countdown-lock verification with explicit adjacent Gravity and Repulsor Rift proximity checks and added Build #378 lockstep verification while keeping all Build #377 Rift Hub layout upgrades intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 377,
       versionTag = "v1.0.377 // BUILD #377",
       releaseDate = "Dec 21, 2026",
       headline = "Clean Top Bar, Ship Historic Ratio, Auto-Fit 5-Bay Dock & Overwatch Clearance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CLEAN TOP BAR",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
