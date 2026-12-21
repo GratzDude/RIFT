@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 378
+const val CURRENT_RIFT_BUILD_VERSION = 379
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 379,
+      versionTag = "v1.0.379 // BUILD #379",
+      releaseDate = "Dec 21, 2026",
+      headline = "Rift Hub Alignment Cleanup: 5-Bay Dock Centering, Comms Badge Inset, Enter Rift & Cutout Symmetry",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Symmetric 5-Bay Bottom Dock Centering & Comms Badge Inset: Balanced top and bottom recessed bay padding across RESONANCE, SQUADRON, SYNDICATES, SUBSPACE COMMS, and PRACTICE / GUIDE so auto-fitted single-line titles and subtitles center cleanly both horizontally and vertically (>= 48dp touch targets) with the Subspace Comms unread badge cleanly inset at top = 6dp, end = 12dp off the seam.",
+          "Matched Right-Flank CONVERGENCE & ENTER RIFT Brackets: Unified CONVERGENCE telemetry and ENTER RIFT to matched 142dp x 50dp dimensions with matching inward-angled reticle brackets, symmetric 8dp top/bottom rail clearance, and increased radial separation from the Overwatch ring across 960x540 phone and 8.8-inch tablet layouts.",
+          "Symmetric Display-Cutout Header Padding & Full-Bleed Frame: Added symmetric horizontal displayCutout mirroring and 8dp shoulder padding on top-left Pilot Dossier/Shard Store and top-right Helm Systems clusters while keeping the full-perimeter cockpit frame edge-to-edge across all 4 borders.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 378,
       versionTag = "v1.0.378 // BUILD #378",
       releaseDate = "Dec 21, 2026",
       headline = "Pre-Match Countdown Spatial Rift Physics Guard & Deterministic Audit Verification",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "COUNTDOWN GUARD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

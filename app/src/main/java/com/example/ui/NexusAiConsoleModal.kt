@@ -5273,25 +5273,36 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-                // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Symmetric top/bottom 8dp rail matched with ENTER RIFT, strictly clear of circular rim, >= 48dp)
-                val rightFlankPodWidthDp = 144.dp
+                // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Symmetric top/bottom 8dp rail matched with ENTER RIFT, matching angled bracket reticle, strictly clear of circular rim, >= 48dp)
+                val rightFlankPodWidthDp = 142.dp
+                val rightFlankPodHeightDp = 50.dp
+                val rightFlankRailEndPadDp = 2.dp
                 val modeHeaderSp =
                   computeAutoFitMonospaceSp(
                     text = modeHeaderLine,
-                    availableWidthDp = 132f,
-                    maxByHeightSp = if (isTabletDeck) 16.0f else 15.2f,
+                    availableWidthDp = 128f,
+                    maxByHeightSp = if (isTabletDeck) 15.8f else 15.0f,
+                    minSp = 11.0f,
+                    maxSp = if (isTabletDeck) 15.8f else 15.0f,
+                    letterSpacingSp = 0.6f,
+                  ).sp
+                val enterRiftLabelSp =
+                  computeAutoFitMonospaceSp(
+                    text = "ENTER RIFT",
+                    availableWidthDp = 104f,
+                    maxByHeightSp = if (isTabletDeck) 15.2f else 14.4f,
                     minSp = 11.2f,
-                    maxSp = if (isTabletDeck) 16.0f else 15.2f,
+                    maxSp = if (isTabletDeck) 15.2f else 14.4f,
                     letterSpacingSp = 0.6f,
                   ).sp
                 Box(
                   modifier =
                     Modifier.align(Alignment.TopEnd)
-                      .padding(top = 8.dp, end = 0.dp)
+                      .padding(top = 8.dp, end = rightFlankRailEndPadDp)
                       .zIndex(5f)
                       .minimumInteractiveComponentSize()
                       .width(rightFlankPodWidthDp)
-                      .height(52.dp)
+                      .height(rightFlankPodHeightDp)
                       .clickable { showInRingRiftIntel = !showInRingRiftIntel }
                       .testTag("nexus_overwatch_terminal_readout"),
                   contentAlignment = Alignment.Center,
@@ -5301,11 +5312,12 @@ private fun OrbitalHubSpatialStage(
                       Modifier.fillMaxSize()
                         .cockpitReticleSurface(
                           accent = if (showInRingRiftIntel) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                          isSelected = showInRingRiftIntel,
+                          isSelected = true,
                           drawCornerTicks = true,
-                          featherAlpha = 0.78f,
+                          featherAlpha = if (showInRingRiftIntel) 0.86f else 0.80f,
+                          angleTopCornersInward = true,
                         )
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                   ) {
@@ -5385,15 +5397,15 @@ private fun OrbitalHubSpatialStage(
                   }
                 }
 
-                // 3. Right-Docked ENTER RIFT Launch Button (flush right rail matching CONVERGENCE, >= 48dp, unclipped)
+                // 3. Right-Docked ENTER RIFT Launch Button (flush right rail & identical height/bracket styling matched with CONVERGENCE, >= 48dp, unclipped)
                 Box(
                   modifier =
                     Modifier.align(Alignment.BottomEnd)
-                      .padding(bottom = 8.dp, end = 0.dp)
+                      .padding(bottom = 8.dp, end = rightFlankRailEndPadDp)
                       .zIndex(5f)
                       .minimumInteractiveComponentSize()
                       .width(rightFlankPodWidthDp)
-                      .height(50.dp)
+                      .height(rightFlankPodHeightDp)
                       .clickable {
                         showInRingRiftIntel = false
                         onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
@@ -5420,7 +5432,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "ENTER RIFT",
                       color = Color.White,
-                      fontSize = if (isTabletDeck) 15.2.sp else 14.4.sp,
+                      fontSize = enterRiftLabelSp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       letterSpacing = 0.6.sp,
@@ -7803,7 +7815,15 @@ private fun TwinStageTopHeaderBar(
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
   val outerHorizontalPadDp = if (hasValidFullPerimeterFrame) 14.dp else 12.dp
-  val symmetricCornerShoulderPadDp = 6.dp
+  val symmetricCornerShoulderPadDp = 8.dp
+  val density = LocalDensity.current
+  val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
+  val cutoutLeftDp = with(density) { WindowInsets.displayCutout.getLeft(density, layoutDir).toDp() }
+  val cutoutRightDp = with(density) { WindowInsets.displayCutout.getRight(density, layoutDir).toDp() }
+  val extraLeftCutoutMirrorDp = (cutoutRightDp - cutoutLeftDp).coerceAtLeast(0.dp)
+  val extraRightCutoutMirrorDp = (cutoutLeftDp - cutoutRightDp).coerceAtLeast(0.dp)
+  val leftClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraLeftCutoutMirrorDp
+  val rightClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraRightCutoutMirrorDp
   val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
   val hasTopPlate = topPlateResId != 0
   val headerStatusText =
@@ -7826,8 +7846,9 @@ private fun TwinStageTopHeaderBar(
       } else {
         350.dp
       }
+    val maxMirrorPadDp = maxOf(leftClusterOuterShoulderPadDp, rightClusterOuterShoulderPadDp)
     val wingInnerWidthDp =
-      ((maxWidth - outerHorizontalPadDp * 2 - centerPlateWidthDp - 8.dp) * 0.5f - symmetricCornerShoulderPadDp)
+      ((maxWidth - outerHorizontalPadDp * 2 - centerPlateWidthDp - 8.dp) * 0.5f - maxMirrorPadDp)
         .coerceAtLeast(180.dp)
     val leftPodsSpanDp = (wingInnerWidthDp.value - 6f).coerceAtLeast(156f)
     val callsignPodWidthDp = leftPodsSpanDp * (1.10f / 2.0f)
@@ -7910,7 +7931,7 @@ private fun TwinStageTopHeaderBar(
         modifier =
           Modifier.weight(1f)
             .fillMaxHeight()
-            .padding(start = symmetricCornerShoulderPadDp, top = 4.dp, bottom = 4.dp)
+            .padding(start = leftClusterOuterShoulderPadDp, top = 4.dp, bottom = 4.dp)
             .testTag("hub_top_left_bevel_cluster"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
@@ -8156,7 +8177,7 @@ private fun TwinStageTopHeaderBar(
         modifier =
           Modifier.weight(1f)
             .fillMaxHeight()
-            .padding(end = symmetricCornerShoulderPadDp, top = 4.dp, bottom = 4.dp)
+            .padding(end = rightClusterOuterShoulderPadDp, top = 4.dp, bottom = 4.dp)
             .testTag("hub_top_right_bevel_cluster"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
@@ -9110,7 +9131,9 @@ private fun HubBottomDockButton(
         }
 
         Column(
-          modifier = Modifier.weight(1f, fill = false),
+          modifier =
+            Modifier.weight(1f, fill = false)
+              .testTag("${testTag}_content_stack"),
           verticalArrangement = Arrangement.Center,
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -9147,6 +9170,7 @@ private fun HubBottomDockButton(
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.testTag("${testTag}_subtitle"),
             )
           }
         }
@@ -9379,10 +9403,15 @@ private fun HubFiveButtonBottomDock(
           .padding(
             start = sideWingPadDp,
             end = sideWingPadDp,
-            top = if (hasValidFullPerimeterFrame) 4.dp else 3.dp,
+            top =
+              if (hasValidFullPerimeterFrame) {
+                if (isTabletDeck) 7.dp else 6.5.dp
+              } else {
+                3.dp
+              },
             bottom =
               if (hasValidFullPerimeterFrame) {
-                if (isTabletDeck) 9.dp else 8.dp
+                if (isTabletDeck) 7.dp else 6.5.dp
               } else {
                 3.dp
               },

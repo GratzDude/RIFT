@@ -450,18 +450,37 @@ class RiftViewportSmokeTest {
       )
       val titleNode =
         composeTestRule.onAllNodesWithTag("${dockTag}_title", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val subtitleNode =
+        composeTestRule.onAllNodesWithTag("${dockTag}_subtitle", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val contentStackNode =
+        composeTestRule.onAllNodesWithTag("${dockTag}_content_stack", useUnmergedTree = true).fetchSemanticsNodes().first()
       val bayCenterXPx = node.positionInRoot.x + node.size.width * 0.5f
+      val bayCenterYPx = node.positionInRoot.y + node.size.height * 0.5f
       val titleCenterXPx = titleNode.positionInRoot.x + titleNode.size.width * 0.5f
+      val subtitleCenterXPx = subtitleNode.positionInRoot.x + subtitleNode.size.width * 0.5f
+      val stackCenterYPx = contentStackNode.positionInRoot.y + contentStackNode.size.height * 0.5f
       assertTrue(
         "Bottom dock title for '$dockTag' must center horizontally inside its bay (delta=${abs(titleCenterXPx - bayCenterXPx) / dens}dp)",
         abs(titleCenterXPx - bayCenterXPx) <= 3.5f * dens,
       )
       assertTrue(
-        "Bottom dock title for '$dockTag' must sit strictly inside its inner bay bounds",
+        "Bottom dock subtitle for '$dockTag' must center horizontally inside its bay (delta=${abs(subtitleCenterXPx - bayCenterXPx) / dens}dp)",
+        abs(subtitleCenterXPx - bayCenterXPx) <= 10.5f * dens,
+      )
+      assertTrue(
+        "Bottom dock content stack for '$dockTag' must center vertically inside its bay (delta=${abs(stackCenterYPx - bayCenterYPx) / dens}dp)",
+        abs(stackCenterYPx - bayCenterYPx) <= 3.5f * dens,
+      )
+      assertTrue(
+        "Bottom dock title and subtitle for '$dockTag' must sit strictly inside inner bay bounds",
         titleNode.positionInRoot.x >= innerBayNode.positionInRoot.x - 1f * dens &&
           titleNode.positionInRoot.x + titleNode.size.width <= innerBayNode.positionInRoot.x + innerBayNode.size.width + 1f * dens &&
           titleNode.positionInRoot.y >= innerBayNode.positionInRoot.y - 1f * dens &&
-          titleNode.positionInRoot.y + titleNode.size.height <= innerBayNode.positionInRoot.y + innerBayNode.size.height + 1f * dens,
+          titleNode.positionInRoot.y + titleNode.size.height <= innerBayNode.positionInRoot.y + innerBayNode.size.height + 1f * dens &&
+          subtitleNode.positionInRoot.x >= innerBayNode.positionInRoot.x - 1f * dens &&
+          subtitleNode.positionInRoot.x + subtitleNode.size.width <= innerBayNode.positionInRoot.x + innerBayNode.size.width + 1f * dens &&
+          subtitleNode.positionInRoot.y >= innerBayNode.positionInRoot.y - 1f * dens &&
+          subtitleNode.positionInRoot.y + subtitleNode.size.height <= innerBayNode.positionInRoot.y + innerBayNode.size.height + 1f * dens,
       )
       dockButtonYCenters.add(node.positionInRoot.y + node.size.height * 0.5f)
     }
@@ -526,6 +545,7 @@ class RiftViewportSmokeTest {
       unreadInnerLeftDp >= 2f && unreadInnerRightDp >= 2f && unreadInnerTopDp >= 0f && unreadInnerBottomDp >= 2f,
     )
     assertNoTagOverlap("nexus_node_subspace_comms_title", "hub_comms_unread_pill")
+    assertNoTagOverlap("nexus_node_subspace_comms_subtitle", "hub_comms_unread_pill")
 
     // Verify top-bar cleanup (redundant RESONANCE and PATCH LOG triggers removed) and symmetric safe-cutout insets on pilot identity & HELM SYSTEMS
     assertTrue(
@@ -555,9 +575,9 @@ class RiftViewportSmokeTest {
       ((perimeterRootNode.positionInRoot.x + perimeterRootNode.size.width) -
         (cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width)) / dockDens
     assertTrue(
-      "Top-left (${topLeftCornerInsetDp}dp) and top-right (${topRightCornerInsetDp}dp) header clusters must keep symmetric safe-cutout insets >= 20dp",
-      topLeftCornerInsetDp >= 19.5f &&
-        topRightCornerInsetDp >= 19.5f &&
+      "Top-left (${topLeftCornerInsetDp}dp) and top-right (${topRightCornerInsetDp}dp) header clusters must keep symmetric safe-cutout insets >= 21.5dp",
+      topLeftCornerInsetDp >= 21.5f &&
+        topRightCornerInsetDp >= 21.5f &&
         abs(topLeftCornerInsetDp - topRightCornerInsetDp) <= 2.5f,
     )
     assertTrue(
@@ -838,8 +858,9 @@ class RiftViewportSmokeTest {
       abs(enterRiftRightPx - topLabelRightPx) <= 3f * portalDensity,
     )
     assertTrue(
-      "Right-flank CONVERGENCE (${topLabelWidthDp}dp) and ENTER RIFT (${enterRiftWidthDp}dp) must share matched width",
-      abs(enterRiftWidthDp - topLabelWidthDp) <= 4f,
+      "Right-flank CONVERGENCE (${topLabelWidthDp}dp x ${topLabelHeightDp}dp) and ENTER RIFT (${enterRiftWidthDp}dp x ${enterRiftHeightDp}dp) must share matched dimensions",
+      abs(enterRiftWidthDp - topLabelWidthDp) <= 2f &&
+        abs(enterRiftHeightDp - topLabelHeightDp) <= 2f,
     )
     val rightFlankTopGapDp =
       (topLabelNode.positionInRoot.y - (riftHubNode.positionInRoot.y + riftHubNode.size.height)) / portalDensity
@@ -1587,8 +1608,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 377 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 377,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 379 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 379,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
