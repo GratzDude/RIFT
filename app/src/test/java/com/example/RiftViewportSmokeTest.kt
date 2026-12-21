@@ -478,6 +478,8 @@ class RiftViewportSmokeTest {
     // Verify top-left and top-right HUD clusters share symmetric safe-cutout horizontal insets without cropping the full-bleed perimeter frame
     val cornerCallsignNode =
       composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val cornerPatchLogNode =
+      composeTestRule.onAllNodesWithTag("hub_dock_changelog_btn", useUnmergedTree = true).fetchSemanticsNodes().first()
     val cornerHelmNode =
       composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
     val topLeftCornerInsetDp = (cornerCallsignNode.positionInRoot.x - perimeterRootNode.positionInRoot.x) / dockDens
@@ -489,6 +491,27 @@ class RiftViewportSmokeTest {
       topLeftCornerInsetDp >= 19.5f &&
         topRightCornerInsetDp >= 19.5f &&
         abs(topLeftCornerInsetDp - topRightCornerInsetDp) <= 2.5f,
+    )
+    assertTrue(
+      "PATCH LOG button height must be >= 48dp (was ${cornerPatchLogNode.size.height / dockDens}dp)",
+      cornerPatchLogNode.size.height / dockDens >= 47.5f,
+    )
+    assertTrue(
+      "HELM SYSTEMS button height must be >= 48dp (was ${cornerHelmNode.size.height / dockDens}dp)",
+      cornerHelmNode.size.height / dockDens >= 47.5f,
+    )
+    // Verify 5 bottom dock bays are symmetrically centered inside the cockpit perimeter frame
+    val firstBayNode =
+      composeTestRule.onAllNodesWithTag(HUB_BOTTOM_DOCK_TAGS.first(), useUnmergedTree = true).fetchSemanticsNodes().first()
+    val lastBayNode =
+      composeTestRule.onAllNodesWithTag(HUB_BOTTOM_DOCK_TAGS.last(), useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dockLeftInsetDp = (firstBayNode.positionInRoot.x - perimeterRootNode.positionInRoot.x) / dockDens
+    val dockRightInsetDp =
+      ((perimeterRootNode.positionInRoot.x + perimeterRootNode.size.width) -
+        (lastBayNode.positionInRoot.x + lastBayNode.size.width)) / dockDens
+    assertTrue(
+      "Bottom 5-bay dock left (${dockLeftInsetDp}dp) and right (${dockRightInsetDp}dp) frame insets must stay symmetric",
+      abs(dockLeftInsetDp - dockRightInsetDp) <= 2.5f && dockLeftInsetDp >= 12f && dockRightInsetDp >= 12f,
     )
 
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
@@ -761,6 +784,16 @@ class RiftViewportSmokeTest {
     assertTrue(
       "Right-flank CONVERGENCE (${topLabelWidthDp}dp) and ENTER RIFT (${enterRiftWidthDp}dp) must share matched width",
       abs(enterRiftWidthDp - topLabelWidthDp) <= 4f,
+    )
+    val rightFlankTopGapDp =
+      (topLabelNode.positionInRoot.y - (riftHubNode.positionInRoot.y + riftHubNode.size.height)) / portalDensity
+    val rightFlankBottomGapDp =
+      (dockContainerNode.positionInRoot.y - (enterRiftNode.positionInRoot.y + enterRiftNode.size.height)) / portalDensity
+    assertTrue(
+      "Right-flank CONVERGENCE top gap (${rightFlankTopGapDp}dp) and ENTER RIFT bottom gap (${rightFlankBottomGapDp}dp) must match symmetrically",
+      abs(rightFlankTopGapDp - rightFlankBottomGapDp) <= 2.5f &&
+        rightFlankTopGapDp >= 7f &&
+        rightFlankBottomGapDp >= 7f,
     )
     assertTrue(
       "RIFT modes button must display clean 'RIFT' label",
@@ -1470,8 +1503,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 372 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 372,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 373 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 373,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

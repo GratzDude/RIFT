@@ -9018,8 +9018,10 @@ private fun HubBottomDockButton(
       modifier =
         Modifier.fillMaxSize()
           .padding(
-            horizontal = if (useAuthoredPanelBackdrop) 6.dp else 8.dp,
-            vertical = 5.dp,
+            start = if (useAuthoredPanelBackdrop) 6.dp else 8.dp,
+            end = if (useAuthoredPanelBackdrop) 6.dp else 8.dp,
+            top = if (unreadBadgeCount > 0) 7.dp else 5.dp,
+            bottom = 5.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

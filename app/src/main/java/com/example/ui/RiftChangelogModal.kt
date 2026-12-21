@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 372
+const val CURRENT_RIFT_BUILD_VERSION = 373
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 373,
+      versionTag = "v1.0.373 // BUILD #373",
+      releaseDate = "Dec 21, 2026",
+      headline = "Rift Hub Alignment Polish, Comms Badge Clearance & Symmetry Verification",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Subspace Comms Unread Badge & 5-Bay Dock Clearance: Added dedicated top label breathing room inside the Subspace Comms bay whenever the Alignment.TopEnd (6dp top, 10dp end) unread badge is active so all five bottom dock bays stay symmetrically centered inside the cockpit frame with >= 48dp touch targets and zero seam or text crowding.",
+          "Symmetric Top-Corner Safe-Cutout & Right-Flank Balance Verification: Verified mirror-symmetric safe-cutout insets across both top-left and top-right header clusters (including Patch Log and Helm Systems >= 48dp touch targets) while keeping the 2048x1152 perimeter frame full-bleed edge-to-edge.",
+          "Locked Right-Flank & Viewport Symmetry Regression Suite: Expanded phone (960x540) and 8.8-inch tablet Robolectric smoke tests to assert exact top/bottom vertical symmetry between CONVERGENCE and ENTER RIFT, 10dp RIFT MODES spacing, balanced left/right bottom dock bay framing, and unclipped in-ring Rift Intel.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 372,
       versionTag = "v1.0.372 // BUILD #372",
       releaseDate = "Dec 21, 2026",
       headline = "Rift Hub Alignment, Comms Badge Inset, Corner Padding & Right-Flank Balance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB ALIGNMENT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
