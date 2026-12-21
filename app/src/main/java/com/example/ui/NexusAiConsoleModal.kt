@@ -2690,7 +2690,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
         modifier =
           Modifier.fillMaxSize()
             .graphicsLayer { alpha = hubStageAlpha }
-            .zIndex(0f),
+            .zIndex(0.5f),
       )
     }
 
@@ -4944,12 +4944,12 @@ private fun OrbitalHubSpatialStage(
               }
             }
 
-            // RIGHT HALF (0.50f): Full-Height Expanded Circular Overwatch Ring (strictly right of midpoint) + Right-Flank Telemetry/CONVERGENCE (Top-Right) & RIFT MODES + ENTER RIFT (Bottom-Right)
+            // RIGHT HALF (0.50f): Full-Height Expanded Circular Overwatch Ring (strictly right of midpoint) + Symmetrically Aligned Right-Flank Telemetry/CONVERGENCE (Top-Right) & Paired RIFT MODES + ENTER RIFT (Bottom-Right)
             BoxWithConstraints(
               modifier = Modifier.weight(0.50f).fillMaxHeight(),
             ) {
-              val maxRingByHeight = (maxHeight - if (isTabletDeck) 36.dp else 28.dp).coerceAtLeast(240.dp)
-              val maxRingByWidth = (maxWidth - if (isTabletDeck) 84.dp else 108.dp).coerceAtLeast(240.dp)
+              val maxRingByHeight = (maxHeight - if (isTabletDeck) 40.dp else 28.dp).coerceAtLeast(240.dp)
+              val maxRingByWidth = (maxWidth - if (isTabletDeck) 96.dp else 114.dp).coerceAtLeast(240.dp)
               val portalDiameterDp = minOf(maxRingByHeight, maxRingByWidth).coerceIn(260.dp, 430.dp)
               val intelInnerDiameterDp = (portalDiameterDp * 0.86f).coerceAtLeast(240.dp)
 
@@ -5043,7 +5043,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "LIVE PILOTS",
                           color = Color(0xFFE2E8F0),
-                          fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+                          fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
                           fontWeight = FontWeight.Bold,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5053,7 +5053,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "$inRingPilotCount",
                           color = if (inRingPilotCount > 0) Color(0xFF38BDF8) else Color(0xFFE2E8F0),
-                          fontSize = if (isTabletDeck) 15.0.sp else 14.2.sp,
+                          fontSize = if (isTabletDeck) 15.2.sp else 14.4.sp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5075,7 +5075,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "RIFT K/D",
                           color = Color(0xFFE2E8F0),
-                          fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+                          fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
                           fontWeight = FontWeight.Bold,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5085,7 +5085,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "$currentRiftKills/$currentRiftDeaths",
                           color = Color(0xFF00F5D4),
-                          fontSize = if (isTabletDeck) 15.0.sp else 14.2.sp,
+                          fontSize = if (isTabletDeck) 15.2.sp else 14.4.sp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5107,7 +5107,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = hangarPrimaryStat,
                           color = Color(0xFFE2E8F0),
-                          fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+                          fontSize = if (isTabletDeck) 11.2.sp else 10.6.sp,
                           fontWeight = FontWeight.Bold,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5122,7 +5122,7 @@ private fun OrbitalHubSpatialStage(
                           Text(
                             text = chargedShipResonanceText,
                             color = Color(0xFFFFD700),
-                            fontSize = if (isTabletDeck) 14.8.sp else 14.0.sp,
+                            fontSize = if (isTabletDeck) 15.0.sp else 14.2.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
@@ -5142,7 +5142,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = activePilotRosterPreview,
                       color = Color(0xFFE2E8F0),
-                      fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
+                      fontSize = if (isTabletDeck) 11.4.sp else 10.8.sp,
                       fontWeight = FontWeight.Bold,
                       fontFamily = FontFamily.Monospace,
                       textAlign = TextAlign.Center,
@@ -5153,7 +5153,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "TAP $modeHeaderLine TO CLOSE",
                       color = Color(0xFFCBD5E1),
-                      fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+                      fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
                       fontWeight = FontWeight.Bold,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -5164,15 +5164,15 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Top-Right of Overwatch Ring, strictly clear of circular rim, >= 48dp)
+              // 2. Right-Docked Telemetry + Tappable CONVERGENCE Header (Top-Right rail matched with ENTER RIFT, strictly clear of circular rim, >= 48dp)
               Box(
                 modifier =
                   Modifier.align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
+                    .padding(top = 6.dp, end = 4.dp)
                     .zIndex(5f)
                     .minimumInteractiveComponentSize()
-                    .widthIn(min = 148.dp, max = 166.dp)
-                    .height(54.dp)
+                    .width(162.dp)
+                    .height(56.dp)
                     .clickable { showInRingRiftIntel = !showInRingRiftIntel }
                     .testTag("nexus_overwatch_terminal_readout"),
                 contentAlignment = Alignment.Center,
@@ -5186,9 +5186,9 @@ private fun OrbitalHubSpatialStage(
                         drawCornerTicks = true,
                         featherAlpha = 0.78f,
                       )
-                      .padding(horizontal = 8.dp, vertical = 4.dp),
+                      .padding(horizontal = 6.dp, vertical = 4.dp),
                   horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                  verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 ) {
                   Row(
                     modifier = Modifier.testTag("nexus_overwatch_telemetry_row"),
@@ -5198,7 +5198,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "$countdownText •",
                       color = Color(0xFF00F5D4),
-                      fontSize = if (isTabletDeck) 10.2.sp else 9.8.sp,
+                      fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
                       fontWeight = FontWeight.ExtraBold,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -5210,7 +5210,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "${formatOverwatchResonance(liveAvgResonance)} •",
                       color = Color(0xFFFFD700),
-                      fontSize = if (isTabletDeck) 10.2.sp else 9.8.sp,
+                      fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -5221,7 +5221,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS",
                       color = if (humanCount > 0) Color(0xFF7DD3FC) else Color(0xFFE2E8F0),
-                      fontSize = if (isTabletDeck) 10.2.sp else 9.8.sp,
+                      fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
                       fontWeight = FontWeight.ExtraBold,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -5239,7 +5239,7 @@ private fun OrbitalHubSpatialStage(
                         Text(
                           text = "1x",
                           color = Color(0xFF00F5D4),
-                          fontSize = if (isTabletDeck) 10.2.sp else 9.8.sp,
+                          fontSize = if (isTabletDeck) 10.8.sp else 10.4.sp,
                           fontWeight = FontWeight.Black,
                           fontFamily = FontFamily.Monospace,
                           maxLines = 1,
@@ -5253,7 +5253,7 @@ private fun OrbitalHubSpatialStage(
                   Text(
                     text = modeHeaderLine,
                     color = Color.White,
-                    fontSize = if (isTabletDeck) 16.2.sp else 15.4.sp,
+                    fontSize = if (isTabletDeck) 16.4.sp else 15.6.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 0.8.sp,
@@ -5266,19 +5266,19 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              // 3. Right-Docked RIFT MODES + ENTER RIFT Action Stack (Bottom-Right of Overwatch Ring, strictly clear of circular rim, >= 48dp each)
+              // 3. Right-Docked Paired RIFT MODES + ENTER RIFT Command Stack (flush right rail matching CONVERGENCE, balanced spacing, >= 48dp each)
               Column(
                 modifier =
                   Modifier.align(Alignment.BottomEnd)
-                    .padding(bottom = 4.dp, end = 4.dp)
+                    .padding(bottom = 6.dp, end = 4.dp)
                     .zIndex(5f),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .widthIn(min = 104.dp, max = 114.dp)
+                      .width(124.dp)
                       .height(48.dp)
                       .clickable {
                         showInRingRiftIntel = false
@@ -5305,7 +5305,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "RIFT",
                       color = Color.White,
-                      fontSize = if (isTabletDeck) 15.0.sp else 14.4.sp,
+                      fontSize = if (isTabletDeck) 15.2.sp else 14.6.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       letterSpacing = 0.8.sp,
@@ -5317,7 +5317,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "MODES",
                       color = Color(0xFF00F5D4),
-                      fontSize = if (isTabletDeck) 10.8.sp else 10.2.sp,
+                      fontSize = if (isTabletDeck) 11.4.sp else 10.8.sp,
                       fontWeight = FontWeight.ExtraBold,
                       fontFamily = FontFamily.Monospace,
                       letterSpacing = 0.5.sp,
@@ -5332,8 +5332,8 @@ private fun OrbitalHubSpatialStage(
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .widthIn(min = 148.dp, max = 160.dp)
-                      .height(48.dp)
+                      .width(162.dp)
+                      .height(50.dp)
                       .clickable {
                         showInRingRiftIntel = false
                         onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
@@ -5360,7 +5360,7 @@ private fun OrbitalHubSpatialStage(
                     Text(
                       text = "ENTER RIFT",
                       color = Color.White,
-                      fontSize = if (isTabletDeck) 15.8.sp else 15.0.sp,
+                      fontSize = if (isTabletDeck) 16.0.sp else 15.2.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       letterSpacing = 0.8.sp,
@@ -7726,7 +7726,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "PILOT DOSSIER",
             color = Color(0xFF7DD3FC),
-            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
+            fontSize = if (isTabletDeck) 11.4.sp else 10.6.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7792,7 +7792,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "RESONANCE",
             color = Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
+            fontSize = if (isTabletDeck) 11.4.sp else 10.6.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7849,7 +7849,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "SHARD STORE",
             color = Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
+            fontSize = if (isTabletDeck) 11.4.sp else 10.6.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -7984,7 +7984,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = headerStatusText,
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = if (isTabletDeck) 12.0.sp else 11.4.sp,
+            fontSize = if (isTabletDeck) 12.4.sp else 11.8.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 0.45.sp,
@@ -8020,7 +8020,7 @@ private fun TwinStageTopHeaderBar(
               if (claimableDirectives > 0) "$claimableDirectives DIRECTIVES"
               else "PATCH LOG",
             color = if (claimableDirectives > 0) Color(0xFFFFD700) else Color(0xFFE2E8F0),
-            fontSize = if (isTabletDeck) 12.0.sp else 11.2.sp,
+            fontSize = if (isTabletDeck) 12.4.sp else 11.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8031,7 +8031,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = if (isNetworkOnline) "CLOUD SYNCED" else "OFFLINE",
             color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
-            fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
+            fontSize = if (isTabletDeck) 11.4.sp else 10.6.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8168,7 +8168,7 @@ private fun TwinStageTopHeaderBar(
           Text(
             text = "AUDIO & CODEX",
             color = Color(0xFF00F5D4),
-            fontSize = if (isTabletDeck) 11.2.sp else 10.4.sp,
+            fontSize = if (isTabletDeck) 11.6.sp else 10.8.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -8486,54 +8486,55 @@ private fun HubFullPerimeterCockpitFrameOverlay(
       modifier = modifier.testTag("hub_cockpit_perimeter_frame"),
     )
   } else {
-    // Full-bleed machined-armor cockpit canopy frame uniting the top header bridge, tapered side canopy pillars,
-    // and lower corner gussets seamlessly into the edge-to-edge 5-bay bottom dock (zero thin-edge clipping, zero central occlusion)
+    // Full-bleed sculpted 4-sided machined-armor cockpit canopy frame uniting the top brow, armored corner shoulders,
+    // tapered side canopy pillars, and lower chassis foundation seamlessly into the edge-to-edge 5-bay bottom dock
     Box(
       modifier =
         modifier
           .drawWithCache {
             val w = size.width
             val h = size.height
-            val sideTopW = 16.dp.toPx().coerceAtMost(w * 0.022f)
-            val sideMidW = 12.dp.toPx().coerceAtMost(w * 0.017f)
-            val sideBotW = 24.dp.toPx().coerceAtMost(w * 0.032f)
-            val topBrowH = 14.dp.toPx().coerceAtMost(h * 0.032f)
-            val topShoulderDrop = 54.dp.toPx().coerceAtMost(h * 0.12f)
-            val topCornerChamfer = 46.dp.toPx().coerceAtMost(w * 0.065f)
+            val sideTopW = 19.dp.toPx().coerceAtMost(w * 0.026f)
+            val sideMidW = 15.dp.toPx().coerceAtMost(w * 0.021f)
+            val sideBotW = 30.dp.toPx().coerceAtMost(w * 0.040f)
+            val topBrowH = 18.dp.toPx().coerceAtMost(h * 0.038f)
+            val topShoulderDrop = 58.dp.toPx().coerceAtMost(h * 0.125f)
+            val topCornerChamfer = 56.dp.toPx().coerceAtMost(w * 0.078f)
             val bottomJoinY = (h - 68.dp.toPx()).coerceAtLeast(h * 0.78f)
-            val bottomGussetTopY = (bottomJoinY - 30.dp.toPx()).coerceAtLeast(h * 0.68f)
+            val bottomGussetTopY = (bottomJoinY - 34.dp.toPx()).coerceAtLeast(h * 0.66f)
+            val bottomRailH = 14.dp.toPx().coerceAtMost(h * 0.032f)
 
             val topCanopyBridgePath =
               Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
                 lineTo(w, topShoulderDrop)
-                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - sideTopW, topShoulderDrop * 0.78f)
                 lineTo(w - topCornerChamfer, topBrowH)
                 lineTo(topCornerChamfer, topBrowH)
-                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(sideTopW, topShoulderDrop * 0.78f)
                 lineTo(0f, topShoulderDrop)
                 close()
               }
             val leftCanopyPillarPath =
               Path().apply {
                 moveTo(0f, 0f)
-                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(sideTopW, topShoulderDrop * 0.78f)
                 lineTo(sideMidW, h * 0.48f)
                 lineTo(sideMidW, bottomGussetTopY)
                 lineTo(sideBotW, bottomJoinY + 8.dp.toPx())
-                lineTo(sideBotW * 1.45f, h)
+                lineTo(sideBotW * 1.48f, h)
                 lineTo(0f, h)
                 close()
               }
             val rightCanopyPillarPath =
               Path().apply {
                 moveTo(w, 0f)
-                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - sideTopW, topShoulderDrop * 0.78f)
                 lineTo(w - sideMidW, h * 0.48f)
                 lineTo(w - sideMidW, bottomGussetTopY)
                 lineTo(w - sideBotW, bottomJoinY + 8.dp.toPx())
-                lineTo(w - sideBotW * 1.45f, h)
+                lineTo(w - sideBotW * 1.48f, h)
                 lineTo(w, h)
                 close()
               }
@@ -8542,80 +8543,119 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                 moveTo(sideBotW, bottomJoinY + 8.dp.toPx())
                 lineTo(sideMidW, bottomGussetTopY)
                 lineTo(sideMidW, h * 0.48f)
-                lineTo(sideTopW, topShoulderDrop * 0.76f)
+                lineTo(sideTopW, topShoulderDrop * 0.78f)
                 lineTo(topCornerChamfer, topBrowH)
                 lineTo(w - topCornerChamfer, topBrowH)
-                lineTo(w - sideTopW, topShoulderDrop * 0.76f)
+                lineTo(w - sideTopW, topShoulderDrop * 0.78f)
                 lineTo(w - sideMidW, h * 0.48f)
                 lineTo(w - sideMidW, bottomGussetTopY)
                 lineTo(w - sideBotW, bottomJoinY + 8.dp.toPx())
               }
             val bottomChassisRailPath =
               Path().apply {
-                moveTo(0f, h - 8.dp.toPx())
-                lineTo(w, h - 8.dp.toPx())
+                moveTo(0f, h - bottomRailH)
+                lineTo(w, h - bottomRailH)
                 lineTo(w, h)
                 lineTo(0f, h)
                 close()
               }
             val topMetalBrush =
               Brush.verticalGradient(
-                listOf(Color(0xF0243244), Color(0xE8131D2B), Color(0xE00B121D)),
+                listOf(Color(0xF52C3B4E), Color(0xEE182434), Color(0xE80C1420)),
                 startY = 0f,
                 endY = topShoulderDrop,
               )
-            val sideMetalBrush =
-              Brush.verticalGradient(
-                listOf(Color(0xEC1F2C3D), Color(0xE00F1724), Color(0xE60B121D), Color(0xF01A2535)),
+            val leftSideMetalBrush =
+              Brush.horizontalGradient(
+                listOf(Color(0xF52A394C), Color(0xEE162130), Color(0xE60B121D)),
+                startX = 0f,
+                endX = sideBotW * 1.48f,
+              )
+            val rightSideMetalBrush =
+              Brush.horizontalGradient(
+                listOf(Color(0xE60B121D), Color(0xEE162130), Color(0xF52A394C)),
+                startX = w - sideBotW * 1.48f,
+                endX = w,
               )
             val bottomMetalBrush =
               Brush.verticalGradient(
-                listOf(Color(0xE8162231), Color(0xF50A1019)),
-                startY = h - 8.dp.toPx(),
+                listOf(Color(0xEE1E2B3D), Color(0xFA0A1019)),
+                startY = h - bottomRailH,
                 endY = h,
               )
-            val bevelStroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val highlightStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val seamY1 = h * 0.34f
-            val seamY2 = h * 0.64f
+            val bevelStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val highlightStrokePx = 0.95.dp.toPx()
+            val seamStrokePx = 1.3.dp.toPx()
+            val seamY1 = h * 0.32f
+            val seamY2 = h * 0.62f
+            val leftRibX = sideMidW * 0.44f
+            val rightRibX = w - sideMidW * 0.44f
 
             onDrawBehind {
               if (w <= 24f || h <= 24f) return@onDrawBehind
               drawPath(path = topCanopyBridgePath, brush = topMetalBrush)
-              drawPath(path = leftCanopyPillarPath, brush = sideMetalBrush)
-              drawPath(path = rightCanopyPillarPath, brush = sideMetalBrush)
+              drawPath(path = leftCanopyPillarPath, brush = leftSideMetalBrush)
+              drawPath(path = rightCanopyPillarPath, brush = rightSideMetalBrush)
               drawPath(path = bottomChassisRailPath, brush = bottomMetalBrush)
-              drawPath(path = innerCanopyBevelPath, color = Color(0xAA475569), style = bevelStroke)
+              drawPath(path = innerCanopyBevelPath, color = Color(0xCC64748B), style = bevelStroke)
+              // Brushed titanium specular highlight along top brow & vertical pillar ribs
               drawLine(
-                color = Color(0x5594A3B8),
-                start = Offset(topCornerChamfer, topBrowH - 1.dp.toPx()),
-                end = Offset(w - topCornerChamfer, topBrowH - 1.dp.toPx()),
-                strokeWidth = highlightStroke.width,
+                color = Color(0x7A94A3B8),
+                start = Offset(topCornerChamfer, topBrowH - 1.2.dp.toPx()),
+                end = Offset(w - topCornerChamfer, topBrowH - 1.2.dp.toPx()),
+                strokeWidth = highlightStrokePx,
               )
-              // Subtle machined bulkhead panel seams on left/right armored pillars
               drawLine(
-                color = Color(0x99020611),
+                color = Color(0x4D94A3B8),
+                start = Offset(leftRibX, topShoulderDrop),
+                end = Offset(leftRibX, bottomGussetTopY),
+                strokeWidth = highlightStrokePx,
+              )
+              drawLine(
+                color = Color(0x4D94A3B8),
+                start = Offset(rightRibX, topShoulderDrop),
+                end = Offset(rightRibX, bottomGussetTopY),
+                strokeWidth = highlightStrokePx,
+              )
+              // Subtle calm cyan corner structural accents (seizure-safe static)
+              drawLine(
+                color = Color(0x6638BDF8),
+                start = Offset(sideTopW + 3.dp.toPx(), topShoulderDrop * 0.72f),
+                end = Offset(topCornerChamfer - 4.dp.toPx(), topBrowH + 2.dp.toPx()),
+                strokeWidth = highlightStrokePx,
+                cap = StrokeCap.Round,
+              )
+              drawLine(
+                color = Color(0x6638BDF8),
+                start = Offset(w - sideTopW - 3.dp.toPx(), topShoulderDrop * 0.72f),
+                end = Offset(w - topCornerChamfer + 4.dp.toPx(), topBrowH + 2.dp.toPx()),
+                strokeWidth = highlightStrokePx,
+                cap = StrokeCap.Round,
+              )
+              // Machined bulkhead panel seams on left/right armored pillars
+              drawLine(
+                color = Color(0xAA020611),
                 start = Offset(2.dp.toPx(), seamY1),
                 end = Offset(sideMidW - 1.dp.toPx(), seamY1),
-                strokeWidth = 1.2.dp.toPx(),
+                strokeWidth = seamStrokePx,
               )
               drawLine(
-                color = Color(0x99020611),
+                color = Color(0xAA020611),
                 start = Offset(2.dp.toPx(), seamY2),
                 end = Offset(sideMidW - 1.dp.toPx(), seamY2),
-                strokeWidth = 1.2.dp.toPx(),
+                strokeWidth = seamStrokePx,
               )
               drawLine(
-                color = Color(0x99020611),
+                color = Color(0xAA020611),
                 start = Offset(w - sideMidW + 1.dp.toPx(), seamY1),
                 end = Offset(w - 2.dp.toPx(), seamY1),
-                strokeWidth = 1.2.dp.toPx(),
+                strokeWidth = seamStrokePx,
               )
               drawLine(
-                color = Color(0x99020611),
+                color = Color(0xAA020611),
                 start = Offset(w - sideMidW + 1.dp.toPx(), seamY2),
                 end = Offset(w - 2.dp.toPx(), seamY2),
-                strokeWidth = 1.2.dp.toPx(),
+                strokeWidth = seamStrokePx,
               )
             }
           }
@@ -8703,12 +8743,12 @@ private fun HubBottomDockSteppedDivider(
   Box(
     modifier =
       modifier
-        .width(4.dp)
+        .width(5.dp)
         .fillMaxHeight()
         .drawWithCache {
           val w = size.width
           val h = size.height
-          val scoopDepth = 5.5.dp.toPx().coerceAtMost(h * 0.16f)
+          val scoopDepth = 7.5.dp.toPx().coerceAtMost(h * 0.16f)
           val scoopPath =
             Path().apply {
               moveTo(0f, 0f)
@@ -8716,22 +8756,22 @@ private fun HubBottomDockSteppedDivider(
               lineTo(w * 0.75f, scoopDepth)
               lineTo(w, 0f)
             }
-          val rimStroke = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-          val seamStrokePx = 1.0.dp.toPx()
+          val rimStroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+          val seamStrokePx = 1.05.dp.toPx()
           onDrawBehind {
             if (suppressSeamVisual || w <= 1f || h <= 6f) return@onDrawBehind
-            drawPath(path = scoopPath, color = Color(0xFF475569), style = rimStroke)
+            drawPath(path = scoopPath, color = Color(0xFF64748B), style = rimStroke)
             drawLine(
-              color = Color(0x99020611),
+              color = Color(0xAA020611),
               start = Offset(w * 0.5f, scoopDepth + 1.5f),
               end = Offset(w * 0.5f, h - 3.dp.toPx()),
               strokeWidth = seamStrokePx,
             )
             drawLine(
-              color = Color(0x2894A3B8),
+              color = Color(0x3694A3B8),
               start = Offset(w * 0.5f + seamStrokePx, scoopDepth + 2.5f),
               end = Offset(w * 0.5f + seamStrokePx, h - 4.dp.toPx()),
-              strokeWidth = 0.65.dp.toPx(),
+              strokeWidth = 0.7.dp.toPx(),
             )
           }
         }
@@ -8843,7 +8883,7 @@ private fun HubBottomDockButton(
         Text(
           text = title,
           color = Color.White,
-          fontSize = if (isTabletDeck) 13.6.sp else 12.8.sp,
+          fontSize = if (isTabletDeck) 14.0.sp else 13.2.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           letterSpacing = 0.25.sp,
@@ -8864,7 +8904,7 @@ private fun HubBottomDockButton(
           Text(
             text = subtitle,
             color = accent,
-            fontSize = if (isTabletDeck) 11.8.sp else 11.2.sp,
+            fontSize = if (isTabletDeck) 12.2.sp else 11.6.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -8896,7 +8936,7 @@ private fun HubBottomDockButton(
         Text(
           text = if (unreadBadgeCount > 99) "99+" else unreadBadgeCount.toString(),
           color = Color(0xFF02040A),
-          fontSize = if (isTabletDeck) 10.6.sp else 10.0.sp,
+          fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           textAlign = TextAlign.Center,
@@ -8942,10 +8982,10 @@ private fun HubFiveButtonBottomDock(
         .testTag("hub_bottom_utility_dock"),
   ) {
     // Wider edge-to-edge 5-bay capacity smoothly uniting into the outer perimeter canopy rails
-    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.048f).coerceIn(10.dp, 58.dp) else 10.dp
+    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.044f).coerceIn(10.dp, 54.dp) else 10.dp
     val sideWingFrac = (sideWingPadDp / maxWidth.coerceAtLeast(1.dp)).coerceIn(0.01f, 0.16f)
 
-    // Continuous unified housing silhouette with subtle concave top-edge scoops at the 4 inter-bay boundaries so the top edge breaks up the straight line without detaching buttons
+    // Continuous unified housing silhouette with crisp concave top-edge scoops at the 4 inter-bay boundaries so the top edge breaks up the straight line without detaching buttons
     val unifiedDockTopScoopShape =
       remember(sideWingFrac) {
         GenericShape { size, _ ->
@@ -8954,9 +8994,9 @@ private fun HubFiveButtonBottomDock(
           val leftInner = w * sideWingFrac
           val rightInner = w - leftInner
           val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-          val wingDrop = (h * 0.14f).coerceIn(4f, 10f)
-          val scoopHalfW = (innerSpan * 0.012f).coerceIn(4f, 9f)
-          val scoopDepth = (h * 0.085f).coerceIn(4f, 6.5f)
+          val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
+          val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
+          val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
 
           moveTo(0f, wingDrop)
           lineTo(leftInner * 0.65f, wingDrop)
@@ -8996,9 +9036,9 @@ private fun HubFiveButtonBottomDock(
               val leftInner = w * sideWingFrac
               val rightInner = w - leftInner
               val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-              val wingDrop = (h * 0.14f).coerceIn(4f, 10f)
-              val scoopHalfW = (innerSpan * 0.012f).coerceIn(4f, 9f)
-              val scoopDepth = (h * 0.085f).coerceIn(4f, 6.5f)
+              val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
+              val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
+              val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
               val topRimPath =
                 Path().apply {
                   moveTo(0f, wingDrop)
@@ -9015,11 +9055,11 @@ private fun HubFiveButtonBottomDock(
                   lineTo(w - leftInner * 0.65f, wingDrop)
                   lineTo(w, wingDrop)
                 }
-              val rimStroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+              val rimStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
               onDrawWithContent {
                 drawContent()
                 if (w > 8f && h > 8f) {
-                  drawPath(path = topRimPath, color = Color(0x99475569), style = rimStroke)
+                  drawPath(path = topRimPath, color = Color(0xBB64748B), style = rimStroke)
                 }
               }
             }
@@ -9050,9 +9090,9 @@ private fun HubFiveButtonBottomDock(
               val leftInner = w * sideWingFrac
               val rightInner = w - leftInner
               val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-              val wingDrop = (h * 0.14f).coerceIn(4f, 10f)
-              val scoopHalfW = (innerSpan * 0.012f).coerceIn(4f, 9f)
-              val scoopDepth = (h * 0.085f).coerceIn(4f, 6.5f)
+              val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
+              val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
+              val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
               val topRimPath =
                 Path().apply {
                   moveTo(0f, wingDrop)
@@ -9073,11 +9113,11 @@ private fun HubFiveButtonBottomDock(
                 Brush.verticalGradient(
                   listOf(Color(0xFF1F2B3A), Color(0xFF111925), Color(0xFF090E16)),
                 )
-              val rimStroke = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+              val rimStroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
               onDrawBehind {
                 if (w <= 8f || h <= 8f) return@onDrawBehind
                 drawRect(brush = housingBrush)
-                drawPath(path = topRimPath, color = Color(0xFF475569), style = rimStroke)
+                drawPath(path = topRimPath, color = Color(0xFF64748B), style = rimStroke)
               }
             }
             .testTag("hub_bottom_panel_frame_img"),

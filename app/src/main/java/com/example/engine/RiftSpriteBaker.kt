@@ -87,48 +87,63 @@ private const val VOLUMETRIC_RIFT_AGSL =
     float safeR = max(uRadius, 1.0);
     float2 rel = (fragCoord - uCenter) / safeR;
     float r = length(rel);
-    if (r > 1.22) {
+    if (r > 1.24) {
       return half4(0.0);
     }
 
     float turb = clamp(uTurbulence, 0.20, 2.20);
     float glow = clamp(uGlow, 0.25, 2.40);
 
-    // Smooth vortex domain twist in 2D Cartesian Rift space (zero atan2 seam, true-centered at uCenter)
-    float twist = (1.08 - clamp(r, 0.0, 1.15)) * 1.35 * uInwardSign * turb + uSpin * 0.36;
+    // Calm vortex domain twist in 2D Cartesian Rift space (zero atan2 seam, true-centered at uCenter)
+    float twist = (1.10 - clamp(r, 0.0, 1.15)) * 1.42 * uInwardSign * turb + uSpin * 0.34;
     float ct = cos(twist);
     float st = sin(twist);
     float2 rotRel = float2(rel.x * ct - rel.y * st, rel.x * st + rel.y * ct);
 
-    float2 warpUv = rotRel * (2.35 + 0.65 * turb) + float2(uTime * 0.22, -uTime * 0.19);
+    float2 warpUv = rotRel * (2.25 + 0.55 * turb) + float2(uTime * 0.16, -uTime * 0.14);
     float warpA = fbmr3(warpUv);
-    float warpB = fbmr3(rotRel * (3.65 + 0.85 * turb) + float2(-uTime * 0.27 + warpA * 1.35, uTime * 0.24 - warpA * 1.15));
-    float cloudDensity = clamp(warpA * 0.56 + warpB * 0.58, 0.0, 1.0);
+    float warpB = fbmr3(rotRel * (3.40 + 0.72 * turb) + float2(-uTime * 0.20 + warpA * 1.22, uTime * 0.18 - warpA * 1.05));
+    float cloudDensity = clamp(warpA * 0.56 + warpB * 0.54, 0.0, 1.0);
 
-    // Centered #000000 -> #02040A abyssal void throat (0.0r .. 0.42r) feathered smoothly into billowing storm clouds (0.30r .. 1.08r)
-    float perturbedInner = r + (warpB - 0.5) * 0.11;
-    float perturbedOuter = r + (warpA - 0.5) * 0.12 + (warpB - 0.5) * 0.06;
-    float innerCloudFeather = smoothstep(0.24, 0.46, perturbedInner);
-    float outerCloudFeather = 1.0 - smoothstep(0.80, 1.12, perturbedOuter);
-    float cloudBand = innerCloudFeather * outerCloudFeather;
+    // 3-Stage Radial Depth + Dark Contrast Under-Rim:
+    // Stage 1: Tight inner vortex (0.0r .. 0.40r) + luminous inner collar (0.34r .. 0.46r)
+    // Stage 2: Smooth swirl band (0.40r .. 0.84r)
+    // Stage 3: Soft outer falloff rim (0.84r .. 1.12r) over dark #02040A contrast under-rim (0.84r .. 1.18r)
+    float perturbedInner = r + (warpB - 0.5) * 0.075;
+    float perturbedMid = r + (warpA - 0.5) * 0.090;
+    float perturbedOuter = r + (warpA - 0.5) * 0.095 + (warpB - 0.5) * 0.045;
 
-    // Smooth time-shifting palette modulation strictly within this Rift's fixed 4-stop range
-    float paletteShift = 0.5 + 0.5 * sin(uTime * 1.45 + warpA * 4.4 - r * 2.2);
-    float ridge = clamp(1.0 - abs(warpA - warpB) * 2.7, 0.0, 1.0);
-    float wispHighlight = pow(ridge, 2.4) * cloudBand;
+    float innerVortexMask = 1.0 - smoothstep(0.26, 0.44, perturbedInner);
+    float innerCollar = smoothstep(0.28, 0.38, perturbedInner) * (1.0 - smoothstep(0.40, 0.54, perturbedInner));
+    float midSwirlBand = smoothstep(0.34, 0.48, perturbedInner) * (1.0 - smoothstep(0.76, 0.90, perturbedMid));
+    float outerFalloffRim = smoothstep(0.74, 0.88, perturbedOuter) * (1.0 - smoothstep(0.96, 1.14, perturbedOuter));
+    float darkUnderRim = smoothstep(0.78, 0.92, r) * (1.0 - smoothstep(1.02, 1.20, r)) * 0.52;
 
-    float3 abyssThroat = mix(float3(0.0, 0.0, 0.0), float3(0.008, 0.016, 0.039), smoothstep(0.0, 0.42, r));
-    float3 lowCloud = mix(uDeepRGB, uMidRGB, clamp(cloudDensity * 0.85 + paletteShift * 0.30, 0.0, 1.0));
-    float3 highCloud = mix(uMidRGB, uBrightRGB, clamp(paletteShift * 0.65 + cloudDensity * 0.45, 0.0, 1.0));
-    float3 stormRGB = mix(lowCloud, highCloud, smoothstep(0.28, 0.82, cloudDensity));
-    stormRGB = mix(stormRGB, uCoreRGB, clamp(wispHighlight * 0.52 * glow, 0.0, 0.82));
+    // Calm seizure-safe palette modulation strictly within this Rift's fixed 4-stop range
+    float paletteShift = 0.5 + 0.5 * sin(uTime * 0.85 + warpA * 3.8 - r * 2.0);
+    float ridge = clamp(1.0 - abs(warpA - warpB) * 2.5, 0.0, 1.0);
+    float swirlFilament = pow(ridge, 2.2) * midSwirlBand;
 
-    float cloudBlend = clamp(cloudBand * (0.38 + 0.76 * cloudDensity) * (0.82 + 0.24 * glow), 0.0, 1.0);
-    float3 finalRGB = mix(abyssThroat, stormRGB, cloudBlend);
+    float3 darkBackdrop = float3(0.008, 0.016, 0.039);
+    float3 abyssThroat = mix(float3(0.0, 0.0, 0.0), darkBackdrop, smoothstep(0.0, 0.40, r));
+    float3 lowSwirl = mix(uDeepRGB, uMidRGB, clamp(cloudDensity * 0.82 + paletteShift * 0.28, 0.0, 1.0));
+    float3 highSwirl = mix(uMidRGB, uBrightRGB, clamp(paletteShift * 0.58 + cloudDensity * 0.46, 0.0, 1.0));
+    float3 swirlRGB = mix(lowSwirl, highSwirl, smoothstep(0.30, 0.82, cloudDensity));
+    swirlRGB = mix(swirlRGB, uCoreRGB, clamp((swirlFilament * 0.44 + innerCollar * 0.48) * glow, 0.0, 0.78));
+    float3 outerRimRGB = mix(uDeepRGB * 0.82, uMidRGB, 0.42 + 0.34 * cloudDensity);
 
-    float throatAlpha = (1.0 - smoothstep(0.26, 0.56, perturbedInner)) * 0.96;
-    float stormAlpha = cloudBand * (0.28 + 0.68 * cloudDensity + wispHighlight * 0.24);
-    float alpha = clamp(max(throatAlpha, stormAlpha) * uOpacity, 0.0, 0.97);
+    float midWeight = clamp(midSwirlBand * (0.44 + 0.64 * cloudDensity) * (0.82 + 0.20 * glow), 0.0, 1.0);
+    float outerWeight = clamp(outerFalloffRim * (0.34 + 0.42 * cloudDensity), 0.0, 0.62);
+    float collarWeight = clamp(innerCollar * (0.42 + 0.38 * cloudDensity), 0.0, 0.82);
+
+    float3 bodyRGB = mix(darkBackdrop, outerRimRGB, clamp(outerWeight * 1.25, 0.0, 1.0));
+    bodyRGB = mix(bodyRGB, swirlRGB, clamp(midWeight + collarWeight * 0.85, 0.0, 1.0));
+    float3 finalRGB = mix(bodyRGB, abyssThroat, innerVortexMask);
+
+    float throatAlpha = innerVortexMask * 0.95;
+    float swirlAlpha = midSwirlBand * (0.34 + 0.58 * cloudDensity + swirlFilament * 0.18) + collarWeight * 0.42;
+    float outerAlpha = max(darkUnderRim, outerWeight * 0.76);
+    float alpha = clamp(max(max(throatAlpha, swirlAlpha), outerAlpha) * uOpacity, 0.0, 0.96);
     return half4(half3(finalRGB * alpha), half(alpha));
   }
   """
@@ -361,7 +376,56 @@ object RiftSpriteBaker {
       floatArrayOf(0f, 0.52f, 0.80f, 1f),
       Shader.TileMode.CLAMP,
     )
+  private val unitDarkUnderRimShader =
+    RadialGradient(
+      0f,
+      0f,
+      1f,
+      intArrayOf(
+        Color.argb(0, 2, 4, 10),
+        Color.argb(24, 2, 4, 10),
+        Color.argb(148, 2, 4, 10),
+        Color.argb(114, 2, 4, 10),
+        Color.argb(0, 2, 4, 10),
+      ),
+      floatArrayOf(0f, 0.54f, 0.78f, 0.90f, 1f),
+      Shader.TileMode.CLAMP,
+    )
   private val unitCloudPuffShaderCache = HashMap<Int, RadialGradient>(32)
+
+  /** Monotonic elapsed seconds driven by [SystemClock.elapsedRealtimeNanos] for calm lockstep VFX. */
+  fun currentBakerMonotonicTimeSec(): Float =
+    ((SystemClock.elapsedRealtimeNanos() - bakerStartElapsedNanos).coerceAtLeast(0L)) * 1e-9f
+
+  /**
+   * Zero-allocation pure helper computing the 3-stage radial Rift profile + dark contrast under-rim:
+   * `outWeights[0]` = tight inner vortex (`0.0r .. 0.40r`),
+   * `outWeights[1]` = smooth mid-band swirl (`0.40r .. 0.84r`),
+   * `outWeights[2]` = soft outer falloff rim (`0.84r .. 1.12r`),
+   * `outWeights[3]` = dark `#02040A` contrast under-rim (`0.78r .. 1.20r`).
+   */
+  fun computeRiftRadialLayerWeights(normRadius: Float, outWeights: FloatArray) {
+    if (outWeights.size < 4) return
+    if (!normRadius.isFinite() || normRadius < 0f) {
+      outWeights[0] = 0f
+      outWeights[1] = 0f
+      outWeights[2] = 0f
+      outWeights[3] = 0f
+      return
+    }
+    fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+      val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+      return t * t * (3f - 2f * t)
+    }
+    val innerVortex = 1f - smoothStep(0.26f, 0.44f, normRadius)
+    val midSwirl = smoothStep(0.34f, 0.48f, normRadius) * (1f - smoothStep(0.76f, 0.90f, normRadius))
+    val outerFalloff = smoothStep(0.74f, 0.88f, normRadius) * (1f - smoothStep(0.96f, 1.14f, normRadius))
+    val darkUnderRim = smoothStep(0.78f, 0.92f, normRadius) * (1f - smoothStep(1.02f, 1.20f, normRadius)) * 0.52f
+    outWeights[0] = innerVortex.coerceIn(0f, 1f)
+    outWeights[1] = midSwirl.coerceIn(0f, 1f)
+    outWeights[2] = outerFalloff.coerceIn(0f, 1f)
+    outWeights[3] = darkUnderRim.coerceIn(0f, 1f)
+  }
 
   private fun getUnitCloudPuffShader(rgbColor: Int): RadialGradient {
     val key = rgbColor and 0x00FFFFFF
@@ -8070,22 +8134,23 @@ object RiftSpriteBaker {
       if (pulsePhaseOverride != null) {
         pulsePhaseOverride * 3.2f
       } else {
-        (SystemClock.elapsedRealtimeNanos() - bakerStartElapsedNanos) * 1e-9f
+        currentBakerMonotonicTimeSec()
       }
     val turbClamped = turbulence.coerceIn(0.20f, 2.2f)
     val glowClamped = glowIntensity.coerceIn(0.25f, 2.4f)
     val borderClamped = borderWeight.coerceIn(0.45f, 2.2f)
     val inwardSign = if (inwardSpiral) -1f else 1f
+    val isLowGfx = lowGraphicsMode
 
     // True-centered Rift core with at most zero-mean organic breathing drift strictly <= 0.025f * r
     val spatialSeed = seedOffset + cx * 0.0029f + cy * 0.0023f
-    val driftX = sin(monoSec * 1.1f + spatialSeed) * (0.017f * r)
-    val driftY = cos(monoSec * 0.85f + spatialSeed) * (0.017f * r)
+    val driftX = sin(monoSec * 0.85f + spatialSeed) * (0.015f * r)
+    val driftY = cos(monoSec * 0.72f + spatialSeed) * (0.015f * r)
     val trueCx = cx + driftX
     val trueCy = cy + driftY
 
     var drewAgsl = false
-    if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
+    if (!isLowGfx && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && volumetricRiftShaderPool.isNotEmpty()) {
       val slotIdx = (volumetricRiftShaderCursor++ and 0x7FFFFFFF) % volumetricRiftShaderPool.size
       val rt = volumetricRiftShaderPool[slotIdx] as? RuntimeShader
       if (rt != null) {
@@ -8102,7 +8167,7 @@ object RiftSpriteBaker {
         rt.setFloatUniform("uBrightRGB", Color.red(brightColor) / 255f, Color.green(brightColor) / 255f, Color.blue(brightColor) / 255f)
         rt.setFloatUniform("uCoreRGB", Color.red(coreColor) / 255f, Color.green(coreColor) / 255f, Color.blue(coreColor) / 255f)
         volumetricRiftShaderPaint.shader = rt
-        val boundR = r * 1.24f
+        val boundR = r * 1.25f
         canvas.drawRect(trueCx - boundR, trueCy - boundR, trueCx + boundR, trueCy + boundR, volumetricRiftShaderPaint)
         volumetricRiftShaderPaint.shader = null
         drewAgsl = true
@@ -8124,41 +8189,44 @@ object RiftSpriteBaker {
         coreColor = coreColor,
         inwardSign = inwardSign,
         glowClamped = glowClamped,
+        lowGraphics = isLowGfx,
       )
     } else {
-      // Subtle foreground volumetric cloud wisps reinforcing 3D depth over the hardware shader
+      // Subtle mid-band swirl wisps reinforcing 3-stage depth without washing out ships or projectiles
       drawFeatheredStormRingClouds(
         canvas = canvas,
         cx = trueCx,
         cy = trueCy,
-        ringRadius = r * 0.72f,
-        puffBaseRadius = r * 0.34f,
-        puffCount = 7,
-        timeSec = monoSec,
-        spinRad = spinAngle * 0.42f * inwardSign,
+        ringRadius = r * 0.64f,
+        puffBaseRadius = r * 0.30f,
+        puffCount = 6,
+        timeSec = monoSec * 0.85f,
+        spinRad = spinAngle * 0.38f * inwardSign,
         colorA = midColor,
         colorB = brightColor,
-        alphaScale = (0.28f * fadeAlpha * glowClamped.coerceAtMost(1.5f)).coerceIn(0.04f, 0.46f),
+        alphaScale = (0.22f * fadeAlpha * glowClamped.coerceAtMost(1.4f)).coerceIn(0.04f, 0.36f),
       )
     }
 
-    // Organic midpoint-displaced fractal branching electric lightning arcs around 0.68r .. 1.06r
-    drawFractalPerimeterLightningArcs(
-      canvas = canvas,
-      cx = trueCx,
-      cy = trueCy,
-      radius = r,
-      timeSec = monoSec,
-      spinRad = spinAngle * 0.35f,
-      arcCount = boltCount.coerceIn(5, 8),
-      deepColor = deepColor,
-      midColor = midColor,
-      brightColor = brightColor,
-      coreColor = coreColor,
-      fadeAlpha = fadeAlpha,
-      strokeWeight = borderClamped,
-      seedOffset = spatialSeed,
-    )
+    // Calm, seizure-safe coronal tendrils around the outer swirl rim (omitted cleanly in Low Graphics)
+    if (!isLowGfx) {
+      drawFractalPerimeterLightningArcs(
+        canvas = canvas,
+        cx = trueCx,
+        cy = trueCy,
+        radius = r,
+        timeSec = monoSec,
+        spinRad = spinAngle * 0.32f,
+        arcCount = boltCount.coerceIn(4, 7),
+        deepColor = deepColor,
+        midColor = midColor,
+        brightColor = brightColor,
+        coreColor = coreColor,
+        fadeAlpha = fadeAlpha,
+        strokeWeight = borderClamped,
+        seedOffset = spatialSeed,
+      )
+    }
   }
 
   /**
@@ -8416,75 +8484,86 @@ object RiftSpriteBaker {
     coreColor: Int,
     inwardSign: Float,
     glowClamped: Float,
+    lowGraphics: Boolean = false,
   ) {
     val fill = sharedRiftFillPaint
     val twoPi = PI.toFloat() * 2f
 
-    // 1. Outer diffused nebula mist (0.52r .. 1.08r)
+    // 0. Dark #02040A contrast under-rim (0.78r .. 1.18r) so Rifts & nearby ships stay sharp over nebulae
+    val underRimR = (r * 1.16f).coerceAtLeast(2f)
+    sharedCloudMatrix.reset()
+    sharedCloudMatrix.setScale(underRimR, underRimR)
+    sharedCloudMatrix.postTranslate(cx, cy)
+    unitDarkUnderRimShader.setLocalMatrix(sharedCloudMatrix)
+    fill.shader = unitDarkUnderRimShader
+    fill.alpha = (210f * fadeAlpha).roundToInt().coerceIn(0, 235)
+    canvas.drawRect(cx - underRimR, cy - underRimR, cx + underRimR, cy + underRimR, fill)
+
+    // 1. Stage 3 — Soft outer falloff rim (0.78r .. 1.10r)
     drawFeatheredStormRingClouds(
       canvas = canvas,
       cx = cx,
       cy = cy,
-      ringRadius = r * 0.76f,
-      puffBaseRadius = r * 0.44f,
-      puffCount = 10,
-      timeSec = timeSec,
-      spinRad = spinAngle * 0.28f * inwardSign,
+      ringRadius = r * 0.84f,
+      puffBaseRadius = r * 0.34f,
+      puffCount = if (lowGraphics) 6 else 10,
+      timeSec = timeSec * 0.82f,
+      spinRad = spinAngle * 0.24f * inwardSign,
       colorA = deepColor,
       colorB = midColor,
-      alphaScale = (0.56f * fadeAlpha * glowClamped.coerceAtMost(1.5f)).coerceIn(0.08f, 0.86f),
+      alphaScale = (0.44f * fadeAlpha * glowClamped.coerceAtMost(1.4f)).coerceIn(0.06f, 0.68f),
     )
 
-    // 2. Centered #000000 -> #02040A abyssal void throat backdrop (soft feathered gradient, NEVER a hard circle)
-    val voidOuterR = (r * 0.64f).coerceAtLeast(2f)
+    // 2. Centered #000000 -> #02040A abyssal void throat backdrop separating core from swirl band
+    val voidOuterR = (r * 0.56f).coerceAtLeast(2f)
     sharedCloudMatrix.reset()
     sharedCloudMatrix.setScale(voidOuterR, voidOuterR)
     sharedCloudMatrix.postTranslate(cx, cy)
     unitAbyssalVoidShader.setLocalMatrix(sharedCloudMatrix)
     fill.shader = unitAbyssalVoidShader
-    fill.alpha = (252f * fadeAlpha).roundToInt().coerceIn(0, 255)
+    fill.alpha = (244f * fadeAlpha).roundToInt().coerceIn(0, 255)
     canvas.drawRect(cx - voidOuterR, cy - voidOuterR, cx + voidOuterR, cy + voidOuterR, fill)
 
-    // 3. Mid billowing storm-cloud bank (0.44r .. 0.98r) with time-shifting palette highlights
+    // 3. Stage 2 — Smooth mid-band swirl (0.42r .. 0.84r) with calm time-shifting palette
     drawFeatheredStormRingClouds(
       canvas = canvas,
       cx = cx,
       cy = cy,
-      ringRadius = r * 0.66f,
-      puffBaseRadius = r * 0.36f,
-      puffCount = 11,
-      timeSec = timeSec * 1.18f + 1.4f,
-      spinRad = -spinAngle * 0.44f * inwardSign,
+      ringRadius = r * 0.62f,
+      puffBaseRadius = r * 0.30f,
+      puffCount = if (lowGraphics) 6 else 10,
+      timeSec = timeSec * 0.94f + 1.2f,
+      spinRad = -spinAngle * 0.40f * inwardSign,
       colorA = midColor,
       colorB = brightColor,
-      alphaScale = (0.68f * fadeAlpha).coerceIn(0.08f, 0.92f),
+      alphaScale = (0.62f * fadeAlpha).coerceIn(0.08f, 0.84f),
     )
 
-    // 4. Inner luminous cloud wisps hugging the 0.30r .. 0.62r abyssal throat edge
-    val innerCount = 8
+    // 4. Stage 1b — Luminous inner vortex collar hugging 0.34r .. 0.48r
+    val innerCount = if (lowGraphics) 4 else 7
     for (i in 0 until innerCount) {
-      val colorWave = 0.5f + 0.5f * sin(timeSec * 1.65f + i * 1.37f)
-      val chosenCol = if (colorWave > 0.62f) coreColor else brightColor
+      val colorWave = 0.5f + 0.5f * sin(timeSec * 0.95f + i * 1.37f)
+      val chosenCol = if (colorWave > 0.64f) coreColor else brightColor
       val puffShader = getUnitCloudPuffShader(chosenCol)
-      val ang = spinAngle * 0.62f * inwardSign + i * (twoPi / innerCount.toFloat()) + 0.14f * sin(timeSec * 1.2f + i * 2.1f)
-      val dist = r * (0.46f + 0.08f * sin(timeSec * 1.5f + i * 1.9f))
+      val ang = spinAngle * 0.56f * inwardSign + i * (twoPi / innerCount.toFloat()) + 0.10f * sin(timeSec * 0.85f + i * 2.1f)
+      val dist = r * (0.42f + 0.05f * sin(timeSec * 0.92f + i * 1.9f))
       val px = cx + cos(ang) * dist
       val py = cy + sin(ang) * dist
-      val rx = (r * (0.24f + 0.05f * colorWave)).coerceAtLeast(1.5f)
-      val ry = (rx * 0.68f).coerceAtLeast(1.2f)
+      val rx = (r * (0.21f + 0.04f * colorWave)).coerceAtLeast(1.5f)
+      val ry = (rx * 0.62f).coerceAtLeast(1.2f)
       sharedCloudMatrix.reset()
       sharedCloudMatrix.setScale(rx, ry)
       sharedCloudMatrix.postRotate((ang * 180f / PI.toFloat()) + 90f)
       sharedCloudMatrix.postTranslate(px, py)
       puffShader.setLocalMatrix(sharedCloudMatrix)
       fill.shader = puffShader
-      fill.alpha = ((92f + 68f * colorWave) * fadeAlpha * glowClamped.coerceAtMost(1.4f)).roundToInt().coerceIn(0, 230)
+      fill.alpha = ((86f + 56f * colorWave) * fadeAlpha * glowClamped.coerceAtMost(1.35f)).roundToInt().coerceIn(0, 210)
       val bound = max(rx, ry) * 1.05f
       canvas.drawRect(px - bound, py - bound, px + bound, py + bound, fill)
     }
 
-    // 5. Re-deepen true center abyssal void throat (0.0r .. 0.42r) so storm clouds frame a pitch-dark centered core
-    val innerThroatR = (r * 0.42f).coerceAtLeast(1.5f)
+    // 5. Stage 1a — Tight inner abyssal void vortex (0.0r .. 0.40r) anchored cleanly at center
+    val innerThroatR = (r * 0.40f).coerceAtLeast(1.5f)
     sharedCloudMatrix.reset()
     sharedCloudMatrix.setScale(innerThroatR, innerThroatR)
     sharedCloudMatrix.postTranslate(cx, cy)
@@ -8588,12 +8667,12 @@ object RiftSpriteBaker {
 
     for (bIdx in 0 until count) {
       val arcSeed = seedOffset + bIdx * 2.39996f
-      val flickerA = 0.5f + 0.5f * sin(timeSec * 4.7f + bIdx * 1.93f + seedOffset)
-      val flickerB = 0.5f + 0.5f * cos(timeSec * 7.3f - bIdx * 2.41f)
-      val env = (0.32f + 0.68f * flickerA * (0.55f + 0.45f * flickerB)).coerceIn(0f, 1f)
-      if (env < 0.16f) continue
+      // Calm, seizure-safe continuous envelope (no hard cutoff popping or rapid strobing)
+      val waveA = 0.5f + 0.5f * sin(timeSec * 1.35f + bIdx * 1.93f + seedOffset)
+      val waveB = 0.5f + 0.5f * cos(timeSec * 1.85f - bIdx * 2.41f)
+      val env = (0.42f + 0.46f * waveA * (0.62f + 0.38f * waveB)).coerceIn(0.34f, 0.90f)
 
-      val palettePos = 0.5f + 0.5f * sin(timeSec * 1.55f + bIdx * 1.18f + seedOffset)
+      val palettePos = 0.5f + 0.5f * sin(timeSec * 0.95f + bIdx * 1.18f + seedOffset)
       val boltAlpha = (fadeAlpha * env).coerceIn(0f, 1f)
       val glowCol =
         samplePalette4(
@@ -8601,8 +8680,8 @@ object RiftSpriteBaker {
           midCol = midColor,
           brightCol = brightColor,
           coreCol = coreColor,
-          posRaw = (0.28f + 0.52f * palettePos).coerceIn(0.15f, 0.85f),
-          alphaInt = (124f * boltAlpha).roundToInt().coerceIn(0, 215),
+          posRaw = (0.28f + 0.50f * palettePos).coerceIn(0.15f, 0.85f),
+          alphaInt = (104f * boltAlpha).roundToInt().coerceIn(0, 165),
         )
       val innerCol =
         samplePalette4(
@@ -8610,38 +8689,38 @@ object RiftSpriteBaker {
           midCol = midColor,
           brightCol = brightColor,
           coreCol = coreColor,
-          posRaw = (0.72f + 0.28f * palettePos).coerceIn(0.65f, 1.0f),
-          alphaInt = (246f * boltAlpha).roundToInt().coerceIn(0, 255),
+          posRaw = (0.72f + 0.26f * palettePos).coerceIn(0.65f, 1.0f),
+          alphaInt = (196f * boltAlpha).roundToInt().coerceIn(0, 212),
         )
 
       val startAng =
         spinRad +
           bIdx * (twoPi / count.toFloat()) +
-          0.22f * sin(timeSec * 0.85f + arcSeed)
-      val arcSpan = (if (bIdx % 2 == 0) 1f else -1f) * (0.48f + 0.24f * sin(arcSeed * 1.7f + timeSec * 0.6f))
-      val startR = radius * (0.94f + 0.10f * sin(timeSec * 1.9f + arcSeed))
-      val endR = radius * (0.72f + 0.14f * cos(timeSec * 1.6f - arcSeed))
+          0.18f * sin(timeSec * 0.65f + arcSeed)
+      val arcSpan = (if (bIdx % 2 == 0) 1f else -1f) * (0.46f + 0.20f * sin(arcSeed * 1.7f + timeSec * 0.52f))
+      val startR = radius * (0.93f + 0.08f * sin(timeSec * 1.15f + arcSeed))
+      val endR = radius * (0.74f + 0.11f * cos(timeSec * 1.05f - arcSeed))
 
-      // Build 9-vertex (8-segment) midpoint-displaced curved lightning trunk within 0.68r .. 1.06r
+      // Build 9-vertex (8-segment) smoothly undulated curved arc within 0.68r .. 1.05r
       ptsX[0] = cx + cos(startAng) * startR
       ptsY[0] = cy + sin(startAng) * startR
       ptsX[8] = cx + cos(startAng + arcSpan) * endR
       ptsY[8] = cy + sin(startAng + arcSpan) * endR
 
       val midAng = startAng + arcSpan * 0.5f
-      val midR = (startR + endR) * 0.5f + radius * 0.065f * sin(timeSec * 5.4f + arcSeed * 2.1f)
-      ptsX[4] = cx + cos(midAng) * midR.coerceIn(radius * 0.68f, radius * 1.06f)
-      ptsY[4] = cy + sin(midAng) * midR.coerceIn(radius * 0.68f, radius * 1.06f)
+      val midR = (startR + endR) * 0.5f + radius * 0.052f * sin(timeSec * 1.65f + arcSeed * 2.1f)
+      ptsX[4] = cx + cos(midAng) * midR.coerceIn(radius * 0.68f, radius * 1.05f)
+      ptsY[4] = cy + sin(midAng) * midR.coerceIn(radius * 0.68f, radius * 1.05f)
 
       // Level-2 midpoints (indices 2 and 6)
-      displaceMidpoint(ptsX, ptsY, 0, 4, 2, radius * 0.058f, timeSec * 8.2f + arcSeed * 3.1f)
-      displaceMidpoint(ptsX, ptsY, 4, 8, 6, radius * 0.058f, timeSec * 8.9f - arcSeed * 2.7f)
+      displaceMidpoint(ptsX, ptsY, 0, 4, 2, radius * 0.048f, timeSec * 1.85f + arcSeed * 3.1f)
+      displaceMidpoint(ptsX, ptsY, 4, 8, 6, radius * 0.048f, timeSec * 1.95f - arcSeed * 2.7f)
 
       // Level-3 midpoints (indices 1, 3, 5, 7)
-      displaceMidpoint(ptsX, ptsY, 0, 2, 1, radius * 0.030f, timeSec * 11.4f + arcSeed * 1.9f)
-      displaceMidpoint(ptsX, ptsY, 2, 4, 3, radius * 0.030f, timeSec * 12.1f - arcSeed * 4.3f)
-      displaceMidpoint(ptsX, ptsY, 4, 6, 5, radius * 0.030f, timeSec * 10.7f + arcSeed * 5.1f)
-      displaceMidpoint(ptsX, ptsY, 6, 8, 7, radius * 0.030f, timeSec * 11.8f - arcSeed * 3.6f)
+      displaceMidpoint(ptsX, ptsY, 0, 2, 1, radius * 0.024f, timeSec * 2.10f + arcSeed * 1.9f)
+      displaceMidpoint(ptsX, ptsY, 2, 4, 3, radius * 0.024f, timeSec * 2.20f - arcSeed * 4.3f)
+      displaceMidpoint(ptsX, ptsY, 4, 6, 5, radius * 0.024f, timeSec * 2.05f + arcSeed * 5.1f)
+      displaceMidpoint(ptsX, ptsY, 6, 8, 7, radius * 0.024f, timeSec * 2.15f - arcSeed * 3.6f)
 
       trunkPath.reset()
       trunkPath.moveTo(ptsX[0], ptsY[0])
@@ -8665,15 +8744,15 @@ object RiftSpriteBaker {
         val dirY = ptsY[(anchorIdx + 1).coerceAtMost(8)] - ptsY[(anchorIdx - 1).coerceAtLeast(0)]
         val baseForkAng =
           atan2(dirY, dirX) +
-            (if ((bIdx + fIdx) % 2 == 0) 1f else -1f) * (0.46f + 0.16f * sin(timeSec * 6.1f + fIdx * 2.3f + arcSeed))
-        val forkLen = radius * (0.16f + 0.08f * ((fIdx + 1) % 2))
-        val kx = ax + cos(baseForkAng + 0.18f * sin(timeSec * 9.5f + fIdx + arcSeed)) * (forkLen * 0.54f)
-        val ky = ay + sin(baseForkAng + 0.18f * sin(timeSec * 9.5f + fIdx + arcSeed)) * (forkLen * 0.54f)
-        var tx = ax + cos(baseForkAng - 0.12f * cos(timeSec * 8.3f - fIdx)) * forkLen
-        var ty = ay + sin(baseForkAng - 0.12f * cos(timeSec * 8.3f - fIdx)) * forkLen
-        // Clamp fork tip inside 0.64r .. 1.08r so forks never stab into a central core ball
+            (if ((bIdx + fIdx) % 2 == 0) 1f else -1f) * (0.44f + 0.14f * sin(timeSec * 1.45f + fIdx * 2.3f + arcSeed))
+        val forkLen = radius * (0.15f + 0.07f * ((fIdx + 1) % 2))
+        val kx = ax + cos(baseForkAng + 0.14f * sin(timeSec * 1.90f + fIdx + arcSeed)) * (forkLen * 0.54f)
+        val ky = ay + sin(baseForkAng + 0.14f * sin(timeSec * 1.90f + fIdx + arcSeed)) * (forkLen * 0.54f)
+        var tx = ax + cos(baseForkAng - 0.10f * cos(timeSec * 1.75f - fIdx)) * forkLen
+        var ty = ay + sin(baseForkAng - 0.10f * cos(timeSec * 1.75f - fIdx)) * forkLen
+        // Clamp fork tip inside 0.64r .. 1.06r so forks never stab into a central core ball
         val tipDist = hypot(tx - cx, ty - cy).coerceAtLeast(0.001f)
-        val clampedTipDist = tipDist.coerceIn(radius * 0.64f, radius * 1.08f)
+        val clampedTipDist = tipDist.coerceIn(radius * 0.64f, radius * 1.06f)
         tx = cx + ((tx - cx) / tipDist) * clampedTipDist
         ty = cy + ((ty - cy) / tipDist) * clampedTipDist
 
@@ -9022,11 +9101,12 @@ object RiftSpriteBaker {
       if (pulsePhase != 0.5f) {
         pulsePhase * 3.4f
       } else {
-        (SystemClock.elapsedRealtimeNanos() - bakerStartElapsedNanos) * 1e-9f
+        currentBakerMonotonicTimeSec()
       }
     val seed = 8.4f + cx * 0.0027f + cy * 0.0021f
-    val trueCx = cx + sin(monoSec * 1.1f + seed) * (0.017f * r)
-    val trueCy = cy + cos(monoSec * 0.85f + seed) * (0.017f * r)
+    val trueCx = cx + sin(monoSec * 0.85f + seed) * (0.015f * r)
+    val trueCy = cy + cos(monoSec * 0.72f + seed) * (0.015f * r)
+    val isLowGfx = lowGraphicsMode
 
     val mintCyan = Color.rgb(0, 245, 212)   // #00F5D4
     val skyBlue = Color.rgb(56, 189, 248)   // #38BDF8
@@ -9048,29 +9128,29 @@ object RiftSpriteBaker {
       coreColor = paleCore,
       inwardSpiral = true,
       pulsePhaseOverride = if (pulsePhase != 0.5f) pulsePhase else null,
-      turbulence = 1.28f,
-      glowIntensity = 1.24f,
-      borderWeight = 1.12f,
+      turbulence = 1.24f,
+      glowIntensity = 1.20f,
+      borderWeight = 1.08f,
       boltCount = 5,
       seedOffset = 8.4f,
     )
 
-    // Counter-swirling #00F5D4 & #38BDF8 feathered volumetric storm-cloud shelves around the centered throat
+    // Counter-swirling #00F5D4 & #38BDF8 feathered mid-band clouds around the centered throat
     drawFeatheredStormRingClouds(
       canvas = canvas,
       cx = trueCx,
       cy = trueCy,
-      ringRadius = r * 0.68f,
-      puffBaseRadius = r * 0.36f,
-      puffCount = 10,
-      timeSec = monoSec * 1.15f,
-      spinRad = -spinAngle * 0.46f,
+      ringRadius = r * 0.64f,
+      puffBaseRadius = r * 0.32f,
+      puffCount = if (isLowGfx) 6 else 9,
+      timeSec = monoSec * 0.92f,
+      spinRad = -spinAngle * 0.42f,
       colorA = mintCyan,
       colorB = skyBlue,
-      alphaScale = (0.58f * fadeAlpha).coerceIn(0.08f, 0.88f),
+      alphaScale = (0.50f * fadeAlpha).coerceIn(0.08f, 0.78f),
     )
 
-    // Re-anchor deep centered #000000 -> #02040A abyssal throat so counter-clouds never wash out the core
+    // Re-anchor tight inner #000000 -> #02040A abyssal throat so counter-clouds never wash out the core
     val innerVoidR = (r * 0.39f).coerceAtLeast(1.5f)
     val fill = sharedRiftFillPaint
     sharedCloudMatrix.reset()
@@ -9083,23 +9163,25 @@ object RiftSpriteBaker {
     fill.shader = null
     fill.alpha = 255
 
-    // Secondary cyan -> sky -> lavender fractal branching lightning arcs interwoven around 0.68r .. 1.06r
-    drawFractalPerimeterLightningArcs(
-      canvas = canvas,
-      cx = trueCx,
-      cy = trueCy,
-      radius = r * 1.01f,
-      timeSec = monoSec * 1.08f + 1.7f,
-      spinRad = -spinAngle * 0.42f,
-      arcCount = 5,
-      deepColor = Color.rgb(15, 118, 110),
-      midColor = skyBlue,
-      brightColor = mintCyan,
-      coreColor = Color.rgb(240, 249, 255),
-      fadeAlpha = fadeAlpha,
-      strokeWeight = 1.08f,
-      seedOffset = 13.7f,
-    )
+    // Secondary calm cyan -> sky -> lavender coronal tendrils (skipped cleanly in Low Graphics)
+    if (!isLowGfx) {
+      drawFractalPerimeterLightningArcs(
+        canvas = canvas,
+        cx = trueCx,
+        cy = trueCy,
+        radius = r * 1.01f,
+        timeSec = monoSec * 0.95f + 1.7f,
+        spinRad = -spinAngle * 0.38f,
+        arcCount = 4,
+        deepColor = Color.rgb(15, 118, 110),
+        midColor = skyBlue,
+        brightColor = mintCyan,
+        coreColor = Color.rgb(240, 249, 255),
+        fadeAlpha = fadeAlpha,
+        strokeWeight = 1.04f,
+        seedOffset = 13.7f,
+      )
+    }
   }
 
   fun drawAnimatedCodexRiftPreview(

@@ -228,6 +228,57 @@ class RiftArenaView(
         }
       return if (tRaw.isFinite()) tRaw.coerceIn(0f, TARGET_ASSIST_MAX_INTERCEPT_SEC) else 0f
     }
+
+    /**
+     * Zero-allocation pure helper computing calm, seizure-safe 3-beat explosion metrics:
+     * - `outMetrics[0]`: Beat 1 centered core bloom alpha `[0f .. 0.58f]` (peaks briefly in `p < 0.34f`, zero whiteout)
+     * - `outMetrics[1]`: Beat 1 centered core bloom radius in px (strictly capped `<= 96f`)
+     * - `outMetrics[2]`: Beat 2 single expanding shockwave Hermite alpha `[0f .. 1f]` (monotonically tapering)
+     * - `outMetrics[3]`: Beat 2 shockwave stroke width in px (`6.4f -> 1.2f` smooth taper)
+     */
+    internal fun computeExplosionBeatMetrics(
+      progress: Float,
+      maxRadius: Float,
+      outMetrics: FloatArray,
+    ) {
+      if (outMetrics.size < 4) return
+      val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+      val safeMaxR = if (maxRadius.isFinite()) maxRadius.coerceAtLeast(8f) else 8f
+      val inv = (1f - p).coerceIn(0f, 1f)
+      val hermiteFade = inv * inv * (3f - 2f * inv)
+
+      val coreWindow = 0.34f
+      val coreAlphaNorm =
+        if (p < coreWindow) {
+          val u = (p / coreWindow).coerceIn(0f, 1f)
+          (sin(u * PI.toFloat()) * (1f - u * 0.45f) * 0.58f).coerceIn(0f, 0.58f)
+        } else {
+          0f
+        }
+      val coreCapR = min(safeMaxR * 0.42f, 96f).coerceAtLeast(6f)
+      val coreExpand = (p / coreWindow).coerceIn(0f, 1f)
+      val coreRadiusPx = coreCapR * (0.42f + 0.58f * coreExpand)
+
+      outMetrics[0] = coreAlphaNorm
+      outMetrics[1] = coreRadiusPx
+      outMetrics[2] = hermiteFade
+      outMetrics[3] = 5.2f * inv + 1.2f
+    }
+
+    /**
+     * Computes a smooth wrapped `[0f, 1f)` outward space-time ripple phase from a monotonic clock.
+     */
+    internal fun computeSpaceTimeRippleProgress(
+      monotonicTimeSec: Float,
+      cyclePeriodSec: Float,
+      phaseOffset: Float = 0f,
+    ): Float {
+      if (!monotonicTimeSec.isFinite() || !cyclePeriodSec.isFinite() || cyclePeriodSec <= 0.05f) {
+        return 0f
+      }
+      val raw = ((monotonicTimeSec / cyclePeriodSec) + phaseOffset) % 1f
+      return if (raw < 0f) raw + 1f else raw
+    }
   }
 
   init {
@@ -1114,12 +1165,24 @@ class RiftArenaView(
       strokeWidth = 3.6f
     }
 
-  private val particlePaint = Paint().apply { style = Paint.Style.FILL }
+  private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+  private val particleTrailPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+    }
+  private val explosionCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+  private val explosionRimUnderPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = 7.2f
+    }
   private val shockwavePaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
       strokeWidth = 5.0f
     }
+  private val explosionBeatScratch = FloatArray(4)
 
   // Spatial Anomaly Rendering Paints (Pre-allocated, Zero GC)
   private val anomalyFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -2275,6 +2338,23 @@ class RiftArenaView(
 
             AnomalyType.PHASE_RIFT_A, AnomalyType.PHASE_RIFT_B -> {
               val isNodeA = anom.type == AnomalyType.PHASE_RIFT_A
+              val phaseR = r * 0.85f
+              val phaseRippleP =
+                computeSpaceTimeRippleProgress(
+                  monotonicTimeSec = RiftSpriteBaker.currentBakerMonotonicTimeSec(),
+                  cyclePeriodSec = 2.6f,
+                  phaseOffset = if (isNodeA) 0f else 0.5f,
+                )
+              drawAnchorSpacetimeRipple(
+                canvas = canvas,
+                cx = anom.x,
+                cy = anom.y,
+                baseRadius = phaseR * 0.76f,
+                progress = phaseRippleP,
+                primaryColor = Color.rgb(6, 182, 212),
+                secondaryColor = Color.rgb(0, 245, 212),
+                alphaScale = 0.42f * fadeAlpha,
+              )
               RiftPlayfieldEntityRenderer.drawScaledPlayfieldRift(
                 canvas = canvas,
                 anom = anom,
@@ -2285,7 +2365,7 @@ class RiftArenaView(
                 canvas = canvas,
                 text = "PHASE RIFT ${if (isNodeA) "A" else "B"} • ${anom.life.toInt()}s",
                 worldX = anom.x,
-                worldY = anom.y - r * 0.85f - 18f,
+                worldY = anom.y - phaseR - 18f,
                 fillColor = Color.parseColor("#2DD4BF"),
                 worldScale = worldScale,
                 sizeMultiplier = 1.15f,
@@ -3429,14 +3509,28 @@ class RiftArenaView(
         )
       }
 
-      // 10c-5. 5.0-Second Hexagonal Cyan-Blue Emergence Shield Dome & 360->0 Countdown Ring
+      // 10c-5. 5.0-Second Hexagonal Cyan-Blue Emergence Shield Dome, Drop-In Ripple & 360->0 Countdown Ring
       if (s.phaseShieldTimer > 0f && s.respawnTimer <= 0f) {
         val maxSec = RiftCalibrationState.exitPhaseShieldSec.coerceAtLeast(1f)
+        val domeR = (49f * shipVisualScale).coerceAtLeast(32f)
+        val shieldAgeSec = (maxSec - s.phaseShieldTimer).coerceAtLeast(0f)
+        if (shieldAgeSec < 0.78f && s.warpInAnimTimer <= 0f) {
+          drawAnchorSpacetimeRipple(
+            canvas = canvas,
+            cx = s.x,
+            cy = s.y,
+            baseRadius = domeR * 0.92f,
+            progress = (shieldAgeSec / 0.78f).coerceIn(0f, 1f),
+            primaryColor = Color.rgb(14, 165, 233),
+            secondaryColor = Color.rgb(0, 245, 212),
+            alphaScale = 0.64f,
+          )
+        }
         RiftPlayfieldEntityRenderer.drawEmergenceHexShield(
           canvas = canvas,
           cx = s.x,
           cy = s.y,
-          domeR = (49f * shipVisualScale).coerceAtLeast(32f),
+          domeR = domeR,
           frac = (s.phaseShieldTimer / maxSec).coerceIn(0f, 1f),
           phaseShieldTimer = s.phaseShieldTimer,
           tSec = tSec,
@@ -3829,20 +3923,87 @@ class RiftArenaView(
       )
     }
 
+    val isLowGfxVfx = RiftSpriteBaker.lowGraphicsMode
+
+    // Beat 1 & Beat 2 — Calm 3-Beat Explosions: brief centered core bloom + one smooth tapered shockwave ring
+    for (sw in engine.shockwaves) {
+      val scaledMaxR = sw.maxR.coerceAtLeast(8f) * RiftCalibrationState.projectileScale
+      if (
+        sw.x + scaledMaxR < viewLeft - 48f ||
+          sw.x - scaledMaxR > viewRight + 48f ||
+          sw.y + scaledMaxR < viewTop - 48f ||
+          sw.y - scaledMaxR > viewBottom + 48f
+      ) {
+        continue
+      }
+      val p = (sw.r / sw.maxR.coerceAtLeast(1f)).coerceIn(0f, 1f)
+      val scaledR = (sw.r * RiftCalibrationState.projectileScale).coerceAtLeast(2f)
+      computeExplosionBeatMetrics(p, scaledMaxR, explosionBeatScratch)
+      val coreAlphaNorm = explosionBeatScratch[0]
+      val coreRadiusPx = explosionBeatScratch[1]
+      val swAlphaNorm = explosionBeatScratch[2]
+      val swStrokePx = explosionBeatScratch[3]
+
+      // Beat 1: Brief centered core bloom (strictly capped radius & alpha; zero full-screen whiteout)
+      if (coreAlphaNorm > 0.01f) {
+        explosionCorePaint.color = sw.color
+        explosionCorePaint.alpha = (coreAlphaNorm * 235f).roundToInt().coerceIn(0, 140)
+        canvas.drawCircle(sw.x, sw.y, coreRadiusPx, explosionCorePaint)
+        if (!isLowGfxVfx) {
+          explosionCorePaint.color = Color.rgb(255, 247, 237)
+          explosionCorePaint.alpha = (coreAlphaNorm * 165f).roundToInt().coerceIn(0, 102)
+          canvas.drawCircle(sw.x, sw.y, coreRadiusPx * 0.46f, explosionCorePaint)
+        }
+      }
+
+      // Beat 2: One expanding radial shockwave ring with dark contrast under-rim and Hermite alpha taper
+      if (swAlphaNorm > 0.01f) {
+        if (!isLowGfxVfx) {
+          explosionRimUnderPaint.color = Color.rgb(2, 4, 10)
+          explosionRimUnderPaint.alpha = (swAlphaNorm * 108f).roundToInt().coerceIn(0, 112)
+          explosionRimUnderPaint.strokeWidth = swStrokePx + 2.8f
+          canvas.drawCircle(sw.x, sw.y, scaledR, explosionRimUnderPaint)
+        }
+        shockwavePaint.color = sw.color
+        shockwavePaint.alpha = (swAlphaNorm * 218f).roundToInt().coerceIn(0, 218)
+        shockwavePaint.strokeWidth = swStrokePx
+        canvas.drawCircle(sw.x, sw.y, scaledR, shockwavePaint)
+        if (!isLowGfxVfx && p < 0.68f) {
+          val innerFade = swAlphaNorm * (1f - p / 0.68f)
+          shockwavePaint.color = Color.rgb(224, 242, 254)
+          shockwavePaint.alpha = (innerFade * 136f).roundToInt().coerceIn(0, 136)
+          shockwavePaint.strokeWidth = (swStrokePx * 0.36f).coerceAtLeast(0.9f)
+          canvas.drawCircle(sw.x, sw.y, (scaledR - swStrokePx * 0.45f).coerceAtLeast(1.5f), shockwavePaint)
+        }
+      }
+    }
+    explosionCorePaint.alpha = 255
+    explosionRimUnderPaint.alpha = 255
+    shockwavePaint.strokeWidth = 5.0f
+    shockwavePaint.alpha = 255
+
+    // Beat 3 — Short, non-clutter velocity-aligned spark / ember tail (smooth circular embers in Low Graphics)
     for (pt in engine.particles) {
       if (pt.x < viewLeft || pt.x > viewRight || pt.y < viewTop || pt.y > viewBottom) continue
+      val lifeFrac = (pt.life / pt.maxLife.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+      val emberAlpha = (lifeFrac * lifeFrac * 215f).roundToInt().coerceIn(0, 215)
+      if (emberAlpha <= 3) continue
+      val speed = hypot(pt.vx, pt.vy)
+      val dotR = (pt.size * 0.50f * (0.45f + 0.55f * lifeFrac)).coerceIn(1.1f, 3.8f)
+      if (!isLowGfxVfx && speed > 45f) {
+        val tailLen = ((speed * 0.022f).coerceIn(3.5f, 13.5f)) * lifeFrac
+        val invSpd = 1f / speed
+        particleTrailPaint.color = pt.color
+        particleTrailPaint.alpha = (emberAlpha * 0.78f).roundToInt().coerceIn(0, 175)
+        particleTrailPaint.strokeWidth = (dotR * 1.15f).coerceIn(1.2f, 3.4f)
+        canvas.drawLine(pt.x, pt.y, pt.x - pt.vx * invSpd * tailLen, pt.y - pt.vy * invSpd * tailLen, particleTrailPaint)
+      }
       particlePaint.color = pt.color
-      particlePaint.alpha = ((pt.life / pt.maxLife).coerceIn(0f, 1f) * 255f).toInt()
-      canvas.drawRect(pt.x - pt.size * 0.5f, pt.y - pt.size * 0.5f, pt.x + pt.size * 0.5f, pt.y + pt.size * 0.5f, particlePaint)
+      particlePaint.alpha = emberAlpha
+      canvas.drawCircle(pt.x, pt.y, dotR, particlePaint)
     }
     particlePaint.alpha = 255
-
-    for (sw in engine.shockwaves) {
-      shockwavePaint.color = sw.color
-      shockwavePaint.alpha = ((1f - sw.r / sw.maxR).coerceIn(0f, 1f) * 230f).toInt()
-      canvas.drawCircle(sw.x, sw.y, sw.r * RiftCalibrationState.projectileScale, shockwavePaint)
-    }
-    shockwavePaint.alpha = 255
+    particleTrailPaint.alpha = 255
 
     // 10d. Live Kill Finisher Cosmetic Bursts (styles 0..5, zero per-frame allocations)
     for (fb in engine.finisherBursts) {
@@ -4584,6 +4745,22 @@ class RiftArenaView(
       }
       val spinDir = if (portalIdx == 0) 1f else -1f
       val riftType = if (portalIdx == 0) AnomalyType.PHASE_RIFT_A else AnomalyType.PHASE_RIFT_B
+      val fractureRippleP =
+        computeSpaceTimeRippleProgress(
+          monotonicTimeSec = RiftSpriteBaker.currentBakerMonotonicTimeSec(),
+          cyclePeriodSec = 2.6f,
+          phaseOffset = if (portalIdx == 0) 0f else 0.5f,
+        )
+      drawAnchorSpacetimeRipple(
+        canvas = canvas,
+        cx = px,
+        cy = py,
+        baseRadius = portalR * 0.72f,
+        progress = fractureRippleP,
+        primaryColor = Color.rgb(6, 182, 212),
+        secondaryColor = Color.rgb(0, 245, 212),
+        alphaScale = 0.36f,
+      )
       // Ringless torn spacetime vortex ripping through the ruined station
       RiftSpriteBaker.draw3dPlayfieldRift(
         canvas = canvas,
@@ -9186,6 +9363,49 @@ class RiftArenaView(
     }
   }
 
+  /**
+   * Draws a calm, zero-allocation outward space-time ripple ring anchoring warp-ins, Phase Rift
+   * links, and Emergence Shield drop-ins, with a lightweight single-ring fallback in Low Graphics.
+   */
+  private fun drawAnchorSpacetimeRipple(
+    canvas: Canvas,
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    progress: Float,
+    primaryColor: Int,
+    secondaryColor: Int,
+    alphaScale: Float,
+  ) {
+    val p = progress.coerceIn(0f, 1f)
+    val inv = (1f - p).coerceIn(0f, 1f)
+    val hermiteFade = inv * inv * (3f - 2f * inv)
+    val effAlpha = (hermiteFade * alphaScale.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+    if (effAlpha <= 0.01f || baseRadius <= 2f) return
+
+    if (RiftSpriteBaker.lowGraphicsMode) {
+      val easedOut = 1f - inv * inv
+      val ringR = baseRadius * (0.58f + 1.18f * easedOut)
+      cosmeticStrokePaint.strokeWidth = 2.8f * inv + 0.9f
+      cosmeticStrokePaint.color = secondaryColor
+      cosmeticStrokePaint.alpha = (188f * effAlpha).roundToInt().coerceIn(0, 195)
+      canvas.drawCircle(cx, cy, ringR, cosmeticStrokePaint)
+      cosmeticStrokePaint.alpha = 255
+      return
+    }
+
+    RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+      canvas = canvas,
+      cx = cx,
+      cy = cy,
+      baseRadius = baseRadius,
+      progress = p,
+      primaryColor = primaryColor,
+      secondaryColor = secondaryColor,
+      alphaScale = alphaScale.coerceIn(0f, 1f),
+    )
+  }
+
   private fun drawWarpSignatureEffect(
     canvas: Canvas,
     cx: Float,
@@ -9195,7 +9415,8 @@ class RiftArenaView(
     progress: Float,
   ) {
     val p = progress.coerceIn(0f, 1f)
-    val fade = (1f - p).coerceIn(0f, 1f)
+    val inv = (1f - p).coerceIn(0f, 1f)
+    val fade = inv * inv * (3f - 2f * inv)
     if (fade <= 0.01f) return
     val spinDeg = p * 220f
     val clampedStyle = style.coerceIn(0, 3)
@@ -9221,7 +9442,7 @@ class RiftArenaView(
         rippleSecondary = Color.rgb(0, 245, 212) // electric cyan #00F5D4
       }
     }
-    RiftPlayfieldEntityRenderer.drawSpacetimeWarpRipple(
+    drawAnchorSpacetimeRipple(
       canvas = canvas,
       cx = cx,
       cy = cy,
@@ -9229,32 +9450,33 @@ class RiftArenaView(
       progress = p,
       primaryColor = ripplePrimary,
       secondaryColor = rippleSecondary,
-      alphaScale = 0.88f,
+      alphaScale = 0.86f,
     )
+    if (RiftSpriteBaker.lowGraphicsMode) return
 
     when (clampedStyle) {
       1 -> {
         val rOut = baseRadius * (1.75f - 0.55f * p)
         val rIn = baseRadius * (0.72f + 0.52f * p)
         cosmeticRect.set(cx - rOut, cy - rOut, cx + rOut, cy + rOut)
-        cosmeticStrokePaint.strokeWidth = 4.2f * fade + 1.2f
-        cosmeticStrokePaint.color = Color.argb((230f * fade).roundToInt(), 250, 204, 21)
+        cosmeticStrokePaint.strokeWidth = 4.0f * fade + 1.1f
+        cosmeticStrokePaint.color = Color.argb((215f * fade).roundToInt(), 250, 204, 21)
         canvas.drawArc(cosmeticRect, spinDeg, 108f, false, cosmeticStrokePaint)
         canvas.drawArc(cosmeticRect, spinDeg + 180f, 108f, false, cosmeticStrokePaint)
 
         cosmeticRect.set(cx - rIn, cy - rIn, cx + rIn, cy + rIn)
-        cosmeticStrokePaint.strokeWidth = 2.1f * fade + 0.8f
-        cosmeticStrokePaint.color = Color.argb((240f * fade).roundToInt(), 254, 240, 138)
+        cosmeticStrokePaint.strokeWidth = 2.0f * fade + 0.8f
+        cosmeticStrokePaint.color = Color.argb((225f * fade).roundToInt(), 254, 240, 138)
         canvas.drawArc(cosmeticRect, -spinDeg * 1.2f + 35f, 84f, false, cosmeticStrokePaint)
         canvas.drawArc(cosmeticRect, -spinDeg * 1.2f + 215f, 84f, false, cosmeticStrokePaint)
       }
       2 -> {
         val rRing = baseRadius * (0.85f + 0.95f * p)
-        cosmeticStrokePaint.strokeWidth = 2.6f * fade + 0.8f
-        cosmeticStrokePaint.color = Color.argb((205f * fade).roundToInt(), 192, 132, 252)
+        cosmeticStrokePaint.strokeWidth = 2.5f * fade + 0.8f
+        cosmeticStrokePaint.color = Color.argb((198f * fade).roundToInt(), 192, 132, 252)
         canvas.drawCircle(cx, cy, rRing, cosmeticStrokePaint)
 
-        cosmeticFillPaint.color = Color.argb((235f * fade).roundToInt(), 245, 208, 254)
+        cosmeticFillPaint.color = Color.argb((220f * fade).roundToInt(), 245, 208, 254)
         for (k in 0 until 8) {
           val ang = (k * PI.toFloat() * 0.25f) + p * 1.4f
           val dist = baseRadius * (0.55f + 1.28f * p)
@@ -9275,21 +9497,21 @@ class RiftArenaView(
       }
       3 -> {
         val rWave = baseRadius * (0.60f + 1.55f * p)
-        cosmeticStrokePaint.strokeWidth = 6.2f * fade + 1.4f
-        cosmeticStrokePaint.color = Color.argb((190f * fade).roundToInt(), 239, 68, 68)
+        cosmeticStrokePaint.strokeWidth = 5.6f * fade + 1.2f
+        cosmeticStrokePaint.color = Color.argb((185f * fade).roundToInt(), 239, 68, 68)
         canvas.drawCircle(cx, cy, rWave, cosmeticStrokePaint)
-        cosmeticStrokePaint.strokeWidth = 2.6f * fade + 0.9f
-        cosmeticStrokePaint.color = Color.argb((240f * fade).roundToInt(), 254, 205, 211)
+        cosmeticStrokePaint.strokeWidth = 2.4f * fade + 0.9f
+        cosmeticStrokePaint.color = Color.argb((225f * fade).roundToInt(), 254, 205, 211)
         canvas.drawCircle(cx, cy, rWave * 0.88f, cosmeticStrokePaint)
       }
       else -> {
         val rOuter = baseRadius * (1.85f - 0.72f * p)
         val rInner = baseRadius * (0.52f + 0.88f * p)
-        cosmeticStrokePaint.strokeWidth = 3.4f * fade + 1.0f
-        cosmeticStrokePaint.color = Color.argb((225f * fade).roundToInt(), 0, 245, 212)
+        cosmeticStrokePaint.strokeWidth = 3.2f * fade + 1.0f
+        cosmeticStrokePaint.color = Color.argb((212f * fade).roundToInt(), 0, 245, 212)
         canvas.drawCircle(cx, cy, rOuter, cosmeticStrokePaint)
-        cosmeticStrokePaint.strokeWidth = 2.0f * fade + 0.8f
-        cosmeticStrokePaint.color = Color.argb((245f * fade).roundToInt(), 224, 242, 254)
+        cosmeticStrokePaint.strokeWidth = 1.9f * fade + 0.8f
+        cosmeticStrokePaint.color = Color.argb((228f * fade).roundToInt(), 224, 242, 254)
         canvas.drawCircle(cx, cy, rInner, cosmeticStrokePaint)
       }
     }

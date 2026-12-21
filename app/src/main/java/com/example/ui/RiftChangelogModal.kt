@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 367
+const val CURRENT_RIFT_BUILD_VERSION = 369
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,39 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 369,
+      versionTag = "v1.0.369 // BUILD #369",
+      releaseDate = "Dec 21, 2026",
+      headline = "Rifts, Explosions & Warp-In VFX Polish (Zero-GC & Seizure-Safe)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Calm 3-Stage Radial Playfield Rifts & Dark Contrast Under-Rim: Refined both the API 33+ AGSL volumetric Rift shader and the API 24-32 feathered Canvas fallback in lockstep with a monotonic elapsedRealtimeNanos clock, layering a tight inner abyssal vortex, luminous inner collar, smooth mid-band swirl, soft outer falloff rim, and dark #02040A contrast under-rim so ships, projectiles, and objectives stay crisp over nebula backdrops.",
+          "Readable 3-Beat Explosions & Clutter-Free Ember Tails: Upgraded live detonations with zero-allocation pre-allocated paints to pair a brief radius-capped centered core bloom, one expanding Hermite-tapered shockwave ring over a dark contrast under-rim, and short velocity-aligned spark/ember streaks with zero full-screen whiteout or rapid strobing.",
+          "Anchored Space-Time Ripple Rings & Clean Low Graphics Fallback: Added calm outward space-time ripple rings across warp-in signatures, paired Phase Rift links (including Fracture NW/SE portals), and Emergence Shield drop-ins, while gating heavy AGSL/lightning/multi-ring passes cleanly in Low Graphics with zero per-frame allocations.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 368,
+      versionTag = "v1.0.368 // BUILD #368",
+      releaseDate = "Dec 21, 2026",
+      headline = "Perimeter Frame Visibility, Right-Flank Control Alignment & Dock Scoop Polish",
+      badgeLabel = "PERIMETER & DOCK POLISH",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full-Perimeter Canopy Frame Visibility: Elevated the full-bleed Hub perimeter frame layer strictly above the space backdrop and below interactive controls outside safe-area insets, and strengthened the 4-sided machined-armor fallback rails and corner gussets so all four edges read unmistakably while remaining ready for a transparent-center landscape perimeter frame.",
+          "Symmetrically Aligned Right-Flank Controls & Crisp In-Ring Intel: Matched the right-flank rail and widths of CONVERGENCE and ENTER RIFT while pairing RIFT MODES cleanly above ENTER RIFT with generous radial clearance from the Overwatch ring, preserving tappable in-ring Rift Intel with larger unclipped rows.",
+          "Refined 5-Bay Dock Scoops & Larger Hub Captions: Deepened the subtle concave top-edge scoops between bottom dock bays, kept the Subspace Comms unread badge cleanly inset at the upper-right interior, and stepped up the smallest Hub telemetry and subtitle labels across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 367,
       versionTag = "v1.0.367 // BUILD #367",
       releaseDate = "Dec 21, 2026",
       headline = "Full-Height Overwatch Ring, Right-Docked Controls, Perimeter Frame & Upper-Right Comms Badge",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FULL-HEIGHT OVERWATCH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3414,7 +3442,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.127 // BUILD #127",
       releaseDate = "Nov 26, 2026",
       headline = "Unclipped Overwatch Drydock & Ship Inspect Lens, Strict Live-Resonance & Shard Store Unlock Gating, 6-Mode Custom Arena Grid, Untruncated Hub Readouts & Squadron Copy Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3458,7 +3486,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.124 // BUILD #124",
       releaseDate = "Nov 26, 2026",
       headline = "256x256 PBR-Lite 2.5D Starfighters & Playfield Objects, Live Arena & Overwatch Cosmetics (Skins 0..5, Finishers, Warps, Halos), Dynamic Rift Rim Relighting & Seamless 360-Degree Storm Wall",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3472,7 +3500,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.123 // BUILD #123",
       releaseDate = "Nov 26, 2026",
       headline = "Drag-and-Drop Overwatch Rift Frame Drydock, 9 Primary & 23 Secondary Hardware Weapon Icons, Full 6-Skin Caching (0..5), Borderless Holographic Hub Pods, Overwatch Slider Workbench & 5x2 Gamepad Grid",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3486,7 +3514,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.122 // BUILD #122",
       releaseDate = "Nov 25, 2026",
       headline = "Full-Game 2-Phase Guided Tutorial (Hub Windows, Drydock & Arena), Real .HTML File & WebView Telemetry Sheet, Zero-Match 0% Accuracy Fix, Complete 6-Mode Untruncated Codex & Syndicate/Comms Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3500,7 +3528,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.121 // BUILD #121",
       releaseDate = "Nov 25, 2026",
       headline = "256x256 2.5D Normal-Relighted Starfighters & Playfield Objects, 6 Live Ship Skins, Arena & Overwatch Cosmetics, and Seamless East Storm Wall Fix",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3514,7 +3542,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.120 // BUILD #120",
       releaseDate = "Nov 25, 2026",
       headline = "Drag-and-Drop Overwatch Rift Frame Drydock, 9 Custom Primary & 23 Secondary Weapon Icons, Overwatch Interactive Slider Workbench & 5x2 Gamepad Remap Grid",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3542,7 +3570,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.118 // BUILD #118",
       releaseDate = "Nov 25, 2026",
       headline = "Instant Dossier Reset Refresh, Canonical Bot Skill Tiers, Unified Side-Bay Custom Rift Rules, Zero-Warning Build, Rift AI Ground-Truth Sync & Exact Snapshot Version Stamp",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3556,7 +3584,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.117 // BUILD #117",
       releaseDate = "Nov 25, 2026",
       headline = "Live Pilot Dossier 5-XP & Stats, Syndicates & 5-Slot Squadron, Public Custom Rifts Browser, Helm Controls & Display Split, 10-Ship Codex, Star Forge 1:1 Default & Pure Ice-Blue Repulsor Rift",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3683,7 +3711,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.108 // BUILD #108",
       releaseDate = "Nov 22, 2026",
       headline = "Unified com.game.rift Package Identity, Firebase App Provisioning & CI Google Sign-In Pipeline",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3697,7 +3725,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.107 // BUILD #107",
       releaseDate = "Nov 22, 2026",
       headline = "RIFT_WEB_CLIENT_ID Workflow Injection & Explicit Google Sign-In Status Feedback",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3710,7 +3738,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.106 // BUILD #106",
       releaseDate = "Nov 22, 2026",
       headline = "Google Play Console com.game.rift Package Alignment, Version Code 106 & Startup Crash Guard",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3724,7 +3752,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.105 // BUILD #105",
       releaseDate = "Nov 22, 2026",
       headline = "GitHub Firebase Startup Crash Fix, Preserved Package Identity & Optional Landscape Feature Flag",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3738,7 +3766,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.104 // BUILD #104",
       releaseDate = "Nov 22, 2026",
       headline = "Play Console Version Code 104 Sync & Defensive First-Launch Crash Protection",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3752,7 +3780,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.103 // BUILD #103",
       releaseDate = "Nov 22, 2026",
       headline = "4-Card Rift Hub, Tall Clickable Info Pills, Scrollable Side-Bays, Rift Frame, Star Forge Shader/Splat Lab in Helm Systems, Option #1 Overwatch Inspector, Custom 5% Adjusters & Survival Telemetry",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3767,7 +3795,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.102 // BUILD #102",
       releaseDate = "Nov 21, 2026",
       headline = "True Top-to-Bottom Overwatch, Terminal Readout, Filtered Public/Custom Overwatch, Non-Launching Ship Charge & Clean Full-Screen Subspace Comms",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3782,7 +3810,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.101 // BUILD #101",
       releaseDate = "Nov 21, 2026",
       headline = "Edge-to-Edge Overwatch Rift Hub, Digitizing Side-Bays, Circular Glass Prompts & Charge Flux Ship Lock",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3797,7 +3825,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.100 // BUILD #100",
       releaseDate = "Nov 21, 2026",
       headline = "Overwatch-Anchored Radial 2.5D/3D Rift Hub UI Redesign & Multi-Device Touch Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3812,7 +3840,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.99 // BUILD #99",
       releaseDate = "Nov 21, 2026",
       headline = "Sculpted 2.5D/3D Rift Hub Redesign Framing the Dimensional Overwatch Centerpiece",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3827,7 +3855,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.98 // BUILD #98",
       releaseDate = "Nov 21, 2026",
       headline = "2.5D Arena & HUD Team Readability, Destructive Action Confirmation Guards & In-Place Pill Controls",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -3842,7 +3870,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.97 // BUILD #97",
       releaseDate = "Nov 20, 2026",
       headline = "Smooth Rift Hub Card Transitions, Squadron Sorting, Live Multi-Player Combat Sync & Cloud Custom Game Directory",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -4004,7 +4032,7 @@ val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
       versionTag = "v1.0.86 // BUILD #86",
       releaseDate = "Nov 19, 2026",
       headline = "Flux Core Minimap Yellow-Dot Clarity — Suppress HVT Yellow/Gold Minimap Rings During Flux Core",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ARCHIVED RELEASE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

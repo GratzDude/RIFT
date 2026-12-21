@@ -13113,6 +13113,123 @@ class RiftAuditConsistencyTest {
       com.example.ui.selectRiftTacticalTip(-3) in com.example.ui.RIFT_TACTICAL_LOADING_TIPS,
     )
   }
+
+  @Test
+  fun build369_riftsExplosionsWarpVfx_zeroGcSeizureSafe_lowGraphicsFallback_andVersionLockstep() {
+    // 1. Version & Changelog lockstep (single LATEST RELEASE, preserved history)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 369",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 369,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    val latest = com.example.ui.RIFT_FULL_CHANGELOG.first()
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      latest.buildNumber,
+    )
+    assertEquals("Latest changelog entry badge must be LATEST RELEASE", "LATEST RELEASE", latest.badgeLabel)
+    assertTrue(
+      "Only the latest changelog entry may carry badgeLabel == LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertEquals(
+      "Build #368 must be demoted from LATEST RELEASE",
+      "PERIMETER & DOCK POLISH",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 368 }.badgeLabel,
+    )
+    val buildSet = com.example.ui.RIFT_FULL_CHANGELOG.map { it.buildNumber }.toSet()
+    assertTrue("Changelog must preserve BUILD #1", buildSet.contains(1))
+    assertTrue("Changelog must contain BUILD #368", buildSet.contains(368))
+    assertTrue("Changelog must contain BUILD #369", buildSet.contains(369))
+
+    // 2. Calm 3-stage radial Rift profile + dark contrast under-rim + monotonic clock
+    val t0 = com.example.engine.RiftSpriteBaker.currentBakerMonotonicTimeSec()
+    val t1 = com.example.engine.RiftSpriteBaker.currentBakerMonotonicTimeSec()
+    assertTrue("Baker monotonic clock must be finite and non-negative", t0.isFinite() && t0 >= 0f)
+    assertTrue("Baker monotonic clock must never run backwards ($t0 -> $t1)", t1 >= t0)
+
+    val weights = FloatArray(4)
+    com.example.engine.RiftSpriteBaker.computeRiftRadialLayerWeights(0.15f, weights)
+    assertTrue("Inner vortex dominates at r=0.15 (${weights[0]})", weights[0] > 0.90f && weights[1] < 0.05f)
+    com.example.engine.RiftSpriteBaker.computeRiftRadialLayerWeights(0.62f, weights)
+    assertTrue("Mid swirl band dominates at r=0.62 (${weights[1]})", weights[1] > 0.90f && weights[0] < 0.05f)
+    com.example.engine.RiftSpriteBaker.computeRiftRadialLayerWeights(0.92f, weights)
+    assertTrue(
+      "Outer falloff rim and dark contrast under-rim anchor r=0.92 (${weights[2]}, ${weights[3]})",
+      weights[2] > 0.30f && weights[3] > 0.20f,
+    )
+    com.example.engine.RiftSpriteBaker.computeRiftRadialLayerWeights(1.30f, weights)
+    assertTrue("All Rift radial weights taper cleanly to 0 outside 1.24r", weights.all { it == 0f })
+    com.example.engine.RiftSpriteBaker.computeRiftRadialLayerWeights(Float.NaN, weights)
+    assertTrue("Non-finite radius safely returns zeroed weights", weights.all { it == 0f })
+
+    // 3. Seizure-safe 3-beat explosion curves (bounded core bloom, zero whiteout, monotonic Hermite shockwave taper)
+    val metrics = FloatArray(4)
+    com.example.engine.RiftArenaView.computeExplosionBeatMetrics(0.14f, 900f, metrics)
+    assertTrue("Beat 1 core bloom peaks smoothly without whiteout (${metrics[0]})", metrics[0] in 0.20f..0.58f)
+    assertTrue("Beat 1 core bloom radius stays strictly capped <= 96px (${metrics[1]})", metrics[1] in 12f..96f)
+    com.example.engine.RiftArenaView.computeExplosionBeatMetrics(0.45f, 240f, metrics)
+    assertEquals("Beat 1 core bloom finishes cleanly past 0.34 progress", 0f, metrics[0], 0.0001f)
+    assertTrue("Beat 2 shockwave remains smoothly visible at mid-expansion", metrics[2] in 0.30f..0.75f)
+
+    var prevAlpha = 1.01f
+    var prevStroke = 10f
+    for (p in floatArrayOf(0.05f, 0.25f, 0.50f, 0.75f, 0.95f)) {
+      com.example.engine.RiftArenaView.computeExplosionBeatMetrics(p, 180f, metrics)
+      assertTrue("Shockwave alpha tapers monotonically at p=$p (${metrics[2]} < $prevAlpha)", metrics[2] < prevAlpha)
+      assertTrue("Shockwave stroke tapers monotonically at p=$p (${metrics[3]} < $prevStroke)", metrics[3] < prevStroke)
+      prevAlpha = metrics[2]
+      prevStroke = metrics[3]
+    }
+
+    val rippleA = com.example.engine.RiftArenaView.computeSpaceTimeRippleProgress(3.9f, 2.6f, 0f)
+    val rippleB = com.example.engine.RiftArenaView.computeSpaceTimeRippleProgress(3.9f, 2.6f, 0.5f)
+    assertTrue("Space-time ripple phase stays in [0, 1): $rippleA", rippleA in 0f..0.9999f)
+    assertTrue("Phase A and Phase B ripples alternate by half-cycle", kotlin.math.abs(rippleA - rippleB) >= 0.45f)
+    assertEquals(0f, com.example.engine.RiftArenaView.computeSpaceTimeRippleProgress(Float.NaN, 2.6f, 0f), 0.0001f)
+
+    // 4. High Graphics & Low Graphics safe fallback rendering across all Playfield Rifts + Unstable Convergence
+    val priorLowGfx = com.example.engine.RiftSpriteBaker.lowGraphicsMode
+    val bmp = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    try {
+      for (lowGfx in listOf(false, true)) {
+        com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(lowGfx)
+        for (type in com.example.engine.AnomalyType.entries) {
+          com.example.engine.RiftSpriteBaker.draw3dPlayfieldRift(
+            canvas = canvas,
+            type = type,
+            cx = 80f,
+            cy = 80f,
+            radius = 52f,
+            spinAngle = 1.25f,
+            fadeAlpha = 1f,
+          )
+        }
+        com.example.engine.RiftSpriteBaker.drawUnstableMergedRiftOnCanvas(
+          canvas = canvas,
+          cx = 80f,
+          cy = 80f,
+          r = 56f,
+          spinAngle = 1.5f,
+          fadeAlpha = 1f,
+        )
+      }
+    } finally {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(priorLowGfx)
+      bmp.recycle()
+    }
+  }
 }
 
 
