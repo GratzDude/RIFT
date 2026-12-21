@@ -4923,8 +4923,8 @@ private fun OrbitalHubSpatialStage(
                     .cockpitReticleSurface(
                       accent = if (hasChargedShip) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                       isSelected = focusedOrbitalIndex == 1 || hasChargedShip,
-                      drawCornerTicks = true,
-                      featherAlpha = 0.66f,
+                      drawCornerTicks = false,
+                      featherAlpha = 0.56f,
                     )
                     .clickable { openHangarForChargedHull() }
                     .padding(horizontal = 24.dp, vertical = 2.dp)
@@ -5271,19 +5271,19 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              // 3. Right-Docked Paired RIFT MODES + ENTER RIFT Command Stack (flush right rail matching CONVERGENCE, balanced 10dp spacing, >= 48dp each)
+              // 3. Right-Docked Paired RIFT MODES + ENTER RIFT Command Stack (flush right rail matching CONVERGENCE, tightened 6dp spacing, >= 48dp each)
               Column(
                 modifier =
                   Modifier.align(Alignment.BottomEnd)
                     .padding(bottom = 8.dp, end = 6.dp)
                     .zIndex(5f),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .width(118.dp)
+                      .width(120.dp)
                       .height(48.dp)
                       .clickable {
                         showInRingRiftIntel = false
@@ -7890,80 +7890,75 @@ private fun TwinStageTopHeaderBar(
           .testTag("nexus_scoop_window_identifier"),
       contentAlignment = Alignment.Center,
     ) {
-      if (hasValidFullPerimeterFrame) {
-        // Keep the authored perimeter frame's blank top-center header recess visible behind live Compose text
-        Box(
-          modifier =
-            Modifier.matchParentSize()
-              .testTag("hub_top_plate_frame_img"),
-        )
-      } else if (hasTopPlate) {
-        // Doubled-scale 3D metallic armored top plate rendered at FilterQuality.High filling the full header depth
-        Box(
-          modifier =
-            Modifier.matchParentSize()
-              .graphicsLayer(clip = true)
-              .testTag("hub_top_plate_frame_img"),
-        ) {
-          Image(
-            painter = rememberHubHighQualityBitmapPainter(topPlateResId),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
+      if (!hasValidFullPerimeterFrame) {
+        if (hasTopPlate) {
+          // Doubled-scale 3D metallic armored top plate rendered at FilterQuality.High filling the full header depth
+          Box(
             modifier =
               Modifier.matchParentSize()
-                .graphicsLayer(scaleX = 1.24f, scaleY = 2.38f),
+                .graphicsLayer(clip = true)
+                .testTag("hub_top_plate_frame_img"),
+          ) {
+            Image(
+              painter = rememberHubHighQualityBitmapPainter(topPlateResId),
+              contentDescription = null,
+              contentScale = ContentScale.FillBounds,
+              modifier =
+                Modifier.matchParentSize()
+                  .graphicsLayer(scaleX = 1.24f, scaleY = 2.38f),
+            )
+          }
+        } else {
+          // Low Graphics / text-free procedural armored housing fallback matching the enlarged beveled glass silhouette
+          Box(
+            modifier =
+              Modifier.matchParentSize().drawWithCache {
+                val w = size.width
+                val h = size.height
+                val wingPath =
+                  Path().apply {
+                    moveTo(w * 0.02f, h * 0.06f)
+                    lineTo(w * 0.98f, h * 0.06f)
+                    lineTo(w * 0.91f, h * 0.64f)
+                    lineTo(w * 0.74f, h * 0.64f)
+                    lineTo(w * 0.69f, h * 0.96f)
+                    lineTo(w * 0.31f, h * 0.96f)
+                    lineTo(w * 0.26f, h * 0.64f)
+                    lineTo(w * 0.09f, h * 0.64f)
+                    close()
+                  }
+                val wingBrush =
+                  Brush.verticalGradient(
+                    listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
+                  )
+                val glassPath =
+                  Path().apply {
+                    moveTo(w * 0.27f, h * 0.10f)
+                    lineTo(w * 0.73f, h * 0.10f)
+                    lineTo(w * 0.75f, h * 0.50f)
+                    lineTo(w * 0.70f, h * 0.90f)
+                    lineTo(w * 0.30f, h * 0.90f)
+                    lineTo(w * 0.25f, h * 0.50f)
+                    close()
+                  }
+                val glassBrush =
+                  Brush.verticalGradient(
+                    listOf(Color(0xFF04101A), Color(0xFF071C2B), Color(0xFF0B2A3C)),
+                    startY = h * 0.10f,
+                    endY = h * 0.90f,
+                  )
+                val wingStroke = Stroke(width = 1.2.dp.toPx())
+                val glassStroke = Stroke(width = 1.1.dp.toPx())
+                onDrawBehind {
+                  if (w <= 8f || h <= 8f) return@onDrawBehind
+                  drawPath(path = wingPath, brush = wingBrush)
+                  drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
+                  drawPath(path = glassPath, brush = glassBrush)
+                  drawPath(path = glassPath, color = Color(0xFF334155), style = glassStroke)
+                }
+              }
           )
         }
-      } else {
-        // Low Graphics / text-free procedural armored housing fallback matching the enlarged beveled glass silhouette
-        Box(
-          modifier =
-            Modifier.matchParentSize().drawWithCache {
-              val w = size.width
-              val h = size.height
-              val wingPath =
-                Path().apply {
-                  moveTo(w * 0.02f, h * 0.06f)
-                  lineTo(w * 0.98f, h * 0.06f)
-                  lineTo(w * 0.91f, h * 0.64f)
-                  lineTo(w * 0.74f, h * 0.64f)
-                  lineTo(w * 0.69f, h * 0.96f)
-                  lineTo(w * 0.31f, h * 0.96f)
-                  lineTo(w * 0.26f, h * 0.64f)
-                  lineTo(w * 0.09f, h * 0.64f)
-                  close()
-                }
-              val wingBrush =
-                Brush.verticalGradient(
-                  listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
-                )
-              val glassPath =
-                Path().apply {
-                  moveTo(w * 0.27f, h * 0.10f)
-                  lineTo(w * 0.73f, h * 0.10f)
-                  lineTo(w * 0.75f, h * 0.50f)
-                  lineTo(w * 0.70f, h * 0.90f)
-                  lineTo(w * 0.30f, h * 0.90f)
-                  lineTo(w * 0.25f, h * 0.50f)
-                  close()
-                }
-              val glassBrush =
-                Brush.verticalGradient(
-                  listOf(Color(0xFF04101A), Color(0xFF071C2B), Color(0xFF0B2A3C)),
-                  startY = h * 0.10f,
-                  endY = h * 0.90f,
-                )
-              val wingStroke = Stroke(width = 1.2.dp.toPx())
-              val glassStroke = Stroke(width = 1.1.dp.toPx())
-              onDrawBehind {
-                if (w <= 8f || h <= 8f) return@onDrawBehind
-                drawPath(path = wingPath, brush = wingBrush)
-                drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
-                drawPath(path = glassPath, brush = glassBrush)
-                drawPath(path = glassPath, color = Color(0xFF334155), style = glassStroke)
-              }
-            }
-        )
       }
       // Live dynamic Compose text overlay centered cleanly inside the enlarged beveled glass aperture
       Row(
@@ -8531,9 +8526,9 @@ internal object HubPerimeterFrameValidationCache {
     width > 0 &&
       height > 0 &&
       width > height &&
-      centerAlpha < 64 &&
-      leftMidAlpha < 64 &&
-      rightMidAlpha < 64
+      centerAlpha < 96 &&
+      leftMidAlpha < 96 &&
+      rightMidAlpha < 96
 
   fun getOrResolve(context: android.content.Context, resId: Int): Painter? {
     if (resId == 0) {
@@ -9020,7 +9015,7 @@ private fun HubBottomDockButton(
           .padding(
             start = if (useAuthoredPanelBackdrop) 6.dp else 8.dp,
             end = if (useAuthoredPanelBackdrop) 6.dp else 8.dp,
-            top = if (unreadBadgeCount > 0) 7.dp else 5.dp,
+            top = if (unreadBadgeCount > 0) 9.dp else 5.dp,
             bottom = 5.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
@@ -9091,13 +9086,13 @@ private fun HubBottomDockButton(
     }
 
     if (unreadBadgeCount > 0) {
-      // Seated cleanly inside the upper-right interior of the SUBSPACE COMMS bay well clear of top and right seams
+      // Seated cleanly inside the upper-right interior of the SUBSPACE COMMS bay well off the top and right seams
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .padding(
-              top = 6.dp,
-              end = 10.dp,
+              top = 8.dp,
+              end = 12.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
@@ -9148,18 +9143,24 @@ private fun HubFiveButtonBottomDock(
   val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
   val hasAuthoredPanel = hasValidFullPerimeterFrame || bottomPanelResId != 0
 
-  val dockDividerWidthDp = if (hasValidFullPerimeterFrame) 12.dp else 5.dp
+  val dockDividerWidthDp = if (hasValidFullPerimeterFrame) 10.dp else 5.dp
 
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxWidth()
-        .height(if (isTabletDeck && hasValidFullPerimeterFrame) 74.dp else 68.dp)
+        .height(
+          if (hasValidFullPerimeterFrame) {
+            if (isTabletDeck) 78.dp else 72.dp
+          } else {
+            68.dp
+          }
+        )
         .testTag("hub_bottom_utility_dock"),
   ) {
-    // Wider edge-to-edge 5-bay capacity aligned cleanly inside the outer perimeter canopy rails
+    // Wider edge-to-edge 5-bay capacity snapped cleanly inside the perimeter frame's 5 recessed bays
     val sideWingPadDp =
       when {
-        hasValidFullPerimeterFrame -> (maxWidth * 0.025f).coerceIn(14.dp, 36.dp)
+        hasValidFullPerimeterFrame -> (maxWidth * 0.032f).coerceIn(18.dp, 40.dp)
         hasAuthoredPanel -> (maxWidth * 0.044f).coerceIn(10.dp, 54.dp)
         else -> 10.dp
       }
@@ -9311,7 +9312,12 @@ private fun HubFiveButtonBottomDock(
             start = sideWingPadDp,
             end = sideWingPadDp,
             top = if (hasValidFullPerimeterFrame) 4.dp else 3.dp,
-            bottom = if (hasValidFullPerimeterFrame) 5.dp else 3.dp,
+            bottom =
+              if (hasValidFullPerimeterFrame) {
+                if (isTabletDeck) 9.dp else 8.dp
+              } else {
+                3.dp
+              },
           ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(0.dp),

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 373
+const val CURRENT_RIFT_BUILD_VERSION = 374
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 374,
+      versionTag = "v1.0.374 // BUILD #374",
+      releaseDate = "Dec 21, 2026",
+      headline = "Snap 5-Bay Dock & Comms Badge to Perimeter Frame, Dedupe Top Header",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Snapped 5-Bay Bottom Dock Alignment & Comms Badge Inset: Tuned the 5-bay dock side wing insets (3.2%), inter-bay divider spacing (10dp), and vertical centering inside the 2048x1152 perimeter frame recesses, and seated the Subspace Comms unread badge cleanly inside Bay 4 at top = 8dp, end = 12dp well off the upper-right seam with >= 48dp touch targets.",
+          "Deduplicated Top Header Plate & Clean HANGAR Action: Omitted any competing top header plate node whenever the full-perimeter frame is active so RIFT HUB renders once inside the top recess with symmetric safe-cutout padding on both top-left and top-right clusters, and removed boxy corner debug ticks from the HANGAR button.",
+          "Tightened Right-Flank RIFT MODES & ENTER RIFT Stack: Tightened vertical pairing between RIFT MODES (120dp) and ENTER RIFT (160dp) to 6dp beside the Overwatch ring while keeping clear radial separation and crisp CONVERGENCE Rift Intel legibility across phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 373,
       versionTag = "v1.0.373 // BUILD #373",
       releaseDate = "Dec 21, 2026",
       headline = "Rift Hub Alignment Polish, Comms Badge Clearance & Symmetry Verification",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SYMMETRY POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

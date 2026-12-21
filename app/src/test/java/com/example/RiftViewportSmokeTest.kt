@@ -466,12 +466,12 @@ class RiftViewportSmokeTest {
     val commsSlotCenterXPx = commsSlotNode.positionInRoot.x + commsSlotNode.size.width * 0.5f
     val commsSlotCenterYPx = commsSlotNode.positionInRoot.y + commsSlotNode.size.height * 0.5f
     assertTrue(
-      "Unread comms badge must stay inset well clear of SUBSPACE COMMS right seam (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
-      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 9.5f,
+      "Unread comms badge must stay inset well off SUBSPACE COMMS right seam (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
+      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 11.5f,
     )
     assertTrue(
-      "Unread comms badge must sit inside upper-right interior well clear of top seam (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
-      unreadTopInsetDp >= 5.5f && unreadBottomInsetDp >= 4f &&
+      "Unread comms badge must sit inside upper-right interior well off top seam (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
+      unreadTopInsetDp >= 7.5f && unreadBottomInsetDp >= 4f &&
         unreadCenterXPx > commsSlotCenterXPx && unreadCenterYPx < commsSlotCenterYPx,
     )
 
@@ -596,6 +596,12 @@ class RiftViewportSmokeTest {
       "RIFT HUB header title must appear exactly once (zero right-side duplicate)",
       1,
       composeTestRule.onAllNodesWithText("RIFT HUB", substring = false, useUnmergedTree = true).fetchSemanticsNodes().size,
+    )
+    assertTrue(
+      "Competing standalone top plate node must be omitted whenever the full-perimeter frame is active",
+      composeTestRule.onAllNodesWithTag("hub_top_plate_frame_img", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
     )
     val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
     listOf(
@@ -773,8 +779,8 @@ class RiftViewportSmokeTest {
     assertTrue("RIFT modes button height must be >= 48dp (was ${riftSelectorHeightDp}dp)", riftSelectorHeightDp >= 47.5f)
     assertTrue("RIFT modes button width must be >= 110dp (was ${riftSelectorWidthDp}dp)", riftSelectorWidthDp >= 110f)
     assertTrue(
-      "RIFT modes button must dock to the right of Overwatch ring center cleanly above ENTER RIFT with balanced spacing (gap=${riftModesToEnterGapDp}dp)",
-      riftSelectorCenterXPx > portalCenterXPx && riftModesToEnterGapDp >= 9.5f,
+      "RIFT modes button must dock to the right of Overwatch ring center cleanly above ENTER RIFT with tightened spacing (gap=${riftModesToEnterGapDp}dp)",
+      riftSelectorCenterXPx > portalCenterXPx && riftModesToEnterGapDp in 5.5f..8.5f,
     )
     assertTrue(
       "Right-flank CONVERGENCE, RIFT MODES, and ENTER RIFT must share a flush right rail",
@@ -1503,8 +1509,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 373 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 373,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 374 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 374,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
