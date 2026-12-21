@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 374
+const val CURRENT_RIFT_BUILD_VERSION = 375
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 375,
+      versionTag = "v1.0.375 // BUILD #375",
+      releaseDate = "Dec 21, 2026",
+      headline = "Dynamic 5-Bay Text Fitting, Right-Shifted Overwatch & Full-Bevel Top Bar",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Dynamic 5-Bay Inner Bounds & Auto-Sized Text: Measured each bottom dock bay's real inner bounds inside the perimeter frame bevels via BoxWithConstraints so RESONANCE, SQUADRON, SYNDICATES, SUBSPACE COMMS, and PRACTICE / GUIDE auto-scale title and subtitle typography cleanly up or down, stay horizontally centered and vertically middle-aligned with >= 48dp touch targets, and anchor the Subspace Comms unread badge cleanly inside its inner bay box off the seam.",
+          "Right-Shifted Overwatch Ring & Clean Left Stage: Shifted the circular Overwatch ring further right inside the right half (~18dp past midpoint) to open clear breathing room beside the left-stage ship while keeping CONVERGENCE, RIFT MODES, and ENTER RIFT flush-aligned with >= 6dp radial clearance, unclipped in-ring Rift Intel, and zero boxy corner ticks around HANGAR.",
+          "Full-Bevel Top Bar Auto-Sizing & Symmetric Safe-Cutout Padding: Distributed PILOT DOSSIER, RESONANCE, SHARD STORE, PATCH LOG, and HELM SYSTEMS evenly inside the upper frame bevels with single-line auto-sized text, safeDrawing horizontal cutout insets, and a single centered RIFT HUB header inside the top recess.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 374,
       versionTag = "v1.0.374 // BUILD #374",
       releaseDate = "Dec 21, 2026",
       headline = "Snap 5-Bay Dock & Comms Badge to Perimeter Frame, Dedupe Top Header",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DOCK & HEADER POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

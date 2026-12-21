@@ -27,6 +27,7 @@ import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
 import com.example.ui.HubPerimeterFrameValidationCache
+import com.example.ui.computeAutoFitMonospaceSp
 import com.example.ui.resolveHubChargedShipHeadingRad
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
@@ -431,8 +432,27 @@ class RiftViewportSmokeTest {
       assertTrue("Bottom dock button '$dockTag' height must be >= 55.5dp (was ${hDp}dp)", hDp >= 55.5f)
       assertTrue("Bottom dock button '$dockTag' width must be >= 48dp (was ${wDp}dp)", wDp >= 47.5f)
       assertTrue("Bottom dock button '$dockTag' must be wider than tall (${wDp}dp x ${hDp}dp)", wDp > hDp)
+      val innerBayNode =
+        composeTestRule.onAllNodesWithTag("${dockTag}_inner_bay", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val innerLeftInsetDp = (innerBayNode.positionInRoot.x - node.positionInRoot.x) / dens
+      val innerRightInsetDp =
+        ((node.positionInRoot.x + node.size.width) - (innerBayNode.positionInRoot.x + innerBayNode.size.width)) / dens
+      val innerTopInsetDp = (innerBayNode.positionInRoot.y - node.positionInRoot.y) / dens
+      val innerBottomInsetDp =
+        ((node.positionInRoot.y + node.size.height) - (innerBayNode.positionInRoot.y + innerBayNode.size.height)) / dens
+      assertTrue(
+        "Inner bay bounds for '$dockTag' must exclude perimeter bevel seams (L=${innerLeftInsetDp}dp R=${innerRightInsetDp}dp T=${innerTopInsetDp}dp B=${innerBottomInsetDp}dp)",
+        innerLeftInsetDp >= 5.5f && innerRightInsetDp >= 5.5f && innerTopInsetDp >= 4.5f && innerBottomInsetDp >= 4.5f,
+      )
       dockButtonYCenters.add(node.positionInRoot.y + node.size.height * 0.5f)
     }
+    // Verify pure monospace auto-fit helper scales down on narrow bays, scales up on wide bays, and respects readable floor
+    val narrowTitleSp = computeAutoFitMonospaceSp("PRACTICE / GUIDE", availableWidthDp = 96f, maxByHeightSp = 15f, minSp = 9.5f, maxSp = 15f)
+    val wideTitleSp = computeAutoFitMonospaceSp("PRACTICE / GUIDE", availableWidthDp = 190f, maxByHeightSp = 15f, minSp = 9.5f, maxSp = 15f)
+    assertTrue(
+      "Auto-fit monospace typography must scale down on narrow widths ($narrowTitleSp) and scale up on wide widths ($wideTitleSp)",
+      narrowTitleSp >= 9.5f && wideTitleSp > narrowTitleSp && wideTitleSp <= 15f,
+    )
     val dockRowSpreadPx = (dockButtonYCenters.maxOrNull() ?: 0f) - (dockButtonYCenters.minOrNull() ?: 0f)
     assertTrue("All 5 bottom dock buttons must share one horizontal row (spread=${dockRowSpreadPx}px)", dockRowSpreadPx <= 4f)
     listOf(
@@ -449,9 +469,11 @@ class RiftViewportSmokeTest {
         composeTestRule.onAllNodesWithText(dockLabel, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
       )
     }
-    // Verify unread comms badge sits cleanly inside the upper-right interior of SUBSPACE COMMS bay bounds (clear of top seam)
+    // Verify unread comms badge sits cleanly inside both the measured inner bay box and outer SUBSPACE COMMS bay bounds (clear of bevel seams)
     val commsSlotNode =
       composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val commsInnerBayNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms_inner_bay", useUnmergedTree = true).fetchSemanticsNodes().first()
     val unreadPillNode =
       composeTestRule.onAllNodesWithTag("hub_comms_unread_pill", useUnmergedTree = true).fetchSemanticsNodes().first()
     val commsDens = commsSlotNode.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -461,6 +483,12 @@ class RiftViewportSmokeTest {
     val unreadTopInsetDp = (unreadPillNode.positionInRoot.y - commsSlotNode.positionInRoot.y) / commsDens
     val unreadBottomInsetDp =
       ((commsSlotNode.positionInRoot.y + commsSlotNode.size.height) - (unreadPillNode.positionInRoot.y + unreadPillNode.size.height)) / commsDens
+    val unreadInnerLeftDp = (unreadPillNode.positionInRoot.x - commsInnerBayNode.positionInRoot.x) / commsDens
+    val unreadInnerRightDp =
+      ((commsInnerBayNode.positionInRoot.x + commsInnerBayNode.size.width) - (unreadPillNode.positionInRoot.x + unreadPillNode.size.width)) / commsDens
+    val unreadInnerTopDp = (unreadPillNode.positionInRoot.y - commsInnerBayNode.positionInRoot.y) / commsDens
+    val unreadInnerBottomDp =
+      ((commsInnerBayNode.positionInRoot.y + commsInnerBayNode.size.height) - (unreadPillNode.positionInRoot.y + unreadPillNode.size.height)) / commsDens
     val unreadCenterXPx = unreadPillNode.positionInRoot.x + unreadPillNode.size.width * 0.5f
     val unreadCenterYPx = unreadPillNode.positionInRoot.y + unreadPillNode.size.height * 0.5f
     val commsSlotCenterXPx = commsSlotNode.positionInRoot.x + commsSlotNode.size.width * 0.5f
@@ -473,6 +501,10 @@ class RiftViewportSmokeTest {
       "Unread comms badge must sit inside upper-right interior well off top seam (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
       unreadTopInsetDp >= 7.5f && unreadBottomInsetDp >= 4f &&
         unreadCenterXPx > commsSlotCenterXPx && unreadCenterYPx < commsSlotCenterYPx,
+    )
+    assertTrue(
+      "Unread comms badge must sit strictly inside measured inner bay box (innerL=${unreadInnerLeftDp}dp innerR=${unreadInnerRightDp}dp innerT=${unreadInnerTopDp}dp innerB=${unreadInnerBottomDp}dp)",
+      unreadInnerLeftDp >= 2f && unreadInnerRightDp >= 2.5f && unreadInnerTopDp >= 1.5f && unreadInnerBottomDp >= 2f,
     )
 
     // Verify top-left and top-right HUD clusters share symmetric safe-cutout horizontal insets without cropping the full-bleed perimeter frame
@@ -537,9 +569,10 @@ class RiftViewportSmokeTest {
       "Expanded full-height circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
       portalDiameterDp >= minExpectedPortalDp,
     )
+    val portalRightShiftFromMidDp = (portalRingNode.positionInRoot.x - rootMidXPx) / portalDensity
     assertTrue(
-      "Right-half Overwatch ring must never cross horizontal screen midpoint (ringLeft=${portalRingNode.positionInRoot.x}, midX=$rootMidXPx)",
-      portalRingNode.positionInRoot.x >= rootMidXPx - 2f * portalDensity,
+      "Right-half Overwatch ring must shift cleanly right past screen midpoint to open breathing room beside left-stage ship (shift=${portalRightShiftFromMidDp}dp)",
+      portalRightShiftFromMidDp >= 14f,
     )
     assertTrue(
       "Right-half Overwatch ring must stay inside right screen boundary (ringRight=${portalRingNode.positionInRoot.x + portalRingNode.size.width}, rootRight=$rootRightPx)",
@@ -806,12 +839,28 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithText("RIFT", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
     assertTrue(
-      "Scaled Hub typography must render unclipped telemetry/subtitle labels (PILOT DOSSIER, RESONANCE, SHARD STORE, AUDIO & CODEX, MODES)",
-      listOf("PILOT DOSSIER", "RESONANCE", "SHARD STORE", "AUDIO & CODEX", "MODES").all { expectedLabel ->
+      "Scaled Hub typography must render unclipped top-bar and telemetry labels (PILOT DOSSIER, RESONANCE, SHARD STORE, PATCH LOG, HELM SYSTEMS, AUDIO & CODEX, MODES)",
+      listOf("PILOT DOSSIER", "RESONANCE", "SHARD STORE", "PATCH LOG", "HELM SYSTEMS", "AUDIO & CODEX", "MODES").all { expectedLabel ->
         composeTestRule.onAllNodesWithText(expectedLabel, substring = false, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty()
       },
+    )
+    val topBevelPodCenterYs =
+      listOf(
+        "nexus_top_callsign",
+        "nexus_top_account_telemetry",
+        "nexus_top_shards",
+        "hub_dock_changelog_btn",
+        "nexus_node_helm_systems",
+      ).map { topTag ->
+        val pod = composeTestRule.onAllNodesWithTag(topTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (pod.positionInRoot.y + pod.size.height * 0.5f) / portalDensity
+      }
+    val topBevelYSpreadDp = (topBevelPodCenterYs.maxOrNull() ?: 0f) - (topBevelPodCenterYs.minOrNull() ?: 0f)
+    assertTrue(
+      "All 5 top-bar bevel readouts must align evenly along one horizontal baseline (spread=${topBevelYSpreadDp}dp)",
+      topBevelYSpreadDp <= 2.5f,
     )
 
     val shipCanvasNode =
@@ -1509,8 +1558,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 374 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 374,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 375 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 375,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
