@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 366
+const val CURRENT_RIFT_BUILD_VERSION = 367
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 367,
+      versionTag = "v1.0.367 // BUILD #367",
+      releaseDate = "Dec 21, 2026",
+      headline = "Full-Height Overwatch Ring, Right-Docked Controls, Perimeter Frame & Upper-Right Comms Badge",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Expanded Full-Height Overwatch Ring & Right-Docked Controls: Moved the live timer, Resonance, and pilot-count telemetry row plus tappable CONVERGENCE header and ENTER RIFT / RIFT MODES buttons to the right flank of the right half, allowing the circular Overwatch aperture to expand across the available vertical span without crossing the center screen midpoint or colliding with controls.",
+          "Tightened In-Ring Rift Intel Overlay: Refined spacing and circular safe margins inside the enlarged Overwatch ring so LIVE PILOTS, RIFT K/D, ship Resonance, and the concise mode objective remain crisp and unclipped when tapping CONVERGENCE.",
+          "Full-Perimeter Frame Draw Order & Upper-Right Comms Badge: Kept the full-bleed perimeter cockpit frame layered above the space backdrop and below interactive chrome (suppressing legacy top/bottom strips when a valid landscape perimeter asset is active while maintaining a 4-sided machined-armor fallback) and seated the Subspace Comms unread badge cleanly inside the upper-right interior of its bay.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 366,
       versionTag = "v1.0.366 // BUILD #366",
       releaseDate = "Dec 20, 2026",
       headline = "Full-Bleed Perimeter Hub Frame, Inset Comms Badge & High-Contrast Hub Typography",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FULL-BLEED FRAME & TYPE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

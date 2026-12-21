@@ -38,6 +38,7 @@ import com.example.ui.RiftChangelogModal
 import com.example.ui.RiftHudOverlay
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.abs
+import kotlin.math.hypot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,27 @@ class RiftViewportSmokeTest {
     assertFalse(
       "Expected '$tagA' ($aLeft,$aTop-$aRight,$aBottom) not to overlap '$tagB' ($bLeft,$bTop-$bRight,$bBottom)",
       overlaps,
+    )
+  }
+
+  private fun assertCircleClearOfRect(circleTag: String, rectTag: String, minClearanceDp: Float = 4f) {
+    val circleNode = composeTestRule.onAllNodesWithTag(circleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+    val rectNode = composeTestRule.onAllNodesWithTag(rectTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dens = circleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val cx = circleNode.positionInRoot.x + circleNode.size.width * 0.5f
+    val cy = circleNode.positionInRoot.y + circleNode.size.height * 0.5f
+    val radiusPx = minOf(circleNode.size.width, circleNode.size.height) * 0.5f
+    val rLeft = rectNode.positionInRoot.x
+    val rTop = rectNode.positionInRoot.y
+    val rRight = rLeft + rectNode.size.width
+    val rBottom = rTop + rectNode.size.height
+    val closestX = cx.coerceIn(rLeft, rRight)
+    val closestY = cy.coerceIn(rTop, rBottom)
+    val distPx = hypot(cx - closestX, cy - closestY)
+    val clearanceDp = (distPx - radiusPx) / dens
+    assertTrue(
+      "Expected '$rectTag' to stay radially clear of circular '$circleTag' by >= ${minClearanceDp}dp (actual=${clearanceDp}dp)",
+      clearanceDp >= minClearanceDp,
     )
   }
 
@@ -426,7 +448,7 @@ class RiftViewportSmokeTest {
         composeTestRule.onAllNodesWithText(dockLabel, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
       )
     }
-    // Verify unread comms badge is pulled cleanly downward & inward inside SUBSPACE COMMS bay bounds (well clear of upper dock seam)
+    // Verify unread comms badge sits cleanly inside the upper-right interior of SUBSPACE COMMS bay bounds (clear of top seam)
     val commsSlotNode =
       composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms", useUnmergedTree = true).fetchSemanticsNodes().first()
     val unreadPillNode =
@@ -438,13 +460,18 @@ class RiftViewportSmokeTest {
     val unreadTopInsetDp = (unreadPillNode.positionInRoot.y - commsSlotNode.positionInRoot.y) / commsDens
     val unreadBottomInsetDp =
       ((commsSlotNode.positionInRoot.y + commsSlotNode.size.height) - (unreadPillNode.positionInRoot.y + unreadPillNode.size.height)) / commsDens
+    val unreadCenterXPx = unreadPillNode.positionInRoot.x + unreadPillNode.size.width * 0.5f
+    val unreadCenterYPx = unreadPillNode.positionInRoot.y + unreadPillNode.size.height * 0.5f
+    val commsSlotCenterXPx = commsSlotNode.positionInRoot.x + commsSlotNode.size.width * 0.5f
+    val commsSlotCenterYPx = commsSlotNode.positionInRoot.y + commsSlotNode.size.height * 0.5f
     assertTrue(
       "Unread comms badge must stay inset inside SUBSPACE COMMS slot horizontally (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
-      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 6f,
+      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 4.5f,
     )
     assertTrue(
-      "Unread comms badge must sit cleanly below upper seam and inside SUBSPACE COMMS slot vertically (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
-      unreadTopInsetDp >= 12f && unreadBottomInsetDp >= 5f,
+      "Unread comms badge must sit inside upper-right interior of SUBSPACE COMMS slot (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
+      unreadTopInsetDp >= 2.5f && unreadBottomInsetDp >= 4f &&
+        unreadCenterXPx > commsSlotCenterXPx && unreadCenterYPx < commsSlotCenterYPx,
     )
 
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
@@ -454,8 +481,8 @@ class RiftViewportSmokeTest {
     assertNoTagOverlap("hub_dock_changelog_btn", "nexus_scoop_window_identifier")
     assertNoTagOverlap("hub_dock_changelog_btn", "nexus_node_helm_systems")
 
-    // Verify true 50/50 twin-stage split, generously cleared CONVERGENCE top header, centered Overwatch ring,
-    // clear ENTER RIFT below the ring perimeter, and bottom-right RIFT modes button without clipping or overlap
+    // Verify true 50/50 twin-stage split, full-height Overwatch ring strictly inside the right 0.50f half,
+    // and right-docked CONVERGENCE, RIFT MODES, and ENTER RIFT radially clear of the circular ring perimeter
     val hubRootNode = composeTestRule.onRoot().fetchSemanticsNode()
     val portalRingNode =
       composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -463,32 +490,32 @@ class RiftViewportSmokeTest {
     val portalDiameterDp = minOf(portalRingNode.size.width, portalRingNode.size.height) / portalDensity
     val rootHeightDp = hubRootNode.size.height / portalDensity
     val rootMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * 0.5f
+    val rootRightPx = hubRootNode.positionInRoot.x + hubRootNode.size.width
     val leftHalfCenterXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * 0.25f
-    val rightHalfCenterXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * 0.75f
-    val minExpectedPortalDp = if (rootHeightDp >= 580f) 335f else 285f
+    val minExpectedPortalDp = if (rootHeightDp >= 580f) 380f else 355f
     assertTrue(
-      "Circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
+      "Expanded full-height circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
       portalDiameterDp >= minExpectedPortalDp,
     )
     assertTrue(
       "Right-half Overwatch ring must never cross horizontal screen midpoint (ringLeft=${portalRingNode.positionInRoot.x}, midX=$rootMidXPx)",
       portalRingNode.positionInRoot.x >= rootMidXPx - 2f * portalDensity,
     )
-    val portalCenterXPx = portalRingNode.positionInRoot.x + portalRingNode.size.width * 0.5f
     assertTrue(
-      "Overwatch ring must center cleanly inside the right half (portalCenterX=$portalCenterXPx, rightHalfCenterX=$rightHalfCenterXPx)",
-      abs(portalCenterXPx - rightHalfCenterXPx) <= 12f * portalDensity,
+      "Right-half Overwatch ring must stay inside right screen boundary (ringRight=${portalRingNode.positionInRoot.x + portalRingNode.size.width}, rootRight=$rootRightPx)",
+      portalRingNode.positionInRoot.x + portalRingNode.size.width <= rootRightPx + 2f * portalDensity,
     )
+    val portalCenterXPx = portalRingNode.positionInRoot.x + portalRingNode.size.width * 0.5f
 
     assertNoTagOverlap("nexus_overwatch_terminal_readout", "nexus_scoop_window_identifier")
-    assertNoTagOverlap("nexus_overwatch_terminal_readout", "hub_overwatch_portal_ring")
     assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_scoop_window_identifier")
     assertNoTagOverlap("hub_overwatch_portal_ring", "hub_bottom_utility_dock")
     assertNoTagOverlap("hub_overwatch_portal_ring", "hub_charged_ship_showcase")
     assertNoTagOverlap("hub_overwatch_portal_ring", "hub_charged_ship_live_canvas")
     assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_node_hangar_deck")
-    assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_node_convergence_gate")
-    assertNoTagOverlap("hub_overwatch_portal_ring", "hub_overwatch_rift_selector_btn")
+    assertCircleClearOfRect("hub_overwatch_portal_ring", "nexus_overwatch_terminal_readout", minClearanceDp = 4f)
+    assertCircleClearOfRect("hub_overwatch_portal_ring", "nexus_node_convergence_gate", minClearanceDp = 4f)
+    assertCircleClearOfRect("hub_overwatch_portal_ring", "hub_overwatch_rift_selector_btn", minClearanceDp = 4f)
 
     assertTrue(
       "Removed 'LIVE SECTOR' text must not appear on main Rift Hub",
@@ -502,19 +529,13 @@ class RiftViewportSmokeTest {
     val topLabelWidthDp = topLabelNode.size.width / portalDensity
     assertTrue("Overwatch CONVERGENCE header height must be >= 48dp (was ${topLabelHeightDp}dp)", topLabelHeightDp >= 47.5f)
     assertTrue(
-      "Overwatch CONVERGENCE header width must have generous horizontal breathing room >= 210dp (was ${topLabelWidthDp}dp)",
-      topLabelWidthDp >= 210f,
+      "Right-docked CONVERGENCE header width must be >= 140dp (was ${topLabelWidthDp}dp)",
+      topLabelWidthDp >= 140f,
     )
     val topLabelCenterXPx = topLabelNode.positionInRoot.x + topLabelNode.size.width * 0.5f
     assertTrue(
-      "CONVERGENCE header must align horizontally with Overwatch ring center",
-      abs(topLabelCenterXPx - portalCenterXPx) <= 6f * portalDensity,
-    )
-    val convergenceRingGapDp =
-      (portalRingNode.positionInRoot.y - (topLabelNode.positionInRoot.y + topLabelNode.size.height)) / portalDensity
-    assertTrue(
-      "CONVERGENCE must sit cleanly ABOVE Overwatch ring with >= 4dp breathing room (gap=${convergenceRingGapDp}dp)",
-      convergenceRingGapDp >= 4f,
+      "CONVERGENCE header must dock to the right of Overwatch ring center (headerCenterX=$topLabelCenterXPx, portalCenterX=$portalCenterXPx)",
+      topLabelCenterXPx > portalCenterXPx,
     )
     val topTelemetryRowNode =
       composeTestRule.onAllNodesWithTag("nexus_overwatch_telemetry_row", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -637,23 +658,17 @@ class RiftViewportSmokeTest {
         .isEmpty(),
     )
 
-    // Verify ENTER RIFT and its corner brackets sit completely clear BELOW the Overwatch ring perimeter, ACTIVE RIFTS line is removed, and RIFT modes button sits bottom-right
+    // Verify ENTER RIFT and RIFT MODES dock to the right of the Overwatch ring without clipping or overlap, and ACTIVE RIFTS line is removed
     val enterRiftNode =
       composeTestRule.onAllNodesWithTag("nexus_node_convergence_gate", useUnmergedTree = true).fetchSemanticsNodes().first()
     val enterRiftHeightDp = enterRiftNode.size.height / portalDensity
     val enterRiftWidthDp = enterRiftNode.size.width / portalDensity
     assertTrue("ENTER RIFT button height must be >= 48dp (was ${enterRiftHeightDp}dp)", enterRiftHeightDp >= 47.5f)
-    assertTrue("ENTER RIFT button width must be >= 48dp (was ${enterRiftWidthDp}dp)", enterRiftWidthDp >= 47.5f)
+    assertTrue("ENTER RIFT button width must be >= 140dp (was ${enterRiftWidthDp}dp)", enterRiftWidthDp >= 140f)
     val enterRiftCenterXPx = enterRiftNode.positionInRoot.x + enterRiftNode.size.width * 0.5f
     assertTrue(
-      "ENTER RIFT must align horizontally with Overwatch ring center",
-      abs(enterRiftCenterXPx - portalCenterXPx) <= 6f * portalDensity,
-    )
-    val portalBottomPx = portalRingNode.positionInRoot.y + portalRingNode.size.height
-    val enterRiftClearanceDp = (enterRiftNode.positionInRoot.y - portalBottomPx) / portalDensity
-    assertTrue(
-      "ENTER RIFT and its corner brackets must sit completely clear BELOW Overwatch ring perimeter >= 5dp (gap=${enterRiftClearanceDp}dp)",
-      enterRiftClearanceDp >= 5f,
+      "ENTER RIFT must dock to the right of Overwatch ring center (enterCenterX=$enterRiftCenterXPx, portalCenterX=$portalCenterXPx)",
+      enterRiftCenterXPx > portalCenterXPx,
     )
     assertTrue(
       "Redundant 'ACTIVE RIFTS •' line must be completely removed from the main Rift Hub",
@@ -666,11 +681,13 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithTag("hub_overwatch_rift_selector_btn", useUnmergedTree = true).fetchSemanticsNodes().first()
     val riftSelectorHeightDp = riftSelectorBtnNode.size.height / portalDensity
     val riftSelectorWidthDp = riftSelectorBtnNode.size.width / portalDensity
+    val riftSelectorCenterXPx = riftSelectorBtnNode.positionInRoot.x + riftSelectorBtnNode.size.width * 0.5f
     assertTrue("RIFT modes button height must be >= 48dp (was ${riftSelectorHeightDp}dp)", riftSelectorHeightDp >= 47.5f)
-    assertTrue("RIFT modes button width must be >= 48dp (was ${riftSelectorWidthDp}dp)", riftSelectorWidthDp >= 47.5f)
+    assertTrue("RIFT modes button width must be >= 96dp (was ${riftSelectorWidthDp}dp)", riftSelectorWidthDp >= 96f)
     assertTrue(
-      "RIFT modes button must sit cleanly to the right of ENTER RIFT without overlap",
-      riftSelectorBtnNode.positionInRoot.x >= enterRiftNode.positionInRoot.x + enterRiftNode.size.width - 1f,
+      "RIFT modes button must dock to the right of Overwatch ring center above ENTER RIFT",
+      riftSelectorCenterXPx > portalCenterXPx &&
+        riftSelectorBtnNode.positionInRoot.y + riftSelectorBtnNode.size.height <= enterRiftNode.positionInRoot.y + 1f,
     )
     assertTrue(
       "RIFT modes button must display clean 'RIFT' label",
@@ -1351,8 +1368,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 366 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 366,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 367 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 367,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1375,8 +1392,8 @@ class RiftViewportSmokeTest {
         RIFT_FULL_CHANGELOG.first().badgeLabel,
       )
       assertTrue(
-        "Prior Build #365 entry must be demoted from LATEST RELEASE",
-        RIFT_FULL_CHANGELOG.first { it.buildNumber == 365 }.badgeLabel != "LATEST RELEASE",
+        "Prior Build #366 entry must be demoted from LATEST RELEASE",
+        RIFT_FULL_CHANGELOG.first { it.buildNumber == 366 }.badgeLabel != "LATEST RELEASE",
       )
       assertTrue(
         "Historical Build #1 entry must remain preserved in cumulative changelog",
