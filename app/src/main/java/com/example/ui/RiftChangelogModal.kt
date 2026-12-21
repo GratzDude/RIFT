@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 363
+const val CURRENT_RIFT_BUILD_VERSION = 364
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 364,
+      versionTag = "v1.0.364 // BUILD #364",
+      releaseDate = "Dec 20, 2026",
+      headline = "Bottom Dock Top-Edge Scoops, Overwatch Ring Clearance & Scaled Hub Typography",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Unified 5-Bay Cockpit Dock with Top-Edge Scoops: Restored the bottom utility dock as one continuous cockpit bar with subtle concave top-edge scoops and hairline seams between bays instead of cut-out boxes, keeping full-height 48dp+ touch targets and the inset unread comms pill.",
+          "Generous CONVERGENCE & ENTER RIFT Ring Clearance: Separated the CONVERGENCE telemetry header above the Overwatch bezel with wider horizontal and vertical breathing room and pushed ENTER RIFT and its inward-angled brackets completely clear of the bottom ring arc while keeping the RIFT modes trigger aligned bottom-right.",
+          "Scaled High-Contrast Hub Typography: Increased font sizes across top-bar pods, RIFT HUB header status, Overwatch telemetry, in-ring Rift Intel cards, bottom dock titles and subtitles, and call-to-action buttons with single-line ellipsis safety across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 363,
       versionTag = "v1.0.363 // BUILD #363",
       releaseDate = "Dec 20, 2026",
       headline = "Rift Hub Lockstep Polish: Flipped Dock Scoops, Bay Notches, Ring Math & In-Ring Rift Intel",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB DOCK & INTEL",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
