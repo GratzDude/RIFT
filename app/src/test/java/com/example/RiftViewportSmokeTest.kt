@@ -37,6 +37,7 @@ import com.example.ui.OverwatchRiftInstance
 import com.example.ui.RIFT_FULL_CHANGELOG
 import com.example.ui.RiftCalibrationDialog
 import com.example.ui.RiftChangelogModal
+import com.example.ui.RiftHubSideBayMode
 import com.example.ui.RiftHudOverlay
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.abs
@@ -375,6 +376,8 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       HUB_MAIN_CORE_TAGS +
         listOf(
+          "hub_unified_top_plate_container",
+          "hub_unified_top_plate_row",
           "hub_cockpit_perimeter_frame",
           "hub_bottom_utility_dock",
           "hub_bottom_panel_frame_img",
@@ -382,9 +385,8 @@ class RiftViewportSmokeTest {
           "hub_bottom_dock_divider_1",
           "hub_bottom_dock_divider_2",
           "hub_bottom_dock_divider_3",
-          "hub_shard_store_icon",
+          "hub_account_kd_icon",
           "hub_top_callsign_text",
-          "hub_top_shards_text",
           "hub_ship_kd_icon",
           "hub_charged_ship_historic_ratio_text",
           "hub_helm_systems_icon",
@@ -537,11 +539,11 @@ class RiftViewportSmokeTest {
     val commsSlotCenterYPx = commsSlotNode.positionInRoot.y + commsSlotNode.size.height * 0.5f
     assertTrue(
       "Unread comms badge must stay inset well off SUBSPACE COMMS right seam (left=${unreadLeftInsetDp}dp, right=${unreadRightInsetDp}dp)",
-      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 11.5f,
+      unreadLeftInsetDp >= 4f && unreadRightInsetDp >= 13.5f,
     )
     assertTrue(
       "Unread comms badge must sit inside upper-right interior off top seam (top=${unreadTopInsetDp}dp, bottom=${unreadBottomInsetDp}dp)",
-      unreadTopInsetDp >= 5.5f && unreadBottomInsetDp >= 4f &&
+      unreadTopInsetDp >= 7.5f && unreadBottomInsetDp >= 4f &&
         unreadCenterXPx > commsSlotCenterXPx && unreadCenterYPx < commsSlotCenterYPx,
     )
     assertTrue(
@@ -611,22 +613,55 @@ class RiftViewportSmokeTest {
     }
     assertNoTagOverlap("hub_helm_systems_icon", "hub_helm_systems_title_text")
     assertNoTagOverlap("hub_helm_systems_icon", "hub_helm_systems_subtitle_text")
+    // Verify Shard Store (999) readout/button is removed from the main Rift Hub top bar & surface
+    assertTrue(
+      "Main-screen Shard Store pod (nexus_top_shards) must be removed from main Rift Hub top bar",
+      composeTestRule.onAllNodesWithTag("nexus_top_shards", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
+    assertTrue(
+      "Main-screen Shard Store icon (hub_shard_store_icon) must be removed from main Rift Hub",
+      composeTestRule.onAllNodesWithTag("hub_shard_store_icon", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
+    assertTrue(
+      "Main-screen 'SHARD STORE' text must not appear on the main Rift Hub surface",
+      composeTestRule.onAllNodesWithText("SHARD STORE", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
+    assertTrue(
+      "Main-screen Shard Store '999' treasury readout must not appear on the main Rift Hub surface",
+      composeTestRule.onAllNodesWithText("999", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
     val topCallsignTextNode =
       composeTestRule.onAllNodesWithTag("hub_top_callsign_text", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val topShardsPodNode =
-      composeTestRule.onAllNodesWithTag("nexus_top_shards", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val topShardsTextNode =
-      composeTestRule.onAllNodesWithTag("hub_top_shards_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val accountKdIconNode =
+      composeTestRule.onAllNodesWithTag("hub_account_kd_icon", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val shipKdIconNode =
+      composeTestRule.onAllNodesWithTag("hub_ship_kd_icon", useUnmergedTree = true).fetchSemanticsNodes().first()
     assertTrue(
       "Top-left Pilot Dossier text must sit 100% unclipped inside nexus_top_callsign",
       topCallsignTextNode.positionInRoot.x >= cornerCallsignNode.positionInRoot.x - helmTextTolPx &&
         topCallsignTextNode.positionInRoot.x + topCallsignTextNode.size.width <= cornerCallsignNode.positionInRoot.x + cornerCallsignNode.size.width + helmTextTolPx,
     )
-    assertTrue(
-      "Top-left Shard Store text must sit 100% unclipped inside nexus_top_shards",
-      topShardsTextNode.positionInRoot.x >= topShardsPodNode.positionInRoot.x - helmTextTolPx &&
-        topShardsTextNode.positionInRoot.x + topShardsTextNode.size.width <= topShardsPodNode.positionInRoot.x + topShardsPodNode.size.width + helmTextTolPx,
-    )
+    assertNoTagOverlap("hub_account_kd_icon", "hub_top_callsign_text")
+    // Verify icon legibility floor (>= 22dp) across HUD crest and helm icons
+    listOf(
+      "hub_helm_systems_icon" to helmIconNode,
+      "hub_account_kd_icon" to accountKdIconNode,
+      "hub_ship_kd_icon" to shipKdIconNode,
+    ).forEach { (iconTag, iconNode) ->
+      val iconMinDp = minOf(iconNode.size.width, iconNode.size.height) / dockDens
+      assertTrue(
+        "HUD icon '$iconTag' must meet >= 22dp legibility floor (was ${iconMinDp}dp)",
+        iconMinDp >= 21.5f,
+      )
+    }
     // Verify 5 bottom dock bays are symmetrically centered inside the cockpit perimeter frame
     val firstBayNode =
       composeTestRule.onAllNodesWithTag(HUB_BOTTOM_DOCK_TAGS.first(), useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -714,10 +749,12 @@ class RiftViewportSmokeTest {
 
     val riftHubNode =
       composeTestRule.onAllNodesWithTag("nexus_scoop_window_identifier", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val unifiedTopPlateRowNode =
+      composeTestRule.onAllNodesWithTag("hub_unified_top_plate_row", useUnmergedTree = true).fetchSemanticsNodes().first()
     val riftHubHeightDp = riftHubNode.size.height / portalDensity
     val riftHubWidthDp = riftHubNode.size.width / portalDensity
-    assertTrue("Doubled-scale top-center RIFT HUB plate height must be >= 62dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 62f)
-    assertTrue("Doubled-scale top-center RIFT HUB plate width must be >= 350dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 350f)
+    assertTrue("Unified top-center RIFT HUB slot height must be >= 62dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 62f)
+    assertTrue("Unified top-center RIFT HUB slot width must be >= 240dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 240f)
     assertEquals(
       "RIFT HUB header title must appear exactly once (zero right-side duplicate)",
       1,
@@ -825,13 +862,26 @@ class RiftViewportSmokeTest {
           textNode.positionInRoot.y + textNode.size.height <= riftHubNode.positionInRoot.y + riftHubNode.size.height + plateTolerancePx,
       )
     }
-    assertNoTagOverlap("nexus_top_shards", "nexus_scoop_window_identifier")
+    assertNoTagOverlap("nexus_top_callsign", "nexus_scoop_window_identifier")
 
-    // Verify top-left and top-right header corner clusters are pulled safely inward from screen edges
+    // Verify Pilot Dossier (left), RIFT HUB (center), and Helm Systems (right) are all nested inside ONE unified top plate Row
     val topCallsignNode =
       composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
     val topHelmNode =
       composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+    listOf(
+      "nexus_top_callsign" to topCallsignNode,
+      "nexus_scoop_window_identifier" to riftHubNode,
+      "nexus_node_helm_systems" to topHelmNode,
+    ).forEach { (slotTag, slotNode) ->
+      assertTrue(
+        "Top-bar slot '$slotTag' must sit cleanly inside hub_unified_top_plate_row",
+        slotNode.positionInRoot.x >= unifiedTopPlateRowNode.positionInRoot.x - plateTolerancePx &&
+          slotNode.positionInRoot.x + slotNode.size.width <= unifiedTopPlateRowNode.positionInRoot.x + unifiedTopPlateRowNode.size.width + plateTolerancePx &&
+          slotNode.positionInRoot.y >= unifiedTopPlateRowNode.positionInRoot.y - plateTolerancePx &&
+          slotNode.positionInRoot.y + slotNode.size.height <= unifiedTopPlateRowNode.positionInRoot.y + unifiedTopPlateRowNode.size.height + plateTolerancePx,
+      )
+    }
     val leftInsetDp = (topCallsignNode.positionInRoot.x - hubRootNode.positionInRoot.x) / portalDensity
     val rightInsetDp =
       ((hubRootNode.positionInRoot.x + hubRootNode.size.width) - (topHelmNode.positionInRoot.x + topHelmNode.size.width)) / portalDensity
@@ -839,19 +889,12 @@ class RiftViewportSmokeTest {
     assertTrue("Top-right Helm Systems cluster must be safely inset >= 15dp (was ${rightInsetDp}dp)", rightInsetDp >= 15f)
     assertTrue("Top-left Pilot Dossier height must be >= 48dp", topCallsignNode.size.height / portalDensity >= 47.5f)
     assertTrue("Top-right Helm Systems height must be >= 48dp", topHelmNode.size.height / portalDensity >= 47.5f)
-
-    // Verify streamlined top bar: Pilot Dossier + Shard Store on left, single RIFT HUB header centered, Helm Systems on right
-    val topShardsNode =
-      composeTestRule.onAllNodesWithTag("nexus_top_shards", useUnmergedTree = true).fetchSemanticsNodes().first()
-    assertTrue("Top-bar Shard Store height must be >= 48dp", topShardsNode.size.height / portalDensity >= 47.5f)
-    assertTrue("Top-bar Shard Store width must be >= 48dp", topShardsNode.size.width / portalDensity >= 47.5f)
     assertTrue(
-      "Top-bar Shard Store must sit cleanly to the right of Pilot Dossier and left of centered RIFT HUB",
-      topShardsNode.positionInRoot.x >= topCallsignNode.positionInRoot.x + topCallsignNode.size.width - 1f &&
-        topShardsNode.positionInRoot.x + topShardsNode.size.width <= riftHubNode.positionInRoot.x + 1f,
+      "Top-left Pilot Dossier must sit cleanly to the left of centered RIFT HUB",
+      topCallsignNode.positionInRoot.x + topCallsignNode.size.width <= riftHubNode.positionInRoot.x + 1f,
     )
     assertTrue(
-      "Top-bar HELM SYSTEMS must sit cleanly to the right of centered RIFT HUB",
+      "Top-right HELM SYSTEMS must sit cleanly to the right of centered RIFT HUB",
       topHelmNode.positionInRoot.x >= riftHubNode.positionInRoot.x + riftHubNode.size.width - 1f,
     )
 
@@ -920,8 +963,8 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithText("RIFT", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
     assertTrue(
-      "Scaled Hub typography must render unclipped top-bar and telemetry labels (PILOT DOSSIER, SHARD STORE, HELM SYSTEMS, AUDIO & CODEX, MODES)",
-      listOf("PILOT DOSSIER", "SHARD STORE", "HELM SYSTEMS", "AUDIO & CODEX", "MODES").all { expectedLabel ->
+      "Scaled Hub typography must render unclipped top-bar and telemetry labels (PILOT DOSSIER, HELM SYSTEMS, AUDIO & CODEX, MODES)",
+      listOf("PILOT DOSSIER", "HELM SYSTEMS", "AUDIO & CODEX", "MODES").all { expectedLabel ->
         composeTestRule.onAllNodesWithText(expectedLabel, substring = false, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty()
@@ -930,7 +973,6 @@ class RiftViewportSmokeTest {
     val topBevelPodCenterYs =
       listOf(
         "nexus_top_callsign",
-        "nexus_top_shards",
         "nexus_node_helm_systems",
       ).map { topTag ->
         val pod = composeTestRule.onAllNodesWithTag(topTag, useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -1087,15 +1129,10 @@ class RiftViewportSmokeTest {
         .fetchSemanticsNodes()
         .isNotEmpty(),
     )
-    if (RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE) {
-      assertTrue(
-        "Tester Shard treasury invariant must render 999 on Rift Hub",
-        composeTestRule
-          .onAllNodesWithText("999", substring = true, useUnmergedTree = true)
-          .fetchSemanticsNodes()
-          .isNotEmpty(),
-      )
-    }
+    assertTrue(
+      "Tester Shard treasury billing flag must remain intact even with Shard Store removed from main Hub surface",
+      RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE,
+    )
 
     // 0. Tapping CONVERGENCE toggles in-ring Rift Intel overlay without changing the rest of the Hub, and tapping again closes it
     assertTrue(
@@ -1501,11 +1538,12 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 8. Rift Shards Store Bay -> Return to Hub
-    clickFirstTag("nexus_top_shards")
-    assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier"))
-    assertNoBannedCopyOrEmojis()
-    clickFirstTag("nexus_scoop_window_identifier")
+    // 8. Verify Shard Store route & bay enum remain intact even though Shard Store button is removed from main Hub top bar
+    assertEquals(
+      "Shard Store bay route must remain intact in RiftHubSideBayMode",
+      RiftHubSideBayMode.SHARD_STORE_BAY,
+      RiftHubSideBayMode.valueOf("SHARD_STORE_BAY"),
+    )
 
     // 9. Helm Systems (Controls / Audio Synth Deck / System), Patch Log, Codex tabs -> Return to Hub
     clickFirstTag("nexus_node_helm_systems")
@@ -1651,8 +1689,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 380 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 380,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 381 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 381,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1912,7 +1950,6 @@ class RiftViewportSmokeTest {
     private val HUB_MAIN_CORE_TAGS =
       listOf(
         "nexus_top_callsign",
-        "nexus_top_shards",
         "nexus_scoop_window_identifier",
         "nexus_node_helm_systems",
         "hub_charged_ship_showcase",

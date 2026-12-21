@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 380
+const val CURRENT_RIFT_BUILD_VERSION = 381
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 381,
+      versionTag = "v1.0.381 // BUILD #381",
+      releaseDate = "Dec 21, 2026",
+      headline = "Unified Top RIFT HUB Plate, Main-Screen Shard Store Removal & High-Clarity HUD Icon Floor",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Main Rift Hub Shard Store Cleanup: Removed the Shard Store (999) readout and button from the main Rift Hub top bar and landing surface while keeping Rift Billing, tester treasury invariants, and Shard Store bay modals intact.",
+          "Unified Top RIFT HUB Plate Hierarchy: Nested Pilot Dossier (left, weight 1f), RIFT HUB / SYNCED • v1.0.381 (center, wrapContentWidth), and HELM SYSTEMS / AUDIO & CODEX (right, weight 1f) inside one widened top RIFT HUB plate Row with safeDrawing/displayCutout horizontal padding on the inner Row only while bg_hub_cockpit_perimeter_frame_3d stays full-bleed.",
+          "Icon Legibility Floor & Comms Badge Clearance: Scaled ic_hub_helm_systems_3d, ic_hub_account_kd_crest_3d, ic_hub_ship_kd_crest_3d, and ic_hub_rift_shard_3d (where still used in Daily Directives) to 22dp-26dp inside subtle dark contrast badges rendered at FilterQuality.High, and inset the Subspace Comms unread badge cleanly to top = 8dp, end = 14dp while preserving centered 5-bay dock alignment and left-flank ship telemetry.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 380,
       versionTag = "v1.0.380 // BUILD #380",
       releaseDate = "Dec 21, 2026",
       headline = "Helm Systems Unclipped Auto-Fit, Symmetric Top Cutout Padding, Clean Hangar Brackets & 5-Bay Dock Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HELM AUTO-FIT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
