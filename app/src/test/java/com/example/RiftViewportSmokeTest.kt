@@ -580,24 +580,41 @@ class RiftViewportSmokeTest {
       HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(3072, 4080, 2048),
     )
     assertEquals(
-      "1920x1080 asset must decode at full resolution (inSampleSize=1)",
+      "2048x1152 16:9 landscape perimeter frame must decode at full resolution (inSampleSize=1)",
       1,
-      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(1920, 1080, 2048),
+      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(2048, 1152, 2048),
     )
     assertTrue(
       "Landscape transparent-center perimeter frame must validate as active",
-      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1920, 1080, 0, 0, 0),
+      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(2048, 1152, 0, 0, 0),
     )
     assertFalse(
       "Portrait or opaque perimeter bitmap must safely fall back",
       HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1536, 2040, 255, 255, 255),
     )
     val perimeterResId = appCtx.resources.getIdentifier("bg_hub_cockpit_perimeter_frame_3d", "drawable", appCtx.packageName)
-    HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId)
+    val resolvedPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId)
+    val perimeterStatus = HubPerimeterFrameValidationCache.lastResolutionStatus
     assertTrue(
-      "Perimeter frame resolution must record an explicit diagnostic status (was '${HubPerimeterFrameValidationCache.lastResolutionStatus}')",
-      HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") ||
-        HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("FALLBACK_"),
+      "Landscape 2048x1152 bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null validated painter (status='$perimeterStatus')",
+      resolvedPerimeterPainter != null,
+    )
+    assertTrue(
+      "Perimeter frame must report DECODED_VALID_PERIMETER_FRAME at raw=2048x1152, sample=1 (was '$perimeterStatus')",
+      perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
+        perimeterStatus.contains("raw=2048x1152") &&
+        perimeterStatus.contains("sample=1"),
+    )
+    // Verify Low Graphics / missing resource fallback returns null and restoring resId recovers cached DECODED_VALID_PERIMETER_FRAME
+    assertTrue(
+      "Low Graphics / resId=0 must fall back cleanly to null painter",
+      HubPerimeterFrameValidationCache.getOrResolve(appCtx, 0) == null &&
+        HubPerimeterFrameValidationCache.lastResolutionStatus == "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES",
+    )
+    assertTrue(
+      "Re-resolving cached perimeter resId must restore DECODED_VALID_PERIMETER_FRAME status",
+      HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId) != null &&
+        HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("DECODED_VALID_PERIMETER_FRAME"),
     )
     // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
     val liveHeaderTitleNodes =
@@ -1437,8 +1454,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 370 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 370,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 371 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 371,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

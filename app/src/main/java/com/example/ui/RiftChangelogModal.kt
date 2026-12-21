@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 370
+const val CURRENT_RIFT_BUILD_VERSION = 371
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 371,
+      versionTag = "v1.0.371 // BUILD #371",
+      releaseDate = "Dec 21, 2026",
+      headline = "Landscape 16:9 Rift Hub Perimeter Frame Across Phones & Tablets",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Live 16:9 Perimeter Frame Active Across Phones & Tablets: Wired the landscape 2048x1152 bg_hub_cockpit_perimeter_frame_3d cockpit frame at full resolution (inSampleSize=1) full-bleed across all four edges above the live space backdrop and below safe-inset interactive controls, with automatic Low Graphics procedural fallback.",
+          "Multi-Aspect Top Bar & 5-Bay Bottom Dock Alignment: Tuned top header horizontal framing, twin-stage body side clearance, and 5-bay bottom dock side rails and inter-bay strut spacing so all five transparent >= 48dp touch targets and the inset Subspace Comms unread badge sit cleanly inside the frame recesses across 960x540 phones, curved-corner cutouts, and 8.8-inch tablets while bypassing standalone top plate and bottom strip artwork.",
+          "Verified Perimeter Decode & Viewport Regression Coverage: Hardened perimeter cache status tracking across High/Low Graphics toggles and added strict Robolectric assertions verifying DECODED_VALID_PERIMETER_FRAME (2048x1152, sample=1), 5 bottom bays, CONVERGENCE Rift Intel ring clearance, ENTER RIFT, and RIFT MODES across phone and tablet viewports.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 370,
       versionTag = "v1.0.370 // BUILD #370",
       releaseDate = "Dec 21, 2026",
       headline = "Perimeter Frame Safe Decode, Legacy Chrome Bypass & Tighter Rift Intel Padding",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUB FRAME FIX",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

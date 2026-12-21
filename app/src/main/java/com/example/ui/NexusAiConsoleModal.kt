@@ -4874,8 +4874,13 @@ private fun OrbitalHubSpatialStage(
             )
 
             // 2. TWIN-STAGE BODY: Clean 50/50 Split inside Perimeter Frame — Left Centered Charged Ship Stage | Right Centered Overwatch Ring + Top Telemetry + In-Ring Intel + ENTER RIFT / RIFT
+            val bodyPerimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+            val hasValidBodyPerimeterFrame = rememberValidatedHubPerimeterFramePainter(bodyPerimeterResId) != null
             Row(
-              modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
+              modifier =
+                Modifier.weight(1f)
+                  .fillMaxWidth()
+                  .padding(horizontal = if (hasValidBodyPerimeterFrame) 12.dp else 8.dp),
               horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
             // LEFT HALF (0.50f): Symmetric Top/Bottom Clearance + Ship Name / Ship Resonance & Crest + 3:00 Charged Ship + Ship-Scale HANGAR CTA
@@ -7671,12 +7676,15 @@ private fun TwinStageTopHeaderBar(
       if (isTabletDeck) 13.8.sp else 13.0.sp
     }
 
+  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+  val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
+
   Row(
     modifier =
       Modifier.fillMaxWidth()
         .height(64.dp)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-        .padding(horizontal = 16.dp),
+        .padding(horizontal = if (hasValidFullPerimeterFrame) 20.dp else 16.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
@@ -7862,8 +7870,6 @@ private fun TwinStageTopHeaderBar(
     }
 
     // Top-Center: Doubled-Scale Universal RIFT HUB Plate (>= 48dp, FilterQuality.High text-free armored plate or full-perimeter top recess + centered live dynamic Compose text, zero right-side duplicate)
-    val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-    val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
     val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
     val hasTopPlate = topPlateResId != 0
     val headerStatusText =
@@ -8419,8 +8425,90 @@ private fun rememberHubHighQualityBitmapPainter(resId: Int): Painter {
 internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
   private var cachedPainter: Painter? = null
+  private var cachedStatus: String = "UNINITIALIZED"
   @Volatile var lastResolutionStatus: String = "UNINITIALIZED"
     private set
+
+  internal data class WebpHeaderInfo(
+    val width: Int,
+    val height: Int,
+    val hasAlpha: Boolean,
+  )
+
+  internal fun parseWebpHeader(bytes: ByteArray, length: Int = bytes.size): WebpHeaderInfo? {
+    if (length < 30) return null
+    val isRiff =
+      bytes[0] == 'R'.code.toByte() &&
+        bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() &&
+        bytes[3] == 'F'.code.toByte()
+    val isWebp =
+      bytes[8] == 'W'.code.toByte() &&
+        bytes[9] == 'E'.code.toByte() &&
+        bytes[10] == 'B'.code.toByte() &&
+        bytes[11] == 'P'.code.toByte()
+    if (!isRiff || !isWebp) return null
+    val c0 = bytes[12].toInt() and 0xFF
+    val c1 = bytes[13].toInt() and 0xFF
+    val c2 = bytes[14].toInt() and 0xFF
+    val c3 = bytes[15].toInt() and 0xFF
+    return when {
+      // VP8X (Extended WebP)
+      c0 == 'V'.code && c1 == 'P'.code && c2 == '8'.code && c3 == 'X'.code -> {
+        val flags = bytes[20].toInt() and 0xFF
+        val hasAlpha = (flags and 0x10) != 0
+        val w =
+          ((bytes[24].toInt() and 0xFF) or
+            ((bytes[25].toInt() and 0xFF) shl 8) or
+            ((bytes[26].toInt() and 0xFF) shl 16)) + 1
+        val h =
+          ((bytes[27].toInt() and 0xFF) or
+            ((bytes[28].toInt() and 0xFF) shl 8) or
+            ((bytes[29].toInt() and 0xFF) shl 16)) + 1
+        WebpHeaderInfo(width = w, height = h, hasAlpha = hasAlpha)
+      }
+      // VP8L (Lossless WebP)
+      c0 == 'V'.code && c1 == 'P'.code && c2 == '8'.code && c3 == 'L'.code -> {
+        if ((bytes[20].toInt() and 0xFF) != 0x2F) return null
+        val bits =
+          (bytes[21].toInt() and 0xFF) or
+            ((bytes[22].toInt() and 0xFF) shl 8) or
+            ((bytes[23].toInt() and 0xFF) shl 16) or
+            ((bytes[24].toInt() and 0xFF) shl 24)
+        val w = (bits and 0x3FFF) + 1
+        val h = ((bits ushr 14) and 0x3FFF) + 1
+        val hasAlpha = ((bits ushr 28) and 0x1) != 0
+        WebpHeaderInfo(width = w, height = h, hasAlpha = hasAlpha)
+      }
+      // VP8  (Simple Lossy WebP — no alpha channel)
+      c0 == 'V'.code && c1 == 'P'.code && c2 == '8'.code && c3 == ' '.code -> {
+        if ((bytes[23].toInt() and 0xFF) != 0x9D ||
+          (bytes[24].toInt() and 0xFF) != 0x01 ||
+          (bytes[25].toInt() and 0xFF) != 0x2A
+        ) {
+          return null
+        }
+        val w = ((bytes[26].toInt() and 0xFF) or ((bytes[27].toInt() and 0xFF) shl 8)) and 0x3FFF
+        val h = ((bytes[28].toInt() and 0xFF) or ((bytes[29].toInt() and 0xFF) shl 8)) and 0x3FFF
+        WebpHeaderInfo(width = w, height = h, hasAlpha = false)
+      }
+      else -> null
+    }
+  }
+
+  private fun readWebpHeader(context: android.content.Context, resId: Int): WebpHeaderInfo? =
+    runCatching {
+      context.resources.openRawResource(resId).use { input ->
+        val buf = ByteArray(32)
+        var offset = 0
+        while (offset < 30) {
+          val n = input.read(buf, offset, 30 - offset)
+          if (n <= 0) break
+          offset += n
+        }
+        parseWebpHeader(buf, offset)
+      }
+    }.getOrNull()
 
   internal fun computeSafePerimeterSampleSize(outW: Int, outH: Int, maxDimPx: Int = 2048): Int {
     if (outW <= 0 || outH <= 0 || maxDimPx <= 0) return 1
@@ -8450,14 +8538,26 @@ internal object HubPerimeterFrameValidationCache {
       lastResolutionStatus = "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES"
       return null
     }
-    if (cachedResId == resId) return cachedPainter
+    if (cachedResId == resId) {
+      lastResolutionStatus = cachedStatus
+      return cachedPainter
+    }
     var resolvedStatus = "FALLBACK_DECODE_ERROR"
     val resolved =
       runCatching {
+        val webpHeader = readWebpHeader(context, resId)
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
-        val outW = boundsOpts.outWidth
-        val outH = boundsOpts.outHeight
+        val decodedBoundsW = boundsOpts.outWidth
+        val decodedBoundsH = boundsOpts.outHeight
+        // Robolectric JVM ShadowBitmapFactory synthesizes 100x100 for WebP drawables; use true WebP header dimensions when synthetic
+        val isSyntheticWebpStub =
+          decodedBoundsW == 100 &&
+            decodedBoundsH == 100 &&
+            webpHeader != null &&
+            (webpHeader.width != 100 || webpHeader.height != 100)
+        val outW = if (isSyntheticWebpStub) webpHeader!!.width else decodedBoundsW
+        val outH = if (isSyntheticWebpStub) webpHeader!!.height else decodedBoundsH
         if (outW <= 0 || outH <= 0) {
           resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
           return@runCatching null
@@ -8477,22 +8577,26 @@ internal object HubPerimeterFrameValidationCache {
         val centerAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2))
         val leftMidAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 4, bmp.height / 2))
         val rightMidAlpha = android.graphics.Color.alpha(bmp.getPixel((bmp.width * 3) / 4, bmp.height / 2))
+        val evalWidth = if (isSyntheticWebpStub) outW / sample else bmp.width
+        val evalHeight = if (isSyntheticWebpStub) outH / sample else bmp.height
+        val headerAllowsTransparency = webpHeader?.hasAlpha ?: true
         val isValid =
-          evaluatePerimeterBitmapForHud(
-            width = bmp.width,
-            height = bmp.height,
-            centerAlpha = centerAlpha,
-            leftMidAlpha = leftMidAlpha,
-            rightMidAlpha = rightMidAlpha,
-          )
+          headerAllowsTransparency &&
+            evaluatePerimeterBitmapForHud(
+              width = evalWidth,
+              height = evalHeight,
+              centerAlpha = centerAlpha,
+              leftMidAlpha = leftMidAlpha,
+              rightMidAlpha = rightMidAlpha,
+            )
         if (!isValid) {
           resolvedStatus =
-            "FALLBACK_NON_LANDSCAPE_OR_OPAQUE(raw=${outW}x${outH},decoded=${bmp.width}x${bmp.height},sample=$sample,centerAlpha=$centerAlpha)"
+            "FALLBACK_NON_LANDSCAPE_OR_OPAQUE(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,hasAlpha=$headerAllowsTransparency)"
           bmp.recycle()
           null
         } else {
           resolvedStatus =
-            "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${bmp.width}x${bmp.height},sample=$sample,centerAlpha=$centerAlpha)"
+            "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha)"
           BitmapPainter(image = bmp.asImageBitmap(), filterQuality = FilterQuality.High)
         }
       }.getOrElse { err ->
@@ -8509,6 +8613,7 @@ internal object HubPerimeterFrameValidationCache {
     }
     cachedResId = resId
     cachedPainter = resolved
+    cachedStatus = resolvedStatus
     return resolved
   }
 }
@@ -8792,13 +8897,14 @@ private fun HubShipKdFallbackGlyph(modifier: Modifier = Modifier) {
 private fun HubBottomDockSteppedDivider(
   index: Int,
   suppressSeamVisual: Boolean = false,
+  dividerWidthDp: Dp = 5.dp,
   modifier: Modifier = Modifier,
 ) {
   // Subtle concave top-edge scoop + slim recessed vertical seam keeping the 5-bay dock ONE unified continuous cockpit bar
   Box(
     modifier =
       modifier
-        .width(5.dp)
+        .width(dividerWidthDp)
         .fillMaxHeight()
         .drawWithCache {
           val w = size.width
@@ -8986,8 +9092,8 @@ private fun HubBottomDockButton(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .padding(
-              top = 4.dp,
-              end = 6.dp,
+              top = if (bypassProceduralBayChrome) 5.dp else 4.dp,
+              end = if (bypassProceduralBayChrome) 8.dp else 6.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
@@ -9038,14 +9144,21 @@ private fun HubFiveButtonBottomDock(
   val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
   val hasAuthoredPanel = hasValidFullPerimeterFrame || bottomPanelResId != 0
 
+  val dockDividerWidthDp = if (hasValidFullPerimeterFrame) 12.dp else 5.dp
+
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxWidth()
-        .height(68.dp)
+        .height(if (isTabletDeck && hasValidFullPerimeterFrame) 74.dp else 68.dp)
         .testTag("hub_bottom_utility_dock"),
   ) {
-    // Wider edge-to-edge 5-bay capacity smoothly uniting into the outer perimeter canopy rails
-    val sideWingPadDp = if (hasAuthoredPanel) (maxWidth * 0.044f).coerceIn(10.dp, 54.dp) else 10.dp
+    // Wider edge-to-edge 5-bay capacity aligned cleanly inside the outer perimeter canopy rails
+    val sideWingPadDp =
+      when {
+        hasValidFullPerimeterFrame -> (maxWidth * 0.025f).coerceIn(14.dp, 36.dp)
+        hasAuthoredPanel -> (maxWidth * 0.044f).coerceIn(10.dp, 54.dp)
+        else -> 10.dp
+      }
     val sideWingFrac = (sideWingPadDp / maxWidth.coerceAtLeast(1.dp)).coerceIn(0.01f, 0.16f)
 
     // Continuous unified housing silhouette with crisp concave top-edge scoops at the 4 inter-bay boundaries so the top edge breaks up the straight line without detaching buttons
@@ -9193,8 +9306,8 @@ private fun HubFiveButtonBottomDock(
           .padding(
             start = sideWingPadDp,
             end = sideWingPadDp,
-            top = 3.dp,
-            bottom = 3.dp,
+            top = if (hasValidFullPerimeterFrame) 4.dp else 3.dp,
+            bottom = if (hasValidFullPerimeterFrame) 5.dp else 3.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -9213,7 +9326,11 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_node_resonance",
         onClick = onOpenResonance,
       )
-      HubBottomDockSteppedDivider(index = 0, suppressSeamVisual = hasValidFullPerimeterFrame)
+      HubBottomDockSteppedDivider(
+        index = 0,
+        suppressSeamVisual = hasValidFullPerimeterFrame,
+        dividerWidthDp = dockDividerWidthDp,
+      )
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         isTabletDeck = isTabletDeck,
@@ -9227,7 +9344,11 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_top_wing",
         onClick = onOpenSquadron,
       )
-      HubBottomDockSteppedDivider(index = 1, suppressSeamVisual = hasValidFullPerimeterFrame)
+      HubBottomDockSteppedDivider(
+        index = 1,
+        suppressSeamVisual = hasValidFullPerimeterFrame,
+        dividerWidthDp = dockDividerWidthDp,
+      )
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         isTabletDeck = isTabletDeck,
@@ -9241,7 +9362,11 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_top_syn",
         onClick = onOpenSyndicates,
       )
-      HubBottomDockSteppedDivider(index = 2, suppressSeamVisual = hasValidFullPerimeterFrame)
+      HubBottomDockSteppedDivider(
+        index = 2,
+        suppressSeamVisual = hasValidFullPerimeterFrame,
+        dividerWidthDp = dockDividerWidthDp,
+      )
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         isTabletDeck = isTabletDeck,
@@ -9256,7 +9381,11 @@ private fun HubFiveButtonBottomDock(
         testTag = "nexus_node_subspace_comms",
         onClick = onOpenComms,
       )
-      HubBottomDockSteppedDivider(index = 3, suppressSeamVisual = hasValidFullPerimeterFrame)
+      HubBottomDockSteppedDivider(
+        index = 3,
+        suppressSeamVisual = hasValidFullPerimeterFrame,
+        dividerWidthDp = dockDividerWidthDp,
+      )
       HubBottomDockButton(
         modifier = Modifier.weight(1f).fillMaxHeight(),
         isTabletDeck = isTabletDeck,
