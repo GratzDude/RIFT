@@ -4874,15 +4874,13 @@ private fun OrbitalHubSpatialStage(
             )
 
             // 2. TWIN-STAGE BODY: Clean 50/50 Split inside Perimeter Frame — Left-Flank Ship Title/Crest + HANGAR beside Live 3:00 Ship | Right-Shifted Overwatch Ring + CONVERGENCE & ENTER RIFT | Centered RIFT MODES above SYNDICATES
-            val bodyPerimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-            val hasValidBodyPerimeterFrame = rememberValidatedHubPerimeterFramePainter(bodyPerimeterResId) != null
             Box(
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
               Row(
                 modifier =
                   Modifier.fillMaxSize()
-                    .padding(horizontal = if (hasValidBodyPerimeterFrame) 12.dp else 8.dp),
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
               ) {
               // LEFT HALF (0.50f): Left-Flank Ship Title/Crest & HANGAR CTA beside Live 3:00 Charged Ship (eliminates dead left margin)
@@ -7827,7 +7825,7 @@ private fun TwinStageTopHeaderBar(
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
-  val outerHorizontalPadDp = if (hasValidFullPerimeterFrame) 14.dp else 12.dp
+  val outerHorizontalPadDp = 14.dp
   val symmetricCornerShoulderPadDp = 10.dp
   val density = LocalDensity.current
   val safeFontScale = density.fontScale.coerceAtLeast(1.0f)
@@ -7838,8 +7836,6 @@ private fun TwinStageTopHeaderBar(
   val extraRightCutoutMirrorDp = (cutoutLeftDp - cutoutRightDp).coerceAtLeast(0.dp)
   val leftClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraLeftCutoutMirrorDp
   val rightClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraRightCutoutMirrorDp
-  val topPlateResId = rememberHubChromeDrawableResId("ic_hub_top_rift_hub_plate_3d")
-  val hasTopPlate = topPlateResId != 0
   val headerStatusText =
     remember(isNetworkOnline) {
       formatRiftHubHeaderStatus(
@@ -7857,51 +7853,35 @@ private fun TwinStageTopHeaderBar(
         .testTag("hub_unified_top_plate_container"),
   ) {
     if (!hasValidFullPerimeterFrame) {
-      if (hasTopPlate) {
-        Box(
-          modifier =
-            Modifier.matchParentSize()
-              .graphicsLayer(clip = true)
-              .testTag("hub_top_plate_frame_img"),
-        ) {
-          Image(
-            painter = rememberHubHighQualityBitmapPainter(topPlateResId),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.matchParentSize(),
-          )
-        }
-      } else {
-        Box(
-          modifier =
-            Modifier.matchParentSize().drawWithCache {
-              val w = size.width
-              val h = size.height
-              val wingPath =
-                Path().apply {
-                  moveTo(w * 0.01f, h * 0.04f)
-                  lineTo(w * 0.99f, h * 0.04f)
-                  lineTo(w * 0.97f, h * 0.88f)
-                  lineTo(w * 0.68f, h * 0.88f)
-                  lineTo(w * 0.65f, h * 0.98f)
-                  lineTo(w * 0.35f, h * 0.98f)
-                  lineTo(w * 0.32f, h * 0.88f)
-                  lineTo(w * 0.03f, h * 0.88f)
-                  close()
-                }
-              val wingBrush =
-                Brush.verticalGradient(
-                  listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
-                )
-              val wingStroke = Stroke(width = 1.2.dp.toPx())
-              onDrawBehind {
-                if (w <= 8f || h <= 8f) return@onDrawBehind
-                drawPath(path = wingPath, brush = wingBrush)
-                drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
+      Box(
+        modifier =
+          Modifier.matchParentSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val wingPath =
+              Path().apply {
+                moveTo(w * 0.01f, h * 0.04f)
+                lineTo(w * 0.99f, h * 0.04f)
+                lineTo(w * 0.97f, h * 0.88f)
+                lineTo(w * 0.68f, h * 0.88f)
+                lineTo(w * 0.65f, h * 0.98f)
+                lineTo(w * 0.35f, h * 0.98f)
+                lineTo(w * 0.32f, h * 0.88f)
+                lineTo(w * 0.03f, h * 0.88f)
+                close()
               }
+            val wingBrush =
+              Brush.verticalGradient(
+                listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
+              )
+            val wingStroke = Stroke(width = 1.2.dp.toPx())
+            onDrawBehind {
+              if (w <= 8f || h <= 8f) return@onDrawBehind
+              drawPath(path = wingPath, brush = wingBrush)
+              drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
             }
-        )
-      }
+          }
+      )
     }
 
     // Unified top RIFT HUB plate Row: Left Pilot Dossier (weight 1f) | Center RIFT HUB (wrapContentWidth) | Right Helm Systems (weight 1f)

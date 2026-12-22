@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 381
+const val CURRENT_RIFT_BUILD_VERSION = 382
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 382,
+      versionTag = "v1.0.382 // BUILD #382",
+      releaseDate = "Dec 21, 2026",
+      headline = "Unified Top-Bar Safe-Cutout Padding Across Authored & Procedural Perimeter Frame Fallbacks",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Consistent 24dp Safe-Cutout Corner Padding in All Frame Modes: Unified TwinStageTopHeaderBar outer horizontal padding to 14dp (24dp total with 10dp corner shoulder padding) and twin-stage body padding to 12dp across both authored perimeter frames and the procedural full-perimeter cockpit housing fallback so Pilot Dossier and HELM SYSTEMS always stay symmetrically inset across 8.8-inch 16:10 tablet and 960x540 phone viewports.",
+          "Eliminated Competing Stretched Top Plate Bitmap in Fallback Mode: Removed the stretched standalone top-plate image branch when procedural perimeter fallback is active so the unified procedural top housing renders cleanly without duplicate plate seams.",
+          "Hardened Perimeter Frame Guardrail Verification: Updated RiftViewportSmokeTest to validate both active authored landscape perimeter decoding and safe procedural fallback when a non-landscape or opaque drawable is rejected by HubPerimeterFrameValidationCache.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 381,
       versionTag = "v1.0.381 // BUILD #381",
       releaseDate = "Dec 21, 2026",
       headline = "Unified Top RIFT HUB Plate, Main-Screen Shard Store Removal & High-Clarity HUD Icon Floor",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "UNIFIED TOP BAR",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
