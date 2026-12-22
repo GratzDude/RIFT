@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 387
+const val CURRENT_RIFT_BUILD_VERSION = 388
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 388,
+      versionTag = "v1.0.388 // BUILD #388",
+      releaseDate = "Dec 22, 2026",
+      headline = "Clean Top Bar Pockets, Responsive Phone/Tablet Hub Stage & Intel-Gated Enter Rift",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean Top Bar & Widened Flush Pockets: Removed the small emblem beside RIFT HUB (re-centering RIFT HUB and its live version line), stripped the small icons beside Pilot Dossier and HELM SYSTEMS, removed K/D ratio counters from the main Rift Hub, and widened all three top text pockets slightly with zero hover windows or clipping.",
+          "Aspect-Responsive Phone & Tablet Hub Stage: On widescreen phones, the active ship name, HANGAR button, and Rift mode header (CONVERGENCE) now sit cleanly in the middle between the live 3:00 ship and the Overwatch ring; on squarer 8.8-inch tablets, they stack above and below with balanced spacing and zero clipping.",
+          "Intel-Gated In-Ring Enter Rift: ENTER RIFT now stays hidden by default to keep the Hub clean and surfaces alongside Rift Intel directly inside the Overwatch ring when tapping CONVERGENCE, while preserving all 5 centered bottom dock bays and the inset Subspace Comms badge.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 387,
       versionTag = "v1.0.387 // BUILD #387",
       releaseDate = "Dec 22, 2026",
       headline = "Flush Top-Slot HUD Border Integration & Floating Hover Window Removal",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FLUSH TOP SLOTS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
