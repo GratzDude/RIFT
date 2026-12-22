@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 388
+const val CURRENT_RIFT_BUILD_VERSION = 389
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 389,
+      versionTag = "v1.0.389 // BUILD #389",
+      releaseDate = "Dec 22, 2026",
+      headline = "Grab-and-Tilt 3-Layer Stage Ship Rig, Calm Motion & Polished Hub Layout",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Grab-and-Tilt Stage Ship Inspection: You can now press and drag the active 3 o'clock ship on the Rift Hub stage to tilt it smoothly in 3D, with a calm damped spring return back to neutral on release while quick taps continue opening the Hangar.",
+          "Subtle 3-Layer Depth & Grounded Shadow Rim: Tilting shifts the hull outline, recessed swirling Rift Core, and normal-mapped armor plate by distinct depth weights above a soft grounded floor shadow and calm rim glow, with zero rapid flashing or per-frame heap allocations.",
+          "Polished Top Bar, Responsive Phone/Tablet Stage & Intel-Gated Enter Rift: Preserves the icon-free widened top bar pockets with zero hover boxes or K/D clutter, middle-column phone vs. vertical-stack 8.8-inch tablet stage alignment, in-ring Intel-gated ENTER RIFT, and 5 centered bottom dock bays with the inset Subspace Comms badge.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 388,
       versionTag = "v1.0.388 // BUILD #388",
       releaseDate = "Dec 22, 2026",
       headline = "Clean Top Bar Pockets, Responsive Phone/Tablet Hub Stage & Intel-Gated Enter Rift",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "RESPONSIVE HUB STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

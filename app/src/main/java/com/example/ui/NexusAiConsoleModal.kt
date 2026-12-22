@@ -8193,12 +8193,159 @@ internal fun resolveHubChargedShipHeadingRad(shipId: Int): Float =
     else -> HUB_CHARGED_SHIP_HEADING_RAD
   }
 
+internal object HubStageShipTiltRig {
+  const val MAX_TILT_NORM: Float = 1.0f
+  const val MAX_YAW_DEG: Float = 20.0f
+  const val MAX_PITCH_DEG: Float = 18.0f
+  const val MAX_ROLL_DEG: Float = 7.5f
+  const val SPRING_STIFFNESS: Float = 72.0f
+  const val SPRING_DAMPING: Float = 15.2f
+  const val NEUTRAL_EPSILON: Float = 0.002f
+  const val VELOCITY_EPSILON: Float = 0.005f
+  const val DRAG_SENSITIVITY_SPAN_FRAC: Float = 0.42f
+
+  // Subtle 3-layer parallax offset weights (px at 240px reference draw size):
+  // Rear outline silhouette -> recessed swirling Rift Core inside open socket -> foremost calm armor plate
+  const val OUTLINE_OFFSET_BASE_PX: Float = -3.8f
+  const val CORE_OFFSET_BASE_PX: Float = -0.6f
+  const val ARMOR_OFFSET_BASE_PX: Float = 2.2f
+  const val SHADOW_OFFSET_X_BASE_PX: Float = -9.5f
+  const val SHADOW_OFFSET_Y_BASE_PX: Float = -7.5f
+}
+
+internal class HubStageShipTiltState {
+  var tiltX: Float = 0f
+    private set
+  var tiltY: Float = 0f
+    private set
+  var velX: Float = 0f
+    private set
+  var velY: Float = 0f
+    private set
+  var isDragging: Boolean = false
+    private set
+  var isSpringActive: Boolean by mutableStateOf(false)
+    private set
+  var renderTick: Int by mutableIntStateOf(0)
+    private set
+
+  fun beginDrag() {
+    isDragging = true
+    isSpringActive = false
+    velX = 0f
+    velY = 0f
+    renderTick++
+  }
+
+  fun applyDragDelta(dxPx: Float, dyPx: Float, stageSpanPx: Float) {
+    if (!dxPx.isFinite() || !dyPx.isFinite()) return
+    val denom = (stageSpanPx * HubStageShipTiltRig.DRAG_SENSITIVITY_SPAN_FRAC).coerceAtLeast(36f)
+    var nx = (tiltX + dxPx / denom).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+    var ny = (tiltY + dyPx / denom).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+    val mag = hypot(nx, ny)
+    if (mag > HubStageShipTiltRig.MAX_TILT_NORM && mag > 0.0001f) {
+      val inv = HubStageShipTiltRig.MAX_TILT_NORM / mag
+      nx *= inv
+      ny *= inv
+    }
+    tiltX = nx
+    tiltY = ny
+    velX = 0f
+    velY = 0f
+    isDragging = true
+    isSpringActive = false
+    renderTick++
+  }
+
+  fun releaseDrag() {
+    isDragging = false
+    val needsReturn =
+      abs(tiltX) > HubStageShipTiltRig.NEUTRAL_EPSILON ||
+        abs(tiltY) > HubStageShipTiltRig.NEUTRAL_EPSILON ||
+        abs(velX) > HubStageShipTiltRig.VELOCITY_EPSILON ||
+        abs(velY) > HubStageShipTiltRig.VELOCITY_EPSILON
+    if (!needsReturn) {
+      tiltX = 0f
+      tiltY = 0f
+      velX = 0f
+      velY = 0f
+      isSpringActive = false
+    } else {
+      isSpringActive = true
+    }
+    renderTick++
+  }
+
+  fun stepSpring(dtSec: Float): Boolean {
+    if (isDragging) return false
+    val dt = dtSec.coerceIn(0f, 0.05f)
+    if (dt <= 0f) return isSpringActive
+    val ax = -HubStageShipTiltRig.SPRING_STIFFNESS * tiltX - HubStageShipTiltRig.SPRING_DAMPING * velX
+    val ay = -HubStageShipTiltRig.SPRING_STIFFNESS * tiltY - HubStageShipTiltRig.SPRING_DAMPING * velY
+    velX += ax * dt
+    velY += ay * dt
+    var nx = (tiltX + velX * dt).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+    var ny = (tiltY + velY * dt).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+    val mag = hypot(nx, ny)
+    if (mag > HubStageShipTiltRig.MAX_TILT_NORM && mag > 0.0001f) {
+      val inv = HubStageShipTiltRig.MAX_TILT_NORM / mag
+      nx *= inv
+      ny *= inv
+    }
+    tiltX = nx
+    tiltY = ny
+    val settled =
+      abs(tiltX) < HubStageShipTiltRig.NEUTRAL_EPSILON &&
+        abs(tiltY) < HubStageShipTiltRig.NEUTRAL_EPSILON &&
+        abs(velX) < HubStageShipTiltRig.VELOCITY_EPSILON &&
+        abs(velY) < HubStageShipTiltRig.VELOCITY_EPSILON
+    if (settled) {
+      tiltX = 0f
+      tiltY = 0f
+      velX = 0f
+      velY = 0f
+      isSpringActive = false
+    } else {
+      isSpringActive = true
+    }
+    renderTick++
+    return isSpringActive
+  }
+
+  fun resetNeutral() {
+    tiltX = 0f
+    tiltY = 0f
+    velX = 0f
+    velY = 0f
+    isDragging = false
+    isSpringActive = false
+    renderTick++
+  }
+
+  fun computeLayerOffsets(
+    drawSizePx: Float,
+    outOffsets: FloatArray,
+    effTiltX: Float = tiltX,
+    effTiltY: Float = tiltY,
+  ) {
+    if (outOffsets.size < 6) return
+    val scale = (drawSizePx / 240f).coerceIn(0.45f, 1.85f)
+    outOffsets[0] = effTiltX * HubStageShipTiltRig.OUTLINE_OFFSET_BASE_PX * scale
+    outOffsets[1] = effTiltY * HubStageShipTiltRig.OUTLINE_OFFSET_BASE_PX * scale
+    outOffsets[2] = effTiltX * HubStageShipTiltRig.CORE_OFFSET_BASE_PX * scale
+    outOffsets[3] = effTiltY * HubStageShipTiltRig.CORE_OFFSET_BASE_PX * scale
+    outOffsets[4] = effTiltX * HubStageShipTiltRig.ARMOR_OFFSET_BASE_PX * scale
+    outOffsets[5] = effTiltY * HubStageShipTiltRig.ARMOR_OFFSET_BASE_PX * scale
+  }
+}
+
 @Composable
 private fun HubUpscaledChargedShipVisual(
   modifier: Modifier = Modifier,
   shipId: Int,
   shipAccentColor: Color,
   trimStyleOverride: Int,
+  tiltState: HubStageShipTiltState = remember { HubStageShipTiltState() },
 ) {
   val context = LocalContext.current
   remember(context) {
@@ -8207,23 +8354,48 @@ private fun HubUpscaledChargedShipVisual(
   }
   val isHeadless = remember { isHeadlessGlEnvironment() }
   val animTimeState = remember { mutableFloatStateOf(1.25f) }
+  val clampedId = shipId.coerceIn(1, 10)
+  LaunchedEffect(clampedId) {
+    tiltState.resetNeutral()
+  }
   LaunchedEffect(isHeadless) {
     if (!isHeadless) {
       val baseSec = animTimeState.floatValue
       var startNs = 0L
+      var prevNs = 0L
       while (true) {
         withFrameNanos { frameNs ->
-          if (startNs == 0L) startNs = frameNs
+          if (startNs == 0L) {
+            startNs = frameNs
+            prevNs = frameNs
+          }
+          val dtSec = ((frameNs - prevNs) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
+          prevNs = frameNs
           animTimeState.floatValue = baseSec + ((frameNs - startNs) / 1_000_000_000.0).toFloat()
+          if (tiltState.isSpringActive && !tiltState.isDragging) {
+            tiltState.stepSpring(dtSec)
+          }
         }
       }
     }
   }
-  val clampedId = shipId.coerceIn(1, 10)
+  LaunchedEffect(isHeadless, tiltState.isSpringActive) {
+    if (isHeadless && tiltState.isSpringActive) {
+      var steps = 0
+      while (tiltState.isSpringActive && steps < 180) {
+        withFrameNanos {
+          tiltState.stepSpring(1f / 60f)
+        }
+        steps++
+      }
+    }
+  }
+
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val artSet = RiftSpriteBaker.activeShipArtSet
   val customRev = RiftSpriteBaker.customShip9Version
   val visualRev = RiftVisualForgeState.visualRevision
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
   val shipRawBmp =
     remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev) {
@@ -8234,14 +8406,77 @@ private fun HubUpscaledChargedShipVisual(
         trimStyleOverride = effectiveTrim,
       )
     }
+  val isAuthoredActive =
+    remember(clampedId, lowGraphics, spriteRev, artSet) {
+      RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(clampedId, lowGraphics)
+    }
+  val armorBmp =
+    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, lowGraphics, isAuthoredActive) {
+      if (!lowGraphics && isAuthoredActive) {
+        RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(clampedId, effectiveTrim)
+      } else {
+        null
+      }
+    }
+  val authoredBundle =
+    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, lowGraphics, armorBmp) {
+      if (!lowGraphics && armorBmp != null) {
+        RiftSpriteBaker.getShipRelightBundle(
+          shipId = clampedId,
+          isAllied = true,
+          trimStyleOverride = effectiveTrim,
+        )
+      } else {
+        null
+      }
+    }
+  val coreSocket =
+    remember(clampedId, spriteRev, artSet, customRev) {
+      RiftSpriteBaker.getAuthoredShipCoreSocket(clampedId)
+    }
+  val footprintScale =
+    remember(clampedId, lowGraphics) {
+      if (!lowGraphics && clampedId in setOf(1, 4, 5, 6, 7, 8, 9, 10)) {
+        RiftSpriteBaker.hullFootprintNormalizationForShip(clampedId)
+      } else {
+        1.0f
+      }
+    }
   val auraColors =
     remember(shipAccentColor) {
       listOf(
-        shipAccentColor.copy(alpha = 0.14f),
-        Color(0x1400F5D4),
+        shipAccentColor.copy(alpha = 0.13f),
+        Color(0x1200F5D4),
         Color.Transparent,
       )
     }
+
+  // Pre-allocated native draw state (zero per-frame heap allocations)
+  val layerOffsets = remember { FloatArray(6) }
+  val rigCamera = remember { android.graphics.Camera() }
+  val rigTiltMatrix = remember { android.graphics.Matrix() }
+  val rigShadowMatrix = remember { android.graphics.Matrix() }
+  val rigOutlineMatrix = remember { android.graphics.Matrix() }
+  val rigCoreMatrix = remember { android.graphics.Matrix() }
+  val rigArmorMatrix = remember { android.graphics.Matrix() }
+  val rigShadowPaint =
+    remember {
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(175, 2, 6, 16), android.graphics.PorterDuff.Mode.SRC_IN)
+      }
+    }
+  val rigOutlinePaint =
+    remember(shipAccentColor) {
+      val rimR = (shipAccentColor.red * 104f + 22f).toInt().coerceIn(0, 255)
+      val rimG = (shipAccentColor.green * 118f + 28f).toInt().coerceIn(0, 255)
+      val rimB = (shipAccentColor.blue * 136f + 38f).toInt().coerceIn(0, 255)
+      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(182, rimR, rimG, rimB), android.graphics.PorterDuff.Mode.SRC_IN)
+      }
+    }
+  val groundedRimStrokeColor = remember(shipAccentColor) { shipAccentColor.copy(alpha = 0.22f) }
+  val groundedFloorShadowColor = remember { Color(0x52020611) }
+  val groundedRimStroke = remember { Stroke(width = 1.6f) }
 
   BoxWithConstraints(
     modifier = modifier,
@@ -8251,6 +8486,18 @@ private fun HubUpscaledChargedShipVisual(
     Canvas(
       modifier =
         Modifier.size(stageSizeDp)
+          .pointerInput(clampedId) {
+            detectDragGestures(
+              onDragStart = { tiltState.beginDrag() },
+              onDragEnd = { tiltState.releaseDrag() },
+              onDragCancel = { tiltState.releaseDrag() },
+              onDrag = { change, dragAmount ->
+                change.consume()
+                val spanPx = maxOf(size.width, size.height).toFloat().coerceAtLeast(96f)
+                tiltState.applyDragDelta(dragAmount.x, dragAmount.y, spanPx)
+              },
+            )
+          }
           .drawWithCache {
             val auraR = size.minDimension * 0.46f
             val auraBrush =
@@ -8271,26 +8518,151 @@ private fun HubUpscaledChargedShipVisual(
     ) {
       val minDim = size.minDimension
       if (minDim <= 4f) return@Canvas
-      val lowGraphics = RiftSpriteBaker.lowGraphicsMode
-      val isAuthored = RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(clampedId, lowGraphics)
-      val drawSz = if (isAuthored) minDim * 0.90f else minDim * 0.84f
-      val liveSec = animTimeState.floatValue
-      drawIntoCanvas { canvas ->
-        RiftPlayfieldEntityRenderer.drawShipWithShadow(
-          canvas = canvas.nativeCanvas,
-          bmp = shipRawBmp,
-          cx = center.x,
-          cy = center.y,
-          headingRad = resolveHubChargedShipHeadingRad(clampedId),
-          drawSize = drawSz,
-          skinStyleOverride = effectiveTrim,
-          shipId = clampedId,
-          speedRatio = 0.30f,
-          isAfterburner = false,
-          isPhaseShieldActive = false,
-          tSec = liveSec,
-          lowGraphics = lowGraphics,
-        )
+      // Observe tilt render tick so drags & spring return invalidate smoothly with zero allocations
+      val unusedTick = tiltState.renderTick
+      val liveSec = animTimeState.floatValue + unusedTick * 0f
+      val drawSz = if (isAuthoredActive) minDim * 0.90f else minDim * 0.84f
+      val idleBlend = if (tiltState.isDragging) 0f else 1f
+      val idleBreathX = if (!isHeadless) sin(liveSec * 0.80f) * 0.032f * idleBlend else 0f
+      val idleBreathY = if (!isHeadless) cos(liveSec * 0.62f) * 0.028f * idleBlend else 0f
+      val effTiltX = (tiltState.tiltX + idleBreathX).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+      val effTiltY = (tiltState.tiltY + idleBreathY).coerceIn(-HubStageShipTiltRig.MAX_TILT_NORM, HubStageShipTiltRig.MAX_TILT_NORM)
+      val tiltMag = hypot(effTiltX, effTiltY).coerceIn(0f, 1f)
+      val scaleFactor = (drawSz / 240f).coerceIn(0.45f, 1.85f)
+      tiltState.computeLayerOffsets(drawSz, layerOffsets, effTiltX, effTiltY)
+
+      // Soft grounded floor shadow + calm under-rim ellipse anchored beneath the floating hull
+      val shadowFloorCx = center.x + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
+      val shadowFloorCy = center.y + drawSz * 0.25f + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor * 0.55f
+      val floorOvalW = drawSz * (0.68f - tiltMag * 0.04f)
+      val floorOvalH = drawSz * (0.19f + abs(effTiltY) * 0.03f)
+      drawOval(
+        color = groundedFloorShadowColor,
+        topLeft = Offset(shadowFloorCx - floorOvalW * 0.5f, shadowFloorCy - floorOvalH * 0.5f),
+        size = Size(floorOvalW, floorOvalH),
+      )
+      drawOval(
+        color = groundedRimStrokeColor.copy(alpha = (0.16f + tiltMag * 0.12f).coerceIn(0.14f, 0.30f)),
+        topLeft = Offset(shadowFloorCx - floorOvalW * 0.48f, shadowFloorCy - floorOvalH * 0.46f),
+        size = Size(floorOvalW * 0.96f, floorOvalH * 0.92f),
+        style = groundedRimStroke,
+      )
+
+      val headingRad = resolveHubChargedShipHeadingRad(clampedId)
+      val headingDeg = headingRad * 180f / PI.toFloat()
+
+      if (!lowGraphics && armorBmp != null && authoredBundle != null) {
+        val baseW = armorBmp.width.toFloat()
+        val baseH = armorBmp.height.toFloat()
+        val halfBmp = baseW * 0.5f
+        if (halfBmp <= 0f) return@Canvas
+        val effectiveDrawSize = drawSz * footprintScale
+        val drawScale = effectiveDrawSize / baseW
+        val yawDeg = effTiltX * HubStageShipTiltRig.MAX_YAW_DEG
+        val pitchDeg = -effTiltY * HubStageShipTiltRig.MAX_PITCH_DEG
+        val rollDeg = (effTiltX * effTiltY) * HubStageShipTiltRig.MAX_ROLL_DEG
+
+        rigCamera.save()
+        rigCamera.setLocation(0f, 0f, -14f)
+        rigCamera.rotateX(pitchDeg)
+        rigCamera.rotateY(yawDeg)
+        rigCamera.rotateZ(rollDeg)
+        rigCamera.getMatrix(rigTiltMatrix)
+        rigCamera.restore()
+
+        val outlineDx = layerOffsets[0]
+        val outlineDy = layerOffsets[1]
+        val coreDx = layerOffsets[2]
+        val coreDy = layerOffsets[3]
+        val armorDx = layerOffsets[4]
+        val armorDy = layerOffsets[5]
+
+        drawIntoCanvas { canvas ->
+          val native = canvas.nativeCanvas
+
+          // Soft cast hull shadow beneath all 3 layers
+          val castShadowDx = 6f * scaleFactor + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
+          val castShadowDy = 11f * scaleFactor + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor
+          rigShadowMatrix.reset()
+          rigShadowMatrix.postTranslate(-halfBmp, -halfBmp)
+          rigShadowMatrix.postScale(drawScale * 0.95f, drawScale * 0.91f)
+          rigShadowMatrix.postConcat(rigTiltMatrix)
+          rigShadowMatrix.postRotate(headingDeg)
+          rigShadowMatrix.postTranslate(center.x + castShadowDx, center.y + castShadowDy)
+          rigShadowPaint.alpha = (132f - tiltMag * 24f).toInt().coerceIn(84, 150)
+          native.drawBitmap(armorBmp, rigShadowMatrix, rigShadowPaint)
+
+          // LAYER 1 — Subtle rear outline/bevel depth layer (weighted opposite tilt for crisp 3D hull thickness)
+          rigOutlineMatrix.reset()
+          rigOutlineMatrix.postTranslate(-halfBmp, -halfBmp)
+          rigOutlineMatrix.postScale(drawScale * 1.016f, drawScale * 1.016f)
+          rigOutlineMatrix.postConcat(rigTiltMatrix)
+          rigOutlineMatrix.postRotate(headingDeg)
+          rigOutlineMatrix.postTranslate(center.x + outlineDx, center.y + outlineDy)
+          rigOutlinePaint.alpha = (92f + tiltMag * 76f).toInt().coerceIn(84, 172)
+          native.drawBitmap(armorBmp, rigOutlineMatrix, rigOutlinePaint)
+
+          // LAYER 2 — Recessed swirling Rift Core inside the open circular core socket (calm smooth swirl)
+          rigCoreMatrix.reset()
+          rigCoreMatrix.postTranslate(-halfBmp, -halfBmp)
+          rigCoreMatrix.postScale(drawScale, drawScale)
+          rigCoreMatrix.postConcat(rigTiltMatrix)
+          rigCoreMatrix.postRotate(headingDeg)
+          rigCoreMatrix.postTranslate(center.x + coreDx, center.y + coreDy)
+          native.save()
+          native.concat(rigCoreMatrix)
+          RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+            canvas = native,
+            cx = coreSocket.centerXFrac * baseW,
+            cy = coreSocket.centerYFrac * baseH,
+            coreRadius = baseW * coreSocket.radiusFrac * 1.08f,
+            timeSec = liveSec,
+            skinStyle = effectiveTrim,
+            alphaScale = 1.0f,
+            burnEnergy = 0.16f + tiltMag * 0.12f,
+            shipId = clampedId,
+          )
+          native.restore()
+
+          // LAYER 3 — Foremost calm normal-mapped armor hull plate (zero harsh glare or flashing)
+          rigArmorMatrix.reset()
+          rigArmorMatrix.postTranslate(-halfBmp, -halfBmp)
+          rigArmorMatrix.postScale(drawScale, drawScale)
+          rigArmorMatrix.postConcat(rigTiltMatrix)
+          rigArmorMatrix.postRotate(headingDeg)
+          rigArmorMatrix.postTranslate(center.x + armorDx, center.y + armorDy)
+          native.save()
+          native.concat(rigArmorMatrix)
+          RiftSpriteBaker.drawNormalMappedBitmapLocal(
+            canvas = native,
+            bundle = authoredBundle,
+            paintAlpha = 255,
+            rimDepth = 1.0f,
+            light1Intensity = 0.22f + tiltMag * 0.05f,
+            light2Intensity = 0.14f,
+          )
+          native.restore()
+        }
+      } else {
+        drawIntoCanvas { canvas ->
+          RiftPlayfieldEntityRenderer.drawShipWithShadow(
+            canvas = canvas.nativeCanvas,
+            bmp = shipRawBmp,
+            cx = center.x + layerOffsets[4],
+            cy = center.y + layerOffsets[5],
+            headingRad = headingRad,
+            drawSize = drawSz,
+            skinStyleOverride = effectiveTrim,
+            shipId = clampedId,
+            speedRatio = 0.30f,
+            isAfterburner = false,
+            isPhaseShieldActive = false,
+            tSec = liveSec,
+            lowGraphics = lowGraphics,
+            bankRoll = effTiltY * 0.45f,
+            pitchTiltDeg = -effTiltY * HubStageShipTiltRig.MAX_PITCH_DEG,
+          )
+        }
       }
     }
   }
@@ -8313,7 +8685,7 @@ private fun TwinStageChargedShipShowcaseCard(
         .testTag("hub_charged_ship_showcase"),
     contentAlignment = Alignment.Center,
   ) {
-    // Upscaled Live 3:00 Charged Ship floating cleanly between ship telemetry (above) and HANGAR (below)
+    // Upscaled Live 3:00 Charged Ship with grab-and-tilt 3-layer inspection and calm damped spring return
     val shipVisualSizeDp = minOf(maxWidth, maxHeight).coerceIn(192.dp, 288.dp)
     HubUpscaledChargedShipVisual(
       modifier = Modifier.size(shipVisualSizeDp),

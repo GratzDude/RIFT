@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CloudSyncHealth
 import com.example.data.LeaderboardEntry
@@ -28,6 +30,8 @@ import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
 import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
+import com.example.ui.HubStageShipTiltRig
+import com.example.ui.HubStageShipTiltState
 import com.example.ui.computeAutoFitMonospaceSp
 import com.example.ui.resolveHubChargedShipHeadingRad
 import com.example.ui.NexusAiConsoleModal
@@ -1054,6 +1058,61 @@ class RiftViewportSmokeTest {
       shipCanvasRightPx <= rootMidXPx + 2f * shipCanvasDensity &&
         showcaseRightPx <= rootMidXPx + 2f * shipCanvasDensity,
     )
+
+    // Verify Build #389 grab-and-tilt stage ship rig bounds, 3-layer weighted offsets, damped spring return & live drag gesture
+    run {
+      val tiltRig = HubStageShipTiltState()
+      assertEquals("Stage ship tilt must start neutral X", 0f, tiltRig.tiltX, 0.0001f)
+      assertEquals("Stage ship tilt must start neutral Y", 0f, tiltRig.tiltY, 0.0001f)
+      tiltRig.beginDrag()
+      tiltRig.applyDragDelta(dxPx = 900f, dyPx = 900f, stageSpanPx = 240f)
+      val clampedMag = hypot(tiltRig.tiltX, tiltRig.tiltY)
+      assertTrue(
+        "Extreme grab-and-tilt drag must stay clamped inside unit disc (mag=$clampedMag, x=${tiltRig.tiltX}, y=${tiltRig.tiltY})",
+        abs(tiltRig.tiltX) <= HubStageShipTiltRig.MAX_TILT_NORM + 0.0001f &&
+          abs(tiltRig.tiltY) <= HubStageShipTiltRig.MAX_TILT_NORM + 0.0001f &&
+          clampedMag <= HubStageShipTiltRig.MAX_TILT_NORM + 0.001f &&
+          clampedMag >= 0.95f,
+      )
+      val layerOffsets = FloatArray(6)
+      tiltRig.computeLayerOffsets(drawSizePx = 240f, outOffsets = layerOffsets)
+      assertTrue(
+        "3-layer depth offsets must separate outline (${layerOffsets[0]}), swirling core (${layerOffsets[2]}), and armor (${layerOffsets[4]}) in order",
+        layerOffsets[0] < layerOffsets[2] && layerOffsets[2] < layerOffsets[4],
+      )
+      assertTrue(
+        "3-layer depth offsets must remain subtle and bounded (<= 8px at 240px draw size)",
+        layerOffsets.all { abs(it) <= 8.0f },
+      )
+      tiltRig.releaseDrag()
+      assertTrue("Releasing a tilted ship must engage calm damped spring-back", tiltRig.isSpringActive)
+      var springSteps = 0
+      while (tiltRig.isSpringActive && springSteps < 180) {
+        tiltRig.stepSpring(1f / 60f)
+        assertTrue(
+          "Damped spring-back must stay bounded without wild overshoot",
+          hypot(tiltRig.tiltX, tiltRig.tiltY) <= HubStageShipTiltRig.MAX_TILT_NORM + 0.001f,
+        )
+        springSteps++
+      }
+      assertFalse("Damped spring-back must settle cleanly to neutral within 3 seconds (steps=$springSteps)", tiltRig.isSpringActive)
+      assertEquals("Settled tiltX must return to neutral 0", 0f, tiltRig.tiltX, 0.0001f)
+      assertEquals("Settled tiltY must return to neutral 0", 0f, tiltRig.tiltY, 0.0001f)
+
+      // Live Compose touch-drag smoke check on the stage ship canvas (must tilt smoothly without leaving HUB_MAIN)
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true)
+        .onFirst()
+        .performTouchInput {
+          swipeRight(
+            startX = centerX - 24f,
+            endX = centerX + 36f,
+            durationMillis = 120L,
+          )
+        }
+      composeTestRule.mainClock.advanceTimeBy(450L)
+      settleUi()
+      assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    }
     val leftFlankPanelNode =
       composeTestRule.onAllNodesWithTag("hub_left_flank_ship_panel", useUnmergedTree = true).fetchSemanticsNodes().first()
     val leftHeaderRightPx = leftFlankPanelNode.positionInRoot.x + leftFlankPanelNode.size.width
@@ -1739,8 +1798,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 388 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 388,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 389 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 389,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
