@@ -380,7 +380,6 @@ class RiftViewportSmokeTest {
           "hub_unified_top_plate_row",
           "hub_cockpit_perimeter_frame",
           "hub_bottom_utility_dock",
-          "hub_bottom_panel_frame_img",
           "hub_bottom_dock_divider_0",
           "hub_bottom_dock_divider_1",
           "hub_bottom_dock_divider_2",
@@ -402,15 +401,18 @@ class RiftViewportSmokeTest {
     assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
 
     // Verify full-perimeter cockpit frame and edge-to-edge 5-bay bottom cockpit dock span full root bounds,
-    // and all 5 stepped slots sit in one horizontal row, are >= 55.5dp tall (>= 48dp), wider than tall (wDp > hDp),
-    // separated by hairline seams, and never overlap
+    // legacy standalone bottom-panel image node is hard-purged, and all 5 stepped slots sit in one horizontal row
     val perimeterRootNode = composeTestRule.onRoot().fetchSemanticsNode()
     val perimeterFrameNode =
       composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().first()
     val dockContainerNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val dockFrameNode =
-      composeTestRule.onAllNodesWithTag("hub_bottom_panel_frame_img", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "Legacy standalone bottom-dock panel image node (hub_bottom_panel_frame_img) must be hard-purged from Hub render path",
+      composeTestRule.onAllNodesWithTag("hub_bottom_panel_frame_img", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
     val dockDens = dockContainerNode.layoutInfo.density.density.coerceAtLeast(0.5f)
     assertTrue(
       "Full-perimeter Hub cockpit frame must span full root width edge-to-edge (frame=${perimeterFrameNode.size.width}, root=${perimeterRootNode.size.width})",
@@ -423,10 +425,6 @@ class RiftViewportSmokeTest {
     assertTrue(
       "5-bay bottom cockpit dock must span full root width edge-to-edge (dock=${dockContainerNode.size.width}, root=${perimeterRootNode.size.width})",
       abs(dockContainerNode.size.width - perimeterRootNode.size.width) <= 4f * dockDens,
-    )
-    assertTrue(
-      "5-bay bottom cockpit panel frame must span full dock width (frame=${dockFrameNode.size.width}, dock=${dockContainerNode.size.width})",
-      abs(dockFrameNode.size.width - dockContainerNode.size.width) <= 4f * dockDens,
     )
     val dockButtonYCenters = mutableListOf<Float>()
     HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
@@ -766,7 +764,7 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithText("RIFT HUB", substring = false, useUnmergedTree = true).fetchSemanticsNodes().size,
     )
     assertTrue(
-      "Competing standalone top plate node must be omitted whenever the full-perimeter frame is active",
+      "Legacy standalone top plate node must be hard-purged from main Rift Hub",
       composeTestRule.onAllNodesWithTag("hub_top_plate_frame_img", useUnmergedTree = true)
         .fetchSemanticsNodes()
         .isEmpty(),
@@ -774,19 +772,17 @@ class RiftViewportSmokeTest {
     val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
     listOf(
       "bg_hub_cockpit_perimeter_frame_3d",
-      "ic_hub_top_rift_hub_plate_3d",
       "ic_hub_rift_shard_3d",
       "ic_hub_account_kd_crest_3d",
       "ic_hub_ship_kd_crest_3d",
       "ic_hub_helm_systems_3d",
-      "ic_hub_cockpit_bottom_panel_3d",
     ).forEach { drawableName ->
       assertTrue(
         "Authored Hub drawable '$drawableName' must resolve in res/drawable-nodpi",
         appCtx.resources.getIdentifier(drawableName, "drawable", appCtx.packageName) != 0,
       )
     }
-    // Verify safe perimeter frame downsampling & landscape/transparent-center guardrails
+    // Verify safe perimeter frame downsampling, fallback gating (lowGraphics || hudBorderBitmap == null), & landscape/transparent-center guardrails
     assertEquals(
       "3072x4080 asset must downsample by inSampleSize=2 to stay <= 2048px",
       2,
@@ -805,27 +801,55 @@ class RiftViewportSmokeTest {
       "Portrait or opaque perimeter bitmap must safely fall back",
       HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1536, 2040, 255, 255, 255),
     )
+    val dummyBorderPainter = androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Transparent)
+    assertFalse(
+      "Active HUD Border with Low Graphics OFF must bypass minimal fallback",
+      HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics = false, hudBorderPainter = dummyBorderPainter),
+    )
+    assertTrue(
+      "Low Graphics ON must always engage calm minimal fallback",
+      HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics = true, hudBorderPainter = dummyBorderPainter),
+    )
+    assertTrue(
+      "Null HUD Border bitmap must engage calm minimal fallback",
+      HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics = false, hudBorderPainter = null),
+    )
     val perimeterResId = appCtx.resources.getIdentifier("bg_hub_cockpit_perimeter_frame_3d", "drawable", appCtx.packageName)
-    val resolvedPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId)
+    val resolvedPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId, lowGraphics = false)
     val perimeterStatus = HubPerimeterFrameValidationCache.lastResolutionStatus
+    println(
+      "RIFT_HUD_BORDER_DIAGNOSTIC: resId=$perimeterResId raw=${HubPerimeterFrameValidationCache.lastRawWidth}x${HubPerimeterFrameValidationCache.lastRawHeight} " +
+        "decoded=${HubPerimeterFrameValidationCache.lastDecodedWidth}x${HubPerimeterFrameValidationCache.lastDecodedHeight} " +
+        "sample=${HubPerimeterFrameValidationCache.lastSampleSize} centerAlpha=${HubPerimeterFrameValidationCache.lastCenterAlpha} " +
+        "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
+    )
     if (resolvedPerimeterPainter != null) {
       assertTrue(
         "Valid landscape perimeter frame must report DECODED_VALID_PERIMETER_FRAME (was '$perimeterStatus')",
-        perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME"),
+        perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
+          HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
+          HubPerimeterFrameValidationCache.lastIsActiveForHud,
       )
     } else {
       assertTrue(
-        "Non-landscape or opaque perimeter drawable must safely trigger procedural fallback guardrail (was '$perimeterStatus')",
-        perimeterStatus.startsWith("FALLBACK_NON_LANDSCAPE_OR_OPAQUE"),
+        "Non-landscape or opaque perimeter drawable must safely report explicit fallback diagnostic (was '$perimeterStatus')",
+        perimeterStatus.startsWith("FALLBACK_NON_LANDSCAPE_OR_OPAQUE") &&
+          HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
+          !HubPerimeterFrameValidationCache.lastIsActiveForHud,
       )
     }
     // Verify Low Graphics / missing resource fallback returns null and restoring resId recovers cached resolution status
     assertTrue(
-      "Low Graphics / resId=0 must fall back cleanly to null painter",
-      HubPerimeterFrameValidationCache.getOrResolve(appCtx, 0) == null &&
+      "Low Graphics ON must fall back cleanly to null painter",
+      HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId, lowGraphics = true) == null &&
         HubPerimeterFrameValidationCache.lastResolutionStatus == "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES",
     )
-    val restoredPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId)
+    assertTrue(
+      "Missing resource (resId=0) must fall back cleanly to null painter",
+      HubPerimeterFrameValidationCache.getOrResolve(appCtx, 0, lowGraphics = false) == null &&
+        HubPerimeterFrameValidationCache.lastResolutionStatus == "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES",
+    )
+    val restoredPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId, lowGraphics = false)
     assertEquals(
       "Re-resolving cached perimeter resId must restore identical painter presence",
       resolvedPerimeterPainter != null,
@@ -1672,8 +1696,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 383 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 383,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 384 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 384,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

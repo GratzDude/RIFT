@@ -68,7 +68,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -116,7 +115,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -7780,8 +7778,6 @@ private fun TwinStageTopHeaderBar(
   onReturnToActiveMatch: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
-  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
   val outerHorizontalPadDp = 14.dp
   val symmetricCornerShoulderPadDp = 10.dp
   val density = LocalDensity.current
@@ -7802,45 +7798,14 @@ private fun TwinStageTopHeaderBar(
     }
   val helmTitleText = if (isInMatch) "HELM" else "HELM SYSTEMS"
 
-  // ONE widened top RIFT HUB plate container (no cutout padding on full-bleed backdrop; safeDrawing/displayCutout padding lives on the inner Row only)
+  // ONE widened transparent top RIFT HUB rail container (no standalone top plate image or procedural wing plate over HUD Border;
+  // safeDrawing/displayCutout padding lives on the inner Row only while bg_hub_cockpit_perimeter_frame_3d stays full-bleed)
   Box(
     modifier =
       Modifier.fillMaxWidth()
         .height(64.dp)
         .testTag("hub_unified_top_plate_container"),
   ) {
-    if (!hasValidFullPerimeterFrame) {
-      Box(
-        modifier =
-          Modifier.matchParentSize().drawWithCache {
-            val w = size.width
-            val h = size.height
-            val wingPath =
-              Path().apply {
-                moveTo(w * 0.01f, h * 0.04f)
-                lineTo(w * 0.99f, h * 0.04f)
-                lineTo(w * 0.97f, h * 0.88f)
-                lineTo(w * 0.68f, h * 0.88f)
-                lineTo(w * 0.65f, h * 0.98f)
-                lineTo(w * 0.35f, h * 0.98f)
-                lineTo(w * 0.32f, h * 0.88f)
-                lineTo(w * 0.03f, h * 0.88f)
-                close()
-              }
-            val wingBrush =
-              Brush.verticalGradient(
-                listOf(Color(0xFF283546), Color(0xFF162130), Color(0xFF0E1622)),
-              )
-            val wingStroke = Stroke(width = 1.2.dp.toPx())
-            onDrawBehind {
-              if (w <= 8f || h <= 8f) return@onDrawBehind
-              drawPath(path = wingPath, brush = wingBrush)
-              drawPath(path = wingPath, color = Color(0xFF475569), style = wingStroke)
-            }
-          }
-      )
-    }
-
     // Unified top RIFT HUB plate Row: Left Pilot Dossier (weight 1f) | Center RIFT HUB (wrapContentWidth) | Right Helm Systems (weight 1f)
     Row(
       modifier =
@@ -8418,7 +8383,30 @@ internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
   private var cachedPainter: Painter? = null
   private var cachedStatus: String = "UNINITIALIZED"
+  private var cachedRawWidth: Int = 0
+  private var cachedRawHeight: Int = 0
+  private var cachedDecodedWidth: Int = 0
+  private var cachedDecodedHeight: Int = 0
+  private var cachedSampleSize: Int = 1
+  private var cachedCenterAlpha: Int = -1
+  private var cachedRawBitmapNonNull: Boolean = false
   @Volatile var lastResolutionStatus: String = "UNINITIALIZED"
+    private set
+  @Volatile var lastRawWidth: Int = 0
+    private set
+  @Volatile var lastRawHeight: Int = 0
+    private set
+  @Volatile var lastDecodedWidth: Int = 0
+    private set
+  @Volatile var lastDecodedHeight: Int = 0
+    private set
+  @Volatile var lastSampleSize: Int = 1
+    private set
+  @Volatile var lastCenterAlpha: Int = -1
+    private set
+  @Volatile var lastDecodedRawBitmapNonNull: Boolean = false
+    private set
+  @Volatile var lastIsActiveForHud: Boolean = false
     private set
 
   internal data class WebpHeaderInfo(
@@ -8426,6 +8414,9 @@ internal object HubPerimeterFrameValidationCache {
     val height: Int,
     val hasAlpha: Boolean,
   )
+
+  internal fun shouldUseProceduralFallback(lowGraphics: Boolean, hudBorderPainter: Painter?): Boolean =
+    lowGraphics || hudBorderPainter == null
 
   internal fun parseWebpHeader(bytes: ByteArray, length: Int = bytes.size): WebpHeaderInfo? {
     if (length < 30) return null
@@ -8525,16 +8516,43 @@ internal object HubPerimeterFrameValidationCache {
       leftMidAlpha < 96 &&
       rightMidAlpha < 96
 
-  fun getOrResolve(context: android.content.Context, resId: Int): Painter? {
-    if (resId == 0) {
+  fun getOrResolve(
+    context: android.content.Context,
+    resId: Int,
+    lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
+  ): Painter? {
+    if (lowGraphics || resId == 0) {
       lastResolutionStatus = "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES"
+      lastRawWidth = 0
+      lastRawHeight = 0
+      lastDecodedWidth = 0
+      lastDecodedHeight = 0
+      lastSampleSize = 1
+      lastCenterAlpha = -1
+      lastDecodedRawBitmapNonNull = false
+      lastIsActiveForHud = false
       return null
     }
     if (cachedResId == resId) {
       lastResolutionStatus = cachedStatus
+      lastRawWidth = cachedRawWidth
+      lastRawHeight = cachedRawHeight
+      lastDecodedWidth = cachedDecodedWidth
+      lastDecodedHeight = cachedDecodedHeight
+      lastSampleSize = cachedSampleSize
+      lastCenterAlpha = cachedCenterAlpha
+      lastDecodedRawBitmapNonNull = cachedRawBitmapNonNull
+      lastIsActiveForHud = cachedPainter != null
       return cachedPainter
     }
     var resolvedStatus = "FALLBACK_DECODE_ERROR"
+    var diagRawW = 0
+    var diagRawH = 0
+    var diagDecW = 0
+    var diagDecH = 0
+    var diagSample = 1
+    var diagCenterAlpha = -1
+    var diagRawBitmapNonNull = false
     val resolved =
       runCatching {
         val webpHeader = readWebpHeader(context, resId)
@@ -8550,11 +8568,14 @@ internal object HubPerimeterFrameValidationCache {
             (webpHeader.width != 100 || webpHeader.height != 100)
         val outW = if (isSyntheticWebpStub) webpHeader!!.width else decodedBoundsW
         val outH = if (isSyntheticWebpStub) webpHeader!!.height else decodedBoundsH
+        diagRawW = outW
+        diagRawH = outH
         if (outW <= 0 || outH <= 0) {
           resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
           return@runCatching null
         }
         val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2048)
+        diagSample = sample
         val decodeOpts =
           BitmapFactory.Options().apply {
             inScaled = false
@@ -8566,11 +8587,15 @@ internal object HubPerimeterFrameValidationCache {
           resolvedStatus = "FALLBACK_DECODE_NULL(raw=${outW}x${outH},sample=$sample)"
           return@runCatching null
         }
+        diagRawBitmapNonNull = true
         val centerAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2))
         val leftMidAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 4, bmp.height / 2))
         val rightMidAlpha = android.graphics.Color.alpha(bmp.getPixel((bmp.width * 3) / 4, bmp.height / 2))
         val evalWidth = if (isSyntheticWebpStub) outW / sample else bmp.width
         val evalHeight = if (isSyntheticWebpStub) outH / sample else bmp.height
+        diagDecW = evalWidth
+        diagDecH = evalHeight
+        diagCenterAlpha = centerAlpha
         val headerAllowsTransparency = webpHeader?.hasAlpha ?: true
         val isValid =
           headerAllowsTransparency &&
@@ -8596,6 +8621,14 @@ internal object HubPerimeterFrameValidationCache {
         null
       }
     lastResolutionStatus = resolvedStatus
+    lastRawWidth = diagRawW
+    lastRawHeight = diagRawH
+    lastDecodedWidth = diagDecW
+    lastDecodedHeight = diagDecH
+    lastSampleSize = diagSample
+    lastCenterAlpha = diagCenterAlpha
+    lastDecodedRawBitmapNonNull = diagRawBitmapNonNull
+    lastIsActiveForHud = resolved != null
     runCatching {
       if (resolved != null) {
         android.util.Log.i("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
@@ -8606,6 +8639,13 @@ internal object HubPerimeterFrameValidationCache {
     cachedResId = resId
     cachedPainter = resolved
     cachedStatus = resolvedStatus
+    cachedRawWidth = diagRawW
+    cachedRawHeight = diagRawH
+    cachedDecodedWidth = diagDecW
+    cachedDecodedHeight = diagDecH
+    cachedSampleSize = diagSample
+    cachedCenterAlpha = diagCenterAlpha
+    cachedRawBitmapNonNull = diagRawBitmapNonNull
     return resolved
   }
 }
@@ -8613,13 +8653,17 @@ internal object HubPerimeterFrameValidationCache {
 /**
  * Decodes and validates the full-perimeter Rift Hub cockpit overlay drawable (`bg_hub_cockpit_perimeter_frame_3d`).
  * Enforces landscape orientation and a genuinely transparent center viewport so an opaque or portrait image can
- * never cover the live arena backdrop, falling back cleanly to the procedural full-perimeter cockpit housing.
+ * never cover the live arena backdrop, falling back cleanly to the minimal perimeter housing strictly when
+ * `lowGraphics || hudBorderBitmap == null`.
  */
 @Composable
-private fun rememberValidatedHubPerimeterFramePainter(resId: Int): Painter? {
+private fun rememberValidatedHubPerimeterFramePainter(
+  resId: Int,
+  lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
+): Painter? {
   val context = LocalContext.current
-  return remember(context, resId) {
-    HubPerimeterFrameValidationCache.getOrResolve(context, resId)
+  return remember(context, resId, lowGraphics) {
+    HubPerimeterFrameValidationCache.getOrResolve(context, resId, lowGraphics)
   }
 }
 
@@ -8627,10 +8671,12 @@ private fun rememberValidatedHubPerimeterFramePainter(resId: Int): Painter? {
 private fun HubFullPerimeterCockpitFrameOverlay(
   modifier: Modifier = Modifier,
 ) {
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId)
+  val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
+  val useMinimalFallback = HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPainter)
 
-  if (validatedPainter != null) {
+  if (!useMinimalFallback && validatedPainter != null) {
     Image(
       painter = validatedPainter,
       contentDescription = null,
@@ -8898,79 +8944,30 @@ private fun HubBottomDockButton(
   title: String,
   subtitle: String,
   accent: Color,
-  isHighlighted: Boolean,
-  emblemKey: String? = null,
-  statusDotColor: Color? = null,
   showSubtitleResonanceIcon: Boolean = false,
   unreadBadgeCount: Int = 0,
-  useAuthoredPanelBackdrop: Boolean = false,
-  bypassProceduralBayChrome: Boolean = false,
   testTag: String,
   onClick: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val unreadPillShape = remember { RoundedCornerShape(999.dp) }
 
-  // Measure each bay's real inner bounds excluding perimeter bevel seams via BoxWithConstraints so title,
-  // subtitle, and the SUBSPACE COMMS unread badge dynamically fit and stay cleanly centered off the seams.
+  // Clean transparent >= 48dp touch target centered inside measured inner bay bounds (zero outer glow halos or legacy fills)
   BoxWithConstraints(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
         .heightIn(min = 52.dp)
-        .then(
-          if (bypassProceduralBayChrome) {
-            Modifier
-          } else {
-            Modifier.drawWithCache {
-              val w = size.width
-              val h = size.height
-              val recessedFillBrush =
-                Brush.verticalGradient(
-                  if (useAuthoredPanelBackdrop) {
-                    if (isHighlighted) {
-                      listOf(Color(0x52122234), Color(0x4A08111E), Color(0x70040912))
-                    } else {
-                      listOf(Color(0x3D0A1320), Color(0x36060D17), Color(0x5C03070E))
-                    }
-                  } else {
-                    if (isHighlighted) {
-                      listOf(Color(0x78152538), Color(0x6E0B1422), Color(0x8A050B14))
-                    } else {
-                      listOf(Color(0x520E1826), Color(0x5008101B), Color(0x70040810))
-                    }
-                  },
-                )
-              val topHighlightPx = 0.9.dp.toPx()
-              val sidePadPx = 5.dp.toPx()
-              onDrawBehind {
-                if (w <= 8f || h <= 8f) return@onDrawBehind
-                drawRect(brush = recessedFillBrush)
-                if (isHighlighted) {
-                  drawLine(
-                    color = Color(0x40CBD5E1),
-                    start = Offset(sidePadPx, topHighlightPx),
-                    end = Offset(w - sidePadPx, topHighlightPx),
-                    strokeWidth = topHighlightPx,
-                    cap = StrokeCap.Round,
-                  )
-                }
-              }
-            }
-          }
-        )
         .clickable { onClick() }
         .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    // Symmetric inner bay bounds derived from perimeter frame recess proportions (exact horizontal & vertical centering)
-    val innerSideBevelDp = if (bypassProceduralBayChrome) (maxWidth * 0.055f).coerceIn(7.dp, 14.dp) else 6.dp
-    val innerVerticalBevelDp = if (bypassProceduralBayChrome) (maxHeight * 0.09f).coerceIn(4.dp, 8.dp) else 4.dp
+    val innerSideBevelDp = (maxWidth * 0.055f).coerceIn(7.dp, 14.dp)
+    val innerVerticalBevelDp = (maxHeight * 0.09f).coerceIn(4.dp, 8.dp)
     val innerWidthDp = (maxWidth - innerSideBevelDp * 2).coerceAtLeast(48.dp)
     val innerHeightDp = (maxHeight - innerVerticalBevelDp * 2).coerceAtLeast(32.dp)
 
     val dockFontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
-    val emblemReserveDp = if (!useAuthoredPanelBackdrop) 26f else 0f
     val subtitleIconReserveDp = if (showSubtitleResonanceIcon) 16f else 0f
     val unreadTitleReserveDp = if (unreadBadgeCount > 0) 50f else 0f
     val titleMaxSp =
@@ -8982,7 +8979,7 @@ private fun HubBottomDockButton(
     val titleFontSizeSp =
       computeAutoFitMonospaceSp(
         text = title,
-        availableWidthDp = ((innerWidthDp.value - emblemReserveDp - unreadTitleReserveDp) / dockFontScale).coerceAtLeast(36f),
+        availableWidthDp = ((innerWidthDp.value - unreadTitleReserveDp) / dockFontScale).coerceAtLeast(36f),
         maxByHeightSp = innerHeightDp.value * 0.34f,
         minSp = 9.0f,
         maxSp = titleMaxSp,
@@ -8992,7 +8989,7 @@ private fun HubBottomDockButton(
     val subtitleFontSizeSp =
       computeAutoFitMonospaceSp(
         text = subtitle,
-        availableWidthDp = ((innerWidthDp.value - emblemReserveDp - subtitleIconReserveDp) / dockFontScale).coerceAtLeast(36f),
+        availableWidthDp = ((innerWidthDp.value - subtitleIconReserveDp) / dockFontScale).coerceAtLeast(36f),
         maxByHeightSp = innerHeightDp.value * 0.27f,
         minSp = 8.4f,
         maxSp = if (isTabletDeck) 12.6f else 11.8f,
@@ -9012,76 +9009,48 @@ private fun HubBottomDockButton(
           .testTag("${testTag}_inner_bay"),
       contentAlignment = Alignment.Center,
     ) {
-      Row(
-        modifier = Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .testTag("${testTag}_content_stack"),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        if (!useAuthoredPanelBackdrop) {
-          if (emblemKey != null) {
-            Brawl3dMenuEmblem(iconKey = emblemKey, sizeDp = 20.dp)
-          } else {
-            Box(
-              modifier =
-                Modifier.size(19.dp)
-                  .clip(CircleShape)
-                  .background(Color(0xFF0C1624))
-                  .border(1.dp, Color(0xFF334155), CircleShape),
-              contentAlignment = Alignment.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(6.dp)
-                    .clip(CircleShape)
-                    .background(statusDotColor ?: accent)
-              )
-            }
-          }
-        }
-
-        Column(
-          modifier =
-            Modifier.weight(1f, fill = false)
-              .testTag("${testTag}_content_stack"),
-          verticalArrangement = Arrangement.Center,
-          horizontalAlignment = Alignment.CenterHorizontally,
+        Text(
+          text = title,
+          color = Color.White,
+          fontSize = titleFontSizeSp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.25.sp,
+          textAlign = TextAlign.Center,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          modifier = Modifier.testTag("${testTag}_title"),
+        )
+        Spacer(modifier = Modifier.height(2.5.dp))
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
+          if (showSubtitleResonanceIcon) {
+            ResonanceCrestIcon(sizeDp = 12.dp)
+          }
           Text(
-            text = title,
-            color = Color.White,
-            fontSize = titleFontSizeSp,
-            fontWeight = FontWeight.Black,
+            text = subtitle,
+            color = accent,
+            fontSize = subtitleFontSizeSp,
+            fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.25.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.testTag("${testTag}_title"),
+            modifier = Modifier.testTag("${testTag}_subtitle"),
           )
-          Spacer(modifier = Modifier.height(2.5.dp))
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-          ) {
-            if (showSubtitleResonanceIcon) {
-              ResonanceCrestIcon(sizeDp = 12.dp)
-            }
-            Text(
-              text = subtitle,
-              color = accent,
-              fontSize = subtitleFontSizeSp,
-              fontWeight = FontWeight.ExtraBold,
-              fontFamily = FontFamily.Monospace,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              modifier = Modifier.testTag("${testTag}_subtitle"),
-            )
-          }
         }
       }
     }
@@ -9120,6 +9089,7 @@ private fun HubBottomDockButton(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun HubFiveButtonBottomDock(
   isTabletDeck: Boolean,
   resonanceSubtitle: String,
@@ -9139,172 +9109,48 @@ private fun HubFiveButtonBottomDock(
   onOpenComms: () -> Unit,
   onOpenPracticeGuide: () -> Unit,
 ) {
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val hasValidFullPerimeterFrame = rememberValidatedHubPerimeterFramePainter(perimeterResId) != null
-  val bottomPanelResId = rememberHubChromeDrawableResId("ic_hub_cockpit_bottom_panel_3d")
-  val hasAuthoredPanel = hasValidFullPerimeterFrame || bottomPanelResId != 0
-
-  val dockDividerWidthDp = if (hasValidFullPerimeterFrame) 10.dp else 5.dp
+  val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
+  val useMinimalFallback = HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPainter)
+  val dockDividerWidthDp = if (!useMinimalFallback) 10.dp else 6.dp
 
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxWidth()
         .height(
-          if (hasValidFullPerimeterFrame) {
+          if (!useMinimalFallback) {
             if (isTabletDeck) 78.dp else 72.dp
           } else {
             68.dp
           }
         )
-        .testTag("hub_bottom_utility_dock"),
-  ) {
-    // Wider edge-to-edge 5-bay capacity snapped cleanly inside the perimeter frame's 5 recessed bays
-    val sideWingPadDp =
-      when {
-        hasValidFullPerimeterFrame -> (maxWidth * 0.032f).coerceIn(18.dp, 40.dp)
-        hasAuthoredPanel -> (maxWidth * 0.044f).coerceIn(10.dp, 54.dp)
-        else -> 10.dp
-      }
-    val sideWingFrac = (sideWingPadDp / maxWidth.coerceAtLeast(1.dp)).coerceIn(0.01f, 0.16f)
-
-    // Continuous unified housing silhouette with crisp concave top-edge scoops at the 4 inter-bay boundaries so the top edge breaks up the straight line without detaching buttons
-    val unifiedDockTopScoopShape =
-      remember(sideWingFrac) {
-        GenericShape { size, _ ->
-          val w = size.width
-          val h = size.height
-          val leftInner = w * sideWingFrac
-          val rightInner = w - leftInner
-          val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-          val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
-          val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
-          val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
-
-          moveTo(0f, wingDrop)
-          lineTo(leftInner * 0.65f, wingDrop)
-          lineTo(leftInner, 0f)
-          for (i in 1..4) {
-            val bx = leftInner + innerSpan * (i / 5f)
-            lineTo(bx - scoopHalfW, 0f)
-            lineTo(bx - scoopHalfW * 0.35f, scoopDepth)
-            lineTo(bx + scoopHalfW * 0.35f, scoopDepth)
-            lineTo(bx + scoopHalfW, 0f)
-          }
-          lineTo(rightInner, 0f)
-          lineTo(w - leftInner * 0.65f, wingDrop)
-          lineTo(w, wingDrop)
-          lineTo(w, h)
-          lineTo(0f, h)
-          close()
-        }
-      }
-
-    if (hasValidFullPerimeterFrame) {
-      // Keep the authored full-perimeter frame's 5 bottom bays visible behind live Compose labels
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .testTag("hub_bottom_panel_frame_img"),
-      )
-    } else if (bottomPanelResId != 0) {
-      // Full-width #2 5-bay cockpit bottom panel flipped vertically inside the unified top-edge scoop silhouette
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .clip(unifiedDockTopScoopShape)
-            .drawWithCache {
+        .then(
+          if (useMinimalFallback) {
+            // Calm minimal fallback backing strictly gated to lowGraphics || hudBorderBitmap == null (zero legacy bottom panel image or outer glows)
+            Modifier.drawWithCache {
               val w = size.width
               val h = size.height
-              val leftInner = w * sideWingFrac
-              val rightInner = w - leftInner
-              val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-              val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
-              val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
-              val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
-              val topRimPath =
-                Path().apply {
-                  moveTo(0f, wingDrop)
-                  lineTo(leftInner * 0.65f, wingDrop)
-                  lineTo(leftInner, 0.7f)
-                  for (i in 1..4) {
-                    val bx = leftInner + innerSpan * (i / 5f)
-                    lineTo(bx - scoopHalfW, 0.7f)
-                    lineTo(bx - scoopHalfW * 0.35f, scoopDepth)
-                    lineTo(bx + scoopHalfW * 0.35f, scoopDepth)
-                    lineTo(bx + scoopHalfW, 0.7f)
-                  }
-                  lineTo(rightInner, 0.7f)
-                  lineTo(w - leftInner * 0.65f, wingDrop)
-                  lineTo(w, wingDrop)
-                }
-              val rimStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-              onDrawWithContent {
-                drawContent()
-                if (w > 8f && h > 8f) {
-                  drawPath(path = topRimPath, color = Color(0xBB64748B), style = rimStroke)
-                }
-              }
-            }
-            .testTag("hub_bottom_panel_frame_img"),
-      ) {
-        Image(
-          painter = rememberHubHighQualityBitmapPainter(bottomPanelResId),
-          contentDescription = null,
-          contentScale = ContentScale.FillBounds,
-          modifier =
-            Modifier.matchParentSize()
-              .graphicsLayer(
-                scaleX = 1.0f,
-                scaleY = -1.50f,
-                transformOrigin = TransformOrigin(0.5f, 0.60f),
-              ),
-        )
-      }
-    } else {
-      // Low Graphics unified continuous cockpit housing fallback with matching top-edge inter-bay concave scoops
-      Box(
-        modifier =
-          Modifier.matchParentSize()
-            .clip(unifiedDockTopScoopShape)
-            .drawWithCache {
-              val w = size.width
-              val h = size.height
-              val leftInner = w * sideWingFrac
-              val rightInner = w - leftInner
-              val innerSpan = (rightInner - leftInner).coerceAtLeast(1f)
-              val wingDrop = (h * 0.15f).coerceIn(5f, 11f)
-              val scoopHalfW = (innerSpan * 0.017f).coerceIn(6.5f, 13f)
-              val scoopDepth = (h * 0.125f).coerceIn(6.5f, 9.5f)
-              val topRimPath =
-                Path().apply {
-                  moveTo(0f, wingDrop)
-                  lineTo(leftInner * 0.65f, wingDrop)
-                  lineTo(leftInner, 0.8f)
-                  for (i in 1..4) {
-                    val bx = leftInner + innerSpan * (i / 5f)
-                    lineTo(bx - scoopHalfW, 0.8f)
-                    lineTo(bx - scoopHalfW * 0.35f, scoopDepth)
-                    lineTo(bx + scoopHalfW * 0.35f, scoopDepth)
-                    lineTo(bx + scoopHalfW, 0.8f)
-                  }
-                  lineTo(rightInner, 0.8f)
-                  lineTo(w - leftInner * 0.65f, wingDrop)
-                  lineTo(w, wingDrop)
-                }
-              val housingBrush =
-                Brush.verticalGradient(
-                  listOf(Color(0xFF1F2B3A), Color(0xFF111925), Color(0xFF090E16)),
-                )
-              val rimStroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+              val topHairlinePx = 1.dp.toPx()
               onDrawBehind {
                 if (w <= 8f || h <= 8f) return@onDrawBehind
-                drawRect(brush = housingBrush)
-                drawPath(path = topRimPath, color = Color(0xFF64748B), style = rimStroke)
+                drawRect(color = Color(0xD80A111D))
+                drawLine(
+                  color = Color(0x66475569),
+                  start = Offset(0f, topHairlinePx * 0.5f),
+                  end = Offset(w, topHairlinePx * 0.5f),
+                  strokeWidth = topHairlinePx,
+                )
               }
             }
-            .testTag("hub_bottom_panel_frame_img"),
-      )
-    }
+          } else {
+            Modifier
+          }
+        )
+        .testTag("hub_bottom_utility_dock"),
+  ) {
+    // Symmetric edge inset aligned cleanly to the HUD Border's 5 recessed bottom bays
+    val sideWingPadDp = (maxWidth * 0.032f).coerceIn(18.dp, 40.dp)
 
     Row(
       modifier =
@@ -9312,18 +9158,8 @@ private fun HubFiveButtonBottomDock(
           .padding(
             start = sideWingPadDp,
             end = sideWingPadDp,
-            top =
-              if (hasValidFullPerimeterFrame) {
-                if (isTabletDeck) 7.dp else 6.5.dp
-              } else {
-                3.dp
-              },
-            bottom =
-              if (hasValidFullPerimeterFrame) {
-                if (isTabletDeck) 7.dp else 6.5.dp
-              } else {
-                3.dp
-              },
+            top = if (!useMinimalFallback) (if (isTabletDeck) 7.dp else 6.5.dp) else 4.dp,
+            bottom = if (!useMinimalFallback) (if (isTabletDeck) 7.dp else 6.5.dp) else 4.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -9334,17 +9170,13 @@ private fun HubFiveButtonBottomDock(
         title = "RESONANCE",
         subtitle = resonanceSubtitle,
         accent = Color(0xFFFFD700),
-        isHighlighted = resonanceHighlighted,
-        emblemKey = "RESONANCE",
         showSubtitleResonanceIcon = true,
-        useAuthoredPanelBackdrop = hasAuthoredPanel,
-        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_node_resonance",
         onClick = onOpenResonance,
       )
       HubBottomDockSteppedDivider(
         index = 0,
-        suppressSeamVisual = hasValidFullPerimeterFrame,
+        suppressSeamVisual = !useMinimalFallback,
         dividerWidthDp = dockDividerWidthDp,
       )
       HubBottomDockButton(
@@ -9353,16 +9185,12 @@ private fun HubFiveButtonBottomDock(
         title = "SQUADRON",
         subtitle = squadronSubtitle,
         accent = Color(0xFF38BDF8),
-        isHighlighted = squadronHighlighted,
-        statusDotColor = if (squadronOnline) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-        useAuthoredPanelBackdrop = hasAuthoredPanel,
-        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_top_wing",
         onClick = onOpenSquadron,
       )
       HubBottomDockSteppedDivider(
         index = 1,
-        suppressSeamVisual = hasValidFullPerimeterFrame,
+        suppressSeamVisual = !useMinimalFallback,
         dividerWidthDp = dockDividerWidthDp,
       )
       HubBottomDockButton(
@@ -9371,16 +9199,12 @@ private fun HubFiveButtonBottomDock(
         title = "SYNDICATES",
         subtitle = syndicateSubtitle,
         accent = Color(0xFFFACC15),
-        isHighlighted = syndicateHighlighted,
-        statusDotColor = if (syndicateHighlighted) Color(0xFFFFD700) else Color(0xFF64748B),
-        useAuthoredPanelBackdrop = hasAuthoredPanel,
-        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_top_syn",
         onClick = onOpenSyndicates,
       )
       HubBottomDockSteppedDivider(
         index = 2,
-        suppressSeamVisual = hasValidFullPerimeterFrame,
+        suppressSeamVisual = !useMinimalFallback,
         dividerWidthDp = dockDividerWidthDp,
       )
       HubBottomDockButton(
@@ -9389,17 +9213,13 @@ private fun HubFiveButtonBottomDock(
         title = "SUBSPACE COMMS",
         subtitle = commsSubtitle,
         accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
-        isHighlighted = commsHighlighted,
-        emblemKey = "SUBSPACE_COMMS",
         unreadBadgeCount = unreadCommsCount,
-        useAuthoredPanelBackdrop = hasAuthoredPanel,
-        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_node_subspace_comms",
         onClick = onOpenComms,
       )
       HubBottomDockSteppedDivider(
         index = 3,
-        suppressSeamVisual = hasValidFullPerimeterFrame,
+        suppressSeamVisual = !useMinimalFallback,
         dividerWidthDp = dockDividerWidthDp,
       )
       HubBottomDockButton(
@@ -9408,10 +9228,6 @@ private fun HubFiveButtonBottomDock(
         title = "PRACTICE / GUIDE",
         subtitle = practiceSubtitle,
         accent = Color(0xFFFACC15),
-        isHighlighted = false,
-        statusDotColor = Color(0xFF00F5D4),
-        useAuthoredPanelBackdrop = hasAuthoredPanel,
-        bypassProceduralBayChrome = hasValidFullPerimeterFrame,
         testTag = "nexus_btn_how_to_play",
         onClick = onOpenPracticeGuide,
       )

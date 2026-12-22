@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 383
+const val CURRENT_RIFT_BUILD_VERSION = 384
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 384,
+      versionTag = "v1.0.384 // BUILD #384",
+      releaseDate = "Dec 21, 2026",
+      headline = "Hard-Purged Legacy Hub Plate/Dock Images, Strict HUD Border Fallback Gate & Explicit Asset Diagnostics",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Hard-Purged Legacy Hub Images & Procedural Overlays: Removed all active draw calls to standalone top plate and bottom panel images (ic_hub_top_rift_hub_plate_3d and ic_hub_cockpit_bottom_panel_3d), competing procedural header plates, and bottom-dock bay fill/glow boxes from the Rift Hub render path.",
+          "Strict HUD Border Full-Bleed Wiring & Explicit Asset Diagnostics: Wired bg_hub_cockpit_perimeter_frame_3d full-bleed across all four edges behind safe-inset interactive controls with explicit bitmap resolution, dimension, sample-size, and alpha diagnostics, hard-gating the calm minimal perimeter fallback strictly to Low Graphics or a null/invalid HUD Border bitmap.",
+          "Clean Transparent 5-Bay Dock Touch Targets: Converted all 5 bottom dock bays (RESONANCE, SQUADRON, SYNDICATES, SUBSPACE COMMS, PRACTICE / GUIDE) into clean transparent >= 48dp touch targets with centered labels and the inset Subspace Comms unread badge while preserving top-center RIFT HUB -> Rift Modes routing and dedicated left/right vertical stage slots.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 383,
       versionTag = "v1.0.383 // BUILD #383",
       releaseDate = "Dec 21, 2026",
       headline = "Authoritative HUD Perimeter Wire-Up, Legacy Chrome Purge & Dedicated Rift Hub Vertical Slots",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HUD BORDER LOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
