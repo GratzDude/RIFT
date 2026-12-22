@@ -770,18 +770,31 @@ class RiftViewportSmokeTest {
 
     val riftHubNode =
       composeTestRule.onAllNodesWithTag("nexus_scoop_window_identifier", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val topPlateContainerNode =
+      composeTestRule.onAllNodesWithTag("hub_unified_top_plate_container", useUnmergedTree = true).fetchSemanticsNodes().first()
     val unifiedTopPlateRowNode =
       composeTestRule.onAllNodesWithTag("hub_unified_top_plate_row", useUnmergedTree = true).fetchSemanticsNodes().first()
     val riftHubHeightDp = riftHubNode.size.height / portalDensity
     val riftHubWidthDp = riftHubNode.size.width / portalDensity
-    assertTrue("Unified top-center RIFT HUB slot height must be >= 62dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 62f)
-    assertTrue("Unified top-center RIFT HUB slot width must be >= 256dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 256f)
+    val expectedCenterWidthDp = (hubRootNode.size.width * HubPerimeterBayAnchors.TOP_CENTER_WIDTH_FRAC) / portalDensity
+    assertTrue("Flush top-center RIFT HUB slot height must be >= 48dp and <= 58dp (was ${riftHubHeightDp}dp)", riftHubHeightDp in 47.5f..58f)
+    assertTrue(
+      "Flush top-center RIFT HUB slot width (${riftHubWidthDp}dp) must match HUD Border center recess (${expectedCenterWidthDp}dp) without enlarged hover box",
+      abs(riftHubWidthDp - expectedCenterWidthDp) <= 4.0f,
+    )
     val riftHubCenterXPx = riftHubNode.positionInRoot.x + riftHubNode.size.width * 0.5f
+    val riftHubCenterYPx = riftHubNode.positionInRoot.y + riftHubNode.size.height * 0.5f
     val expectedTopCenterXPx =
       hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_CENTER_MID_X_FRAC
+    val expectedTopCenterYPx =
+      hubRootNode.positionInRoot.y + hubRootNode.size.height * HubPerimeterBayAnchors.TOP_CENTER_MID_Y_FRAC
     assertTrue(
-      "Top-center RIFT HUB pocket must anchor to exact 0.5000 midpoint (delta=${abs(riftHubCenterXPx - expectedTopCenterXPx) / portalDensity}dp)",
+      "Top-center RIFT HUB pocket must anchor to exact border center recess X midpoint (delta=${abs(riftHubCenterXPx - expectedTopCenterXPx) / portalDensity}dp)",
       abs(riftHubCenterXPx - expectedTopCenterXPx) <= 3.0f * portalDensity,
+    )
+    assertTrue(
+      "Top-center RIFT HUB pocket must anchor flush to border center recess Y midpoint (delta=${abs(riftHubCenterYPx - expectedTopCenterYPx) / portalDensity}dp)",
+      abs(riftHubCenterYPx - expectedTopCenterYPx) <= 4.0f * portalDensity,
     )
     assertEquals(
       "RIFT HUB header title must appear exactly once (zero right-side duplicate)",
@@ -849,13 +862,14 @@ class RiftViewportSmokeTest {
         "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
     )
     assertTrue(
-      "2688x1512 bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active HUD Border painter (status='$perimeterStatus')",
+      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active landscape transparent-center HUD Border painter (status='$perimeterStatus')",
       resolvedPerimeterPainter != null &&
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
         HubPerimeterFrameValidationCache.lastIsActiveForHud &&
-        HubPerimeterFrameValidationCache.lastRawWidth == 2688 &&
-        HubPerimeterFrameValidationCache.lastRawHeight == 1512 &&
+        HubPerimeterFrameValidationCache.lastRawWidth >= 1280 &&
+        HubPerimeterFrameValidationCache.lastRawHeight >= 720 &&
+        HubPerimeterFrameValidationCache.lastRawWidth > HubPerimeterFrameValidationCache.lastRawHeight &&
         HubPerimeterFrameValidationCache.lastSampleSize == 1 &&
         HubPerimeterFrameValidationCache.lastCenterAlpha == 0,
     )
@@ -979,8 +993,25 @@ class RiftViewportSmokeTest {
       abs(enterRiftWidthDp - topLabelWidthDp) <= 2f &&
         abs(enterRiftHeightDp - topLabelHeightDp) <= 2f,
     )
+    val topLeftCenterXPx = topCallsignNode.positionInRoot.x + topCallsignNode.size.width * 0.5f
+    val topLeftCenterYPx = topCallsignNode.positionInRoot.y + topCallsignNode.size.height * 0.5f
+    val topRightCenterXPx = topHelmNode.positionInRoot.x + topHelmNode.size.width * 0.5f
+    val topRightCenterYPx = topHelmNode.positionInRoot.y + topHelmNode.size.height * 0.5f
+    val expectedTopLeftMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_LEFT_MID_X_FRAC
+    val expectedTopRightMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_RIGHT_MID_X_FRAC
+    val expectedTopSideMidYPx = hubRootNode.positionInRoot.y + hubRootNode.size.height * HubPerimeterBayAnchors.TOP_SIDE_MID_Y_FRAC
+    assertTrue(
+      "Top-left Pilot Dossier slot must anchor flush to widened HUD Border left pocket (dx=${abs(topLeftCenterXPx - expectedTopLeftMidXPx) / portalDensity}dp, dy=${abs(topLeftCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
+      abs(topLeftCenterXPx - expectedTopLeftMidXPx) <= 3.5f * portalDensity &&
+        abs(topLeftCenterYPx - expectedTopSideMidYPx) <= 4.0f * portalDensity,
+    )
+    assertTrue(
+      "Top-right HELM SYSTEMS slot must anchor flush to widened HUD Border right pocket (dx=${abs(topRightCenterXPx - expectedTopRightMidXPx) / portalDensity}dp, dy=${abs(topRightCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
+      abs(topRightCenterXPx - expectedTopRightMidXPx) <= 3.5f * portalDensity &&
+        abs(topRightCenterYPx - expectedTopSideMidYPx) <= 4.0f * portalDensity,
+    )
     val rightFlankTopGapDp =
-      (topLabelNode.positionInRoot.y - (riftHubNode.positionInRoot.y + riftHubNode.size.height)) / portalDensity
+      (topLabelNode.positionInRoot.y - (topPlateContainerNode.positionInRoot.y + topPlateContainerNode.size.height)) / portalDensity
     val rightFlankBottomGapDp =
       (dockContainerNode.positionInRoot.y - (enterRiftNode.positionInRoot.y + enterRiftNode.size.height)) / portalDensity
     assertTrue(
@@ -1118,7 +1149,7 @@ class RiftViewportSmokeTest {
     )
     val bottomDockNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val leftStageTopGapDp = (leftFlankPanelNode.positionInRoot.y - (riftHubNode.positionInRoot.y + riftHubNode.size.height)) / portalDensity
+    val leftStageTopGapDp = (leftFlankPanelNode.positionInRoot.y - (topPlateContainerNode.positionInRoot.y + topPlateContainerNode.size.height)) / portalDensity
     val leftStageBottomGapDp =
       (bottomDockNode.positionInRoot.y - (hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height)) / portalDensity
     assertTrue(
@@ -1717,8 +1748,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 386 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 386,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 387 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 387,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 386
+const val CURRENT_RIFT_BUILD_VERSION = 387
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 387,
+      versionTag = "v1.0.387 // BUILD #387",
+      releaseDate = "Dec 22, 2026",
+      headline = "Flush Top-Slot HUD Border Integration & Floating Hover Window Removal",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Removed Floating Top Hover Overlays: Stripped procedural dark-glass hover cards and reverted the enlarged top-center RIFT HUB box back into the native center recess of bg_hub_cockpit_perimeter_frame_3d so Pilot Dossier, RIFT HUB, and HELM SYSTEMS sit completely flush inside the widened border pockets.",
+          "Exact Proportional Top-Recess Anchoring: Seated top-left Pilot Dossier (0.0327..0.2574, midX=0.1451, midY=0.0767), top-center RIFT HUB (0.3958..0.6034, midX=0.4996, midY=0.0582, routing straight to Rift Modes), and top-right HELM SYSTEMS (0.7418..0.9665, midX=0.8542, midY=0.0767) directly inside the full-bleed HUD Border with safe-cutout padding applied solely to interactive text.",
+          "Verified Full-Suite Viewport Containment & Lockstep: Preserved 5-bay bottom dock midpoint centering, inset Subspace Comms badge, left-stage exploding-ship battle marks and Hangar, right-stage Convergence, Overwatch ring, and Enter Rift across 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 386,
       versionTag = "v1.0.386 // BUILD #386",
       releaseDate = "Dec 22, 2026",
       headline = "Expanded Top HUD Border Pockets, Exploding-Ship Battle Marks & Exact Top/Bottom Bay Midpoint Anchoring",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "POCKET ANCHORED",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
