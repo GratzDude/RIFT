@@ -7778,6 +7778,11 @@ private fun TwinStageTopHeaderBar(
   onReturnToActiveMatch: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
+  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+  val validatedPerimeterPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
+  val suppressTopPodProceduralChrome =
+    !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPerimeterPainter)
   val outerHorizontalPadDp = 14.dp
   val symmetricCornerShoulderPadDp = 10.dp
   val density = LocalDensity.current
@@ -7832,10 +7837,16 @@ private fun TwinStageTopHeaderBar(
               .widthIn(min = 176.dp, max = 252.dp)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .chamferedSciFiPodSurface(
-                isRightSide = false,
-                primaryBorder = Color(0xFF00F5D4),
-                secondaryBorder = Color(0xFF38BDF8),
+              .then(
+                if (suppressTopPodProceduralChrome) {
+                  Modifier
+                } else {
+                  Modifier.chamferedSciFiPodSurface(
+                    isRightSide = false,
+                    primaryBorder = Color(0xFF00F5D4),
+                    secondaryBorder = Color(0xFF38BDF8),
+                  )
+                }
               )
               .clickable { onClickCallsign() }
               .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -8087,10 +8098,16 @@ private fun TwinStageTopHeaderBar(
             })
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .chamferedSciFiPodSurface(
-                isRightSide = true,
-                primaryBorder = Color(0xFF38BDF8),
-                secondaryBorder = Color(0xFF00F5D4),
+              .then(
+                if (suppressTopPodProceduralChrome && !isInMatch) {
+                  Modifier
+                } else {
+                  Modifier.chamferedSciFiPodSurface(
+                    isRightSide = true,
+                    primaryBorder = Color(0xFF38BDF8),
+                    secondaryBorder = Color(0xFF00F5D4),
+                  )
+                }
               )
               .clickable { onOpenHelmSystems() }
               .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -8511,7 +8528,6 @@ internal object HubPerimeterFrameValidationCache {
   ): Boolean =
     width > 0 &&
       height > 0 &&
-      width > height &&
       centerAlpha < 96 &&
       leftMidAlpha < 96 &&
       rightMidAlpha < 96
@@ -8574,7 +8590,8 @@ internal object HubPerimeterFrameValidationCache {
           resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
           return@runCatching null
         }
-        val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2048)
+        // Native full-resolution decode up to 2800px (decodes 2688x1512 HUD Border at inSampleSize=1 cleanly)
+        val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2800)
         diagSample = sample
         val decodeOpts =
           BitmapFactory.Options().apply {
@@ -8608,7 +8625,7 @@ internal object HubPerimeterFrameValidationCache {
             )
         if (!isValid) {
           resolvedStatus =
-            "FALLBACK_NON_LANDSCAPE_OR_OPAQUE(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,hasAlpha=$headerAllowsTransparency)"
+            "FALLBACK_OPAQUE_CENTER(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,hasAlpha=$headerAllowsTransparency)"
           bmp.recycle()
           null
         } else {
@@ -9149,8 +9166,8 @@ private fun HubFiveButtonBottomDock(
         )
         .testTag("hub_bottom_utility_dock"),
   ) {
-    // Symmetric edge inset aligned cleanly to the HUD Border's 5 recessed bottom bays
-    val sideWingPadDp = (maxWidth * 0.032f).coerceIn(18.dp, 40.dp)
+    // Symmetric edge inset aligned cleanly to the 2688x1512 HUD Border's 5 recessed bottom bays
+    val sideWingPadDp = (maxWidth * 0.028f).coerceIn(18.dp, 38.dp)
 
     Row(
       modifier =

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 384
+const val CURRENT_RIFT_BUILD_VERSION = 385
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 385,
+      versionTag = "v1.0.385 // BUILD #385",
+      releaseDate = "Dec 21, 2026",
+      headline = "Locked 2688x1512 Full-Bleed HUD Border Active & Complete Legacy Chrome Suppression",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Native 2688x1512 Full-Bleed HUD Border Locked Active: Decoded bg_hub_cockpit_perimeter_frame_3d at full native 2688x1512 resolution (inSampleSize = 1) with transparent-center validation and zero landscape-only rejection, rendering edge-to-edge behind live Compose controls across phones and 8.8-inch tablets.",
+          "Suppressed Competing Top-Rail & Bottom-Dock Procedural Chrome: Bypassed procedural chamfered pod borders on Pilot Dossier and HELM SYSTEMS as well as bottom-dock strips, divider seams, and bay fills whenever the HUD Border is active and Low Graphics is off, keeping safe-area insets strictly on interactive controls.",
+          "Tightened 5-Bay Alignment & Viewport Smoke Verification: Aligned the 5 transparent bottom dock bays cleanly inside the 2688x1512 frame's recessed gunmetal bays with the inset Subspace Comms badge, and locked RiftViewportSmokeTest to assert non-null active 2688x1512 HUD Border resolution across both 960x540 phone and 8.8-inch tablet layouts.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 384,
       versionTag = "v1.0.384 // BUILD #384",
       releaseDate = "Dec 21, 2026",
       headline = "Hard-Purged Legacy Hub Plate/Dock Images, Strict HUD Border Fallback Gate & Explicit Asset Diagnostics",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CHROME PURGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

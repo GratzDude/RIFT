@@ -782,23 +782,23 @@ class RiftViewportSmokeTest {
         appCtx.resources.getIdentifier(drawableName, "drawable", appCtx.packageName) != 0,
       )
     }
-    // Verify safe perimeter frame downsampling, fallback gating (lowGraphics || hudBorderBitmap == null), & landscape/transparent-center guardrails
+    // Verify safe perimeter frame downsampling, fallback gating (lowGraphics || hudBorderBitmap == null), & transparent-center validation
     assertEquals(
       "3072x4080 asset must downsample by inSampleSize=2 to stay <= 2048px",
       2,
       HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(3072, 4080, 2048),
     )
     assertEquals(
-      "2048x1152 16:9 landscape perimeter frame must decode at full resolution (inSampleSize=1)",
+      "2688x1512 16:9 HUD Border must decode at native full resolution (inSampleSize=1) under 2800px cap",
       1,
-      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(2048, 1152, 2048),
+      HubPerimeterFrameValidationCache.computeSafePerimeterSampleSize(2688, 1512, 2800),
     )
     assertTrue(
-      "Landscape transparent-center perimeter frame must validate as active",
-      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(2048, 1152, 0, 0, 0),
+      "2688x1512 transparent-center HUD Border must validate as active",
+      HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(2688, 1512, 0, 0, 0),
     )
     assertFalse(
-      "Portrait or opaque perimeter bitmap must safely fall back",
+      "Opaque-center bitmap must safely fall back",
       HubPerimeterFrameValidationCache.evaluatePerimeterBitmapForHud(1536, 2040, 255, 255, 255),
     )
     val dummyBorderPainter = androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Transparent)
@@ -823,21 +823,17 @@ class RiftViewportSmokeTest {
         "sample=${HubPerimeterFrameValidationCache.lastSampleSize} centerAlpha=${HubPerimeterFrameValidationCache.lastCenterAlpha} " +
         "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
     )
-    if (resolvedPerimeterPainter != null) {
-      assertTrue(
-        "Valid landscape perimeter frame must report DECODED_VALID_PERIMETER_FRAME (was '$perimeterStatus')",
+    assertTrue(
+      "2688x1512 bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active HUD Border painter (status='$perimeterStatus')",
+      resolvedPerimeterPainter != null &&
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
-          HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
-          HubPerimeterFrameValidationCache.lastIsActiveForHud,
-      )
-    } else {
-      assertTrue(
-        "Non-landscape or opaque perimeter drawable must safely report explicit fallback diagnostic (was '$perimeterStatus')",
-        perimeterStatus.startsWith("FALLBACK_NON_LANDSCAPE_OR_OPAQUE") &&
-          HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
-          !HubPerimeterFrameValidationCache.lastIsActiveForHud,
-      )
-    }
+        HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
+        HubPerimeterFrameValidationCache.lastIsActiveForHud &&
+        HubPerimeterFrameValidationCache.lastRawWidth == 2688 &&
+        HubPerimeterFrameValidationCache.lastRawHeight == 1512 &&
+        HubPerimeterFrameValidationCache.lastSampleSize == 1 &&
+        HubPerimeterFrameValidationCache.lastCenterAlpha == 0,
+    )
     // Verify Low Graphics / missing resource fallback returns null and restoring resId recovers cached resolution status
     assertTrue(
       "Low Graphics ON must fall back cleanly to null painter",
@@ -1696,8 +1692,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 384 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 384,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 385 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 385,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
