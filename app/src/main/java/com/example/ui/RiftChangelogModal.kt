@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 389
+const val CURRENT_RIFT_BUILD_VERSION = 390
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 390,
+      versionTag = "v1.0.390 // BUILD #390",
+      releaseDate = "Dec 22, 2026",
+      headline = "360-Degree 2D Stage Ship Spin with Tilt, Clean Floating Backdrop & Restored Ratio Readouts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "360-Degree 2D Ship Rotation with 3-Layer Tilt: Dragging the active ship on the Rift Hub stage now smoothly rotates it a full 360 degrees in 2D alongside the existing 3-layer grab-and-tilt depth and calm damped spring-back, reusing pre-allocated state with zero rapid flashing.",
+          "Stage Disc Removed for Pure Space Float: Stripped the dark circular stage pad and aura disc beneath the Hub ship so the hull floats cleanly over the calm nebula and starfield backdrop.",
+          "Restored Combat Ratio Readouts: Restored the active ship's combat ratio directly beside its Resonance readout on the stage and restored the account-wide combat ratio beside the Resonance readout inside the bottom dock while preserving Intel-gated ENTER RIFT and all 5 centered bottom bays.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 389,
       versionTag = "v1.0.389 // BUILD #389",
       releaseDate = "Dec 22, 2026",
       headline = "Grab-and-Tilt 3-Layer Stage Ship Rig, Calm Motion & Polished Hub Layout",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STAGE TILT RIG",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

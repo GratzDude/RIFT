@@ -187,6 +187,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.pow
@@ -4795,9 +4796,36 @@ private fun OrbitalHubSpatialStage(
         val commsStatusSubtitle =
           if (!isNetworkOnline) "OFFLINE" else "$onlineCommsCount ONLINE"
 
+        val uidForHubRatios = currentUserId.ifBlank { null }
         val chargedShipResonance = resolveLocalShipResonance(hangarIndicatedShipId).coerceAtLeast(0)
         val chargedShipResonanceText =
           remember(chargedShipResonance) { String.format(Locale.US, "%,d", chargedShipResonance) }
+        val chargedShipKills =
+          maxOf(
+            engine?.getShipKills(hangarIndicatedShipId) ?: 0,
+            localPrefs.getShipKills(hangarIndicatedShipId, uidForHubRatios),
+          ).coerceAtLeast(0)
+        val chargedShipDeaths =
+          maxOf(
+            engine?.getShipDeaths(hangarIndicatedShipId) ?: 0,
+            localPrefs.getShipDeaths(hangarIndicatedShipId, uidForHubRatios),
+          ).coerceAtLeast(0)
+        val chargedShipCombatRatioText =
+          remember(chargedShipKills, chargedShipDeaths) {
+            formatHubCombatRatio(chargedShipKills.toLong(), chargedShipDeaths.toLong())
+          }
+        val accountCareerSummary =
+          remember(uidForHubRatios, liveResonance, hangarCosmeticRefreshNonce) {
+            localPrefs.getPilotCareerStatsSummary(uidForHubRatios)
+          }
+        val accountCombatKills =
+          maxOf(engine?.allTimeKills ?: 0L, accountCareerSummary.eliminations).coerceAtLeast(0L)
+        val accountCombatDeaths =
+          maxOf(engine?.allTimeDeaths ?: 0L, accountCareerSummary.deaths).coerceAtLeast(0L)
+        val accountCombatRatioText =
+          remember(accountCombatKills, accountCombatDeaths) {
+            formatHubCombatRatio(accountCombatKills, accountCombatDeaths)
+          }
         val inRingPilotCount = maxOf(humanCount, overwatchMatchedPilots.size)
         var showInRingRiftIntel by remember(activeOverwatchInstance.key) { mutableStateOf(false) }
         val shortRiftObjective =
@@ -4877,11 +4905,11 @@ private fun OrbitalHubSpatialStage(
                 ).sp
               val shipTelemetryFontSp =
                 computeAutoFitMonospaceSp(
-                  text = chargedShipResonanceText,
-                  availableWidthDp = (stageControlWidthDp.value - 52f).coerceAtLeast(84f),
-                  maxByHeightSp = if (isTabletDeck) 14.8f else 13.8f,
-                  minSp = 10.6f,
-                  maxSp = if (isTabletDeck) 14.8f else 13.8f,
+                  text = "$chargedShipResonanceText • $chargedShipCombatRatioText",
+                  availableWidthDp = (stageControlWidthDp.value - 54f).coerceAtLeast(88f),
+                  maxByHeightSp = if (isTabletDeck) 14.2f else 13.2f,
+                  minSp = 9.8f,
+                  maxSp = if (isTabletDeck) 14.2f else 13.2f,
                   letterSpacingSp = 0.1f,
                 ).sp
               val modeHeaderSp =
@@ -4932,10 +4960,10 @@ private fun OrbitalHubSpatialStage(
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                   ) {
                     HubContrastIconBadge(
-                      badgeSizeDp = 24.dp,
+                      badgeSizeDp = 22.dp,
                       borderColor = Color(0x55FFD700),
                     ) {
-                      ResonanceCrestIcon(sizeDp = 20.dp)
+                      ResonanceCrestIcon(sizeDp = 18.dp)
                     }
                     Text(
                       text = chargedShipResonanceText,
@@ -4948,6 +4976,33 @@ private fun OrbitalHubSpatialStage(
                       overflow = TextOverflow.Ellipsis,
                       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       modifier = Modifier.testTag("hub_charged_ship_resonance_text"),
+                    )
+                    Text(
+                      text = "•",
+                      color = Color(0x8894A3B8),
+                      fontSize = shipTelemetryFontSp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                    HubCompactCombatRatioMark(
+                      sizeDp = 14.dp,
+                      tint = Color(0xFF38BDF8),
+                      modifier = Modifier.testTag("hub_charged_ship_combat_ratio_mark"),
+                    )
+                    Text(
+                      text = chargedShipCombatRatioText,
+                      color = Color(0xFFE0F2FE),
+                      fontSize = shipTelemetryFontSp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      modifier = Modifier.testTag("hub_charged_ship_combat_ratio_text"),
                     )
                   }
                 }
@@ -5452,8 +5507,9 @@ private fun OrbitalHubSpatialStage(
           HubFiveButtonBottomDock(
             isTabletDeck = isTabletDeck,
             resonanceSubtitle =
-              if (claimableDirectives > 0) "$claimableDirectives READY • $conduitPrimaryStat"
-              else "$formattedLiveResonance • $conduitPrimaryStat",
+              if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
+              else formattedLiveResonance,
+            accountCombatRatioText = accountCombatRatioText,
             resonanceHighlighted = focusedOrbitalIndex == 2 || claimableDirectives > 0,
             squadronSubtitle = "${maxOf(strikeWingOnlineCount, armadaCount).coerceIn(1, 5)}/5 PILOTS",
             squadronHighlighted = strikeWingOnlineCount > 1,
@@ -8193,6 +8249,52 @@ internal fun resolveHubChargedShipHeadingRad(shipId: Int): Float =
     else -> HUB_CHARGED_SHIP_HEADING_RAD
   }
 
+internal fun formatHubCombatRatio(eliminations: Long, deaths: Long): String {
+  val safeElims = eliminations.coerceAtLeast(0L)
+  val safeDeaths = deaths.coerceAtLeast(0L)
+  val ratio = if (safeDeaths <= 0L) safeElims.toDouble() else safeElims.toDouble() / safeDeaths.toDouble()
+  return String.format(Locale.US, "%.2f", ratio)
+}
+
+@Composable
+private fun HubCompactCombatRatioMark(
+  sizeDp: Dp,
+  tint: Color,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier =
+      modifier
+        .size(sizeDp)
+        .drawWithCache {
+          val w = size.width
+          val h = size.height
+          val cx = w * 0.5f
+          val cy = h * 0.5f
+          val rOuter = minOf(w, h) * 0.44f
+          val rInner = rOuter * 0.36f
+          val burstPath =
+            Path().apply {
+              for (i in 0 until 8) {
+                val angle = (i * PI / 4.0).toFloat()
+                val r = if (i % 2 == 0) rOuter else rInner
+                val px = cx + cos(angle) * r
+                val py = cy + sin(angle) * r
+                if (i == 0) moveTo(px, py) else lineTo(px, py)
+              }
+              close()
+            }
+          val ringStroke = Stroke(width = (minOf(w, h) * 0.11f).coerceAtLeast(1.1f))
+          val coreColor = Color(0xFFF8FAFC)
+          onDrawBehind {
+            drawPath(path = burstPath, color = tint)
+            drawCircle(color = coreColor, radius = rInner * 0.58f, center = Offset(cx, cy))
+            drawCircle(color = tint.copy(alpha = 0.55f), radius = rOuter * 0.94f, center = Offset(cx, cy), style = ringStroke)
+          }
+        },
+  )
+}
+
 internal object HubStageShipTiltRig {
   const val MAX_TILT_NORM: Float = 1.0f
   const val MAX_YAW_DEG: Float = 20.0f
@@ -8203,6 +8305,14 @@ internal object HubStageShipTiltRig {
   const val NEUTRAL_EPSILON: Float = 0.002f
   const val VELOCITY_EPSILON: Float = 0.005f
   const val DRAG_SENSITIVITY_SPAN_FRAC: Float = 0.42f
+
+  // Calm 360-degree 2D spin parameters (seizure-safe speed cap, smooth damped coasting, zero circular stage disc)
+  const val MAX_SPIN_VEL_DEG_PER_SEC: Float = 360.0f
+  const val SPIN_DAMPING_RATE: Float = 4.6f
+  const val SPIN_VEL_EPSILON: Float = 0.6f
+  const val SPIN_CENTER_DEADZONE_FRAC: Float = 0.08f
+  const val SPIN_LINEAR_TORQUE_DEG_PER_SPAN: Float = 240.0f
+  const val STAGE_PAD_DISC_ENABLED: Boolean = false
 
   // Subtle 3-layer parallax offset weights (px at 240px reference draw size):
   // Rear outline silhouette -> recessed swirling Rift Core inside open socket -> foremost calm armor plate
@@ -8222,6 +8332,10 @@ internal class HubStageShipTiltState {
     private set
   var velY: Float = 0f
     private set
+  var spinDeg: Float = 0f
+    private set
+  var spinVelDegPerSec: Float = 0f
+    private set
   var isDragging: Boolean = false
     private set
   var isSpringActive: Boolean by mutableStateOf(false)
@@ -8229,11 +8343,17 @@ internal class HubStageShipTiltState {
   var renderTick: Int by mutableIntStateOf(0)
     private set
 
+  private fun wrapAngle360(deg: Float): Float {
+    val m = deg % 360f
+    return if (m < 0f) m + 360f else m
+  }
+
   fun beginDrag() {
     isDragging = true
     isSpringActive = false
     velX = 0f
     velY = 0f
+    spinVelDegPerSec = 0f
     renderTick++
   }
 
@@ -8257,18 +8377,61 @@ internal class HubStageShipTiltState {
     renderTick++
   }
 
+  fun applySpinDeltaDeg(deltaDeg: Float, dtSec: Float = 1f / 60f) {
+    if (!deltaDeg.isFinite()) return
+    spinDeg = wrapAngle360(spinDeg + deltaDeg)
+    val safeDt = dtSec.coerceAtLeast(1f / 120f)
+    val instVel =
+      (deltaDeg / safeDt).coerceIn(
+        -HubStageShipTiltRig.MAX_SPIN_VEL_DEG_PER_SEC,
+        HubStageShipTiltRig.MAX_SPIN_VEL_DEG_PER_SEC,
+      )
+    spinVelDegPerSec = spinVelDegPerSec * 0.45f + instVel * 0.55f
+    isDragging = true
+    isSpringActive = false
+    renderTick++
+  }
+
+  fun applySpinAndTiltDrag(
+    prevX: Float,
+    prevY: Float,
+    curX: Float,
+    curY: Float,
+    centerX: Float,
+    centerY: Float,
+    stageSpanPx: Float,
+    dtSec: Float = 1f / 60f,
+  ) {
+    if (!prevX.isFinite() || !prevY.isFinite() || !curX.isFinite() || !curY.isFinite()) return
+    val dx = curX - prevX
+    val dy = curY - prevY
+    applyDragDelta(dx, dy, stageSpanPx)
+    val safeSpan = stageSpanPx.coerceAtLeast(96f)
+    val deadzone = (safeSpan * HubStageShipTiltRig.SPIN_CENTER_DEADZONE_FRAC).coerceAtLeast(10f)
+    val rx = (prevX + curX) * 0.5f - centerX
+    val ry = (prevY + curY) * 0.5f - centerY
+    val rSoftSq = rx * rx + ry * ry + deadzone * deadzone
+    val cross = rx * dy - ry * dx
+    val polarDeg = (cross / rSoftSq) * (180f / PI.toFloat())
+    val centerBlend = (1f - (abs(ry) / (deadzone * 1.8f)).coerceIn(0f, 1f))
+    val linearDeg = centerBlend * (dx / safeSpan) * HubStageShipTiltRig.SPIN_LINEAR_TORQUE_DEG_PER_SPAN
+    applySpinDeltaDeg(polarDeg + linearDeg, dtSec)
+  }
+
   fun releaseDrag() {
     isDragging = false
     val needsReturn =
       abs(tiltX) > HubStageShipTiltRig.NEUTRAL_EPSILON ||
         abs(tiltY) > HubStageShipTiltRig.NEUTRAL_EPSILON ||
         abs(velX) > HubStageShipTiltRig.VELOCITY_EPSILON ||
-        abs(velY) > HubStageShipTiltRig.VELOCITY_EPSILON
+        abs(velY) > HubStageShipTiltRig.VELOCITY_EPSILON ||
+        abs(spinVelDegPerSec) > HubStageShipTiltRig.SPIN_VEL_EPSILON
     if (!needsReturn) {
       tiltX = 0f
       tiltY = 0f
       velX = 0f
       velY = 0f
+      spinVelDegPerSec = 0f
       isSpringActive = false
     } else {
       isSpringActive = true
@@ -8294,16 +8457,29 @@ internal class HubStageShipTiltState {
     }
     tiltX = nx
     tiltY = ny
+
+    if (abs(spinVelDegPerSec) > HubStageShipTiltRig.SPIN_VEL_EPSILON) {
+      spinDeg = wrapAngle360(spinDeg + spinVelDegPerSec * dt)
+      spinVelDegPerSec *= exp(-HubStageShipTiltRig.SPIN_DAMPING_RATE * dt)
+      if (abs(spinVelDegPerSec) <= HubStageShipTiltRig.SPIN_VEL_EPSILON) {
+        spinVelDegPerSec = 0f
+      }
+    } else {
+      spinVelDegPerSec = 0f
+    }
+
     val settled =
       abs(tiltX) < HubStageShipTiltRig.NEUTRAL_EPSILON &&
         abs(tiltY) < HubStageShipTiltRig.NEUTRAL_EPSILON &&
         abs(velX) < HubStageShipTiltRig.VELOCITY_EPSILON &&
-        abs(velY) < HubStageShipTiltRig.VELOCITY_EPSILON
+        abs(velY) < HubStageShipTiltRig.VELOCITY_EPSILON &&
+        abs(spinVelDegPerSec) <= HubStageShipTiltRig.SPIN_VEL_EPSILON
     if (settled) {
       tiltX = 0f
       tiltY = 0f
       velX = 0f
       velY = 0f
+      spinVelDegPerSec = 0f
       isSpringActive = false
     } else {
       isSpringActive = true
@@ -8317,6 +8493,8 @@ internal class HubStageShipTiltState {
     tiltY = 0f
     velX = 0f
     velY = 0f
+    spinDeg = 0f
+    spinVelDegPerSec = 0f
     isDragging = false
     isSpringActive = false
     renderTick++
@@ -8442,16 +8620,8 @@ private fun HubUpscaledChargedShipVisual(
         1.0f
       }
     }
-  val auraColors =
-    remember(shipAccentColor) {
-      listOf(
-        shipAccentColor.copy(alpha = 0.13f),
-        Color(0x1200F5D4),
-        Color.Transparent,
-      )
-    }
 
-  // Pre-allocated native draw state (zero per-frame heap allocations)
+  // Pre-allocated native draw state (zero per-frame heap allocations; zero circular stage/pad drawn beneath hull)
   val layerOffsets = remember { FloatArray(6) }
   val rigCamera = remember { android.graphics.Camera() }
   val rigTiltMatrix = remember { android.graphics.Matrix() }
@@ -8462,7 +8632,7 @@ private fun HubUpscaledChargedShipVisual(
   val rigShadowPaint =
     remember {
       android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(175, 2, 6, 16), android.graphics.PorterDuff.Mode.SRC_IN)
+        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(150, 2, 6, 16), android.graphics.PorterDuff.Mode.SRC_IN)
       }
     }
   val rigOutlinePaint =
@@ -8474,9 +8644,6 @@ private fun HubUpscaledChargedShipVisual(
         colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(182, rimR, rimG, rimB), android.graphics.PorterDuff.Mode.SRC_IN)
       }
     }
-  val groundedRimStrokeColor = remember(shipAccentColor) { shipAccentColor.copy(alpha = 0.22f) }
-  val groundedFloorShadowColor = remember { Color(0x52020611) }
-  val groundedRimStroke = remember { Stroke(width = 1.6f) }
 
   BoxWithConstraints(
     modifier = modifier,
@@ -8491,34 +8658,28 @@ private fun HubUpscaledChargedShipVisual(
               onDragStart = { tiltState.beginDrag() },
               onDragEnd = { tiltState.releaseDrag() },
               onDragCancel = { tiltState.releaseDrag() },
-              onDrag = { change, dragAmount ->
+              onDrag = { change, _ ->
                 change.consume()
                 val spanPx = maxOf(size.width, size.height).toFloat().coerceAtLeast(96f)
-                tiltState.applyDragDelta(dragAmount.x, dragAmount.y, spanPx)
+                val dtSec = ((change.uptimeMillis - change.previousUptimeMillis) / 1000f).coerceIn(1f / 120f, 0.05f)
+                tiltState.applySpinAndTiltDrag(
+                  prevX = change.previousPosition.x,
+                  prevY = change.previousPosition.y,
+                  curX = change.position.x,
+                  curY = change.position.y,
+                  centerX = size.width * 0.5f,
+                  centerY = size.height * 0.5f,
+                  stageSpanPx = spanPx,
+                  dtSec = dtSec,
+                )
               },
             )
-          }
-          .drawWithCache {
-            val auraR = size.minDimension * 0.46f
-            val auraBrush =
-              Brush.radialGradient(
-                colors = auraColors,
-                center = Offset(size.width * 0.5f, size.height * 0.5f),
-                radius = auraR.coerceAtLeast(1f),
-              )
-            onDrawBehind {
-              drawCircle(
-                brush = auraBrush,
-                radius = auraR,
-                center = center,
-              )
-            }
           }
           .testTag("hub_charged_ship_live_canvas"),
     ) {
       val minDim = size.minDimension
       if (minDim <= 4f) return@Canvas
-      // Observe tilt render tick so drags & spring return invalidate smoothly with zero allocations
+      // Observe tilt/spin render tick so drags & spring return invalidate smoothly with zero allocations
       val unusedTick = tiltState.renderTick
       val liveSec = animTimeState.floatValue + unusedTick * 0f
       val drawSz = if (isAuthoredActive) minDim * 0.90f else minDim * 0.84f
@@ -8531,25 +8692,10 @@ private fun HubUpscaledChargedShipVisual(
       val scaleFactor = (drawSz / 240f).coerceIn(0.45f, 1.85f)
       tiltState.computeLayerOffsets(drawSz, layerOffsets, effTiltX, effTiltY)
 
-      // Soft grounded floor shadow + calm under-rim ellipse anchored beneath the floating hull
-      val shadowFloorCx = center.x + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
-      val shadowFloorCy = center.y + drawSz * 0.25f + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor * 0.55f
-      val floorOvalW = drawSz * (0.68f - tiltMag * 0.04f)
-      val floorOvalH = drawSz * (0.19f + abs(effTiltY) * 0.03f)
-      drawOval(
-        color = groundedFloorShadowColor,
-        topLeft = Offset(shadowFloorCx - floorOvalW * 0.5f, shadowFloorCy - floorOvalH * 0.5f),
-        size = Size(floorOvalW, floorOvalH),
-      )
-      drawOval(
-        color = groundedRimStrokeColor.copy(alpha = (0.16f + tiltMag * 0.12f).coerceIn(0.14f, 0.30f)),
-        topLeft = Offset(shadowFloorCx - floorOvalW * 0.48f, shadowFloorCy - floorOvalH * 0.46f),
-        size = Size(floorOvalW * 0.96f, floorOvalH * 0.92f),
-        style = groundedRimStroke,
-      )
-
-      val headingRad = resolveHubChargedShipHeadingRad(clampedId)
-      val headingDeg = headingRad * 180f / PI.toFloat()
+      // Full 360-degree 2D rotation offset around the canonical 3:00 heading
+      val baseHeadingDeg = resolveHubChargedShipHeadingRad(clampedId) * 180f / PI.toFloat()
+      val effectiveHeadingDeg = baseHeadingDeg + tiltState.spinDeg
+      val effectiveHeadingRad = effectiveHeadingDeg * PI.toFloat() / 180f
 
       if (!lowGraphics && armorBmp != null && authoredBundle != null) {
         val baseW = armorBmp.width.toFloat()
@@ -8580,24 +8726,24 @@ private fun HubUpscaledChargedShipVisual(
         drawIntoCanvas { canvas ->
           val native = canvas.nativeCanvas
 
-          // Soft cast hull shadow beneath all 3 layers
-          val castShadowDx = 6f * scaleFactor + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
-          val castShadowDy = 11f * scaleFactor + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor
+          // Subtle silhouette-only shadow (no circular pad/disc beneath the hull — floats cleanly over nebula/stars)
+          val castShadowDx = 5f * scaleFactor + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
+          val castShadowDy = 9f * scaleFactor + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor
           rigShadowMatrix.reset()
           rigShadowMatrix.postTranslate(-halfBmp, -halfBmp)
           rigShadowMatrix.postScale(drawScale * 0.95f, drawScale * 0.91f)
+          rigShadowMatrix.postRotate(effectiveHeadingDeg)
           rigShadowMatrix.postConcat(rigTiltMatrix)
-          rigShadowMatrix.postRotate(headingDeg)
           rigShadowMatrix.postTranslate(center.x + castShadowDx, center.y + castShadowDy)
-          rigShadowPaint.alpha = (132f - tiltMag * 24f).toInt().coerceIn(84, 150)
+          rigShadowPaint.alpha = (108f - tiltMag * 20f).toInt().coerceIn(72, 124)
           native.drawBitmap(armorBmp, rigShadowMatrix, rigShadowPaint)
 
           // LAYER 1 — Subtle rear outline/bevel depth layer (weighted opposite tilt for crisp 3D hull thickness)
           rigOutlineMatrix.reset()
           rigOutlineMatrix.postTranslate(-halfBmp, -halfBmp)
           rigOutlineMatrix.postScale(drawScale * 1.016f, drawScale * 1.016f)
+          rigOutlineMatrix.postRotate(effectiveHeadingDeg)
           rigOutlineMatrix.postConcat(rigTiltMatrix)
-          rigOutlineMatrix.postRotate(headingDeg)
           rigOutlineMatrix.postTranslate(center.x + outlineDx, center.y + outlineDy)
           rigOutlinePaint.alpha = (92f + tiltMag * 76f).toInt().coerceIn(84, 172)
           native.drawBitmap(armorBmp, rigOutlineMatrix, rigOutlinePaint)
@@ -8606,8 +8752,8 @@ private fun HubUpscaledChargedShipVisual(
           rigCoreMatrix.reset()
           rigCoreMatrix.postTranslate(-halfBmp, -halfBmp)
           rigCoreMatrix.postScale(drawScale, drawScale)
+          rigCoreMatrix.postRotate(effectiveHeadingDeg)
           rigCoreMatrix.postConcat(rigTiltMatrix)
-          rigCoreMatrix.postRotate(headingDeg)
           rigCoreMatrix.postTranslate(center.x + coreDx, center.y + coreDy)
           native.save()
           native.concat(rigCoreMatrix)
@@ -8628,8 +8774,8 @@ private fun HubUpscaledChargedShipVisual(
           rigArmorMatrix.reset()
           rigArmorMatrix.postTranslate(-halfBmp, -halfBmp)
           rigArmorMatrix.postScale(drawScale, drawScale)
+          rigArmorMatrix.postRotate(effectiveHeadingDeg)
           rigArmorMatrix.postConcat(rigTiltMatrix)
-          rigArmorMatrix.postRotate(headingDeg)
           rigArmorMatrix.postTranslate(center.x + armorDx, center.y + armorDy)
           native.save()
           native.concat(rigArmorMatrix)
@@ -8650,7 +8796,7 @@ private fun HubUpscaledChargedShipVisual(
             bmp = shipRawBmp,
             cx = center.x + layerOffsets[4],
             cy = center.y + layerOffsets[5],
-            headingRad = headingRad,
+            headingRad = effectiveHeadingRad,
             drawSize = drawSz,
             skinStyleOverride = effectiveTrim,
             shipId = clampedId,
@@ -8685,7 +8831,7 @@ private fun TwinStageChargedShipShowcaseCard(
         .testTag("hub_charged_ship_showcase"),
     contentAlignment = Alignment.Center,
   ) {
-    // Upscaled Live 3:00 Charged Ship with grab-and-tilt 3-layer inspection and calm damped spring return
+    // Floating 3:00 Charged Ship with full 360-degree 2D spin, grab-and-tilt 3-layer depth & calm damped spring return (zero stage disc)
     val shipVisualSizeDp = minOf(maxWidth, maxHeight).coerceIn(192.dp, 288.dp)
     HubUpscaledChargedShipVisual(
       modifier = Modifier.size(shipVisualSizeDp),
@@ -9306,6 +9452,7 @@ private fun HubBottomDockButton(
   subtitle: String,
   accent: Color,
   showSubtitleResonanceIcon: Boolean = false,
+  secondaryRatioText: String? = null,
   unreadBadgeCount: Int = 0,
   testTag: String,
   onClick: () -> Unit,
@@ -9329,7 +9476,10 @@ private fun HubBottomDockButton(
     val innerHeightDp = (maxHeight - innerVerticalBevelDp * 2).coerceAtLeast(32.dp)
 
     val dockFontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
-    val subtitleIconReserveDp = if (showSubtitleResonanceIcon) 16f else 0f
+    val subtitleIconReserveDp =
+      (if (showSubtitleResonanceIcon) 16f else 0f) + (if (secondaryRatioText != null) 22f else 0f)
+    val subtitleMeasureText =
+      if (secondaryRatioText != null) "$subtitle • $secondaryRatioText" else subtitle
     val unreadTitleReserveDp = if (unreadBadgeCount > 0) 50f else 0f
     val titleMaxSp =
       if (unreadBadgeCount > 0) {
@@ -9349,7 +9499,7 @@ private fun HubBottomDockButton(
       ).sp
     val subtitleFontSizeSp =
       computeAutoFitMonospaceSp(
-        text = subtitle,
+        text = subtitleMeasureText,
         availableWidthDp = ((innerWidthDp.value - subtitleIconReserveDp) / dockFontScale).coerceAtLeast(36f),
         maxByHeightSp = innerHeightDp.value * 0.27f,
         minSp = 8.4f,
@@ -9412,6 +9562,36 @@ private fun HubBottomDockButton(
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             modifier = Modifier.testTag("${testTag}_subtitle"),
           )
+          if (secondaryRatioText != null) {
+            Text(
+              text = "•",
+              color = Color(0x8894A3B8),
+              fontSize = subtitleFontSizeSp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+            HubCompactCombatRatioMark(
+              sizeDp = 11.dp,
+              tint = Color(0xFF38BDF8),
+              modifier = Modifier.testTag("hub_dock_account_combat_ratio_mark"),
+            )
+            Text(
+              text = secondaryRatioText,
+              color = Color(0xFFE0F2FE),
+              fontSize = subtitleFontSizeSp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.testTag("hub_dock_account_combat_ratio_text"),
+            )
+          }
         }
       }
     }
@@ -9454,6 +9634,7 @@ private fun HubBottomDockButton(
 private fun HubFiveButtonBottomDock(
   isTabletDeck: Boolean,
   resonanceSubtitle: String,
+  accountCombatRatioText: String,
   resonanceHighlighted: Boolean,
   squadronSubtitle: String,
   squadronHighlighted: Boolean,
@@ -9543,6 +9724,7 @@ private fun HubFiveButtonBottomDock(
         subtitle = resonanceSubtitle,
         accent = Color(0xFFFFD700),
         showSubtitleResonanceIcon = true,
+        secondaryRatioText = accountCombatRatioText,
         testTag = "nexus_node_resonance",
         onClick = onOpenResonance,
       )

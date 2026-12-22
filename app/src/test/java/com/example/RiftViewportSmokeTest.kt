@@ -33,6 +33,7 @@ import com.example.ui.HubPerimeterFrameValidationCache
 import com.example.ui.HubStageShipTiltRig
 import com.example.ui.HubStageShipTiltState
 import com.example.ui.computeAutoFitMonospaceSp
+import com.example.ui.formatHubCombatRatio
 import com.example.ui.resolveHubChargedShipHeadingRad
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
@@ -45,8 +46,11 @@ import com.example.ui.RiftChangelogModal
 import com.example.ui.RiftHubSideBayMode
 import com.example.ui.RiftHudOverlay
 import com.example.ui.theme.MyApplicationTheme
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1059,12 +1063,99 @@ class RiftViewportSmokeTest {
         showcaseRightPx <= rootMidXPx + 2f * shipCanvasDensity,
     )
 
-    // Verify Build #389 grab-and-tilt stage ship rig bounds, 3-layer weighted offsets, damped spring return & live drag gesture
+    // Verify Build #390 360-degree 2D spin + 3-layer grab-and-tilt rig, zero circular stage disc, damped spring-back & restored ship/account ratios
     run {
+      assertFalse(
+        "Dark circular stage/pad disc beneath the Hub ship must stay disabled",
+        HubStageShipTiltRig.STAGE_PAD_DISC_ENABLED,
+      )
+      assertEquals("Combat ratio helper must format 0/0 cleanly", "0.00", formatHubCombatRatio(0L, 0L))
+      assertEquals("Combat ratio helper must format zero-death streaks cleanly", "5.00", formatHubCombatRatio(5L, 0L))
+      assertEquals("Combat ratio helper must format decimal ratios cleanly", "2.25", formatHubCombatRatio(9L, 4L))
+
+      // Verify restored ship combat ratio beside ship Resonance on stage (with zero literal "K/D" copy)
+      val stageResNode =
+        composeTestRule.onAllNodesWithTag("hub_charged_ship_resonance_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val stageRatioMarkNode =
+        composeTestRule.onAllNodesWithTag("hub_charged_ship_combat_ratio_mark", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val stageRatioTextNode =
+        composeTestRule.onAllNodesWithTag("hub_charged_ship_combat_ratio_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertTrue(
+        "Ship combat ratio must sit beside ship Resonance on the same stage row",
+        stageRatioTextNode.positionInRoot.x >= stageResNode.positionInRoot.x + stageResNode.size.width &&
+          stageRatioMarkNode.positionInRoot.x >= stageResNode.positionInRoot.x + stageResNode.size.width &&
+          abs((stageRatioTextNode.positionInRoot.y + stageRatioTextNode.size.height * 0.5f) - (stageResNode.positionInRoot.y + stageResNode.size.height * 0.5f)) <= 8f * shipCanvasDensity,
+      )
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_charged_ship_resonance_text",
+          "hub_charged_ship_combat_ratio_mark",
+          "hub_charged_ship_combat_ratio_text",
+          "hub_dock_account_combat_ratio_mark",
+          "hub_dock_account_combat_ratio_text",
+        ),
+      )
+
+      // Verify restored account-wide combat ratio beside bottom dock RESONANCE readout inside bay bounds
+      val dockResInnerNode =
+        composeTestRule.onAllNodesWithTag("nexus_node_resonance_inner_bay", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dockResSubNode =
+        composeTestRule.onAllNodesWithTag("nexus_node_resonance_subtitle", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dockAccountRatioNode =
+        composeTestRule.onAllNodesWithTag("hub_dock_account_combat_ratio_text", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertTrue(
+        "Account-wide combat ratio must sit beside bottom dock Resonance readout and stay inside nexus_node_resonance_inner_bay",
+        dockAccountRatioNode.positionInRoot.x >= dockResSubNode.positionInRoot.x + dockResSubNode.size.width &&
+          dockAccountRatioNode.positionInRoot.x + dockAccountRatioNode.size.width <= dockResInnerNode.positionInRoot.x + dockResInnerNode.size.width + 2f * shipCanvasDensity &&
+          abs((dockAccountRatioNode.positionInRoot.y + dockAccountRatioNode.size.height * 0.5f) - (dockResSubNode.positionInRoot.y + dockResSubNode.size.height * 0.5f)) <= 8f * shipCanvasDensity,
+      )
+      assertTrue(
+        "Literal 'K/D' text must not appear on main Rift Hub",
+        composeTestRule.onAllNodesWithText("K/D", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
       val tiltRig = HubStageShipTiltState()
       assertEquals("Stage ship tilt must start neutral X", 0f, tiltRig.tiltX, 0.0001f)
       assertEquals("Stage ship tilt must start neutral Y", 0f, tiltRig.tiltY, 0.0001f)
+      assertEquals("Stage ship 2D spin must start at 0 deg (3:00)", 0f, tiltRig.spinDeg, 0.0001f)
+
+      // Orbit drag around the hull center must drive full 360-degree 2D rotation + bounded tilt
       tiltRig.beginDrag()
+      val orbitRadius = 86f
+      val orbitSteps = 36
+      var prevOx = 120f + orbitRadius
+      var prevOy = 120f
+      var sawMidSpin = false
+      for (s in 1..orbitSteps) {
+        val theta = (s.toDouble() / orbitSteps.toDouble()) * (2.0 * PI)
+        val curOx = 120f + cos(theta).toFloat() * orbitRadius
+        val curOy = 120f + sin(theta).toFloat() * orbitRadius
+        tiltRig.applySpinAndTiltDrag(
+          prevX = prevOx,
+          prevY = prevOy,
+          curX = curOx,
+          curY = curOy,
+          centerX = 120f,
+          centerY = 120f,
+          stageSpanPx = 240f,
+          dtSec = 1f / 60f,
+        )
+        assertTrue(
+          "2D spin angle must always stay normalized inside [0, 360) (was ${tiltRig.spinDeg})",
+          tiltRig.spinDeg >= 0f && tiltRig.spinDeg < 360f,
+        )
+        assertTrue(
+          "Spin angular velocity must stay capped at seizure-safe limit (was ${tiltRig.spinVelDegPerSec})",
+          abs(tiltRig.spinVelDegPerSec) <= HubStageShipTiltRig.MAX_SPIN_VEL_DEG_PER_SEC + 0.01f,
+        )
+        if (tiltRig.spinDeg in 120f..240f) {
+          sawMidSpin = true
+        }
+        prevOx = curOx
+        prevOy = curOy
+      }
+      assertTrue("Orbit drag must rotate stage ship through full 360-degree 2D arc (passing 120..240 deg)", sawMidSpin)
+
       tiltRig.applyDragDelta(dxPx = 900f, dyPx = 900f, stageSpanPx = 240f)
       val clampedMag = hypot(tiltRig.tiltX, tiltRig.tiltY)
       assertTrue(
@@ -1085,21 +1176,23 @@ class RiftViewportSmokeTest {
         layerOffsets.all { abs(it) <= 8.0f },
       )
       tiltRig.releaseDrag()
-      assertTrue("Releasing a tilted ship must engage calm damped spring-back", tiltRig.isSpringActive)
+      assertTrue("Releasing a spun/tilted ship must engage calm damped spring-back", tiltRig.isSpringActive)
       var springSteps = 0
       while (tiltRig.isSpringActive && springSteps < 180) {
         tiltRig.stepSpring(1f / 60f)
         assertTrue(
           "Damped spring-back must stay bounded without wild overshoot",
-          hypot(tiltRig.tiltX, tiltRig.tiltY) <= HubStageShipTiltRig.MAX_TILT_NORM + 0.001f,
+          hypot(tiltRig.tiltX, tiltRig.tiltY) <= HubStageShipTiltRig.MAX_TILT_NORM + 0.001f &&
+            tiltRig.spinDeg >= 0f && tiltRig.spinDeg < 360f,
         )
         springSteps++
       }
-      assertFalse("Damped spring-back must settle cleanly to neutral within 3 seconds (steps=$springSteps)", tiltRig.isSpringActive)
+      assertFalse("Damped spring-back and spin coasting must settle cleanly within 3 seconds (steps=$springSteps)", tiltRig.isSpringActive)
       assertEquals("Settled tiltX must return to neutral 0", 0f, tiltRig.tiltX, 0.0001f)
       assertEquals("Settled tiltY must return to neutral 0", 0f, tiltRig.tiltY, 0.0001f)
+      assertEquals("Settled spin velocity must damp cleanly to 0", 0f, tiltRig.spinVelDegPerSec, 0.001f)
 
-      // Live Compose touch-drag smoke check on the stage ship canvas (must tilt smoothly without leaving HUB_MAIN)
+      // Live Compose touch-drag smoke check on the stage ship canvas (must spin & tilt smoothly without leaving HUB_MAIN)
       composeTestRule.onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true)
         .onFirst()
         .performTouchInput {
@@ -1798,8 +1891,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 389 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 389,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 390 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 390,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
