@@ -679,11 +679,16 @@ class RiftViewportSmokeTest {
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
     assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_hangar_deck")
     assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_convergence_gate")
-    assertNoTagOverlap("hub_bottom_utility_dock", "hub_overwatch_rift_selector_btn")
     assertNoTagOverlap("nexus_node_helm_systems", "nexus_scoop_window_identifier")
+    assertTrue(
+      "Separate bottom-middle RIFT MODES button (hub_overwatch_rift_selector_btn) must be removed from main Rift Hub",
+      composeTestRule.onAllNodesWithTag("hub_overwatch_rift_selector_btn", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
 
-    // Verify true 50/50 twin-stage split, full-height Overwatch ring strictly inside the right 0.50f half,
-    // and right-docked CONVERGENCE, RIFT MODES, and ENTER RIFT radially clear of the circular ring perimeter
+    // Verify true 50/50 twin-stage split, right-shifted circular Overwatch ring strictly inside the right 0.50f half,
+    // with CONVERGENCE above the ring and ENTER RIFT below the ring cleanly clear of the circular perimeter
     val hubRootNode = composeTestRule.onRoot().fetchSemanticsNode()
     val portalRingNode =
       composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -692,18 +697,18 @@ class RiftViewportSmokeTest {
     val rootHeightDp = hubRootNode.size.height / portalDensity
     val rootMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * 0.5f
     val rootRightPx = hubRootNode.positionInRoot.x + hubRootNode.size.width
-    val minExpectedPortalDp = if (rootHeightDp >= 580f) 370f else 350f
+    val minExpectedPortalDp = if (rootHeightDp >= 580f) 320f else 276f
     assertTrue(
-      "Expanded full-height circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
+      "Circular Overwatch portal diameter must be >= ${minExpectedPortalDp}dp (was ${portalDiameterDp}dp at rootH=${rootHeightDp}dp)",
       portalDiameterDp >= minExpectedPortalDp,
     )
     val portalRightShiftFromMidDp = (portalRingNode.positionInRoot.x - rootMidXPx) / portalDensity
     assertTrue(
-      "Right-half Overwatch ring must shift further right past screen midpoint to open breathing room beside left-stage ship (shift=${portalRightShiftFromMidDp}dp)",
+      "Right-half Overwatch ring must shift cleanly right past screen midpoint to open breathing room beside left-stage ship (shift=${portalRightShiftFromMidDp}dp)",
       portalRightShiftFromMidDp >= 26f,
     )
     assertTrue(
-      "Right-half Overwatch ring must stay inside right screen boundary (ringRight=${portalRingNode.positionInRoot.x + portalRingNode.size.width}, rootRight=$rootRightPx)",
+      "Right-half Overwatch ring must stay inside right screen boundary with zero rim clipping (ringRight=${portalRingNode.positionInRoot.x + portalRingNode.size.width}, rootRight=$rootRightPx)",
       portalRingNode.positionInRoot.x + portalRingNode.size.width <= rootRightPx + 2f * portalDensity,
     )
     val portalCenterXPx = portalRingNode.positionInRoot.x + portalRingNode.size.width * 0.5f
@@ -716,7 +721,6 @@ class RiftViewportSmokeTest {
     assertNoTagOverlap("hub_overwatch_portal_ring", "nexus_node_hangar_deck")
     assertCircleClearOfRect("hub_overwatch_portal_ring", "nexus_overwatch_terminal_readout", minClearanceDp = 6f)
     assertCircleClearOfRect("hub_overwatch_portal_ring", "nexus_node_convergence_gate", minClearanceDp = 6f)
-    assertCircleClearOfRect("hub_overwatch_portal_ring", "hub_overwatch_rift_selector_btn", minClearanceDp = 6f)
 
     assertTrue(
       "Removed 'LIVE SECTOR' text must not appear on main Rift Hub",
@@ -730,13 +734,14 @@ class RiftViewportSmokeTest {
     val topLabelWidthDp = topLabelNode.size.width / portalDensity
     assertTrue("Overwatch CONVERGENCE header height must be >= 48dp (was ${topLabelHeightDp}dp)", topLabelHeightDp >= 47.5f)
     assertTrue(
-      "Right-docked CONVERGENCE header width must be >= 140dp (was ${topLabelWidthDp}dp)",
+      "CONVERGENCE header width must be >= 140dp (was ${topLabelWidthDp}dp)",
       topLabelWidthDp >= 140f,
     )
     val topLabelCenterXPx = topLabelNode.positionInRoot.x + topLabelNode.size.width * 0.5f
     assertTrue(
-      "CONVERGENCE header must dock to the right of Overwatch ring center (headerCenterX=$topLabelCenterXPx, portalCenterX=$portalCenterXPx)",
-      topLabelCenterXPx > portalCenterXPx,
+      "CONVERGENCE header must sit centered above the Overwatch ring (headerBottom=${topLabelNode.positionInRoot.y + topLabelNode.size.height}, ringTop=${portalRingNode.positionInRoot.y}, centerDelta=${abs(topLabelCenterXPx - portalCenterXPx) / portalDensity}dp)",
+      topLabelNode.positionInRoot.y + topLabelNode.size.height <= portalRingNode.positionInRoot.y - 5f * portalDensity &&
+        abs(topLabelCenterXPx - portalCenterXPx) <= 4f * portalDensity,
     )
     val topTelemetryRowNode =
       composeTestRule.onAllNodesWithTag("nexus_overwatch_telemetry_row", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -905,7 +910,7 @@ class RiftViewportSmokeTest {
       topHelmNode.positionInRoot.x >= riftHubNode.positionInRoot.x + riftHubNode.size.width - 1f,
     )
 
-    // Verify ENTER RIFT and RIFT MODES dock to the right of the Overwatch ring without clipping or overlap, and ACTIVE RIFTS line is removed
+    // Verify ENTER RIFT sits centered below the Overwatch ring without clipping or overlap, and ACTIVE RIFTS line is removed
     val enterRiftNode =
       composeTestRule.onAllNodesWithTag("nexus_node_convergence_gate", useUnmergedTree = true).fetchSemanticsNodes().first()
     val enterRiftHeightDp = enterRiftNode.size.height / portalDensity
@@ -914,8 +919,9 @@ class RiftViewportSmokeTest {
     assertTrue("ENTER RIFT button width must be >= 140dp (was ${enterRiftWidthDp}dp)", enterRiftWidthDp >= 140f)
     val enterRiftCenterXPx = enterRiftNode.positionInRoot.x + enterRiftNode.size.width * 0.5f
     assertTrue(
-      "ENTER RIFT must dock to the right of Overwatch ring center (enterCenterX=$enterRiftCenterXPx, portalCenterX=$portalCenterXPx)",
-      enterRiftCenterXPx > portalCenterXPx,
+      "ENTER RIFT must sit centered below the Overwatch ring (enterTop=${enterRiftNode.positionInRoot.y}, ringBottom=${portalRingNode.positionInRoot.y + portalRingNode.size.height}, centerDelta=${abs(enterRiftCenterXPx - portalCenterXPx) / portalDensity}dp)",
+      enterRiftNode.positionInRoot.y >= portalRingNode.positionInRoot.y + portalRingNode.size.height + 5f * portalDensity &&
+        abs(enterRiftCenterXPx - portalCenterXPx) <= 4f * portalDensity,
     )
     assertTrue(
       "Redundant 'ACTIVE RIFTS •' line must be completely removed from the main Rift Hub",
@@ -923,35 +929,8 @@ class RiftViewportSmokeTest {
         .fetchSemanticsNodes()
         .isEmpty(),
     )
-
-    val riftSelectorBtnNode =
-      composeTestRule.onAllNodesWithTag("hub_overwatch_rift_selector_btn", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val syndicatesBayNode =
-      composeTestRule.onAllNodesWithTag("nexus_top_syn", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val riftSelectorHeightDp = riftSelectorBtnNode.size.height / portalDensity
-    val riftSelectorWidthDp = riftSelectorBtnNode.size.width / portalDensity
-    val riftSelectorCenterXPx = riftSelectorBtnNode.positionInRoot.x + riftSelectorBtnNode.size.width * 0.5f
-    val syndicatesCenterXPx = syndicatesBayNode.positionInRoot.x + syndicatesBayNode.size.width * 0.5f
-    val topLabelRightPx = topLabelNode.positionInRoot.x + topLabelNode.size.width
-    val enterRiftRightPx = enterRiftNode.positionInRoot.x + enterRiftNode.size.width
-    val riftModesBottomGapToDockDp =
-      (dockContainerNode.positionInRoot.y - (riftSelectorBtnNode.positionInRoot.y + riftSelectorBtnNode.size.height)) / portalDensity
-    assertTrue("RIFT modes button height must be >= 48dp (was ${riftSelectorHeightDp}dp)", riftSelectorHeightDp >= 47.5f)
-    assertTrue("RIFT modes button width must be >= 110dp (was ${riftSelectorWidthDp}dp)", riftSelectorWidthDp >= 110f)
     assertTrue(
-      "RIFT MODES must sit centered directly above the middle bottom bay SYNDICATES (delta=${abs(riftSelectorCenterXPx - syndicatesCenterXPx) / portalDensity}dp, dockGap=${riftModesBottomGapToDockDp}dp)",
-      abs(riftSelectorCenterXPx - syndicatesCenterXPx) <= 4f * portalDensity &&
-        riftModesBottomGapToDockDp >= 6f,
-    )
-    assertNoTagOverlap("hub_charged_ship_showcase", "hub_overwatch_rift_selector_btn")
-    assertNoTagOverlap("hub_charged_ship_live_canvas", "hub_overwatch_rift_selector_btn")
-    assertNoTagOverlap("nexus_node_convergence_gate", "hub_overwatch_rift_selector_btn")
-    assertTrue(
-      "Right-flank CONVERGENCE and ENTER RIFT must share a flush right rail",
-      abs(enterRiftRightPx - topLabelRightPx) <= 3f * portalDensity,
-    )
-    assertTrue(
-      "Right-flank CONVERGENCE (${topLabelWidthDp}dp x ${topLabelHeightDp}dp) and ENTER RIFT (${enterRiftWidthDp}dp x ${enterRiftHeightDp}dp) must share matched dimensions",
+      "Right-stage CONVERGENCE (${topLabelWidthDp}dp x ${topLabelHeightDp}dp) and ENTER RIFT (${enterRiftWidthDp}dp x ${enterRiftHeightDp}dp) must share matched dimensions",
       abs(enterRiftWidthDp - topLabelWidthDp) <= 2f &&
         abs(enterRiftHeightDp - topLabelHeightDp) <= 2f,
     )
@@ -960,18 +939,14 @@ class RiftViewportSmokeTest {
     val rightFlankBottomGapDp =
       (dockContainerNode.positionInRoot.y - (enterRiftNode.positionInRoot.y + enterRiftNode.size.height)) / portalDensity
     assertTrue(
-      "Right-flank CONVERGENCE top gap (${rightFlankTopGapDp}dp) and ENTER RIFT bottom gap (${rightFlankBottomGapDp}dp) must match symmetrically",
+      "Right-stage CONVERGENCE top gap (${rightFlankTopGapDp}dp) and ENTER RIFT bottom gap (${rightFlankBottomGapDp}dp) must match symmetrically",
       abs(rightFlankTopGapDp - rightFlankBottomGapDp) <= 2.5f &&
-        rightFlankTopGapDp >= 7f &&
-        rightFlankBottomGapDp >= 7f,
+        rightFlankTopGapDp >= 3.5f &&
+        rightFlankBottomGapDp >= 3.5f,
     )
     assertTrue(
-      "RIFT modes button must display clean 'RIFT' label",
-      composeTestRule.onAllNodesWithText("RIFT", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
-    assertTrue(
-      "Scaled Hub typography must render unclipped top-bar and telemetry labels (PILOT DOSSIER, HELM SYSTEMS, AUDIO & CODEX, MODES)",
-      listOf("PILOT DOSSIER", "HELM SYSTEMS", "AUDIO & CODEX", "MODES").all { expectedLabel ->
+      "Scaled Hub typography must render unclipped top-bar labels (PILOT DOSSIER, HELM SYSTEMS, AUDIO & CODEX)",
+      listOf("PILOT DOSSIER", "HELM SYSTEMS", "AUDIO & CODEX").all { expectedLabel ->
         composeTestRule.onAllNodesWithText(expectedLabel, substring = false, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty()
@@ -1021,11 +996,12 @@ class RiftViewportSmokeTest {
     )
     val leftFlankPanelNode =
       composeTestRule.onAllNodesWithTag("hub_left_flank_ship_panel", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val leftFlankLeftInsetDp = (leftFlankPanelNode.positionInRoot.x - perimeterRootNode.positionInRoot.x) / shipCanvasDensity
-    val leftFlankRightPx = leftFlankPanelNode.positionInRoot.x + leftFlankPanelNode.size.width
+    val leftHeaderRightPx = leftFlankPanelNode.positionInRoot.x + leftFlankPanelNode.size.width
+    val leftHeaderBottomPx = leftFlankPanelNode.positionInRoot.y + leftFlankPanelNode.size.height
     assertTrue(
-      "Left-flank ship & HANGAR panel must sit snugly in the left flank beside the ship to eliminate dead left margin (leftInset=${leftFlankLeftInsetDp}dp)",
-      leftFlankLeftInsetDp in 10f..26f && leftFlankRightPx <= shipCanvasNode.positionInRoot.x + 2f * shipCanvasDensity,
+      "Left-stage ship header must stay strictly inside the left half and sit above the live 3:00 ship canvas (headerBottom=$leftHeaderBottomPx, shipTop=${shipCanvasNode.positionInRoot.y})",
+      leftHeaderRightPx <= rootMidXPx + 2f * shipCanvasDensity &&
+        leftHeaderBottomPx <= shipCanvasNode.positionInRoot.y + 2f * shipCanvasDensity,
     )
 
     // Verify clean left-flank hull stack: removed HANGAR DECK - CHARGED & EDIT SHIP - CUSTOMIZE,
@@ -1076,9 +1052,10 @@ class RiftViewportSmokeTest {
     val hangarBtnNode =
       composeTestRule.onAllNodesWithTag("nexus_node_hangar_deck", useUnmergedTree = true).fetchSemanticsNodes().first()
     assertTrue(
-      "Ship Resonance & hull crest telemetry must sit directly beneath ship name and above HANGAR in the left flank",
+      "Ship Resonance & historic ratio must sit beneath ship name and ABOVE the live ship, with HANGAR directly BELOW the live ship",
       shipTelemetryNode.positionInRoot.y >= shipNameNode.positionInRoot.y + shipNameNode.size.height - 2f * shipCanvasDensity &&
-        hangarBtnNode.positionInRoot.y >= shipTelemetryNode.positionInRoot.y + shipTelemetryNode.size.height - 2f * shipCanvasDensity,
+        shipCanvasNode.positionInRoot.y >= shipTelemetryNode.positionInRoot.y + shipTelemetryNode.size.height - 2f * shipCanvasDensity &&
+        hangarBtnNode.positionInRoot.y >= shipCanvasNode.positionInRoot.y + shipCanvasNode.size.height - 2f * shipCanvasDensity,
     )
     val hangarLabelNode =
       composeTestRule.onAllNodesWithTag("hub_hangar_button_label", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -1091,23 +1068,22 @@ class RiftViewportSmokeTest {
       abs(hangarLabelNode.size.height - shipNameNode.size.height) <= 3f * portalDensity,
     )
     assertTrue(
-      "Left-flank bottom button must display clean 'HANGAR' label",
+      "Left-stage bottom button must display clean 'HANGAR' label",
       composeTestRule.onAllNodesWithText("HANGAR", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
     val bottomDockNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
     val leftStageTopGapDp = (leftFlankPanelNode.positionInRoot.y - (riftHubNode.positionInRoot.y + riftHubNode.size.height)) / portalDensity
     val leftStageBottomGapDp =
-      (bottomDockNode.positionInRoot.y - (leftFlankPanelNode.positionInRoot.y + leftFlankPanelNode.size.height)) / portalDensity
+      (bottomDockNode.positionInRoot.y - (hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height)) / portalDensity
     assertTrue(
-      "Left-flank ship & HANGAR stack top (${leftStageTopGapDp}dp) and bottom (${leftStageBottomGapDp}dp) clearance must stay vertically centered",
-      abs(leftStageTopGapDp - leftStageBottomGapDp) <= 4f && leftStageTopGapDp >= 8f && leftStageBottomGapDp >= 8f,
+      "Left-stage ship header top (${leftStageTopGapDp}dp) and HANGAR bottom (${leftStageBottomGapDp}dp) clearance must stay balanced",
+      abs(leftStageTopGapDp - leftStageBottomGapDp) <= 6f && leftStageTopGapDp >= 3.5f && leftStageBottomGapDp >= 3.5f,
     )
 
     (HUB_BOTTOM_DOCK_TAGS + listOf("nexus_node_hangar_deck", "hub_left_flank_ship_panel", "nexus_scoop_window_identifier", "hub_bottom_utility_dock")).forEach { navTag ->
       assertNoTagOverlap("hub_charged_ship_live_canvas", navTag)
     }
-    assertNoTagOverlap("hub_left_flank_ship_panel", "hub_overwatch_rift_selector_btn")
     assertTrue(
       "Extra Hangar launch pad artwork must not render on the main Rift Hub",
       composeTestRule
@@ -1199,8 +1175,8 @@ class RiftViewportSmokeTest {
         .isEmpty(),
     )
 
-    // 0b. Experimental RIFT button bottom-right of ENTER RIFT opens all-Rifts selector -> RIFT HUB returns cleanly
-    clickFirstTag("hub_overwatch_rift_selector_btn")
+    // 0b. Tapping top-center RIFT HUB on the main screen opens Rift Modes (GAME_MODES_BAY), and tapping < RIFT HUB inside the sub-bay returns cleanly to Hub
+    clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(listOf("nexus_scoop_window_identifier", "game_mode_card_RIFT_SKIRMISH"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
@@ -1696,8 +1672,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 382 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 382,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 383 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 383,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -1962,7 +1938,6 @@ class RiftViewportSmokeTest {
         "hub_charged_ship_showcase",
         "nexus_node_hangar_deck",
         "nexus_overwatch_terminal_readout",
-        "hub_overwatch_rift_selector_btn",
         "nexus_node_convergence_gate",
       ) + HUB_BOTTOM_DOCK_TAGS
 

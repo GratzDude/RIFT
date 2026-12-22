@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 382
+const val CURRENT_RIFT_BUILD_VERSION = 383
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 383,
+      versionTag = "v1.0.383 // BUILD #383",
+      releaseDate = "Dec 21, 2026",
+      headline = "Authoritative HUD Perimeter Wire-Up, Legacy Chrome Purge & Dedicated Rift Hub Vertical Slots",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Authoritative Full-Bleed HUD Border & Legacy Chrome Purge: Rendered bg_hub_cockpit_perimeter_frame_3d full-bleed behind live Compose chrome and hard-bypassed procedural perimeter lines, standalone top plate graphics, standalone bottom-dock strip graphics, and outer dock bay glow halos whenever the perimeter frame is active while preserving calm non-strobing Low Graphics fallback.",
+          "Locked Top Rail & Direct RIFT HUB Modes Entry: Wired tapping the centered RIFT HUB header on the main screen directly into Rift Modes, removed the separate bottom-middle RIFT MODES button, and kept Pilot Dossier in top-left and HELM SYSTEMS in top-right inside symmetric safe-cutout insets.",
+          "Dedicated Left & Right Stage Vertical Slot Lock: Stacked ship name, historic ratio (without literal K/D text), and Resonance above the live 3:00 ship with HANGAR below on the left stage, and stacked CONVERGENCE above the right-shifted circular Overwatch ring with ENTER RIFT below on the right stage while preserving centered 5-bay dock alignment and the inset Subspace Comms unread badge (top = 8dp, end = 14dp).",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 382,
       versionTag = "v1.0.382 // BUILD #382",
       releaseDate = "Dec 21, 2026",
       headline = "Unified Top-Bar Safe-Cutout Padding Across Authored & Procedural Perimeter Frame Fallbacks",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PERIMETER PADDING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
