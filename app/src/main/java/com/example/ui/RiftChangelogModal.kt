@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 385
+const val CURRENT_RIFT_BUILD_VERSION = 386
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 386,
+      versionTag = "v1.0.386 // BUILD #386",
+      releaseDate = "Dec 22, 2026",
+      headline = "Expanded Top HUD Border Pockets, Exploding-Ship Battle Marks & Exact Top/Bottom Bay Midpoint Anchoring",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Expanded Gunmetal-and-Gold Top HUD Pockets: Widened the top-left Pilot Dossier, top-center RIFT HUB, and top-right HELM SYSTEMS dark-glass pockets to seamlessly house locked-in text sizes without crowding or border spill while keeping centered RIFT HUB routed directly to Rift Modes.",
+          "Simplified Exploding-Ship Battle Ratio Indicators: Replaced overly detailed miniature K/D crests beside Pilot Dossier and ship ratio readouts with a crisp, high-contrast zero-GC vector exploding-ship battle indicator readable at 24dp with zero new raster assets.",
+          "Exact Full-Bleed Top & 5-Bay Bottom Midpoint Anchoring: Removed asymmetric outer safeDrawing drift on the full-bleed Hub main stage and mathematically anchored all 5 bottom dock bays (RESONANCE, SQUADRON, SYNDICATES, SUBSPACE COMMS, PRACTICE / GUIDE) to the exact measured midpoints of the 2688x1512 HUD Border with the Subspace Comms badge cleanly inset inside its bay.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 385,
       versionTag = "v1.0.385 // BUILD #385",
       releaseDate = "Dec 21, 2026",
       headline = "Locked 2688x1512 Full-Bleed HUD Border Active & Complete Legacy Chrome Suppression",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "BORDER LOCKED",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +51,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -2679,10 +2677,11 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       )
     }
 
-    if (
+    val isHubMainFullBleed =
       params.activeNode == NexusCoreNode.ORBITAL_HUB &&
         uiState.sideBayMode == RiftHubSideBayMode.HUB_MAIN
-    ) {
+
+    if (isHubMainFullBleed) {
       // FULL-BLEED PERIMETER COCKPIT FRAME: Rendered edge-to-edge on the root Hub container OUTSIDE safeDrawing/displayCutout
       // behind all live Compose chrome (cleanly falls back to machined-armor cockpit housing in Low Graphics or if drawable is missing/opaque)
       HubFullPerimeterCockpitFrameOverlay(
@@ -2697,7 +2696,14 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       modifier =
         Modifier.fillMaxSize()
           .zIndex(1f)
-          .windowInsetsPadding(WindowInsets.safeDrawing)
+          .then(
+            if (isHubMainFullBleed) {
+              // Keep HUB_MAIN aligned 1:1 with the full-bleed 2688x1512 HUD Border bay midpoints (no asymmetric cutout drift on 5 bottom bays or centered RIFT HUB)
+              Modifier
+            } else {
+              Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+            }
+          )
           .imePadding(),
       contentAlignment = Alignment.Center,
     ) {
@@ -4956,23 +4962,13 @@ private fun OrbitalHubSpatialStage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                       ) {
-                        val shipKdCrestResId = rememberHubChromeDrawableResId("ic_hub_ship_kd_crest_3d")
                         HubContrastIconBadge(
                           badgeSizeDp = 28.dp,
-                          borderColor = Color(0x557DD3FC),
+                          borderColor = Color(0x66FACC15),
                         ) {
-                          if (shipKdCrestResId != 0) {
-                            Image(
-                              painter = rememberHubHighQualityBitmapPainter(shipKdCrestResId),
-                              contentDescription = "Ship combat crest",
-                              contentScale = ContentScale.Fit,
-                              modifier = Modifier.size(24.dp).testTag("hub_ship_kd_icon"),
-                            )
-                          } else {
-                            HubShipKdFallbackGlyph(
-                              modifier = Modifier.size(22.dp).testTag("hub_ship_kd_icon"),
-                            )
-                          }
+                          HubBattleExplodingShipIcon(
+                            modifier = Modifier.size(24.dp).testTag("hub_ship_kd_icon"),
+                          )
                         }
                         Text(
                           text = chargedShipHistoricRatioText,
@@ -5064,8 +5060,8 @@ private fun OrbitalHubSpatialStage(
                 ) {
                   val rightStageShiftStartDp = if (isTabletDeck) 28.dp else 24.dp
                   val rightStageEndPadDp = 8.dp
-                  val rightStageTopBottomPadDp = if (isTabletDeck) 6.dp else 4.dp
-                  val rightStageSlotGapDp = if (isTabletDeck) 8.dp else 7.dp
+                  val rightStageTopBottomPadDp = if (isTabletDeck) 5.dp else 4.dp
+                  val rightStageSlotGapDp = if (isTabletDeck) 7.dp else 6.dp
                   val rightStagePodWidthDp = if (isTabletDeck) 196.dp else 184.dp
                   val rightStagePodHeightDp = 48.dp
                   val maxRingByHeight =
@@ -7781,7 +7777,7 @@ private fun TwinStageTopHeaderBar(
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val validatedPerimeterPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
-  val suppressTopPodProceduralChrome =
+  val hasActiveHudBorder =
     !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPerimeterPainter)
   val outerHorizontalPadDp = 14.dp
   val symmetricCornerShoulderPadDp = 10.dp
@@ -7790,10 +7786,10 @@ private fun TwinStageTopHeaderBar(
   val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
   val cutoutLeftDp = with(density) { WindowInsets.displayCutout.getLeft(density, layoutDir).toDp() }
   val cutoutRightDp = with(density) { WindowInsets.displayCutout.getRight(density, layoutDir).toDp() }
-  val extraLeftCutoutMirrorDp = (cutoutRightDp - cutoutLeftDp).coerceAtLeast(0.dp)
-  val extraRightCutoutMirrorDp = (cutoutLeftDp - cutoutRightDp).coerceAtLeast(0.dp)
-  val leftClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraLeftCutoutMirrorDp
-  val rightClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraRightCutoutMirrorDp
+  // Apply symmetric cutout clearance only if a physical cutout exceeds the 24dp armored pillar margin (never shifts RIFT HUB off 0.5000 midpoint)
+  val extraSymmetricCutoutPadDp = (maxOf(cutoutLeftDp, cutoutRightDp) - 24.dp).coerceAtLeast(0.dp)
+  val leftClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraSymmetricCutoutPadDp
+  val rightClusterOuterShoulderPadDp = symmetricCornerShoulderPadDp + extraSymmetricCutoutPadDp
   val headerStatusText =
     remember(isNetworkOnline) {
       formatRiftHubHeaderStatus(
@@ -7803,25 +7799,24 @@ private fun TwinStageTopHeaderBar(
     }
   val helmTitleText = if (isInMatch) "HELM" else "HELM SYSTEMS"
 
-  // ONE widened transparent top RIFT HUB rail container (no standalone top plate image or procedural wing plate over HUD Border;
-  // safeDrawing/displayCutout padding lives on the inner Row only while bg_hub_cockpit_perimeter_frame_3d stays full-bleed)
+  // ONE widened transparent top RIFT HUB rail container anchored 1:1 to full-bleed HUD Border coordinates;
+  // each of the 3 top pockets expands cleanly with matched gunmetal-gold dark glass to house locked-in text centered at its midpoint
   Box(
     modifier =
       Modifier.fillMaxWidth()
         .height(64.dp)
         .testTag("hub_unified_top_plate_container"),
   ) {
-    // Unified top RIFT HUB plate Row: Left Pilot Dossier (weight 1f) | Center RIFT HUB (wrapContentWidth) | Right Helm Systems (weight 1f)
+    // Unified top RIFT HUB plate Row: Left Pilot Dossier (weight 1f) | Center RIFT HUB (wrapContentWidth, dead-center 0.5000) | Right Helm Systems (weight 1f)
     Row(
       modifier =
         Modifier.fillMaxSize()
-          .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
           .padding(horizontal = outerHorizontalPadDp)
           .testTag("hub_unified_top_plate_row"),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      // Top-Left Wing inside Unified Plate: Pilot Dossier only (Shard Store removed from main Hub screen)
+      // Top-Left Pocket: Widened Pilot Dossier bay centered on its slot midpoint with simplified exploding-ship battle indicator
       Box(
         modifier =
           Modifier.weight(1f)
@@ -7830,16 +7825,18 @@ private fun TwinStageTopHeaderBar(
             .testTag("hub_top_left_bevel_cluster"),
         contentAlignment = Alignment.CenterStart,
       ) {
-        val accountKdCrestResId = rememberHubChromeDrawableResId("ic_hub_account_kd_crest_3d")
         BoxWithConstraints(
           modifier =
-            Modifier.fillMaxWidth(0.88f)
-              .widthIn(min = 176.dp, max = 252.dp)
+            Modifier.fillMaxWidth(0.92f)
+              .widthIn(min = 212.dp, max = 264.dp)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .then(
-                if (suppressTopPodProceduralChrome) {
-                  Modifier
+                if (hasActiveHudBorder) {
+                  Modifier.hubExpandedTopPocketSurface(
+                    accentColor = Color(0xFF00F5D4),
+                    isCenter = false,
+                  )
                 } else {
                   Modifier.chamferedSciFiPodSurface(
                     isRightSide = false,
@@ -7849,14 +7846,14 @@ private fun TwinStageTopHeaderBar(
                 }
               )
               .clickable { onClickCallsign() }
-              .padding(horizontal = 10.dp, vertical = 4.dp)
+              .padding(horizontal = 12.dp, vertical = 4.dp)
               .testTag("nexus_top_callsign"),
           contentAlignment = Alignment.Center,
         ) {
           val accountBadgeSizeDp = 28.dp
           val accountIconGapDp = 8.dp
           val accountTextAvailableWidthDp =
-            ((maxWidth.value - accountBadgeSizeDp.value - accountIconGapDp.value - 10f) / safeFontScale)
+            ((maxWidth.value - accountBadgeSizeDp.value - accountIconGapDp.value - 8f) / safeFontScale)
               .coerceAtLeast(60f)
           val callsignValueSp =
             computeAutoFitMonospaceSp(
@@ -7882,24 +7879,15 @@ private fun TwinStageTopHeaderBar(
           Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(accountIconGapDp, Alignment.Start),
+            horizontalArrangement = Arrangement.spacedBy(accountIconGapDp, Alignment.CenterHorizontally),
           ) {
             HubContrastIconBadge(
               badgeSizeDp = accountBadgeSizeDp,
-              borderColor = Color(0x5500F5D4),
+              borderColor = Color(0x66FACC15),
             ) {
-              if (accountKdCrestResId != 0) {
-                Image(
-                  painter = rememberHubHighQualityBitmapPainter(accountKdCrestResId),
-                  contentDescription = "Pilot Dossier crest",
-                  contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(24.dp).testTag("hub_account_kd_icon"),
-                )
-              } else {
-                HubShipKdFallbackGlyph(
-                  modifier = Modifier.size(22.dp).testTag("hub_account_kd_icon"),
-                )
-              }
+              HubBattleExplodingShipIcon(
+                modifier = Modifier.size(24.dp).testTag("hub_account_kd_icon"),
+              )
             }
             Column(
               modifier = Modifier.weight(1f, fill = false),
@@ -7945,19 +7933,30 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
-      // Top-Center Slot inside Unified Plate: Single Universal RIFT HUB Header (wrapContentWidth, >= 48dp)
+      // Top-Center Pocket: Widened Universal RIFT HUB Header anchored dead-center at 0.5000 midpoint (>= 62dp tall)
       Box(
         modifier =
           Modifier.wrapContentWidth()
-            .sizeIn(minWidth = 248.dp, minHeight = 64.dp)
+            .sizeIn(minWidth = 260.dp, minHeight = 64.dp)
             .fillMaxHeight()
+            .padding(vertical = 1.dp)
             .minimumInteractiveComponentSize()
+            .then(
+              if (hasActiveHudBorder) {
+                Modifier.hubExpandedTopPocketSurface(
+                  accentColor = Color(0xFF38BDF8),
+                  isCenter = true,
+                )
+              } else {
+                Modifier
+              }
+            )
             .clickable { onClickRiftHubHome() }
             .testTag("nexus_scoop_window_identifier"),
         contentAlignment = Alignment.Center,
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+          modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
@@ -7996,7 +7995,7 @@ private fun TwinStageTopHeaderBar(
         }
       }
 
-      // Top-Right Wing inside Unified Plate: Symmetric Safe-Cutout Shoulder Pad + Helm Systems (active match controls when in match)
+      // Top-Right Pocket: Symmetric Widened HELM SYSTEMS bay centered on its slot midpoint (active match controls when in match)
       Row(
         modifier =
           Modifier.weight(1f)
@@ -8094,13 +8093,16 @@ private fun TwinStageTopHeaderBar(
             (if (isInMatch) {
               Modifier.weight(0.40f)
             } else {
-              Modifier.fillMaxWidth(0.88f).widthIn(min = 176.dp, max = 252.dp)
+              Modifier.fillMaxWidth(0.92f).widthIn(min = 212.dp, max = 264.dp)
             })
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .then(
-                if (suppressTopPodProceduralChrome && !isInMatch) {
-                  Modifier
+                if (hasActiveHudBorder && !isInMatch) {
+                  Modifier.hubExpandedTopPocketSurface(
+                    accentColor = Color(0xFF38BDF8),
+                    isCenter = false,
+                  )
                 } else {
                   Modifier.chamferedSciFiPodSurface(
                     isRightSide = true,
@@ -8110,7 +8112,7 @@ private fun TwinStageTopHeaderBar(
                 }
               )
               .clickable { onOpenHelmSystems() }
-              .padding(horizontal = 10.dp, vertical = 4.dp)
+              .padding(horizontal = 12.dp, vertical = 4.dp)
               .testTag("nexus_node_helm_systems"),
           contentAlignment = Alignment.Center,
         ) {
@@ -8879,29 +8881,188 @@ private fun HubFullPerimeterCockpitFrameOverlay(
   }
 }
 
+internal object HubPerimeterBayAnchors {
+  // Exact normalized horizontal midpoints measured directly from 2688x1512 bg_hub_cockpit_perimeter_frame_3d.png
+  const val TOP_CENTER_MID_X_FRAC = 0.5000f
+  val BOTTOM_BAY_MID_X_FRACS = floatArrayOf(0.1170f, 0.3084f, 0.5000f, 0.6910f, 0.8824f)
+  const val BOTTOM_BAY_PITCH_FRAC = 0.1914f
+  const val BOTTOM_BAY_DIVIDER_FRAC = 0.0150f
+  const val BOTTOM_BAY_SIDE_ORIGIN_FRAC = 0.0215f
+  const val BOTTOM_BAY_MID_Y_FRAC = 0.9034f
+}
+
+/**
+ * Seamless gunmetal-and-gold chamfered dark-glass pocket matched to the 2688x1512 HUD Border palette.
+ * Expands the top-left, top-center, and top-right recesses cleanly to house locked-in header typography
+ * with zero per-frame allocations (all paths/brushes cached inside drawWithCache).
+ */
+private fun Modifier.hubExpandedTopPocketSurface(
+  accentColor: Color,
+  isCenter: Boolean,
+): Modifier =
+  drawWithCache {
+    val w = size.width
+    val h = size.height
+    val cut = if (isCenter) 11.dp.toPx().coerceAtMost(h * 0.24f) else 9.dp.toPx().coerceAtMost(h * 0.22f)
+    val inset = 2.5.dp.toPx()
+    val outerPath =
+      Path().apply {
+        moveTo(cut, 0f)
+        lineTo(w - cut, 0f)
+        lineTo(w, cut)
+        lineTo(w, h - cut)
+        lineTo(w - cut, h)
+        lineTo(cut, h)
+        lineTo(0f, h - cut)
+        lineTo(0f, cut)
+        close()
+      }
+    val innerPath =
+      Path().apply {
+        val ic = (cut - 1.5f).coerceAtLeast(3f)
+        moveTo(inset + ic, inset)
+        lineTo(w - inset - ic, inset)
+        lineTo(w - inset, inset + ic)
+        lineTo(w - inset, h - inset - ic)
+        lineTo(w - inset - ic, h - inset)
+        lineTo(inset + ic, h - inset)
+        lineTo(inset, h - inset - ic)
+        lineTo(inset, inset + ic)
+        close()
+      }
+    val glassBrush =
+      Brush.verticalGradient(
+        listOf(Color(0xF50B1C28), Color(0xFA050E16), Color(0xFF03080F)),
+      )
+    val rimBrush =
+      Brush.verticalGradient(
+        listOf(Color(0xFF64748B), Color(0xFF334155), Color(0xFF475569)),
+      )
+    val rimStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val innerStroke = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val cornerLen = if (isCenter) 12.dp.toPx() else 9.dp.toPx()
+    val goldStrokePx = 1.6.dp.toPx()
+    val goldAccent = Color(0xFFD4AC58)
+    val innerCyan = accentColor.copy(alpha = 0.34f)
+    onDrawBehind {
+      if (w <= 12f || h <= 12f) return@onDrawBehind
+      drawPath(path = outerPath, brush = glassBrush)
+      drawPath(path = outerPath, brush = rimBrush, style = rimStroke)
+      drawPath(path = innerPath, color = innerCyan, style = innerStroke)
+      // Calm static gold bevel corner highlights matching the 2688x1512 HUD Border hardware
+      drawLine(
+        color = goldAccent,
+        start = Offset(cut, 0.8f),
+        end = Offset(cut + cornerLen, 0.8f),
+        strokeWidth = goldStrokePx,
+        cap = StrokeCap.Round,
+      )
+      drawLine(
+        color = goldAccent,
+        start = Offset(w - cut - cornerLen, 0.8f),
+        end = Offset(w - cut, 0.8f),
+        strokeWidth = goldStrokePx,
+        cap = StrokeCap.Round,
+      )
+      drawLine(
+        color = goldAccent.copy(alpha = 0.82f),
+        start = Offset(cut, h - 0.8f),
+        end = Offset(cut + cornerLen * 0.8f, h - 0.8f),
+        strokeWidth = goldStrokePx,
+        cap = StrokeCap.Round,
+      )
+      drawLine(
+        color = goldAccent.copy(alpha = 0.82f),
+        start = Offset(w - cut - cornerLen * 0.8f, h - 0.8f),
+        end = Offset(w - cut, h - 0.8f),
+        strokeWidth = goldStrokePx,
+        cap = StrokeCap.Round,
+      )
+    }
+  }
+
+/**
+ * Simplified, high-contrast zero-GC vector exploding-ship battle indicator for account and ship ratio readouts.
+ * Renders a crisp angled fighter silhouette breaking apart beside a stylized golden-orange starburst impact
+ * and flying shards so it reads cleanly at 22dp-26dp without miniature visual noise.
+ */
 @Composable
-private fun HubShipKdFallbackGlyph(modifier: Modifier = Modifier) {
+private fun HubBattleExplodingShipIcon(modifier: Modifier = Modifier) {
   Box(
     modifier =
       modifier.drawWithCache {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Miter)
-        val topChev =
+        // Angled mini starfighter hull breaking apart on the lower-left
+        val hullPath =
           Path().apply {
-            moveTo(w * 0.14f, h * 0.20f)
-            lineTo(w * 0.50f, h * 0.52f)
-            lineTo(w * 0.86f, h * 0.20f)
+            moveTo(w * 0.14f, h * 0.72f)
+            lineTo(w * 0.44f, h * 0.46f)
+            lineTo(w * 0.62f, h * 0.56f)
+            lineTo(w * 0.34f, h * 0.84f)
+            close()
           }
-        val botChev =
+        val wingPath =
           Path().apply {
-            moveTo(w * 0.14f, h * 0.52f)
-            lineTo(w * 0.50f, h * 0.84f)
-            lineTo(w * 0.86f, h * 0.52f)
+            moveTo(w * 0.10f, h * 0.52f)
+            lineTo(w * 0.34f, h * 0.48f)
+            lineTo(w * 0.24f, h * 0.68f)
+            close()
           }
+        // Stylized 6-point explosion starburst on the upper-right
+        val cx = w * 0.64f
+        val cy = h * 0.36f
+        val outerR = minOf(w, h) * 0.32f
+        val innerR = outerR * 0.44f
+        val blastPath =
+          Path().apply {
+            for (i in 0 until 12) {
+              val angle = Math.toRadians((i * 30.0) - 90.0)
+              val r = if (i % 2 == 0) outerR else innerR
+              val px = cx + (kotlin.math.cos(angle) * r).toFloat()
+              val py = cy + (kotlin.math.sin(angle) * r).toFloat()
+              if (i == 0) moveTo(px, py) else lineTo(px, py)
+            }
+            close()
+          }
+        val innerFlashPath =
+          Path().apply {
+            for (i in 0 until 12) {
+              val angle = Math.toRadians((i * 30.0) - 75.0)
+              val r = if (i % 2 == 0) outerR * 0.56f else innerR * 0.50f
+              val px = cx + (kotlin.math.cos(angle) * r).toFloat()
+              val py = cy + (kotlin.math.sin(angle) * r).toFloat()
+              if (i == 0) moveTo(px, py) else lineTo(px, py)
+            }
+            close()
+          }
+        val shardTop =
+          Path().apply {
+            moveTo(w * 0.32f, h * 0.18f)
+            lineTo(w * 0.44f, h * 0.24f)
+            lineTo(w * 0.36f, h * 0.32f)
+            close()
+          }
+        val shardRight =
+          Path().apply {
+            moveTo(w * 0.78f, h * 0.68f)
+            lineTo(w * 0.90f, h * 0.74f)
+            lineTo(w * 0.80f, h * 0.82f)
+            close()
+          }
+        val hullStroke = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val blastStroke = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         onDrawBehind {
-          drawPath(path = topChev, color = Color(0xFF38BDF8), style = stroke)
-          drawPath(path = botChev, color = Color(0xFFFACC15), style = stroke)
+          if (w <= 4f || h <= 4f) return@onDrawBehind
+          drawPath(path = wingPath, color = Color(0xFF38BDF8))
+          drawPath(path = hullPath, color = Color(0xFFE0F2FE))
+          drawPath(path = hullPath, color = Color(0xFF0EA5E9), style = hullStroke)
+          drawPath(path = blastPath, color = Color(0xFFF97316))
+          drawPath(path = blastPath, color = Color(0xFFFB7185), style = blastStroke)
+          drawPath(path = innerFlashPath, color = Color(0xFFFEF08A))
+          drawCircle(color = Color(0xFFFFFFFF), radius = outerR * 0.20f, center = Offset(cx, cy))
+          drawPath(path = shardTop, color = Color(0xFF7DD3FC))
+          drawPath(path = shardRight, color = Color(0xFFFACC15))
         }
       }
   )
@@ -8979,7 +9140,7 @@ private fun HubBottomDockButton(
         .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    val innerSideBevelDp = (maxWidth * 0.055f).coerceIn(7.dp, 14.dp)
+    val innerSideBevelDp = (maxWidth * 0.072f).coerceIn(9.dp, 16.dp)
     val innerVerticalBevelDp = (maxHeight * 0.09f).coerceIn(4.dp, 8.dp)
     val innerWidthDp = (maxWidth - innerSideBevelDp * 2).coerceAtLeast(48.dp)
     val innerHeightDp = (maxHeight - innerVerticalBevelDp * 2).coerceAtLeast(32.dp)
@@ -9073,13 +9234,13 @@ private fun HubBottomDockButton(
     }
 
     if (unreadBadgeCount > 0) {
-      // Inset cleanly inside the upper-right bay bounds at top = 8dp, end = 14dp well off the perimeter seam
+      // Inset cleanly inside the upper-right dark glass interior well off the gold bevel seam
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .padding(
               top = 8.dp,
-              end = 14.dp,
+              end = 16.dp,
             )
             .clip(unreadPillShape)
             .background(Color(0xFFFB7185))
@@ -9130,14 +9291,13 @@ private fun HubFiveButtonBottomDock(
   val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
   val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
   val useMinimalFallback = HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPainter)
-  val dockDividerWidthDp = if (!useMinimalFallback) 10.dp else 6.dp
 
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxWidth()
         .height(
           if (!useMinimalFallback) {
-            if (isTabletDeck) 78.dp else 72.dp
+            if (isTabletDeck) 90.dp else 82.dp
           } else {
             68.dp
           }
@@ -9166,8 +9326,20 @@ private fun HubFiveButtonBottomDock(
         )
         .testTag("hub_bottom_utility_dock"),
   ) {
-    // Symmetric edge inset aligned cleanly to the 2688x1512 HUD Border's 5 recessed bottom bays
-    val sideWingPadDp = (maxWidth * 0.028f).coerceIn(18.dp, 38.dp)
+    // Mathematically locks all 5 bay centers to the exact measured 2688x1512 HUD Border midpoints:
+    // (0.1172, 0.3086, 0.5000, 0.6914, 0.8828) matching PNG dark-glass centers (0.1170, 0.3084, 0.5000, 0.6910, 0.8824)
+    val dockDividerWidthDp =
+      if (!useMinimalFallback) {
+        (maxWidth * HubPerimeterBayAnchors.BOTTOM_BAY_DIVIDER_FRAC).coerceIn(10.dp, 20.dp)
+      } else {
+        6.dp
+      }
+    val sideWingPadDp =
+      if (!useMinimalFallback) {
+        (maxWidth * HubPerimeterBayAnchors.BOTTOM_BAY_SIDE_ORIGIN_FRAC) + (dockDividerWidthDp * 0.5f)
+      } else {
+        (maxWidth * 0.028f).coerceIn(18.dp, 38.dp)
+      }
 
     Row(
       modifier =
@@ -9175,8 +9347,8 @@ private fun HubFiveButtonBottomDock(
           .padding(
             start = sideWingPadDp,
             end = sideWingPadDp,
-            top = if (!useMinimalFallback) (if (isTabletDeck) 7.dp else 6.5.dp) else 4.dp,
-            bottom = if (!useMinimalFallback) (if (isTabletDeck) 7.dp else 6.5.dp) else 4.dp,
+            top = if (!useMinimalFallback) (if (isTabletDeck) 4.dp else 1.dp) else 4.dp,
+            bottom = if (!useMinimalFallback) (if (isTabletDeck) 18.dp else 17.dp) else 4.dp,
           ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(0.dp),

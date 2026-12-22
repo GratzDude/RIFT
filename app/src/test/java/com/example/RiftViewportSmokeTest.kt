@@ -26,6 +26,7 @@ import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
 import com.example.ui.computeAutoFitMonospaceSp
 import com.example.ui.resolveHubChargedShipHeadingRad
@@ -487,6 +488,23 @@ class RiftViewportSmokeTest {
           subtitleNode.positionInRoot.y + subtitleNode.size.height <= innerBayNode.positionInRoot.y + innerBayNode.size.height + 1f * dens,
       )
       dockButtonYCenters.add(node.positionInRoot.y + node.size.height * 0.5f)
+      val bayIdx = HUB_BOTTOM_DOCK_TAGS.indexOf(dockTag)
+      val expectedBayMidXPx =
+        perimeterRootNode.positionInRoot.x +
+          perimeterRootNode.size.width * HubPerimeterBayAnchors.BOTTOM_BAY_MID_X_FRACS[bayIdx]
+      val bayMidXDeltaDp = abs(bayCenterXPx - expectedBayMidXPx) / dens
+      assertTrue(
+        "Bottom dock bay '$dockTag' (idx=$bayIdx) must anchor to measured 2688x1512 HUD Border X midpoint (delta=${bayMidXDeltaDp}dp)",
+        bayMidXDeltaDp <= 4.5f,
+      )
+      val expectedBayMidYPx =
+        perimeterRootNode.positionInRoot.y +
+          perimeterRootNode.size.height * HubPerimeterBayAnchors.BOTTOM_BAY_MID_Y_FRAC
+      val bayMidYDeltaDp = abs(bayCenterYPx - expectedBayMidYPx) / dens
+      assertTrue(
+        "Bottom dock bay '$dockTag' (idx=$bayIdx) must anchor near measured 2688x1512 HUD Border Y midpoint (delta=${bayMidYDeltaDp}dp)",
+        bayMidYDeltaDp <= 9.0f,
+      )
     }
     // Verify pure monospace auto-fit helper scales down on narrow bays, scales up on wide bays, and respects readable floor
     val narrowTitleSp = computeAutoFitMonospaceSp("PRACTICE / GUIDE", availableWidthDp = 96f, maxByHeightSp = 15f, minSp = 9.5f, maxSp = 15f)
@@ -757,7 +775,14 @@ class RiftViewportSmokeTest {
     val riftHubHeightDp = riftHubNode.size.height / portalDensity
     val riftHubWidthDp = riftHubNode.size.width / portalDensity
     assertTrue("Unified top-center RIFT HUB slot height must be >= 62dp (was ${riftHubHeightDp}dp)", riftHubHeightDp >= 62f)
-    assertTrue("Unified top-center RIFT HUB slot width must be >= 240dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 240f)
+    assertTrue("Unified top-center RIFT HUB slot width must be >= 256dp (was ${riftHubWidthDp}dp)", riftHubWidthDp >= 256f)
+    val riftHubCenterXPx = riftHubNode.positionInRoot.x + riftHubNode.size.width * 0.5f
+    val expectedTopCenterXPx =
+      hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_CENTER_MID_X_FRAC
+    assertTrue(
+      "Top-center RIFT HUB pocket must anchor to exact 0.5000 midpoint (delta=${abs(riftHubCenterXPx - expectedTopCenterXPx) / portalDensity}dp)",
+      abs(riftHubCenterXPx - expectedTopCenterXPx) <= 3.0f * portalDensity,
+    )
     assertEquals(
       "RIFT HUB header title must appear exactly once (zero right-side duplicate)",
       1,
@@ -1692,8 +1717,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 385 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 385,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 386 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 386,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
