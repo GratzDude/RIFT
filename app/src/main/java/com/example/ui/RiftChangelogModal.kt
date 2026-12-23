@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 390
+const val CURRENT_RIFT_BUILD_VERSION = 393
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 393,
+      versionTag = "v1.0.393 // BUILD #393",
+      releaseDate = "Dec 22, 2026",
+      headline = "Recovery Build Lockstep: Top-Corner HELM SYSTEMS & Rift Name Swap with Integrated Overwatch Frame",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top-Corner Pocket Swap Locked In: Confirmed HELM SYSTEMS (AUDIO & CODEX) flush in the top-left pocket, RIFT HUB + SYNCED + v1.0.393 centered in the top-center pocket, and the active Rift name (such as CONVERGENCE) with compact telemetry flush in the top-right pocket using single-line ellipsis and symmetric safe-cutout padding with zero hover boxes or clipping.",
+          "Integrated Overwatch Perimeter Frame & Clean SUBSPACE COMMS: Confirmed bg_hub_cockpit_perimeter_frame_3d renders full-bleed across Rift Hub and all non-Comms Hub sub-screens while suppressing the Overwatch ring inside SUBSPACE COMMS for full-width reading and chat space, and suppressing the duplicate procedural Overwatch bezel whenever the integrated frame is active.",
+          "Preserved Calm Hub Polish & Lockstep Build: Preserved NNN / NNN kills/deaths without the small blue icon, calm flash-free buttons and highlight-free 360-degree ship spin/tilt with zero dark stage disc, Intel-gated ENTER RIFT, centered 5-bay bottom dock with inset SUBSPACE COMMS badge, and >= 48dp touch targets.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 392,
+      versionTag = "v1.0.392 // BUILD #392",
+      releaseDate = "Dec 22, 2026",
+      headline = "Top-Corner HELM SYSTEMS & Active Rift Slot Swap with Integrated Overwatch Frame",
+      badgeLabel = "OVERWATCH FRAME SWAP",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Swapped Top-Corner Command Pockets: Seated HELM SYSTEMS (AUDIO & CODEX) flush inside the widened top-left pocket, kept RIFT HUB + SYNCED + v1.0.392 centered in the top-center pocket, and anchored the active Rift name (such as CONVERGENCE) with compact timer, Resonance, and pilot telemetry flush inside the top-right pocket with zero hover boxes or clipping on phones and 8.8-inch tablets.",
+          "Integrated Overwatch Perimeter Frame Across Hub & Sub-Screens: Rendered the unpacked 2688x1512 / 1344x756 bg_hub_cockpit_perimeter_frame_3d with its integrated right-side Overwatch circular housing full-bleed across Rift Hub and all Hub sub-screens while suppressing the Overwatch ring inside SUBSPACE COMMS for full-width reading and chat space.",
+          "Zero Duplicate Procedural Overwatch Bezel & Balanced Stage: Suppressed the legacy duplicate procedural Overwatch ring bezel whenever the integrated frame is active (preserving Low Graphics and missing-drawable fallback), anchored live radar and Intel-gated ENTER RIFT directly inside the circular ring aperture, and positioned Pilot Dossier cleanly beside HANGAR while keeping 360-degree ship spin/tilt and NNN / NNN kills/deaths intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 391,
+      versionTag = "v1.0.391 // BUILD #391",
+      releaseDate = "Dec 22, 2026",
+      headline = "Calm Flash-Free Hub Interaction, NNN / NNN Kills/Deaths Readouts, Larger Balanced Ship & Centered Stage",
+      badgeLabel = "CALM STAGE POLISH",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Calm Flash-Free Buttons & Highlight-Free Ship Spin/Tilt: Removed the Android ripple snow/flash effect on Rift Hub buttons, stripped the transparent highlight box when grabbing, spinning, or tilting the stage ship, and smoothed out rapid scanline/surge flicker for steady, photosensitivity-safe interaction.",
+          "Clean NNN / NNN Kills / Deaths Readouts: Replaced decimal ratio formatting with direct Kills / Deaths counters (NNN / NNN) next to both the stage ship Resonance readout and the bottom RESONANCE dock bay, and removed the small blue mark beside both counters.",
+          "Centered Middle Stage & Larger Dynamically Balanced Ship: Centered the middle-stage ship name, HANGAR button, and Rift mode header (CONVERGENCE) horizontally on widescreen phones, scaled the Rift Hub ship noticeably larger, and applied a dynamic viewport-driven outward horizontal offset so phones and 8.8-inch tablets stay cleanly balanced with zero clipping or Overwatch ring overlap.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 390,
       versionTag = "v1.0.390 // BUILD #390",
       releaseDate = "Dec 22, 2026",
       headline = "360-Degree 2D Stage Ship Spin with Tilt, Clean Floating Backdrop & Restored Ratio Readouts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "360 STAGE SPIN",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
