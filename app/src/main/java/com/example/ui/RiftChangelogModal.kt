@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 403
+const val CURRENT_RIFT_BUILD_VERSION = 404
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 404,
+      versionTag = "v1.0.404 // BUILD #404",
+      releaseDate = "Dec 23, 2026",
+      headline = "Committed v3 Overwatch Cockpit Shell & Locked All 8 Button Dead-Centers",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Clean v3 Overwatch Cockpit Shell Integration: Wired the updated 1344x756 bg_hub_overwatch_cockpit_shell_3d border edge-to-edge while removing legacy top-pocket box overlays and stray webbing/bottom-bay clipping so every gold bezel and dark-glass bay renders intact.",
+          "Exact 8-Button Physical Dead-Center Lock: Anchored Top-Left Pilot Dossier (21.2%, 5.7%), Top-Center Rift Hub (50.0%, 5.7%), Top-Right Convergence (78.8%, 5.7%), and all 5 bottom dock bays (11.6%, 30.1%, 50.0%, 69.9%, 88.4% at 91.3% H) directly at their measured cockpit dead-centers with >= 48dp touch targets.",
+          "1:1 Circular Overwatch Ring & Centered Telemetry: Kept the right-stage Overwatch ring and top-right Unstable Rift node locked to a true 1:1 circle directly beneath Convergence, with centered single-line typography, inset Subspace Comms unread badge, and Helm Systems directly beneath Hangar.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 403,
       versionTag = "v1.0.403 // BUILD #403",
       releaseDate = "Dec 23, 2026",
       headline = "Floated Top Pockets from Convergence Scale, Trimmed Ring Webbing & Removed Bottom Bulkhead Strip",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FLOATING TOP POCKETS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
