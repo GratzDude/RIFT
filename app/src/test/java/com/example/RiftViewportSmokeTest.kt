@@ -901,17 +901,69 @@ class RiftViewportSmokeTest {
       HubOverwatchFramePolicy.shouldSuppressLegacyOverwatchBezel(NexusCoreNode.SUBSPACE_COMMS, lowGraphics = false, hasValidatedPerimeterPainter = true),
     )
 
-    // Verify Overwatch aperture sits centered inside the integrated 1344x756 right-side ring housing
-    val expectedApertureCenterXPx =
-      hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_X_FRAC
-    val expectedApertureCenterYPx =
-      hubRootNode.positionInRoot.y + hubRootNode.size.height * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_Y_FRAC
+    // Verify Overwatch aperture renders as a strict 1:1 circle anchored cleanly inside the integrated right-side ring housing
+    val shellGeom =
+      HubResponsiveStageLayout.computeOverwatchShellGeometry(
+        rootWidthDp = rootWidthDp,
+        rootHeightDp = rootHeightDp,
+      )
+    assertTrue(
+      "Overwatch ring must stay a strict 1:1 circle (w=${portalRingNode.size.width / portalDensity}dp, h=${portalRingNode.size.height / portalDensity}dp)",
+      abs(portalRingNode.size.width - portalRingNode.size.height) <= 2.0f * portalDensity,
+    )
+    val expectedApertureCenterXPx = hubRootNode.positionInRoot.x + shellGeom.ringApertureCenterXDp * portalDensity
+    val expectedApertureCenterYPx = hubRootNode.positionInRoot.y + shellGeom.ringApertureCenterYDp * portalDensity
     val portalCenterYPx = portalRingNode.positionInRoot.y + portalRingNode.size.height * 0.5f
     assertTrue(
-      "Live Overwatch radar must anchor cleanly inside the integrated right-side ring aperture (dx=${abs(portalCenterXPx - expectedApertureCenterXPx) / portalDensity}dp, dy=${abs(portalCenterYPx - expectedApertureCenterYPx) / portalDensity}dp)",
+      "Live Overwatch radar must anchor cleanly inside the 1:1 right-side ring aperture (dx=${abs(portalCenterXPx - expectedApertureCenterXPx) / portalDensity}dp, dy=${abs(portalCenterYPx - expectedApertureCenterYPx) / portalDensity}dp)",
       abs(portalCenterXPx - expectedApertureCenterXPx) <= 4.0f * portalDensity &&
         abs(portalCenterYPx - expectedApertureCenterYPx) <= 6.0f * portalDensity,
     )
+
+    // Verify 1:1 circularity & dynamic top-right CONVERGENCE alignment across 16:9 phone, 20:9 ultrawide phone, and 16:10 8.8-inch tablet
+    run {
+      val phone16x9 = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 540f)
+      val ultrawide20x9 = HubResponsiveStageLayout.computeOverwatchShellGeometry(1200f, 540f)
+      val tablet16x10 = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 600f)
+
+      listOf(
+        "16:9 phone" to phone16x9,
+        "20:9 ultrawide" to ultrawide20x9,
+        "16:10 tablet" to tablet16x10,
+      ).forEach { (label, g) ->
+        assertTrue(
+          "$label top-right CONVERGENCE pocket center X (${g.topRightPocketCenterXDp}dp) must align directly above Overwatch ring center X (${g.ringApertureCenterXDp}dp)",
+          abs(g.topRightPocketCenterXDp - g.ringApertureCenterXDp) <= 1.0f,
+        )
+        assertTrue(
+          "$label top-center RIFT HUB pocket must stay centered at 50% width",
+          abs(g.topCenterPocketCenterXDp - g.rootWidthDp * 0.5f) <= 0.5f,
+        )
+        assertTrue(
+          "$label top pockets must stay cleanly ordered with non-overlapping margins",
+          g.topLeftPocketLeftDp >= 15f &&
+            g.topLeftPocketLeftDp + g.topLeftPocketWidthDp <= g.topCenterPocketLeftDp - 5f &&
+            g.topCenterPocketLeftDp + g.topCenterPocketWidthDp <= g.topRightPocketLeftDp - 5f &&
+            g.topRightPocketLeftDp + g.topRightPocketWidthDp <= g.rootWidthDp - 15f,
+        )
+        val ringWidthRatio = (g.ringOuterRightDp - g.ringOuterLeftDp) / (g.ringBodyBottomDp - g.ringBodyTopDp)
+        val expectedRingRatio = HubPerimeterBayAnchors.SHELL_RING_SLICE_WIDTH_PX / HubPerimeterBayAnchors.SHELL_RING_SLICE_HEIGHT_PX
+        assertTrue(
+          "$label Overwatch shell ring slice must preserve exact 1:1 uniform scale (ratio=$ringWidthRatio, expected=$expectedRingRatio)",
+          abs(ringWidthRatio - expectedRingRatio) <= 0.005f,
+        )
+      }
+      val tabletRingWidthShare = (tablet16x10.ringOuterRightDp - tablet16x10.ringOuterLeftDp) / tablet16x10.rootWidthDp
+      assertTrue(
+        "8.8-inch 16:10 tablet Overwatch ring housing must fill roughly half the screen width as right stage (was $tabletRingWidthShare)",
+        tabletRingWidthShare in 0.45f..0.52f,
+      )
+      val ultrawideLeftStageShare = ultrawide20x9.ringOuterLeftDp / ultrawide20x9.rootWidthDp
+      assertTrue(
+        "20:9 ultrawide phone must anchor circular Overwatch ring toward right side, leaving generous left-stage room (leftShare=$ultrawideLeftStageShare)",
+        ultrawideLeftStageShare >= 0.60f && ultrawide20x9.ringOuterRightDp == ultrawide20x9.rootWidthDp,
+      )
+    }
 
     assertTrue(
       "Removed 'LIVE SECTOR' text must not appear on main Rift Hub",
@@ -946,24 +998,22 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithTag("hub_unified_top_plate_row", useUnmergedTree = true).fetchSemanticsNodes().first()
     val riftHubHeightDp = riftHubNode.size.height / portalDensity
     val riftHubWidthDp = riftHubNode.size.width / portalDensity
-    val expectedCenterWidthDp = (hubRootNode.size.width * HubPerimeterBayAnchors.TOP_CENTER_WIDTH_FRAC) / portalDensity
+    val expectedCenterWidthDp = shellGeom.topCenterPocketWidthDp
     assertTrue("Flush top-center RIFT HUB slot height must be >= 48dp and <= 58dp (was ${riftHubHeightDp}dp)", riftHubHeightDp in 47.5f..58f)
     assertTrue(
-      "Flush top-center RIFT HUB slot width (${riftHubWidthDp}dp) must match HUD Border center recess (${expectedCenterWidthDp}dp) without enlarged hover box",
+      "Flush top-center RIFT HUB slot width (${riftHubWidthDp}dp) must match HUD Border center letterbox (${expectedCenterWidthDp}dp) without enlarged hover box",
       abs(riftHubWidthDp - expectedCenterWidthDp) <= 4.0f,
     )
     val riftHubCenterXPx = riftHubNode.positionInRoot.x + riftHubNode.size.width * 0.5f
     val riftHubCenterYPx = riftHubNode.positionInRoot.y + riftHubNode.size.height * 0.5f
-    val expectedTopCenterXPx =
-      hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_CENTER_MID_X_FRAC
-    val expectedTopCenterYPx =
-      hubRootNode.positionInRoot.y + hubRootNode.size.height * HubPerimeterBayAnchors.TOP_CENTER_MID_Y_FRAC
+    val expectedTopCenterXPx = hubRootNode.positionInRoot.x + shellGeom.topCenterPocketCenterXDp * portalDensity
+    val expectedTopCenterYPx = hubRootNode.positionInRoot.y + shellGeom.topCenterPocketMidYDp * portalDensity
     assertTrue(
-      "Top-center RIFT HUB pocket must anchor to exact border center recess X midpoint (delta=${abs(riftHubCenterXPx - expectedTopCenterXPx) / portalDensity}dp)",
+      "Top-center RIFT HUB pocket must anchor to exact border center letterbox X midpoint (delta=${abs(riftHubCenterXPx - expectedTopCenterXPx) / portalDensity}dp)",
       abs(riftHubCenterXPx - expectedTopCenterXPx) <= 3.0f * portalDensity,
     )
     assertTrue(
-      "Top-center RIFT HUB pocket must anchor flush to border center recess Y midpoint (delta=${abs(riftHubCenterYPx - expectedTopCenterYPx) / portalDensity}dp)",
+      "Top-center RIFT HUB pocket must anchor flush to border center letterbox Y midpoint (delta=${abs(riftHubCenterYPx - expectedTopCenterYPx) / portalDensity}dp)",
       abs(riftHubCenterYPx - expectedTopCenterYPx) <= 4.0f * portalDensity,
     )
     assertEquals(
@@ -1208,17 +1258,18 @@ class RiftViewportSmokeTest {
     val topLeftCenterYPx = topCallsignNode.positionInRoot.y + topCallsignNode.size.height * 0.5f
     val topRightCenterXPx = topRiftNode.positionInRoot.x + topRiftNode.size.width * 0.5f
     val topRightCenterYPx = topRiftNode.positionInRoot.y + topRiftNode.size.height * 0.5f
-    val expectedTopLeftMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_LEFT_MID_X_FRAC
-    val expectedTopRightMidXPx = hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.TOP_RIGHT_MID_X_FRAC
-    val expectedTopSideMidYPx = hubRootNode.positionInRoot.y + hubRootNode.size.height * HubPerimeterBayAnchors.TOP_SIDE_MID_Y_FRAC
+    val expectedTopLeftMidXPx = hubRootNode.positionInRoot.x + shellGeom.topLeftPocketCenterXDp * portalDensity
+    val expectedTopRightMidXPx = hubRootNode.positionInRoot.x + shellGeom.topRightPocketCenterXDp * portalDensity
+    val expectedTopSideMidYPx = hubRootNode.positionInRoot.y + shellGeom.topLeftPocketMidYDp * portalDensity
     assertTrue(
-      "Top-left Pilot Dossier slot must anchor flush to widened HUD Border left pocket (dx=${abs(topLeftCenterXPx - expectedTopLeftMidXPx) / portalDensity}dp, dy=${abs(topLeftCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
+      "Top-left Pilot Dossier slot must anchor flush inside the top-left letterbox (dx=${abs(topLeftCenterXPx - expectedTopLeftMidXPx) / portalDensity}dp, dy=${abs(topLeftCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
       abs(topLeftCenterXPx - expectedTopLeftMidXPx) <= 3.5f * portalDensity &&
         abs(topLeftCenterYPx - expectedTopSideMidYPx) <= 4.0f * portalDensity,
     )
     assertTrue(
-      "Top-right Active Rift slot must anchor flush to widened HUD Border right pocket (dx=${abs(topRightCenterXPx - expectedTopRightMidXPx) / portalDensity}dp, dy=${abs(topRightCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
+      "Top-right Active Rift slot must anchor flush inside the top-right letterbox AND center directly above the Overwatch ring (dxRing=${abs(topRightCenterXPx - portalCenterXPx) / portalDensity}dp, dxPocket=${abs(topRightCenterXPx - expectedTopRightMidXPx) / portalDensity}dp, dy=${abs(topRightCenterYPx - expectedTopSideMidYPx) / portalDensity}dp)",
       abs(topRightCenterXPx - expectedTopRightMidXPx) <= 3.5f * portalDensity &&
+        abs(topRightCenterXPx - portalCenterXPx) <= 4.0f * portalDensity &&
         abs(topRightCenterYPx - expectedTopSideMidYPx) <= 4.0f * portalDensity,
     )
     assertTrue(
@@ -1552,7 +1603,7 @@ class RiftViewportSmokeTest {
       val hangarCenterXPx = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
       val helmCenterXPx = cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width * 0.5f
       val integratedOuterRingLeftPx =
-        hubRootNode.positionInRoot.x + hubRootNode.size.width * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC
+        hubRootNode.positionInRoot.x + shellGeom.ringOuterLeftDp * portalDensity
       assertTrue(
         "Widescreen phone must align ship name, HANGAR, and HELM SYSTEMS directly underneath HANGAR inside the open middle channel between the larger left ship and the integrated Overwatch ring (shipRight=$shipCanvasRightPx, midLeft=${middleColNode.positionInRoot.x}, midRight=${middleColNode.positionInRoot.x + middleColNode.size.width}, outerRingLeft=$integratedOuterRingLeftPx)",
         abs(shipPanelCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
@@ -2173,8 +2224,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 401 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 401,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 402 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 402,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

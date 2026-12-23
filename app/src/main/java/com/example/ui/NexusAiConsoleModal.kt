@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,6 +105,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
@@ -5248,11 +5250,12 @@ private fun OrbitalHubSpatialStage(
                 val intelInnerDiameterDp = (portalDiameterDp * 0.86f).coerceIn(264.dp, 312.dp)
                 val compactIntelRing = portalDiameterDp < 350.dp
                 Box(
-                  modifier = Modifier.size(portalDiameterDp),
+                  modifier = Modifier.size(portalDiameterDp).aspectRatio(1f),
                   contentAlignment = Alignment.Center,
                 ) {
                   renderOverwatchAperture(
                     Modifier.matchParentSize()
+                      .aspectRatio(1f)
                       .zIndex(2f)
                       .testTag("hub_overwatch_portal_ring")
                       .then(
@@ -7904,21 +7907,28 @@ private fun TwinStageTopHeaderBar(
         .testTag("hub_unified_top_plate_container"),
   ) {
     val barWidthDp = maxWidth
+    val shellGeom =
+      remember(barWidthDp, stageHeightDp) {
+        HubResponsiveStageLayout.computeOverwatchShellGeometry(
+          rootWidthDp = barWidthDp.value,
+          rootHeightDp = stageHeightDp.value,
+        )
+      }
     val slotHeightDp = 48.dp
-    val leftPocketX = barWidthDp * HubPerimeterBayAnchors.TOP_LEFT_START_X_FRAC
-    val leftPocketW = barWidthDp * HubPerimeterBayAnchors.TOP_LEFT_WIDTH_FRAC
-    val centerPocketX = barWidthDp * HubPerimeterBayAnchors.TOP_CENTER_START_X_FRAC
-    val centerPocketW = barWidthDp * HubPerimeterBayAnchors.TOP_CENTER_WIDTH_FRAC
-    val rightPocketX = barWidthDp * HubPerimeterBayAnchors.TOP_RIGHT_START_X_FRAC
-    val rightPocketW = barWidthDp * HubPerimeterBayAnchors.TOP_RIGHT_WIDTH_FRAC
+    val leftPocketX = shellGeom.topLeftPocketLeftDp.dp
+    val leftPocketW = shellGeom.topLeftPocketWidthDp.dp
+    val centerPocketX = shellGeom.topCenterPocketLeftDp.dp
+    val centerPocketW = shellGeom.topCenterPocketWidthDp.dp
+    val rightPocketX = shellGeom.topRightPocketLeftDp.dp
+    val rightPocketW = shellGeom.topRightPocketWidthDp.dp
     val rightEdgeInsetDp = (barWidthDp - (rightPocketX + rightPocketW)).coerceAtLeast(0.dp)
     val leftTextCutoutPadDp = (cutoutLeftDp - leftPocketX).coerceAtLeast(0.dp)
     val rightTextCutoutPadDp = (cutoutRightDp - rightEdgeInsetDp).coerceAtLeast(0.dp)
     val sideSlotTopY =
-      (stageHeightDp * HubPerimeterBayAnchors.TOP_SIDE_MID_Y_FRAC - slotHeightDp * 0.5f)
+      (shellGeom.topLeftPocketMidYDp.dp - slotHeightDp * 0.5f)
         .coerceIn(0.dp, (topBarHeightDp - slotHeightDp).coerceAtLeast(0.dp))
     val centerSlotTopY =
-      (stageHeightDp * HubPerimeterBayAnchors.TOP_CENTER_MID_Y_FRAC - slotHeightDp * 0.5f)
+      (shellGeom.topCenterPocketMidYDp.dp - slotHeightDp * 0.5f)
         .coerceIn(0.dp, (topBarHeightDp - slotHeightDp).coerceAtLeast(0.dp))
 
     Box(
@@ -8419,6 +8429,40 @@ internal fun formatHubKillsDeaths(eliminations: Long, deaths: Long): String {
   return "$safeElims / $safeDeaths"
 }
 
+internal data class HubOverwatchShellGeometry(
+  val rootWidthDp: Float,
+  val rootHeightDp: Float,
+  val scaleY: Float,
+  val ringScale: Float,
+  val topScale: Float,
+  val topRailBottomDp: Float,
+  val bottomRailTopDp: Float,
+  val leftPillarRightDp: Float,
+  val topLeftBlockRightDp: Float,
+  val topCenterBlockLeftDp: Float,
+  val topCenterBlockRightDp: Float,
+  val topRightBlockLeftDp: Float,
+  val ringOuterLeftDp: Float,
+  val ringOuterRightDp: Float,
+  val ringBodyTopDp: Float,
+  val ringBodyBottomDp: Float,
+  val ringApertureDiameterDp: Float,
+  val ringApertureCenterXDp: Float,
+  val ringApertureCenterYDp: Float,
+  val topLeftPocketLeftDp: Float,
+  val topLeftPocketWidthDp: Float,
+  val topLeftPocketCenterXDp: Float,
+  val topLeftPocketMidYDp: Float,
+  val topCenterPocketLeftDp: Float,
+  val topCenterPocketWidthDp: Float,
+  val topCenterPocketCenterXDp: Float,
+  val topCenterPocketMidYDp: Float,
+  val topRightPocketLeftDp: Float,
+  val topRightPocketWidthDp: Float,
+  val topRightPocketCenterXDp: Float,
+  val topRightPocketMidYDp: Float,
+)
+
 internal data class HubIntegratedOverwatchApertureMetrics(
   val portalDiameterDp: Float,
   val portalLeftDp: Float,
@@ -8443,32 +8487,138 @@ internal data class HubTabletShipMetrics(
 )
 
 internal object HubResponsiveStageLayout {
+  fun computeOverwatchShellGeometry(
+    rootWidthDp: Float,
+    rootHeightDp: Float,
+  ): HubOverwatchShellGeometry {
+    val safeW = rootWidthDp.coerceAtLeast(640f)
+    val safeH = rootHeightDp.coerceAtLeast(360f)
+    val scaleY = safeH / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX
+    // Lock the Overwatch ring + Unstable Rift node to a strict 1:1 uniform scale so it never stretches into an oval:
+    // - On 16:10 8.8-inch tablets, ringScale == scaleY and the ring housing spans ~48% of width (right half of screen)
+    // - On 20:9 ultrawide phones, ringScale == scaleY and the circular ring anchors cleanly to the right edge
+    val ringScale = minOf(scaleY, (safeW * 0.50f) / HubPerimeterBayAnchors.SHELL_RING_SLICE_WIDTH_PX)
+    val topScale = minOf(ringScale, (safeW - 4f) / 1188f)
+    val topRailBottomDp = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX * scaleY
+    val bottomRailTopDp = HubPerimeterBayAnchors.SHELL_BOTTOM_RAIL_TOP_PX * scaleY
+    val middleBandH = (bottomRailTopDp - topRailBottomDp).coerceAtLeast(180f)
+    val leftPillarRightDp = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * topScale
+
+    // Right-stage Overwatch ring + Unstable Rift node (strict 1:1 uniform scale)
+    val ringOuterRightDp = safeW
+    val ringOuterWidthDp = HubPerimeterBayAnchors.SHELL_RING_SLICE_WIDTH_PX * ringScale
+    val ringOuterLeftDp = (safeW - ringOuterWidthDp).coerceAtLeast(safeW * 0.48f)
+    val ringBodyH = HubPerimeterBayAnchors.SHELL_RING_SLICE_HEIGHT_PX * ringScale
+    val ringBodyTopDp = topRailBottomDp + (middleBandH - ringBodyH) * 0.5f
+    val ringBodyBottomDp = ringBodyTopDp + ringBodyH
+    val ringApertureDiameterDp = HubPerimeterBayAnchors.SHELL_RING_APERTURE_DIAMETER_PX * ringScale
+    val ringApertureCenterXDp =
+      ringOuterLeftDp +
+        (HubPerimeterBayAnchors.SHELL_RING_APERTURE_CENTER_X_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX) * ringScale
+    val ringApertureCenterYDp =
+      ringBodyTopDp +
+        (HubPerimeterBayAnchors.SHELL_RING_APERTURE_CENTER_Y_PX - HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX) * ringScale
+
+    // Top-rail sliced armor blocks (bridged seamlessly across phone, ultrawide, and tablet widths)
+    val topLeftBlockRightDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_BLOCK_END_PX * topScale
+    val topCenterBlockW =
+      (HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX - HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX) * topScale
+    val topCenterBlockLeftDp = safeW * 0.5f - topCenterBlockW * 0.5f
+    val topCenterBlockRightDp = safeW * 0.5f + topCenterBlockW * 0.5f
+    val topRightBlockW =
+      (HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX - HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX) * ringScale
+    val topRightBlockLeftDp = (safeW - topRightBlockW).coerceAtLeast(topCenterBlockRightDp)
+
+    // Top 3 letterbox text pockets anchored directly to the sliced dark letterbox recesses
+    val pocketMidYDp = (HubPerimeterBayAnchors.SHELL_TOP_LETTERBOX_MID_Y_PX * scaleY).coerceAtLeast(24f)
+    val centerPocketCenterXDp = safeW * 0.5f
+    val centerPocketW =
+      (HubPerimeterBayAnchors.SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX * topScale)
+        .coerceAtLeast(188f)
+        .coerceAtMost(safeW * 0.30f)
+    val centerPocketLeftDp = centerPocketCenterXDp - centerPocketW * 0.5f
+    val centerPocketRightDp = centerPocketLeftDp + centerPocketW
+
+    val leftPocketMaxW = (centerPocketLeftDp - 22f).coerceAtLeast(160f)
+    val leftPocketW =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX * topScale)
+        .coerceAtLeast(182f)
+        .coerceAtMost(leftPocketMaxW)
+    val desiredLeftCenterX = HubPerimeterBayAnchors.SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX * topScale
+    val leftPocketLeftDp =
+      (desiredLeftCenterX - leftPocketW * 0.5f)
+        .coerceIn(16f, (centerPocketLeftDp - leftPocketW - 6f).coerceAtLeast(16f))
+    val leftPocketCenterXDp = leftPocketLeftDp + leftPocketW * 0.5f
+
+    // Top-right pocket (CONVERGENCE + telemetry) dynamically centers directly above the Overwatch ring across all aspect ratios
+    val rightPocketMaxW = (safeW - centerPocketRightDp - 22f).coerceAtLeast(160f)
+    val rightPocketW =
+      (HubPerimeterBayAnchors.SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX * ringScale)
+        .coerceAtLeast(182f)
+        .coerceAtMost(rightPocketMaxW)
+    val rightPocketLeftDp =
+      (ringApertureCenterXDp - rightPocketW * 0.5f)
+        .coerceIn(
+          centerPocketRightDp + 6f,
+          (safeW - rightPocketW - 16f).coerceAtLeast(centerPocketRightDp + 6f),
+        )
+    val rightPocketCenterXDp = rightPocketLeftDp + rightPocketW * 0.5f
+
+    return HubOverwatchShellGeometry(
+      rootWidthDp = safeW,
+      rootHeightDp = safeH,
+      scaleY = scaleY,
+      ringScale = ringScale,
+      topScale = topScale,
+      topRailBottomDp = topRailBottomDp,
+      bottomRailTopDp = bottomRailTopDp,
+      leftPillarRightDp = leftPillarRightDp,
+      topLeftBlockRightDp = topLeftBlockRightDp,
+      topCenterBlockLeftDp = topCenterBlockLeftDp,
+      topCenterBlockRightDp = topCenterBlockRightDp,
+      topRightBlockLeftDp = topRightBlockLeftDp,
+      ringOuterLeftDp = ringOuterLeftDp,
+      ringOuterRightDp = ringOuterRightDp,
+      ringBodyTopDp = ringBodyTopDp,
+      ringBodyBottomDp = ringBodyBottomDp,
+      ringApertureDiameterDp = ringApertureDiameterDp,
+      ringApertureCenterXDp = ringApertureCenterXDp,
+      ringApertureCenterYDp = ringApertureCenterYDp,
+      topLeftPocketLeftDp = leftPocketLeftDp,
+      topLeftPocketWidthDp = leftPocketW,
+      topLeftPocketCenterXDp = leftPocketCenterXDp,
+      topLeftPocketMidYDp = pocketMidYDp,
+      topCenterPocketLeftDp = centerPocketLeftDp,
+      topCenterPocketWidthDp = centerPocketW,
+      topCenterPocketCenterXDp = centerPocketCenterXDp,
+      topCenterPocketMidYDp = pocketMidYDp,
+      topRightPocketLeftDp = rightPocketLeftDp,
+      topRightPocketWidthDp = rightPocketW,
+      topRightPocketCenterXDp = rightPocketCenterXDp,
+      topRightPocketMidYDp = pocketMidYDp,
+    )
+  }
+
   fun computeIntegratedOverwatchApertureMetrics(
     rootWidthDp: Float,
     rootHeightDp: Float,
     topBarHeightDp: Float,
     stageBodyHeightDp: Float,
   ): HubIntegratedOverwatchApertureMetrics {
-    val safeW = rootWidthDp.coerceAtLeast(640f)
-    val safeH = rootHeightDp.coerceAtLeast(360f)
+    val shell = computeOverwatchShellGeometry(rootWidthDp = rootWidthDp, rootHeightDp = rootHeightDp)
     val safeStageH = stageBodyHeightDp.coerceAtLeast(220f)
-    val innerW = safeW * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_INNER_WIDTH_FRAC
-    val innerH = safeH * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC
-    val portalDiameter = minOf(innerW, innerH, safeStageH - 4f).coerceIn(220f, 420f)
-    val centerX = safeW * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_X_FRAC
-    val centerYRoot = safeH * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_Y_FRAC
-    val minPortalLeft = safeW * 0.50f
-    val maxPortalLeft = (safeW - portalDiameter - 4f).coerceAtLeast(minPortalLeft)
-    val portalLeft = (centerX - portalDiameter * 0.5f).coerceIn(minPortalLeft, maxPortalLeft)
+    val portalDiameter = minOf(shell.ringApertureDiameterDp, safeStageH - 4f).coerceIn(220f, 440f)
+    val minPortalLeft = shell.rootWidthDp * 0.50f
+    val maxPortalLeft = (shell.rootWidthDp - portalDiameter - 4f).coerceAtLeast(minPortalLeft)
+    val portalLeft = (shell.ringApertureCenterXDp - portalDiameter * 0.5f).coerceIn(minPortalLeft, maxPortalLeft)
     val portalTopInStage =
-      (centerYRoot - topBarHeightDp - portalDiameter * 0.5f)
+      (shell.ringApertureCenterYDp - topBarHeightDp - portalDiameter * 0.5f)
         .coerceIn(2f, (safeStageH - portalDiameter - 2f).coerceAtLeast(2f))
-    val outerRingLeft = safeW * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC
     return HubIntegratedOverwatchApertureMetrics(
       portalDiameterDp = portalDiameter,
       portalLeftDp = portalLeft,
       portalTopInStageDp = portalTopInStage,
-      outerRingLeftDp = outerRingLeft,
+      outerRingLeftDp = shell.ringOuterLeftDp,
     )
   }
 
@@ -9165,6 +9315,7 @@ internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
   private var cachedCacheKey: String = ""
   private var cachedBitmap: android.graphics.Bitmap? = null
+  private var cachedImageBitmap: ImageBitmap? = null
   private var cachedPainter: Painter? = null
   private var cachedStatus: String = "UNINITIALIZED"
   private var cachedRawWidth: Int = 0
@@ -9197,6 +9348,8 @@ internal object HubPerimeterFrameValidationCache {
   @Volatile var lastDecodedRawBitmapNonNull: Boolean = false
     private set
   @Volatile var lastIsActiveForHud: Boolean = false
+    private set
+  @Volatile var lastResolvedImageBitmap: ImageBitmap? = null
     private set
 
   internal data class WebpHeaderInfo(
@@ -9310,8 +9463,10 @@ internal object HubPerimeterFrameValidationCache {
     cachedResId = -1
     cachedCacheKey = ""
     cachedBitmap = null
+    cachedImageBitmap = null
     cachedPainter = null
     cachedStatus = "UNINITIALIZED"
+    lastResolvedImageBitmap = null
   }
 
   @Synchronized
@@ -9332,6 +9487,7 @@ internal object HubPerimeterFrameValidationCache {
       lastRightMidAlpha = -1
       lastDecodedRawBitmapNonNull = false
       lastIsActiveForHud = false
+      lastResolvedImageBitmap = null
       return null
     }
     val entryName = runCatching { context.resources.getResourceEntryName(resId) }.getOrDefault("res_$resId")
@@ -9348,6 +9504,7 @@ internal object HubPerimeterFrameValidationCache {
       lastRightMidAlpha = cachedRightMidAlpha
       lastDecodedRawBitmapNonNull = cachedRawBitmapNonNull
       lastIsActiveForHud = true
+      lastResolvedImageBitmap = cachedImageBitmap
       return cachedPainter
     }
     var resolvedStatus = "FALLBACK_DECODE_ERROR"
@@ -9362,6 +9519,7 @@ internal object HubPerimeterFrameValidationCache {
     var diagRawBitmapNonNull = false
     var shouldCacheResult = false
     var resolvedBitmapForCache: android.graphics.Bitmap? = null
+    var resolvedImageBitmapForCache: ImageBitmap? = null
     val resolved =
       runCatching {
         val webpHeader = readWebpHeader(context, resId)
@@ -9491,7 +9649,9 @@ internal object HubPerimeterFrameValidationCache {
           resolvedStatus =
             "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,leftAlpha=$leftMidAlpha,rightAlpha=$rightMidAlpha)"
           resolvedBitmapForCache = renderBmp
-          BitmapPainter(image = renderBmp.asImageBitmap(), filterQuality = FilterQuality.High)
+          val imgBmp = renderBmp.asImageBitmap()
+          resolvedImageBitmapForCache = imgBmp
+          BitmapPainter(image = imgBmp, filterQuality = FilterQuality.High)
         }
       }.getOrElse { err ->
         shouldCacheResult = false
@@ -9509,6 +9669,7 @@ internal object HubPerimeterFrameValidationCache {
     lastRightMidAlpha = diagRightMidAlpha
     lastDecodedRawBitmapNonNull = diagRawBitmapNonNull
     lastIsActiveForHud = resolved != null
+    lastResolvedImageBitmap = if (resolved != null) resolvedImageBitmapForCache else null
     runCatching {
       if (resolved != null) {
         android.util.Log.i("RiftHubPerimeter", "bg_hub_overwatch_cockpit_shell_3d -> $resolvedStatus")
@@ -9522,6 +9683,7 @@ internal object HubPerimeterFrameValidationCache {
       cachedResId = resId
       cachedCacheKey = cacheKey
       cachedBitmap = resolvedBitmapForCache
+      cachedImageBitmap = resolvedImageBitmapForCache
       cachedPainter = resolved
       cachedStatus = resolvedStatus
       cachedRawWidth = diagRawW
@@ -9543,6 +9705,7 @@ internal data class HubValidatedPerimeterFrameState(
   val resId: Int,
   val painter: Painter?,
   val resolutionStatus: String,
+  val imageBitmap: ImageBitmap? = null,
 ) {
   val hasValidatedPainter: Boolean
     get() = !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, painter)
@@ -9653,6 +9816,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
         resId = perimeterResId,
         painter = validatedPainter,
         resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
+        imageBitmap = if (validatedPainter != null) HubPerimeterFrameValidationCache.lastResolvedImageBitmap else null,
       )
     }
   if (!lowGraphics && perimeterResId != 0 && memoized.painter == null) {
@@ -9664,6 +9828,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
         resId = perimeterResId,
         painter = recoveredPainter,
         resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
+        imageBitmap = HubPerimeterFrameValidationCache.lastResolvedImageBitmap,
       )
     }
   }
@@ -9676,16 +9841,193 @@ private fun HubFullPerimeterCockpitFrameOverlay(
   modifier: Modifier = Modifier,
 ) {
   val validatedPainter = perimeterFrameState.painter
+  val validatedImageBitmap = perimeterFrameState.imageBitmap
   val useMinimalFallback = perimeterFrameState.useProceduralFallback
 
   if (!useMinimalFallback && validatedPainter != null) {
-    Image(
-      painter = validatedPainter,
-      contentDescription = null,
-      contentScale = ContentScale.FillBounds,
-      alpha = 1f,
-      modifier = modifier.fillMaxSize().testTag("hub_cockpit_perimeter_frame"),
-    )
+    if (validatedImageBitmap != null) {
+      // Aspect-preserving multi-slice shell render:
+      // Keeps the Overwatch ring + top-right Unstable Rift node strictly 1:1 circular across phones, ultrawides, and tablets,
+      // anchors top-left / top-center / top-right letterbox housings seamlessly with bridged connectors,
+      // and stretches the 5-bay bottom dock edge-to-edge so all 5 bottom buttons keep their live geometry.
+      Canvas(
+        modifier = modifier.fillMaxSize().testTag("hub_cockpit_perimeter_frame"),
+      ) {
+        val wPx = size.width
+        val hPx = size.height
+        if (wPx <= 24f || hPx <= 24f) return@Canvas
+        val srcW = validatedImageBitmap.width.coerceAtLeast(1)
+        val srcH = validatedImageBitmap.height.coerceAtLeast(1)
+        val d = density.coerceAtLeast(0.5f)
+        val geom =
+          HubResponsiveStageLayout.computeOverwatchShellGeometry(
+            rootWidthDp = wPx / d,
+            rootHeightDp = hPx / d,
+          )
+        fun sx(refPx: Float): Int =
+          ((refPx / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX) * srcW).roundToInt().coerceIn(0, srcW)
+        fun sy(refPx: Float): Int =
+          ((refPx / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX) * srcH).roundToInt().coerceIn(0, srcH)
+        fun drawShellSlice(
+          srcLRef: Float,
+          srcTRef: Float,
+          srcRRef: Float,
+          srcBRef: Float,
+          dstLPx: Float,
+          dstTPx: Float,
+          dstRPx: Float,
+          dstBPx: Float,
+        ) {
+          val sL = sx(srcLRef)
+          val sT = sy(srcTRef)
+          val sR = sx(srcRRef).coerceAtLeast(sL + 1).coerceAtMost(srcW)
+          val sB = sy(srcBRef).coerceAtLeast(sT + 1).coerceAtMost(srcH)
+          val dL = dstLPx.roundToInt()
+          val dT = dstTPx.roundToInt()
+          val dW = (dstRPx.roundToInt() - dL).coerceAtLeast(1)
+          val dH = (dstBPx.roundToInt() - dT).coerceAtLeast(1)
+          drawImage(
+            image = validatedImageBitmap,
+            srcOffset = IntOffset(sL, sT),
+            srcSize = IntSize(sR - sL, sB - sT),
+            dstOffset = IntOffset(dL, dT),
+            dstSize = IntSize(dW, dH),
+            filterQuality = FilterQuality.High,
+          )
+        }
+
+        val topRailBottomPx = geom.topRailBottomDp * d
+        val bottomRailTopPx = geom.bottomRailTopDp * d
+        val leftPillarRightPx = geom.leftPillarRightDp * d
+        val topLeftBlockRightPx = geom.topLeftBlockRightDp * d
+        val topCenterBlockLeftPx = geom.topCenterBlockLeftDp * d
+        val topCenterBlockRightPx = geom.topCenterBlockRightDp * d
+        val topRightBlockLeftPx = geom.topRightBlockLeftDp * d
+        val ringOuterLeftPx = geom.ringOuterLeftDp * d
+        val ringBodyTopPx = geom.ringBodyTopDp * d
+        val ringBodyBottomPx = geom.ringBodyBottomDp * d
+
+        // 1. Top-rail metallic bridges (drawn underneath letterbox housings with 2px overlap for zero seams)
+        if (topCenterBlockLeftPx > topLeftBlockRightPx - 1f) {
+          drawShellSlice(
+            srcLRef = HubPerimeterBayAnchors.SHELL_TOP_LEFT_BLOCK_END_PX,
+            srcTRef = 0f,
+            srcRRef = HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX,
+            srcBRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+            dstLPx = (topLeftBlockRightPx - 2f).coerceAtLeast(0f),
+            dstTPx = 0f,
+            dstRPx = (topCenterBlockLeftPx + 2f).coerceAtMost(wPx),
+            dstBPx = topRailBottomPx,
+          )
+        }
+        if (topRightBlockLeftPx > topCenterBlockRightPx - 1f) {
+          drawShellSlice(
+            srcLRef = HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX,
+            srcTRef = 0f,
+            srcRRef = HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX,
+            srcBRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+            dstLPx = (topCenterBlockRightPx - 2f).coerceAtLeast(0f),
+            dstTPx = 0f,
+            dstRPx = (topRightBlockLeftPx + 2f).coerceAtMost(wPx),
+            dstBPx = topRailBottomPx,
+          )
+        }
+
+        // 2. Left canopy armor pillar (exact topScale join to top-left corner armor)
+        drawShellSlice(
+          srcLRef = 0f,
+          srcTRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+          srcRRef = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_BOTTOM_RAIL_TOP_PX,
+          dstLPx = 0f,
+          dstTPx = (topRailBottomPx - 1f).coerceAtLeast(0f),
+          dstRPx = leftPillarRightPx,
+          dstBPx = (bottomRailTopPx + 1f).coerceAtMost(hPx),
+        )
+
+        // 3. Slim right-edge armor bridge (only visible if ringScale < scaleY on narrow aspect ratios)
+        if (ringBodyTopPx > topRailBottomPx + 1f || ringBodyBottomPx < bottomRailTopPx - 1f) {
+          drawShellSlice(
+            srcLRef = 1316f,
+            srcTRef = 500f,
+            srcRRef = HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+            srcBRef = HubPerimeterBayAnchors.SHELL_BOTTOM_RAIL_TOP_PX,
+            dstLPx = (wPx - 28f * geom.ringScale * d).coerceAtLeast(ringOuterLeftPx),
+            dstTPx = (topRailBottomPx - 1f).coerceAtLeast(0f),
+            dstRPx = wPx,
+            dstBPx = (bottomRailTopPx + 1f).coerceAtMost(hPx),
+          )
+        }
+
+        // 4. Edge-to-edge 5-bay bottom cockpit dock band
+        drawShellSlice(
+          srcLRef = 0f,
+          srcTRef = HubPerimeterBayAnchors.SHELL_BOTTOM_RAIL_TOP_PX,
+          srcRRef = HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX,
+          dstLPx = 0f,
+          dstTPx = bottomRailTopPx,
+          dstRPx = wPx,
+          dstBPx = hPx,
+        )
+
+        // 5. Top-Left letterbox housing (left shoulder + dark Pilot Dossier letterbox)
+        drawShellSlice(
+          srcLRef = 0f,
+          srcTRef = 0f,
+          srcRRef = HubPerimeterBayAnchors.SHELL_TOP_LEFT_BLOCK_END_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+          dstLPx = 0f,
+          dstTPx = 0f,
+          dstRPx = topLeftBlockRightPx,
+          dstBPx = topRailBottomPx,
+        )
+
+        // 6. Top-Center letterbox housing (centered RIFT HUB + version letterbox)
+        drawShellSlice(
+          srcLRef = HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX,
+          srcTRef = 0f,
+          srcRRef = HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+          dstLPx = topCenterBlockLeftPx,
+          dstTPx = 0f,
+          dstRPx = topCenterBlockRightPx,
+          dstBPx = topRailBottomPx,
+        )
+
+        // 7. Top-Right letterbox housing (Active Rift letterbox directly above Overwatch ring + Unstable Rift top shoulder)
+        drawShellSlice(
+          srcLRef = HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX,
+          srcTRef = 0f,
+          srcRRef = HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+          dstLPx = topRightBlockLeftPx,
+          dstTPx = 0f,
+          dstRPx = wPx,
+          dstBPx = topRailBottomPx,
+        )
+
+        // 8. Right-stage Overwatch circular ring + top-right Unstable Rift node (STRICT 1:1 UNIFORM SCALE)
+        drawShellSlice(
+          srcLRef = HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX,
+          srcTRef = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX,
+          srcRRef = HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+          srcBRef = HubPerimeterBayAnchors.SHELL_BOTTOM_RAIL_TOP_PX,
+          dstLPx = ringOuterLeftPx,
+          dstTPx = (ringBodyTopPx - 1f).coerceAtLeast(0f),
+          dstRPx = wPx,
+          dstBPx = (ringBodyBottomPx + 1f).coerceAtMost(hPx),
+        )
+      }
+    } else {
+      Image(
+        painter = validatedPainter,
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        alpha = 1f,
+        modifier = modifier.fillMaxSize().testTag("hub_cockpit_perimeter_frame"),
+      )
+    }
   } else {
     // Full-bleed sculpted 4-sided machined-armor cockpit canopy frame uniting the top brow, armored corner shoulders,
     // tapered side canopy pillars, and lower chassis foundation seamlessly into the edge-to-edge 5-bay bottom dock
@@ -9879,26 +10221,47 @@ internal object HubOverwatchFramePolicy {
 }
 
 internal object HubPerimeterBayAnchors {
-  // Slightly widened symmetric top text pockets centered on the 1344x756 bg_hub_overwatch_cockpit_shell_3d recesses
-  const val TOP_LEFT_START_X_FRAC = 0.0247f
-  const val TOP_LEFT_WIDTH_FRAC = 0.2408f
-  const val TOP_LEFT_MID_X_FRAC = 0.1451f
-  const val TOP_CENTER_START_X_FRAC = 0.3820f
-  const val TOP_CENTER_WIDTH_FRAC = 0.2360f
+  // Exact pixel-measured 1344x756 bg_hub_overwatch_cockpit_shell_3d top letterbox pockets & multi-slice rail bounds
+  const val SHELL_SRC_WIDTH_PX = 1344f
+  const val SHELL_SRC_HEIGHT_PX = 756f
+  const val SHELL_TOP_RAIL_BOTTOM_PX = 84f
+  const val SHELL_BOTTOM_RAIL_TOP_PX = 622f
+  const val SHELL_LEFT_PILLAR_WIDTH_PX = 64f
+  const val SHELL_TOP_LEFT_BLOCK_END_PX = 430f
+  const val SHELL_TOP_CENTER_BLOCK_START_PX = 524f
+  const val SHELL_TOP_CENTER_BLOCK_END_PX = 820f
+  const val SHELL_TOP_RIGHT_BLOCK_START_PX = 890f
+  const val SHELL_RING_SLICE_START_X_PX = 762f
+  const val SHELL_RING_SLICE_WIDTH_PX = 582f
+  const val SHELL_RING_SLICE_HEIGHT_PX = 538f
+  const val SHELL_RING_APERTURE_DIAMETER_PX = 482f
+  const val SHELL_RING_APERTURE_CENTER_X_PX = 1054f
+  const val SHELL_RING_APERTURE_CENTER_Y_PX = 350.5f
+  const val SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX = 290f
+  const val SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX = 248f
+  const val SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX = 279f
+  const val SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX = 246f
+  const val SHELL_TOP_LETTERBOX_MID_Y_PX = 36f
+
+  const val TOP_LEFT_START_X_FRAC = 166f / 1344f
+  const val TOP_LEFT_WIDTH_FRAC = 248f / 1344f
+  const val TOP_LEFT_MID_X_FRAC = 290f / 1344f
+  const val TOP_CENTER_START_X_FRAC = 532f / 1344f
+  const val TOP_CENTER_WIDTH_FRAC = 279f / 1344f
   const val TOP_CENTER_MID_X_FRAC = 0.5000f
-  const val TOP_RIGHT_START_X_FRAC = 0.7345f
-  const val TOP_RIGHT_WIDTH_FRAC = 0.2408f
-  const val TOP_RIGHT_MID_X_FRAC = 0.8549f
-  const val TOP_SIDE_MID_Y_FRAC = 0.0767f
-  const val TOP_CENTER_MID_Y_FRAC = 0.0582f
+  const val TOP_RIGHT_START_X_FRAC = 930f / 1344f
+  const val TOP_RIGHT_WIDTH_FRAC = 246f / 1344f
+  const val TOP_RIGHT_MID_X_FRAC = 1054f / 1344f
+  const val TOP_SIDE_MID_Y_FRAC = 36f / 756f
+  const val TOP_CENTER_MID_Y_FRAC = 36f / 756f
 
   // Exact pixel-measured 1344x756 integrated right-side Overwatch circular ring aperture inside bg_hub_overwatch_cockpit_shell_3d
-  // Inner transparent circle: x = 795..1273 (479px), y = 109..587 (479px), center = (1034, 348), outer metallic left rim = 750px
-  const val INTEGRATED_OVERWATCH_CENTER_X_FRAC = 0.769345f
-  const val INTEGRATED_OVERWATCH_CENTER_Y_FRAC = 0.460317f
-  const val INTEGRATED_OVERWATCH_INNER_WIDTH_FRAC = 0.356399f
-  const val INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC = 0.633598f
-  const val INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC = 0.558036f
+  // Inner transparent circle: x = 814..1295 (482px), y = 110..591 (482px), center = (1054, 350.5), outer metallic left rim = 762px
+  const val INTEGRATED_OVERWATCH_CENTER_X_FRAC = 1054f / 1344f
+  const val INTEGRATED_OVERWATCH_CENTER_Y_FRAC = 350.5f / 756f
+  const val INTEGRATED_OVERWATCH_INNER_WIDTH_FRAC = 482f / 1344f
+  const val INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC = 482f / 756f
+  const val INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC = 762f / 1344f
 
   val BOTTOM_BAY_MID_X_FRACS = floatArrayOf(0.1168f, 0.3080f, 0.4996f, 0.6908f, 0.8821f)
   const val BOTTOM_BAY_PITCH_FRAC = 0.1914f

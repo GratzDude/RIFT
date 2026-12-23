@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 401
+const val CURRENT_RIFT_BUILD_VERSION = 402
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 402,
+      versionTag = "v1.0.402 // BUILD #402",
+      releaseDate = "Dec 23, 2026",
+      headline = "Locked 1:1 Circular Overwatch Ring, Anchored Top Letterboxes & Centered Active Rift Over Ring",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "True 1:1 Circular Overwatch Shell Rendering: Upgraded the integrated bg_hub_overwatch_cockpit_shell_3d overlay to aspect-preserving multi-slice rendering so the Overwatch ring and top-right Unstable Rift node always stay a crisp 1:1 circle on both ultrawide phones and 8.8-inch tablets with zero oval stretching.",
+          "Adaptive Phone & Tablet Right-Stage Anchoring: Anchored the circular Overwatch ring flush to the right stage so 8.8-inch 16:10 tablets showcase the ring across the right half of the screen while 20:9 ultrawide phones open generous left-stage breathing room for the Charged Ship, Hangar, and Helm Systems stack.",
+          "Letterbox-Locked Top Pockets & Dynamic Active Rift Alignment: Anchored the pilot callsign / Pilot Dossier inside the top-left letterbox, centered Rift Hub and live build status inside the top-center letterbox, and dynamically centered the active Rift name and telemetry directly above the Overwatch ring across every screen aspect ratio.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 401,
       versionTag = "v1.0.401 // BUILD #401",
       releaseDate = "Dec 23, 2026",
       headline = "Removed Robolectric Network Test Blocker & Hardened Offline CI Test Harness",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OFFLINE CI HARNESS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
