@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 397
+const val CURRENT_RIFT_BUILD_VERSION = 398
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 398,
+      versionTag = "v1.0.398 // BUILD #398",
+      releaseDate = "Dec 23, 2026",
+      headline = "Build-Keyed Perimeter Frame Cache, HORIZON/Ship Callsign Guard & Hub Draw-Order Lock",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Build-Keyed Perimeter Frame Cache & Transient Null Recovery: Keyed HubPerimeterFrameValidationCache on resource ID, resource entry name, and build version so stale cross-build cache entries cannot mask bg_hub_cockpit_perimeter_frame_3d, and updated rememberHubValidatedPerimeterFrameState to recover automatically if a cold-start frame ever returns null while keeping Low Graphics fallback and full-width SUBSPACE COMMS intact.",
+          "Locked Pilot Callsign Guard Against HORIZON & Ship Names: Hardened resolveHubPilotIdentityLabel and OrbitalHubSpatialStage to reject HORIZON, ephemeral Drifter/RFT placeholders, and all 8 ship names while preferring the live authenticated, engine, Squadron leader, and persisted pilot callsign and Syndicate tag in the top-left pocket.",
+          "Verified Hub Layout & Regression Coverage: Kept top-right CONVERGENCE untouched, HELM SYSTEMS directly beneath HANGAR, >= 48dp touch targets, calm non-strobing motion, and suppressed legacy borders/plates/dock slabs/Overwatch bezels whenever the integrated frame is active, backed by Build #398 regression tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 397,
       versionTag = "v1.0.397 // BUILD #397",
       releaseDate = "Dec 22, 2026",
       headline = "Non-Poisoning Perimeter Frame Cache, Enforced Full-Bleed Bounds & Hardened Overlay Tests",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "NON-POISONING CACHE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

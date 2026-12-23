@@ -664,6 +664,28 @@ class RiftViewportSmokeTest {
       resolveHubPilotIdentityLabel("GRATZDUDE", "DEV", activeShipTitle = "PULSAR", persistedFallbackCallsign = "COMMANDER"),
     )
     assertEquals(
+      "resolveHubPilotIdentityLabel must reject HORIZON and recover real pilot callsign from fallback candidates",
+      "[DEV] GRATZDUDE",
+      resolveHubPilotIdentityLabel(
+        rawCallsign = "HORIZON",
+        rawSyndicateTag = "DEV",
+        activeShipTitle = "PULSAR",
+        persistedFallbackCallsign = "HORIZON",
+        secondaryFallbackCallsigns = listOf("PULSAR", "GRATZDUDE"),
+      ),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must never output HORIZON or a ship name even when all candidates are blocked placeholders",
+      "COMMANDER",
+      resolveHubPilotIdentityLabel(
+        rawCallsign = "HORIZON",
+        rawSyndicateTag = "NOVA",
+        activeShipTitle = "PULSAR",
+        persistedFallbackCallsign = "PULSAR",
+        secondaryFallbackCallsigns = listOf("WEST HORIZON", "DRIFTER", "RFT-999999"),
+      ),
+    )
+    assertEquals(
       "resolveHubPilotIdentityLabel must return real player syndicate + callsign",
       "[VEX] TESTPILOT",
       resolveHubPilotIdentityLabel("TESTPILOT", "VEX", activeShipTitle = "PULSAR", persistedFallbackCallsign = "COMMANDER"),
@@ -1082,6 +1104,14 @@ class RiftViewportSmokeTest {
     assertTrue(
       "Re-resolving cached perimeter resId after Low Graphics / missing-res fallback must restore lastIsActiveForHud=true",
       HubPerimeterFrameValidationCache.lastIsActiveForHud,
+    )
+    HubPerimeterFrameValidationCache.invalidateCache()
+    val freshlyDecodedPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId, lowGraphics = false)
+    assertTrue(
+      "Fresh decode after invalidateCache() must produce an active non-null transparent-center perimeter frame",
+      freshlyDecodedPainter != null &&
+        HubPerimeterFrameValidationCache.lastIsActiveForHud &&
+        HubPerimeterFrameValidationCache.lastResolutionStatus.startsWith("DECODED_VALID_PERIMETER_FRAME"),
     )
     // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
     val liveHeaderTitleNodes =
@@ -2138,8 +2168,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 397 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 397,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 398 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 398,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

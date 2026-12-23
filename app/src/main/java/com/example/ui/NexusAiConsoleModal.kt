@@ -4044,6 +4044,29 @@ private fun OrbitalHubSpatialStage(
     remember(currentUserId, callsign) {
       localPrefs.getCallsign(currentUserId.ifBlank { null })
     }
+  val unscopedPersistedCallsign =
+    remember(currentUserId, callsign) {
+      if (currentUserId.isNotBlank()) localPrefs.getCallsign(null) else ""
+    }
+  val persistedHubSynTag =
+    remember(currentUserId, syndicateTag) {
+      localPrefs.getSyndicateTag(currentUserId.ifBlank { null })
+    }
+  val enginePilotCallsign = engine?.localPlayer?.callsign.orEmpty()
+  val enginePilotSynTag = engine?.localPlayer?.syndicateTag.orEmpty()
+  val leaderSlot = armadaSlots.firstOrNull { it.isLeader }
+  val resolvedPilotSynTag =
+    remember(cleanHubSynTag, enginePilotSynTag, leaderSlot?.syndicateTag, persistedHubSynTag) {
+      listOf(
+        cleanHubSynTag,
+        enginePilotSynTag,
+        leaderSlot?.syndicateTag.orEmpty(),
+        persistedHubSynTag,
+      )
+        .map { it.trim().uppercase(Locale.US) }
+        .firstOrNull { it.isNotEmpty() && it !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS }
+        .orEmpty()
+    }
   val cleanSyndicateDisplayTitle =
     if (!hasRealHubSyndicate) {
       "UNAFFILIATED"
@@ -4100,12 +4123,26 @@ private fun OrbitalHubSpatialStage(
       }
     }
   val pilotIdentityLabel =
-    remember(callsign, cleanHubSynTag, hangarPrimaryStat, persistedHubCallsign) {
+    remember(
+      callsign,
+      resolvedPilotSynTag,
+      hangarPrimaryStat,
+      persistedHubCallsign,
+      enginePilotCallsign,
+      leaderSlot?.callsign,
+      unscopedPersistedCallsign,
+    ) {
       resolveHubPilotIdentityLabel(
         rawCallsign = callsign,
-        rawSyndicateTag = cleanHubSynTag,
+        rawSyndicateTag = resolvedPilotSynTag,
         activeShipTitle = hangarPrimaryStat,
         persistedFallbackCallsign = persistedHubCallsign,
+        secondaryFallbackCallsigns =
+          listOf(
+            enginePilotCallsign,
+            leaderSlot?.callsign.orEmpty(),
+            unscopedPersistedCallsign,
+          ),
       )
     }
   val hangarBadgeText =
@@ -9126,6 +9163,7 @@ private fun HubContrastIconBadge(
 
 internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
+  private var cachedCacheKey: String = ""
   private var cachedBitmap: android.graphics.Bitmap? = null
   private var cachedPainter: Painter? = null
   private var cachedStatus: String = "UNINITIALIZED"
@@ -9268,6 +9306,15 @@ internal object HubPerimeterFrameValidationCache {
       rightMidAlpha < 96
 
   @Synchronized
+  internal fun invalidateCache() {
+    cachedResId = -1
+    cachedCacheKey = ""
+    cachedBitmap = null
+    cachedPainter = null
+    cachedStatus = "UNINITIALIZED"
+  }
+
+  @Synchronized
   fun getOrResolve(
     context: android.content.Context,
     resId: Int,
@@ -9287,7 +9334,9 @@ internal object HubPerimeterFrameValidationCache {
       lastIsActiveForHud = false
       return null
     }
-    if (cachedResId == resId && cachedPainter != null && cachedBitmap?.isRecycled == false) {
+    val entryName = runCatching { context.resources.getResourceEntryName(resId) }.getOrDefault("res_$resId")
+    val cacheKey = "$resId|$entryName|b$CURRENT_RIFT_BUILD_VERSION"
+    if (cachedResId == resId && cachedCacheKey == cacheKey && cachedPainter != null && cachedBitmap?.isRecycled == false) {
       lastResolutionStatus = cachedStatus
       lastRawWidth = cachedRawWidth
       lastRawHeight = cachedRawHeight
@@ -9468,9 +9517,10 @@ internal object HubPerimeterFrameValidationCache {
       }
     }
     // Never permanently poison the cache on transient decode nulls, opaque fallbacks, or exceptions;
-    // cache strictly verified non-null active perimeter frame bitmaps so subsequent passes can always recover.
+    // cache strictly verified non-null active perimeter frame bitmaps keyed by resId + resource name + build version.
     if (shouldCacheResult && resolved != null && resolvedBitmapForCache != null) {
       cachedResId = resId
+      cachedCacheKey = cacheKey
       cachedBitmap = resolvedBitmapForCache
       cachedPainter = resolved
       cachedStatus = resolvedStatus
@@ -9523,15 +9573,32 @@ private val CANONICAL_HUB_SHIP_NAMES_FOR_CALLSIGN_GUARD: Set<String> =
     "RIFT FRAME",
   )
 
+private val CANONICAL_HUB_NON_PILOT_CALLSIGN_BLOCKLIST: Set<String> =
+  setOf(
+    "HORIZON",
+    "WEST HORIZON",
+    "EAST HORIZON",
+    "DRIFTER",
+    "COMMANDER",
+    "PILOT",
+    "PLAYER",
+    "UNKNOWN",
+    "GUEST",
+    "NONE",
+    "NULL",
+  )
+
 /**
  * Resolves the top-left Pilot Dossier identity label so it always displays the pilot's real callsign
- * (prefixed with a real player Syndicate tag when affiliated) and never defaults to blank or a ship name.
+ * (prefixed with a real player Syndicate tag when affiliated) and never defaults to blank, HORIZON,
+ * ephemeral Drifter/RFT placeholders, or a ship name such as PULSAR.
  */
 internal fun resolveHubPilotIdentityLabel(
   rawCallsign: String,
   rawSyndicateTag: String,
   activeShipTitle: String = "",
   persistedFallbackCallsign: String = "COMMANDER",
+  secondaryFallbackCallsigns: List<String> = emptyList(),
 ): String {
   val activeShipUpper = activeShipTitle.trim().uppercase(Locale.US)
   fun isValidPilotCallsign(candidate: String): Boolean {
@@ -9539,15 +9606,20 @@ internal fun resolveHubPilotIdentityLabel(
     if (clean.isEmpty()) return false
     val upper = clean.uppercase(Locale.US)
     if (upper in CANONICAL_HUB_SHIP_NAMES_FOR_CALLSIGN_GUARD) return false
+    if (upper in CANONICAL_HUB_NON_PILOT_CALLSIGN_BLOCKLIST) return false
+    if (upper.startsWith("RFT-") || upper.startsWith("#RFT")) return false
     if (activeShipUpper.isNotEmpty() && upper == activeShipUpper) return false
     return true
   }
   val resolvedCallsign =
-    when {
-      isValidPilotCallsign(rawCallsign) -> rawCallsign.trim()
-      isValidPilotCallsign(persistedFallbackCallsign) -> persistedFallbackCallsign.trim()
-      else -> "COMMANDER"
+    buildList {
+      add(rawCallsign)
+      addAll(secondaryFallbackCallsigns)
+      add(persistedFallbackCallsign)
     }
+      .firstOrNull { isValidPilotCallsign(it) }
+      ?.trim()
+      ?: "COMMANDER"
   val cleanSynTag = rawSyndicateTag.trim().uppercase(Locale.US)
   val hasRealSyndicate =
     cleanSynTag.isNotEmpty() && cleanSynTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS
@@ -9556,10 +9628,9 @@ internal fun resolveHubPilotIdentityLabel(
 
 /**
  * Single Hub-root resolver for the full-perimeter cockpit overlay (`bg_hub_cockpit_perimeter_frame_3d`).
- * Ensures `RiftSpriteBaker.initHubAssetContext` is synced before reading `RiftSpriteBaker.lowGraphicsMode`
- * and observes both `RiftSpriteBaker.spriteVisualRevision` and `RiftVisualForgeState.visualRevision` so
- * Low Graphics toggles in Helm Systems immediately update one shared [HubValidatedPerimeterFrameState]
- * across the entire Rift Hub and terminal deck tree with zero duplicate lookups or stale fallback states.
+ * Ensures `RiftSpriteBaker.initHubAssetContext` is synced before reading `RiftSpriteBaker.lowGraphicsMode`,
+ * observes both `RiftSpriteBaker.spriteVisualRevision` and `RiftVisualForgeState.visualRevision`, and
+ * never locks a transient `null` painter inside Compose `remember(...)` when Low Graphics is OFF.
  */
 @Composable
 private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFrameState {
@@ -9573,16 +9644,30 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId =
     if (lowGraphics) 0 else com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
-  return remember(context, perimeterResId, lowGraphics, spriteRev, visualRev) {
-    val validatedPainter =
-      HubPerimeterFrameValidationCache.getOrResolve(context, perimeterResId, lowGraphics)
-    HubValidatedPerimeterFrameState(
-      lowGraphics = lowGraphics,
-      resId = perimeterResId,
-      painter = validatedPainter,
-      resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
-    )
+  val memoized =
+    remember(context, perimeterResId, lowGraphics, spriteRev, visualRev, CURRENT_RIFT_BUILD_VERSION) {
+      val validatedPainter =
+        HubPerimeterFrameValidationCache.getOrResolve(context, perimeterResId, lowGraphics)
+      HubValidatedPerimeterFrameState(
+        lowGraphics = lowGraphics,
+        resId = perimeterResId,
+        painter = validatedPainter,
+        resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
+      )
+    }
+  if (!lowGraphics && perimeterResId != 0 && memoized.painter == null) {
+    val recoveredPainter =
+      HubPerimeterFrameValidationCache.getOrResolve(context, perimeterResId, lowGraphics = false)
+    if (recoveredPainter != null) {
+      return HubValidatedPerimeterFrameState(
+        lowGraphics = false,
+        resId = perimeterResId,
+        painter = recoveredPainter,
+        resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
+      )
+    }
   }
+  return memoized
 }
 
 @Composable
