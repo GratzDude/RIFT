@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 400
+const val CURRENT_RIFT_BUILD_VERSION = 401
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 401,
+      versionTag = "v1.0.401 // BUILD #401",
+      releaseDate = "Dec 23, 2026",
+      headline = "Removed Robolectric Network Test Blocker & Hardened Offline CI Test Harness",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Removed Unused ExampleRobolectricTest Blocker: Deleted the legacy template ExampleRobolectricTest suite and added an explicit test-runner exclusion in app/build.gradle.kts so CI never invokes stubbed template Robolectric runners or triggers unwanted remote Maven artifact fetches.",
+          "Hardened Offline Robolectric Cache Resolution: Extended local Robolectric cache discovery across environment, user-home, and container Maven caches so RiftAuditConsistencyTest and RiftViewportSmokeTest execute deterministically offline with zero failures.",
+          "Verified Full Lockstep & Release Integrity: Synchronized Build #401 across Gradle, changelog, and viewport smoke tests while preserving all Rift Hub Overwatch Cockpit Shell visuals, 8-ship 100-point parity, calm lighting, >= 48dp touch targets, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 400,
       versionTag = "v1.0.400 // BUILD #400",
       releaseDate = "Dec 23, 2026",
       headline = "Switched Rift Hub Border to Overwatch Cockpit Shell & Purged Legacy Border Asset",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH SHELL",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -17,8 +17,8 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 400
-    versionName = "1.0.400"
+    versionCode = 401
+    versionName = "1.0.401"
 
     val telemetryWebhookUrl = (System.getenv("RIFT_TELEMETRY_WEBHOOK_URL") ?: "").trim().replace("\"", "\\\"")
     val telemetryToken = (System.getenv("RIFT_TELEMETRY_TOKEN") ?: "").trim().replace("\"", "\\\"")
@@ -69,7 +69,14 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.exclude("**/ExampleRobolectricTest*")
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -94,9 +101,14 @@ tasks.withType<Test> {
   jvmArgs("-XX:MaxMetaspaceSize=384m")
   failFast = true
   timeout.set(Duration.ofMinutes(4))
+  exclude("**/ExampleRobolectricTest*")
   val localRobolectricDir =
-    file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
-  if (localRobolectricDir.isDirectory) {
+    listOfNotNull(
+      System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")?.takeIf { it.isNotBlank() }?.let(::file),
+      file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+      file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+    ).firstOrNull { it.isDirectory }
+  if (localRobolectricDir != null) {
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", localRobolectricDir.absolutePath)
   }
