@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 398
+const val CURRENT_RIFT_BUILD_VERSION = 399
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 399,
+      versionTag = "v1.0.399 // BUILD #399",
+      releaseDate = "Dec 23, 2026",
+      headline = "Practice Rift Crate Conservation Lock & Deterministic Audit Verification",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Closed Crate Conservation on Practice Rift Entry: Reset the Practice Rift ship roster before arena crate generation and enforced the 12-buff floor when placing the guaranteed near-spawn Practice Supply Pod so entry crates never overflow the closed budget or pop on the first simulation tick.",
+          "Deterministic Crate-Economy Audit Coverage: Hardened the closed crate economy, Plasma Rift drop, Practice floor, and bot anti-hoard audit check so random spawn overlap cannot masquerade as vanished playfield crates while asserting zero unaccounted mid-flight crate loss.",
+          "Preserved Rift Hub Lockstep & Release Integrity: Kept the real pilot callsign top-left (never a ship name or Horizon), active Rift pocket top-right untouched, Helm Systems directly under Hangar, >= 48dp touch targets, calm non-strobing lighting, and instant pause/stop audio silence across debug and release builds.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 398,
       versionTag = "v1.0.398 // BUILD #398",
       releaseDate = "Dec 23, 2026",
       headline = "Build-Keyed Perimeter Frame Cache, HORIZON/Ship Callsign Guard & Hub Draw-Order Lock",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "PERIMETER CACHE LOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

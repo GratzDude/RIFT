@@ -2064,9 +2064,15 @@ class RiftAuditConsistencyTest {
     testEngine.anomalies.clear()
     val practiceBudget = testEngine.computeTotalRiftBuffBudget()
     assertTrue("Practice Rift must maintain at least a 12-buff floor (was $practiceBudget)", practiceBudget >= 12)
+    assertTrue(
+      "Practice Rift entry crate count (${testEngine.greens.size}) must stay within its $practiceBudget-buff budget",
+      testEngine.greens.size in 1..practiceBudget,
+    )
     val player = testEngine.localPlayer
     player.x = 1400f
     player.y = 1400f
+    player.vx = 0f
+    player.vy = 0f
     player.respawnTimer = 0f
     player.specialWeaponType = "CHAKRAM"
     player.specialWeaponCharges = 2
@@ -2074,14 +2080,30 @@ class RiftAuditConsistencyTest {
     player.hasBouncingBulletsUpgrade = true
     player.speedOverchargeStacks = 2
     player.thrustOverchargeStacks = 2
+    // Keep random spawned crates outside immediate ship pickup radius so the single step isolates budget non-popping
+    for (crate in testEngine.greens) {
+      if (testEngine.ships.any { kotlin.math.hypot(crate.x - it.x, crate.y - it.y) < 160f }) {
+        val clearPos = testEngine.resolveClearCrateDropPosition(crate.x + 260f, crate.y + 260f)
+        crate.x = clearPos.first
+        crate.y = clearPos.second
+      }
+    }
     val cratesBeforeStep = testEngine.greens.size
     assertTrue("Practice Rift should have playfield crates present before stepping", cratesBeforeStep > 0)
     // Even if held + playfield temporarily exceeds budget, stepSimulation must never pop existing crates mid-flight
     val excessBefore = testEngine.greens.size + testEngine.countTotalHeldBuffsInRift()
+    assertTrue("Setup must exceed Practice Rift budget to verify non-popping (excessBefore=$excessBefore, budget=$practiceBudget)", excessBefore > practiceBudget)
+    val pickupsBefore = testEngine.ships.sumOf { it.lifeBuffsCollected }
     testEngine.stepSimulation(0.05f)
+    val pickupsDuringStep = testEngine.ships.sumOf { it.lifeBuffsCollected } - pickupsBefore
+    assertEquals(
+      "Existing playfield crates must not vanish mid-flight (before=$cratesBeforeStep, after=${testEngine.greens.size}, pickups=$pickupsDuringStep, excessBefore=$excessBefore)",
+      cratesBeforeStep - pickupsDuringStep,
+      testEngine.greens.size,
+    )
     assertTrue(
-      "Existing playfield crates must not vanish mid-flight (before=$cratesBeforeStep, after=${testEngine.greens.size}, excessBefore=$excessBefore)",
-      testEngine.greens.size >= cratesBeforeStep - 1 && testEngine.greens.size > 0,
+      "Practice Rift must retain playfield crates after stepping (after=${testEngine.greens.size})",
+      testEngine.greens.size > 0,
     )
 
     // 2. Pending buff spawns must not inflate when playfield is already at or above available slots

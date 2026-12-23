@@ -2169,11 +2169,12 @@ class RiftGameEngine(
     )
     syncRiftControlTriangularCoordinates()
 
-    generateSectorArena(Random.nextInt(10_000, 999_999))
-
-    // Strict 0-bot, 0-remote initial solo Practice Rift roster
+    // Strict 0-bot, 0-remote initial solo Practice Rift roster BEFORE generating crates so Practice Rift
+    // always computes its 12-buff floor instead of inheriting a larger prior-match roster size.
     ships.clear()
     ships.add(localPlayer)
+
+    generateSectorArena(Random.nextInt(10_000, 999_999))
 
     val sp = getPracticeRiftOpenSpawnPosition()
     localPlayer.respawnTimer = 0f
@@ -2217,6 +2218,21 @@ class RiftGameEngine(
       val gy = localPlayer.y + sin(ang) * dist
       if (isClearCrateSpawnPosition(gx, gy)) {
         greens.removeAll { hypot(it.x - gx, it.y - gy) < 120f }
+        val practiceBudget = computeTotalRiftBuffBudget()
+        while (greens.size >= practiceBudget && greens.isNotEmpty()) {
+          var farthestIdx = greens.lastIndex
+          var farthestDistSq = -1f
+          for (i in greens.indices) {
+            val dx = greens[i].x - gx
+            val dy = greens[i].y - gy
+            val dSq = dx * dx + dy * dy
+            if (dSq > farthestDistSq) {
+              farthestDistSq = dSq
+              farthestIdx = i
+            }
+          }
+          greens.removeAt(farthestIdx)
+        }
         greens.add(0, GreenCrate(x = gx, y = gy, spinPhase = 0f, buffType = 8))
         break
       }
