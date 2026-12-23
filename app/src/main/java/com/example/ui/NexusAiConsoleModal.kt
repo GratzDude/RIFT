@@ -2694,16 +2694,14 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       perimeterFrameState.shouldShowFrame(params.activeNode)
 
     if (showIntegratedPerimeterFrame) {
-      // FULL-BLEED INTEGRATED OVERWATCH PERIMETER FRAME: Single root-validated state rendered edge-to-edge across Rift Hub
-      // and all non-Comms Hub sub-screens (SUBSPACE COMMS suppresses the Overwatch ring for full-width reading and chat space).
-      // Cleanly falls back to machined-armor cockpit housing in Low Graphics or if drawable is missing/opaque.
+      // FULL-BLEED INTEGRATED OVERWATCH PERIMETER FRAME: Single root-validated state rendered edge-to-edge across all 4 edges
+      // on Rift Hub and all non-Comms Hub sub-screens (SUBSPACE COMMS suppresses the Overwatch ring for full-width reading and chat space).
+      // Drawn directly at full opacity without an extra offscreen graphicsLayer or hubStageAlpha fade-to-0f gate so all 4 edges remain
+      // immediately visible above the space backdrop and cleanly below interactive controls (zIndex 0.5f < 1f).
       HubFullPerimeterCockpitFrameOverlay(
         perimeterFrameState = perimeterFrameState,
         modifier =
           Modifier.fillMaxSize()
-            .graphicsLayer {
-              alpha = if (params.activeNode == NexusCoreNode.ORBITAL_HUB) hubStageAlpha else 1f
-            }
             .zIndex(0.5f),
       )
     }
@@ -9075,8 +9073,9 @@ private fun TwinStageChargedShipShowcaseCard(
 @Composable
 private fun rememberHubChromeDrawableResId(drawableName: String): Int {
   val context = LocalContext.current
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
-  return remember(context, drawableName, lowGraphics) {
+  return remember(context, drawableName, lowGraphics, spriteRev) {
     if (lowGraphics) {
       0
     } else if (drawableName == "bg_hub_cockpit_perimeter_frame_3d") {
@@ -9127,6 +9126,7 @@ private fun HubContrastIconBadge(
 
 internal object HubPerimeterFrameValidationCache {
   private var cachedResId: Int = -1
+  private var cachedBitmap: android.graphics.Bitmap? = null
   private var cachedPainter: Painter? = null
   private var cachedStatus: String = "UNINITIALIZED"
   private var cachedRawWidth: Int = 0
@@ -9287,7 +9287,7 @@ internal object HubPerimeterFrameValidationCache {
       lastIsActiveForHud = false
       return null
     }
-    if (cachedResId == resId) {
+    if (cachedResId == resId && (cachedPainter == null || cachedBitmap?.isRecycled == false)) {
       lastResolutionStatus = cachedStatus
       lastRawWidth = cachedRawWidth
       lastRawHeight = cachedRawHeight
@@ -9312,14 +9312,17 @@ internal object HubPerimeterFrameValidationCache {
     var diagRightMidAlpha = -1
     var diagRawBitmapNonNull = false
     var shouldCacheResult = false
+    var resolvedBitmapForCache: android.graphics.Bitmap? = null
     val resolved =
       runCatching {
         val webpHeader = readWebpHeader(context, resId)
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
         if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-          context.resources.openRawResource(resId).use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOpts)
+          runCatching {
+            context.resources.openRawResource(resId).use { stream ->
+              BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
           }
         }
         val decodedBoundsW = boundsOpts.outWidth
@@ -9330,16 +9333,10 @@ internal object HubPerimeterFrameValidationCache {
             decodedBoundsH == 100 &&
             webpHeader != null &&
             (webpHeader.width != 100 || webpHeader.height != 100)
-        val outW = if (isSyntheticWebpStub) webpHeader!!.width else decodedBoundsW
-        val outH = if (isSyntheticWebpStub) webpHeader!!.height else decodedBoundsH
-        diagRawW = outW
-        diagRawH = outH
-        if (outW <= 0 || outH <= 0) {
-          resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
-          return@runCatching null
-        }
+        var outW = if (isSyntheticWebpStub) webpHeader!!.width else decodedBoundsW
+        var outH = if (isSyntheticWebpStub) webpHeader!!.height else decodedBoundsH
         // Native full-resolution decode up to 2800px (decodes 1344x756 / 2688x1512 HUD Border at inSampleSize=1 cleanly)
-        val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2800)
+        val sample = if (outW > 0 && outH > 0) computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2800) else 1
         diagSample = sample
         val decodeOpts =
           BitmapFactory.Options().apply {
@@ -9348,20 +9345,47 @@ internal object HubPerimeterFrameValidationCache {
             inMutable = false
             inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
           }
+        var ownedBitmap = true
         val rawBmp =
           BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
-            ?: context.resources.openRawResource(resId).use { stream ->
-              BitmapFactory.decodeStream(stream, null, decodeOpts)
+            ?: runCatching {
+              context.resources.openRawResource(resId).use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+              }
+            }.getOrNull()
+            ?: runCatching {
+              val drawable = androidx.core.content.ContextCompat.getDrawable(context, resId)
+              val bmpFromDrawable = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+              if (bmpFromDrawable != null && !bmpFromDrawable.isRecycled) {
+                ownedBitmap = false
+                bmpFromDrawable
+              } else {
+                null
+              }
+            }.getOrNull()
+        if (rawBmp == null || rawBmp.isRecycled) {
+          diagRawW = outW
+          diagRawH = outH
+          resolvedStatus =
+            if (outW <= 0 || outH <= 0) {
+              "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
+            } else {
+              "FALLBACK_DECODE_NULL(raw=${outW}x${outH},sample=$sample)"
             }
-        if (rawBmp == null) {
-          resolvedStatus = "FALLBACK_DECODE_NULL(raw=${outW}x${outH},sample=$sample)"
           return@runCatching null
         }
+        if (outW <= 0 || outH <= 0) {
+          outW = rawBmp.width
+          outH = rawBmp.height
+        }
+        diagRawW = outW
+        diagRawH = outH
         diagRawBitmapNonNull = true
-        val sampleableBmp =
-          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+        val isHardwareBmp =
+          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
             rawBmp.config == android.graphics.Bitmap.Config.HARDWARE
-          ) {
+        val sampleableBmp =
+          if (isHardwareBmp) {
             rawBmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: rawBmp
           } else {
             rawBmp
@@ -9382,11 +9406,14 @@ internal object HubPerimeterFrameValidationCache {
         val centerAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(centerX, centerY))
         val leftMidAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(leftX, centerY))
         val rightMidAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(overwatchCenterX, overwatchCenterY))
-        if (sampleableBmp !== rawBmp) {
+        val renderBmp = if (isHardwareBmp && sampleableBmp !== rawBmp) sampleableBmp else rawBmp
+        if (renderBmp !== rawBmp && ownedBitmap) {
+          rawBmp.recycle()
+        } else if (sampleableBmp !== rawBmp && sampleableBmp !== renderBmp) {
           sampleableBmp.recycle()
         }
-        val evalWidth = if (isSyntheticWebpStub) outW / sample else rawBmp.width
-        val evalHeight = if (isSyntheticWebpStub) outH / sample else rawBmp.height
+        val evalWidth = if (isSyntheticWebpStub) outW / sample else renderBmp.width
+        val evalHeight = if (isSyntheticWebpStub) outH / sample else renderBmp.height
         diagDecW = evalWidth
         diagDecH = evalHeight
         diagCenterAlpha = centerAlpha
@@ -9406,12 +9433,15 @@ internal object HubPerimeterFrameValidationCache {
         if (!isValid) {
           resolvedStatus =
             "FALLBACK_OPAQUE_CENTER(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,leftAlpha=$leftMidAlpha,rightAlpha=$rightMidAlpha,hasAlpha=$headerAllowsTransparency)"
-          rawBmp.recycle()
+          if (ownedBitmap || renderBmp !== rawBmp) {
+            renderBmp.recycle()
+          }
           null
         } else {
           resolvedStatus =
             "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,leftAlpha=$leftMidAlpha,rightAlpha=$rightMidAlpha)"
-          BitmapPainter(image = rawBmp.asImageBitmap(), filterQuality = FilterQuality.High)
+          resolvedBitmapForCache = renderBmp
+          BitmapPainter(image = renderBmp.asImageBitmap(), filterQuality = FilterQuality.High)
         }
       }.getOrElse { err ->
         shouldCacheResult = false
@@ -9439,6 +9469,7 @@ internal object HubPerimeterFrameValidationCache {
     // Never permanently poison the cache on transient decode nulls or exceptions; only cache definitive decoded results
     if (shouldCacheResult) {
       cachedResId = resId
+      cachedBitmap = resolvedBitmapForCache
       cachedPainter = resolved
       cachedStatus = resolvedStatus
       cachedRawWidth = diagRawW
@@ -9523,18 +9554,24 @@ internal fun resolveHubPilotIdentityLabel(
 
 /**
  * Single Hub-root resolver for the full-perimeter cockpit overlay (`bg_hub_cockpit_perimeter_frame_3d`).
- * Observes `RiftVisualForgeState.visualRevision` alongside `RiftSpriteBaker.lowGraphicsMode` so graphics-tier
- * changes synchronously update one shared [HubValidatedPerimeterFrameState] across the entire Rift Hub and
- * terminal deck tree with zero duplicate lookups or conflicting fallback states.
+ * Ensures `RiftSpriteBaker.initHubAssetContext` is synced before reading `RiftSpriteBaker.lowGraphicsMode`
+ * and observes both `RiftSpriteBaker.spriteVisualRevision` and `RiftVisualForgeState.visualRevision` so
+ * Low Graphics toggles in Helm Systems immediately update one shared [HubValidatedPerimeterFrameState]
+ * across the entire Rift Hub and terminal deck tree with zero duplicate lookups or stale fallback states.
  */
 @Composable
 private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFrameState {
   val context = LocalContext.current
+  remember(context) {
+    RiftSpriteBaker.initHubAssetContext(context)
+    true
+  }
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val visualRev = RiftVisualForgeState.visualRevision
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId =
     if (lowGraphics) 0 else com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
-  return remember(context, perimeterResId, lowGraphics, visualRev) {
+  return remember(context, perimeterResId, lowGraphics, spriteRev, visualRev) {
     val validatedPainter =
       HubPerimeterFrameValidationCache.getOrResolve(context, perimeterResId, lowGraphics)
     HubValidatedPerimeterFrameState(
@@ -9559,6 +9596,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
       painter = validatedPainter,
       contentDescription = null,
       contentScale = ContentScale.FillBounds,
+      alpha = 1f,
       modifier = modifier.testTag("hub_cockpit_perimeter_frame"),
     )
   } else {

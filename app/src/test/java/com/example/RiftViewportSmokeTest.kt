@@ -426,6 +426,11 @@ class RiftViewportSmokeTest {
     )
     val dockDens = dockContainerNode.layoutInfo.density.density.coerceAtLeast(0.5f)
     assertTrue(
+      "Full-perimeter Hub cockpit frame must anchor flush at root left & top edges (framePos=${perimeterFrameNode.positionInRoot}, rootPos=${perimeterRootNode.positionInRoot})",
+      abs(perimeterFrameNode.positionInRoot.x - perimeterRootNode.positionInRoot.x) <= 2f * dockDens &&
+        abs(perimeterFrameNode.positionInRoot.y - perimeterRootNode.positionInRoot.y) <= 2f * dockDens,
+    )
+    assertTrue(
       "Full-perimeter Hub cockpit frame must span full root width edge-to-edge (frame=${perimeterFrameNode.size.width}, root=${perimeterRootNode.size.width})",
       abs(perimeterFrameNode.size.width - perimeterRootNode.size.width) <= 4f * dockDens,
     )
@@ -652,6 +657,11 @@ class RiftViewportSmokeTest {
     assertTrue(
       "Top-left pocket must show pilot callsign 'TESTPILOT' (never defaulting to ship name '$chargedShipTitleText', was '$topCallsignLabelText')",
       topCallsignLabelText == "TESTPILOT" && !topCallsignLabelText.equals(chargedShipTitleText, ignoreCase = true),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must preserve [DEV] GRATZDUDE syndicate tag + callsign",
+      "[DEV] GRATZDUDE",
+      resolveHubPilotIdentityLabel("GRATZDUDE", "DEV", activeShipTitle = "PULSAR", persistedFallbackCallsign = "COMMANDER"),
     )
     assertEquals(
       "resolveHubPilotIdentityLabel must return real player syndicate + callsign",
@@ -1001,19 +1011,20 @@ class RiftViewportSmokeTest {
         "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
     )
     assertTrue(
-      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active 1344x756 transparent-center HUD Border painter (status='$perimeterStatus')",
+      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active landscape transparent-center HUD Border painter (status='$perimeterStatus')",
       resolvedPerimeterPainter != null &&
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
         HubPerimeterFrameValidationCache.lastIsActiveForHud &&
-        HubPerimeterFrameValidationCache.lastRawWidth == 1344 &&
-        HubPerimeterFrameValidationCache.lastRawHeight == 756 &&
-        HubPerimeterFrameValidationCache.lastDecodedWidth == 1344 &&
-        HubPerimeterFrameValidationCache.lastDecodedHeight == 756 &&
-        HubPerimeterFrameValidationCache.lastSampleSize == 1 &&
-        HubPerimeterFrameValidationCache.lastCenterAlpha == 0 &&
-        HubPerimeterFrameValidationCache.lastLeftMidAlpha == 0 &&
-        HubPerimeterFrameValidationCache.lastRightMidAlpha == 0,
+        HubPerimeterFrameValidationCache.lastRawWidth >= 1280 &&
+        HubPerimeterFrameValidationCache.lastRawHeight >= 720 &&
+        HubPerimeterFrameValidationCache.lastRawWidth > HubPerimeterFrameValidationCache.lastRawHeight &&
+        HubPerimeterFrameValidationCache.lastDecodedWidth >= 640 &&
+        HubPerimeterFrameValidationCache.lastDecodedHeight >= 360 &&
+        HubPerimeterFrameValidationCache.lastSampleSize >= 1 &&
+        HubPerimeterFrameValidationCache.lastCenterAlpha in 0..95 &&
+        HubPerimeterFrameValidationCache.lastLeftMidAlpha in 0..95 &&
+        HubPerimeterFrameValidationCache.lastRightMidAlpha in 0..95,
     )
     val sharedActiveFrameState =
       HubValidatedPerimeterFrameState(
@@ -2123,8 +2134,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 395 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 395,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 396 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 396,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

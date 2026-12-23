@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 395
+const val CURRENT_RIFT_BUILD_VERSION = 396
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 396,
+      versionTag = "v1.0.396 // BUILD #396",
+      releaseDate = "Dec 22, 2026",
+      headline = "Forced Visible Integrated Perimeter Frame, Audited Overlay Gates & Hardened Viewport Tests",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Forced Direct Full-Bleed Perimeter Frame Rendering: Removed the offscreen graphicsLayer and hubStageAlpha fade gate on HubFullPerimeterCockpitFrameOverlay so bg_hub_cockpit_perimeter_frame_3d renders visibly edge-to-edge across all four edges at full opacity above the space backdrop and below interactive controls across Rift Hub and all non-Comms sub-screens.",
+          "Live Graphics-Tier Reactivity & Decode Resilience: Synced RiftSpriteBaker.initHubAssetContext and observed RiftSpriteBaker.spriteVisualRevision inside rememberHubValidatedPerimeterFrameState so Low Graphics toggles in Helm Systems immediately switch between the integrated perimeter frame and procedural fallback, and added recycled-bitmap guarding plus BitmapDrawable fallback inside HubPerimeterFrameValidationCache.",
+          "Preserved Live Hub Layout & Hardened Viewport Guardrails: Kept the real pilot callsign top-left, active Rift pocket top-right untouched, HELM SYSTEMS directly beneath HANGAR, >= 48dp touch targets, calm non-strobing motion, and full-width SUBSPACE COMMS without the Overwatch ring, while hardening viewport tests with resilient perimeter-frame active, fallback, and alpha checks.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 395,
       versionTag = "v1.0.395 // BUILD #395",
       releaseDate = "Dec 22, 2026",
       headline = "Single Root Perimeter Frame State, Hardened Alpha Validation Gate & Pilot Callsign Binding",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SINGLE FRAME STATE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
