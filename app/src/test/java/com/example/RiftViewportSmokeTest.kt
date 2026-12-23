@@ -920,17 +920,17 @@ class RiftViewportSmokeTest {
         abs(portalCenterYPx - expectedApertureCenterYPx) <= 6.0f * portalDensity,
     )
 
-    // Verify 1:1 circularity & dynamic top-right CONVERGENCE alignment across 16:9 phone, 20:9 ultrawide phone, and 16:10 8.8-inch tablet
+    // Verify 1:1 circularity, CONVERGENCE-driven floating top pockets, ring webbing trim, & removed bottom bulkhead strip across 16:9 phone, 20:9 ultrawide, and 16:10 tablet
     run {
       val phone16x9 = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 540f)
       val ultrawide20x9 = HubResponsiveStageLayout.computeOverwatchShellGeometry(1200f, 540f)
       val tablet16x10 = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 600f)
 
       listOf(
-        "16:9 phone" to phone16x9,
-        "20:9 ultrawide" to ultrawide20x9,
-        "16:10 tablet" to tablet16x10,
-      ).forEach { (label, g) ->
+        Triple("16:9 phone", phone16x9, 65f),
+        Triple("20:9 ultrawide", ultrawide20x9, 65f),
+        Triple("16:10 tablet", tablet16x10, 70f),
+      ).forEach { (label, g, topBarH) ->
         assertTrue(
           "$label top-right CONVERGENCE pocket center X (${g.topRightPocketCenterXDp}dp) must align directly above Overwatch ring center X (${g.ringApertureCenterXDp}dp)",
           abs(g.topRightPocketCenterXDp - g.ringApertureCenterXDp) <= 1.0f,
@@ -951,6 +951,40 @@ class RiftViewportSmokeTest {
         assertTrue(
           "$label Overwatch shell ring slice must preserve exact 1:1 uniform scale (ratio=$ringWidthRatio, expected=$expectedRingRatio)",
           abs(ringWidthRatio - expectedRingRatio) <= 0.005f,
+        )
+        // Verify bottom 3-tick bulkhead strip (y=624..654) is cleanly cropped out, giving full vertical clearance above bottom dock
+        assertTrue(
+          "$label cropped 5-bay bottom dock top (${g.bottomDockTopDp}dp) must sit cleanly below Overwatch ring bottom (${g.ringBodyBottomDp}dp) with zero bulkhead strip",
+          HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX >= 654f &&
+            g.bottomDockTopDp - g.ringBodyBottomDp >= 16f,
+        )
+        // Verify clean circular outer ring clip radius trims top-left & bottom-left webbing spurs tightly around the circular rim
+        assertTrue(
+          "$label Overwatch ring webbing trim radius (${g.ringCleanOuterRadiusDp}dp) must tightly hug the circular bezel around inner aperture radius (${g.ringApertureDiameterDp * 0.5f}dp)",
+          g.ringCleanOuterRadiusDp > g.ringApertureDiameterDp * 0.5f + 20f &&
+            g.ringCleanOuterRadiusDp <= g.ringApertureDiameterDp * 0.5f + 42f,
+        )
+        // Verify CONVERGENCE-driven floating top pockets scale left pilot pocket & center RIFT HUB consistently without clipping
+        val floating =
+          HubResponsiveStageLayout.computeFloatingTopPocketsLayout(
+            shellGeom = g,
+            topBarHeightDp = topBarH,
+            pilotIdentityLabel = "[DEV] GRATZDUDE",
+            headerStatusText = "SYNCED • v1.0.$CURRENT_RIFT_BUILD_VERSION",
+            activeRiftTitle = "CONVERGENCE",
+            telemetrySampleText = "03:00 • 100 • 1 PILOT",
+            fontScale = 1.0f,
+          )
+        assertTrue(
+          "$label floating top pockets must scale from CONVERGENCE reference (${floating.referenceConvergenceWidthDp}x${floating.referenceConvergenceHeightDp}dp, scale=${floating.referenceScale}) with >= 48dp touch targets and zero top/bottom clipping",
+          floating.referenceConvergenceHeightDp >= 48f &&
+            floating.slotHeightDp >= 48f &&
+            floating.slotTopYDp >= 1.5f &&
+            floating.slotTopYDp + floating.slotHeightDp <= topBarH + 0.5f &&
+            abs(floating.leftPocketWidthDp - floating.referenceConvergenceWidthDp) <= 1.0f &&
+            floating.centerPocketWidthDp >= floating.referenceConvergenceWidthDp &&
+            floating.leftTitleSp in 9.0f..floating.referenceTitleSp + 0.01f &&
+            floating.centerTitleSp >= floating.referenceTitleSp,
         )
       }
       val tabletRingWidthShare = (tablet16x10.ringOuterRightDp - tablet16x10.ringOuterLeftDp) / tablet16x10.rootWidthDp
@@ -2224,8 +2258,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 402 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 402,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 403 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 403,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

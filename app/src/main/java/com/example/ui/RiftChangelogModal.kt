@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 402
+const val CURRENT_RIFT_BUILD_VERSION = 403
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 403,
+      versionTag = "v1.0.403 // BUILD #403",
+      releaseDate = "Dec 23, 2026",
+      headline = "Floated Top Pockets from Convergence Scale, Trimmed Ring Webbing & Removed Bottom Bulkhead Strip",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Convergence-Driven Floating Top Pockets: Measured the top-right Convergence header as the unified size and typography reference across phone, ultrawide, and tablet viewports so the top-left pilot callsign pocket and top-center Rift Hub pocket float cleanly above the outer cockpit frame with zero text or bezel clipping.",
+          "Clean Circular Overwatch Ring Webbing Trim: Applied a zero-allocation cached circular clip mask to the Overwatch ring overlay to shear off the top-left and bottom-left conduit webbing spurs while preserving the 1:1 circular ring rim and top-right Unstable Rift node.",
+          "Removed Bottom Bulkhead Strip & Double-Seam Line: Cropped out the 3-tick horizontal metal bulkhead strip between the Overwatch ring bottom and the 5 bottom dock buttons in both the integrated shell and Low Graphics procedural fallback, giving the ring full vertical clearance while keeping all 5 bottom buttons >= 48dp.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 402,
       versionTag = "v1.0.402 // BUILD #402",
       releaseDate = "Dec 23, 2026",
       headline = "Locked 1:1 Circular Overwatch Ring, Anchored Top Letterboxes & Centered Active Rift Over Ring",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "1:1 OVERWATCH RING",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
