@@ -847,7 +847,7 @@ class RiftViewportSmokeTest {
     // Verify unpacked integrated Overwatch perimeter frame is active and ALL legacy procedural borders,
     // separate bottom dock slabs, standalone top plate, and duplicate procedural Overwatch bezel are suppressed
     assertTrue(
-      "Unpacked integrated bg_hub_cockpit_perimeter_frame_3d image must be active (hub_cockpit_perimeter_frame)",
+      "Unpacked integrated bg_hub_overwatch_cockpit_shell_3d image must be active (hub_cockpit_perimeter_frame)",
       composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true)
         .fetchSemanticsNodes()
         .isNotEmpty(),
@@ -865,7 +865,7 @@ class RiftViewportSmokeTest {
         .isEmpty(),
     )
     assertTrue(
-      "Integrated Overwatch aperture canvas must be active when bg_hub_cockpit_perimeter_frame_3d is validated",
+      "Integrated Overwatch aperture canvas must be active when bg_hub_overwatch_cockpit_shell_3d is validated",
       composeTestRule.onAllNodesWithTag("hub_overwatch_integrated_aperture_canvas", useUnmergedTree = true)
         .fetchSemanticsNodes()
         .isNotEmpty(),
@@ -979,7 +979,7 @@ class RiftViewportSmokeTest {
     )
     val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
     listOf(
-      "bg_hub_cockpit_perimeter_frame_3d",
+      "bg_hub_overwatch_cockpit_shell_3d",
       "ic_hub_rift_shard_3d",
       "ic_hub_account_kd_crest_3d",
       "ic_hub_ship_kd_crest_3d",
@@ -990,6 +990,11 @@ class RiftViewportSmokeTest {
         appCtx.resources.getIdentifier(drawableName, "drawable", appCtx.packageName) != 0,
       )
     }
+    assertEquals(
+      "Retired old perimeter border drawable must be deleted from res/drawable-nodpi",
+      0,
+      appCtx.resources.getIdentifier("bg_hub_cockpit_perimeter_frame_3d", "drawable", appCtx.packageName),
+    )
     // Verify safe perimeter frame downsampling, fallback gating (lowGraphics || hudBorderBitmap == null), & transparent-center validation
     assertEquals(
       "3072x4080 asset must downsample by inSampleSize=2 to stay <= 2048px",
@@ -1022,7 +1027,7 @@ class RiftViewportSmokeTest {
       "Null HUD Border bitmap must engage calm minimal fallback",
       HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics = false, hudBorderPainter = null),
     )
-    val perimeterResId = appCtx.resources.getIdentifier("bg_hub_cockpit_perimeter_frame_3d", "drawable", appCtx.packageName)
+    val perimeterResId = appCtx.resources.getIdentifier("bg_hub_overwatch_cockpit_shell_3d", "drawable", appCtx.packageName)
     val resolvedPerimeterPainter = HubPerimeterFrameValidationCache.getOrResolve(appCtx, perimeterResId, lowGraphics = false)
     val perimeterStatus = HubPerimeterFrameValidationCache.lastResolutionStatus
     println(
@@ -1033,7 +1038,7 @@ class RiftViewportSmokeTest {
         "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
     )
     assertTrue(
-      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active landscape transparent-center HUD Border painter (status='$perimeterStatus')",
+      "bg_hub_overwatch_cockpit_shell_3d must resolve to a non-null active landscape transparent-center HUD Border painter (status='$perimeterStatus')",
       resolvedPerimeterPainter != null &&
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
@@ -2168,8 +2173,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 398 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 398,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 400 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 400,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

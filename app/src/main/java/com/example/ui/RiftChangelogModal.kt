@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 399
+const val CURRENT_RIFT_BUILD_VERSION = 400
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 400,
+      versionTag = "v1.0.400 // BUILD #400",
+      releaseDate = "Dec 23, 2026",
+      headline = "Switched Rift Hub Border to Overwatch Cockpit Shell & Purged Legacy Border Asset",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Purged Old Perimeter Border Asset & Stray Archive: Removed the retired bg_hub_cockpit_perimeter_frame_3d drawable and cleared the root archive so bg_hub_overwatch_cockpit_shell_3d is the single authoritative Rift Hub cockpit frame.",
+          "Full-Bleed Overwatch Cockpit Shell Wiring: Rewired every Rift Hub frame reference, cache lookup, and diagnostic log to bg_hub_overwatch_cockpit_shell_3d, rendering edge-to-edge above the space backdrop and below interactive controls across Rift Hub and all non-Comms sub-screens while suppressing legacy borders, standalone top plates, separate bottom dock slabs, and duplicate Overwatch bezels (preserving Low Graphics fallback and full-width SUBSPACE COMMS).",
+          "Preserved Live Hub Layout & Verification Guardrails: Kept the real pilot callsign top-left, active Rift pocket top-right untouched, HELM SYSTEMS directly beneath HANGAR, >= 48dp touch targets, calm non-strobing motion, and instant pause/stop audio silence, verified by updated viewport smoke tests.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 399,
       versionTag = "v1.0.399 // BUILD #399",
       releaseDate = "Dec 23, 2026",
       headline = "Practice Rift Crate Conservation Lock & Deterministic Audit Verification",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CRATE CONSERVATION",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

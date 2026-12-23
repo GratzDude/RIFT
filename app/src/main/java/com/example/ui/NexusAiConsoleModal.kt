@@ -4996,7 +4996,7 @@ private fun OrbitalHubSpatialStage(
             )
 
             // 2. RESPONSIVE HUB STAGE BODY:
-            // - Integrated bg_hub_cockpit_perimeter_frame_3d right-side Overwatch circular aperture hosts live radar + Intel-gated ENTER RIFT
+            // - Integrated bg_hub_overwatch_cockpit_shell_3d right-side Overwatch circular aperture hosts live radar + Intel-gated ENTER RIFT
             // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR + HELM SYSTEMS (Open Middle) | Integrated Overwatch Aperture (Right)
             // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & HELM SYSTEMS Stacked Below) | Integrated Overwatch Aperture (Right)
             BoxWithConstraints(
@@ -7894,7 +7894,7 @@ private fun TwinStageTopHeaderBar(
   val pilotCountLabel = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS"
   val formattedAvgResonance = remember(liveAvgResonance) { formatOverwatchResonance(liveAvgResonance) }
 
-  // Transparent top rail anchored 1:1 to full-bleed bg_hub_cockpit_perimeter_frame_3d widened top pockets:
+  // Transparent top rail anchored 1:1 to full-bleed bg_hub_overwatch_cockpit_shell_3d widened top pockets:
   // Top-Left: Pilot Name + PILOT DOSSIER | Top-Center: RIFT HUB + SYNCED + version | Top-Right: Active Rift Name + compact telemetry
   // Zero floating/hover boxes over the active HUD Border, with symmetric safe-cutout padding applied strictly to text
   BoxWithConstraints(
@@ -9115,8 +9115,8 @@ private fun rememberHubChromeDrawableResId(drawableName: String): Int {
   return remember(context, drawableName, lowGraphics, spriteRev) {
     if (lowGraphics) {
       0
-    } else if (drawableName == "bg_hub_cockpit_perimeter_frame_3d") {
-      com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
+    } else if (drawableName == "bg_hub_overwatch_cockpit_shell_3d") {
+      com.example.R.drawable.bg_hub_overwatch_cockpit_shell_3d
     } else {
       try {
         context.resources.getIdentifier(drawableName, "drawable", context.packageName)
@@ -9511,9 +9511,9 @@ internal object HubPerimeterFrameValidationCache {
     lastIsActiveForHud = resolved != null
     runCatching {
       if (resolved != null) {
-        android.util.Log.i("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
+        android.util.Log.i("RiftHubPerimeter", "bg_hub_overwatch_cockpit_shell_3d -> $resolvedStatus")
       } else {
-        android.util.Log.w("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
+        android.util.Log.w("RiftHubPerimeter", "bg_hub_overwatch_cockpit_shell_3d -> $resolvedStatus")
       }
     }
     // Never permanently poison the cache on transient decode nulls, opaque fallbacks, or exceptions;
@@ -9627,7 +9627,7 @@ internal fun resolveHubPilotIdentityLabel(
 }
 
 /**
- * Single Hub-root resolver for the full-perimeter cockpit overlay (`bg_hub_cockpit_perimeter_frame_3d`).
+ * Single Hub-root resolver for the full-perimeter cockpit overlay (`bg_hub_overwatch_cockpit_shell_3d`).
  * Ensures `RiftSpriteBaker.initHubAssetContext` is synced before reading `RiftSpriteBaker.lowGraphicsMode`,
  * observes both `RiftSpriteBaker.spriteVisualRevision` and `RiftVisualForgeState.visualRevision`, and
  * never locks a transient `null` painter inside Compose `remember(...)` when Low Graphics is OFF.
@@ -9643,7 +9643,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
   val visualRev = RiftVisualForgeState.visualRevision
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val perimeterResId =
-    if (lowGraphics) 0 else com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
+    if (lowGraphics) 0 else com.example.R.drawable.bg_hub_overwatch_cockpit_shell_3d
   val memoized =
     remember(context, perimeterResId, lowGraphics, spriteRev, visualRev, CURRENT_RIFT_BUILD_VERSION) {
       val validatedPainter =
@@ -9879,7 +9879,7 @@ internal object HubOverwatchFramePolicy {
 }
 
 internal object HubPerimeterBayAnchors {
-  // Slightly widened symmetric top text pockets centered on the 1344x756 bg_hub_cockpit_perimeter_frame_3d recesses
+  // Slightly widened symmetric top text pockets centered on the 1344x756 bg_hub_overwatch_cockpit_shell_3d recesses
   const val TOP_LEFT_START_X_FRAC = 0.0247f
   const val TOP_LEFT_WIDTH_FRAC = 0.2408f
   const val TOP_LEFT_MID_X_FRAC = 0.1451f
@@ -9892,7 +9892,7 @@ internal object HubPerimeterBayAnchors {
   const val TOP_SIDE_MID_Y_FRAC = 0.0767f
   const val TOP_CENTER_MID_Y_FRAC = 0.0582f
 
-  // Exact pixel-measured 1344x756 integrated right-side Overwatch circular ring aperture inside bg_hub_cockpit_perimeter_frame_3d
+  // Exact pixel-measured 1344x756 integrated right-side Overwatch circular ring aperture inside bg_hub_overwatch_cockpit_shell_3d
   // Inner transparent circle: x = 795..1273 (479px), y = 109..587 (479px), center = (1034, 348), outer metallic left rim = 750px
   const val INTEGRATED_OVERWATCH_CENTER_X_FRAC = 0.769345f
   const val INTEGRATED_OVERWATCH_CENTER_Y_FRAC = 0.460317f
@@ -11049,7 +11049,7 @@ private fun RoundRipplingOverwatchAperture(
         }
 
         if (suppressProceduralBezel || outerBezelBmp == null) {
-          // Integrated bg_hub_cockpit_perimeter_frame_3d supplies the 3D metallic Overwatch ring housing:
+          // Integrated bg_hub_overwatch_cockpit_shell_3d supplies the 3D metallic Overwatch ring housing:
           // suppress duplicate procedural outer bezel completely on Hub Main; keep only a clean hairline on centered sub-bay lenses
           if (showSubBayApertureHairline) {
             drawCircle(
