@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 396
+const val CURRENT_RIFT_BUILD_VERSION = 397
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 397,
+      versionTag = "v1.0.397 // BUILD #397",
+      releaseDate = "Dec 22, 2026",
+      headline = "Non-Poisoning Perimeter Frame Cache, Enforced Full-Bleed Bounds & Hardened Overlay Tests",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero Negative-Cache Lock-In & Premultiplied ARGB_8888 Decode: Restricted HubPerimeterFrameValidationCache to cache strictly verified non-null active perimeter frame bitmaps with inPremultiplied enabled, guaranteeing transient decode glitches or fallback states can never permanently lock out bg_hub_cockpit_perimeter_frame_3d.",
+          "Enforced Full-Bleed Overlay Bounds & Explicit Z-Order Ladder: Enforced fillMaxSize() inside HubFullPerimeterCockpitFrameOverlay across both active and Low Graphics fallback paths and anchored NexusSpaceGlView at zIndex(0f) strictly beneath the perimeter frame (0.5f) and interactive Hub controls (1f).",
+          "Preserved Live Layout Wins & Hardened Build Guardrails: Kept the real pilot callsign top-left, active Rift pocket top-right untouched, HELM SYSTEMS directly beneath HANGAR, >= 48dp touch targets, calm non-strobing motion, and full-width SUBSPACE COMMS without the Overwatch ring, while verifying resilient perimeter active/fallback/alpha checks and Build #397 lockstep.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 396,
       versionTag = "v1.0.396 // BUILD #396",
       releaseDate = "Dec 22, 2026",
       headline = "Forced Visible Integrated Perimeter Frame, Audited Overlay Gates & Hardened Viewport Tests",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERLAY GATE LOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

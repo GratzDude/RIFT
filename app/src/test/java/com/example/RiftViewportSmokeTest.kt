@@ -1079,6 +1079,10 @@ class RiftViewportSmokeTest {
       perimeterStatus,
       HubPerimeterFrameValidationCache.lastResolutionStatus,
     )
+    assertTrue(
+      "Re-resolving cached perimeter resId after Low Graphics / missing-res fallback must restore lastIsActiveForHud=true",
+      HubPerimeterFrameValidationCache.lastIsActiveForHud,
+    )
     // Verify live dynamic Compose RIFT HUB + SYNCED/OFFLINE + v1.0.<CURRENT_RIFT_BUILD_VERSION> text inside header plate
     val liveHeaderTitleNodes =
       composeTestRule.onAllNodesWithTag("hub_top_header_title_text", useUnmergedTree = true).fetchSemanticsNodes()
@@ -2134,8 +2138,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 396 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 396,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 397 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 397,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

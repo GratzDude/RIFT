@@ -2682,7 +2682,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
           view.updateOnlinePilotShips(liveTrafficShipIds)
           view.updateStationHologramTelemetry(params.totalOnlinePilots, params.unreadCommsCount)
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().zIndex(0f),
       )
     }
 
@@ -9287,7 +9287,7 @@ internal object HubPerimeterFrameValidationCache {
       lastIsActiveForHud = false
       return null
     }
-    if (cachedResId == resId && (cachedPainter == null || cachedBitmap?.isRecycled == false)) {
+    if (cachedResId == resId && cachedPainter != null && cachedBitmap?.isRecycled == false) {
       lastResolutionStatus = cachedStatus
       lastRawWidth = cachedRawWidth
       lastRawHeight = cachedRawHeight
@@ -9298,7 +9298,7 @@ internal object HubPerimeterFrameValidationCache {
       lastLeftMidAlpha = cachedLeftMidAlpha
       lastRightMidAlpha = cachedRightMidAlpha
       lastDecodedRawBitmapNonNull = cachedRawBitmapNonNull
-      lastIsActiveForHud = cachedPainter != null
+      lastIsActiveForHud = true
       return cachedPainter
     }
     var resolvedStatus = "FALLBACK_DECODE_ERROR"
@@ -9343,6 +9343,7 @@ internal object HubPerimeterFrameValidationCache {
             inScaled = false
             inSampleSize = sample
             inMutable = false
+            inPremultiplied = true
             inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
           }
         var ownedBitmap = true
@@ -9466,8 +9467,9 @@ internal object HubPerimeterFrameValidationCache {
         android.util.Log.w("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
       }
     }
-    // Never permanently poison the cache on transient decode nulls or exceptions; only cache definitive decoded results
-    if (shouldCacheResult) {
+    // Never permanently poison the cache on transient decode nulls, opaque fallbacks, or exceptions;
+    // cache strictly verified non-null active perimeter frame bitmaps so subsequent passes can always recover.
+    if (shouldCacheResult && resolved != null && resolvedBitmapForCache != null) {
       cachedResId = resId
       cachedBitmap = resolvedBitmapForCache
       cachedPainter = resolved
@@ -9597,7 +9599,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
       contentDescription = null,
       contentScale = ContentScale.FillBounds,
       alpha = 1f,
-      modifier = modifier.testTag("hub_cockpit_perimeter_frame"),
+      modifier = modifier.fillMaxSize().testTag("hub_cockpit_perimeter_frame"),
     )
   } else {
     // Full-bleed sculpted 4-sided machined-armor cockpit canopy frame uniting the top brow, armored corner shoulders,
@@ -9605,6 +9607,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
     Box(
       modifier =
         modifier
+          .fillMaxSize()
           .drawWithCache {
             val w = size.width
             val h = size.height
