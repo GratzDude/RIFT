@@ -3449,56 +3449,93 @@ private fun NexusGlassTerminalDeckPanel(
   renderModuleForNode: (@Composable (NexusCoreNode) -> Unit)?,
   embeddedModuleContent: (@Composable () -> Unit)?,
 ) {
+  val terminalLowGraphics = RiftSpriteBaker.lowGraphicsMode
+  val terminalPerimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
+  val terminalValidatedPerimeterPainter =
+    rememberValidatedHubPerimeterFramePainter(terminalPerimeterResId, terminalLowGraphics)
+  val hasActiveIntegratedTerminalFrame =
+    HubOverwatchFramePolicy.shouldSuppressLegacyOverwatchBezel(
+      activeNode = activeNode,
+      lowGraphics = terminalLowGraphics,
+      hasValidatedPerimeterPainter =
+        !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(
+          terminalLowGraphics,
+          terminalValidatedPerimeterPainter,
+        ),
+    )
   val terminalChassisShape =
     CutCornerShape(topStart = 14.dp, topEnd = 8.dp, bottomEnd = 14.dp, bottomStart = 8.dp)
   Surface(
     modifier =
       Modifier.fillMaxSize()
-        .padding(horizontal = 4.dp, vertical = 2.dp)
+        .then(
+          if (hasActiveIntegratedTerminalFrame) {
+            Modifier.padding(start = 22.dp, end = 22.dp, top = 54.dp, bottom = 72.dp)
+              .testTag("nexus_terminal_integrated_frame_host")
+          } else {
+            Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+              .testTag("nexus_terminal_legacy_border_host")
+          }
+        )
         .graphicsLayer {
           scaleX = terminalScale
           scaleY = terminalScale
           alpha = terminalAlpha
           translationX = size.width * terminalSlideFraction
         }
-        .border(
-          1.35.dp,
-          Brush.linearGradient(
-            listOf(Color(0xFF00F5D4), Color(0xFF38BDF8), Color(0xFF1E293B), Color(0xFFFACC15))
-          ),
-          terminalChassisShape,
+        .then(
+          if (hasActiveIntegratedTerminalFrame) {
+            Modifier
+          } else {
+            Modifier.border(
+              1.35.dp,
+              Brush.linearGradient(
+                listOf(Color(0xFF00F5D4), Color(0xFF38BDF8), Color(0xFF1E293B), Color(0xFFFACC15))
+              ),
+              terminalChassisShape,
+            )
+          }
         ),
     color = Color.Transparent,
-    shape = terminalChassisShape,
-    shadowElevation = 14.dp,
+    shape = if (hasActiveIntegratedTerminalFrame) RoundedCornerShape(10.dp) else terminalChassisShape,
+    shadowElevation = if (hasActiveIntegratedTerminalFrame) 0.dp else 14.dp,
   ) {
     Column(
       modifier =
         Modifier.fillMaxSize()
           .background(
-            if (isCalibrationPeekActive) {
-              Brush.verticalGradient(listOf(Color(0x48091528), Color(0x3D030711)))
-            } else {
-              Brush.verticalGradient(
-                listOf(Color(0xFA091528), Color(0xF8060D1A), Color(0xFC030711))
-              )
+            when {
+              isCalibrationPeekActive ->
+                Brush.verticalGradient(listOf(Color(0x48091528), Color(0x3D030711)))
+              hasActiveIntegratedTerminalFrame ->
+                Brush.verticalGradient(listOf(Color(0xCC091528), Color(0xC6060D1A), Color(0xCE030711)))
+              else ->
+                Brush.verticalGradient(
+                  listOf(Color(0xFA091528), Color(0xF8060D1A), Color(0xFC030711))
+                )
             }
           )
-          .drawBehind {
-            drawLine(
-              brush =
-                Brush.horizontalGradient(
-                  listOf(
-                    Color.White.copy(alpha = 0.42f),
-                    Color(0xFF00F5D4).copy(alpha = 0.34f),
-                    Color.Transparent,
-                  )
-                ),
-              start = Offset(16.dp.toPx(), 1.4.dp.toPx()),
-              end = Offset(size.width * 0.62f, 1.4.dp.toPx()),
-              strokeWidth = 1.2.dp.toPx(),
-            )
-          }
+          .then(
+            if (hasActiveIntegratedTerminalFrame) {
+              Modifier
+            } else {
+              Modifier.drawBehind {
+                drawLine(
+                  brush =
+                    Brush.horizontalGradient(
+                      listOf(
+                        Color.White.copy(alpha = 0.42f),
+                        Color(0xFF00F5D4).copy(alpha = 0.34f),
+                        Color.Transparent,
+                      )
+                    ),
+                  start = Offset(16.dp.toPx(), 1.4.dp.toPx()),
+                  end = Offset(size.width * 0.62f, 1.4.dp.toPx()),
+                  strokeWidth = 1.2.dp.toPx(),
+                )
+              }
+            }
+          )
           .padding(horizontal = 10.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -4885,7 +4922,7 @@ private fun OrbitalHubSpatialStage(
             verticalArrangement = Arrangement.spacedBy(0.dp),
           ) {
             val hubTopBarHeightDp = if (isTabletDeck) 70.dp else 65.dp
-            // 1. TOP COMMAND HEADER BAR: HELM SYSTEMS (Left) | Single Centered RIFT HUB Header (Center -> Rift Modes) | Active Rift Name + Compact Telemetry (Right -> Rift Intel)
+            // 1. TOP COMMAND HEADER BAR: Pilot Name + PILOT DOSSIER (Left) | Single Centered RIFT HUB Header (Center -> Rift Modes) | Active Rift Name + Compact Telemetry (Right -> Rift Intel)
             TwinStageTopHeaderBar(
               pilotIdentityLabel = pilotIdentityLabel,
               shardText = shardText,
@@ -4926,8 +4963,8 @@ private fun OrbitalHubSpatialStage(
 
             // 2. RESPONSIVE HUB STAGE BODY:
             // - Integrated bg_hub_cockpit_perimeter_frame_3d right-side Overwatch circular aperture hosts live radar + Intel-gated ENTER RIFT
-            // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR + PILOT DOSSIER (Open Middle) | Integrated Overwatch Aperture (Right)
-            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & PILOT DOSSIER Below) | Integrated Overwatch Aperture (Right)
+            // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR + HELM SYSTEMS (Open Middle) | Integrated Overwatch Aperture (Right)
+            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & HELM SYSTEMS Stacked Below) | Integrated Overwatch Aperture (Right)
             BoxWithConstraints(
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -4982,20 +5019,21 @@ private fun OrbitalHubSpatialStage(
                   maxSp = if (isTabletDeck) 14.2f else 13.2f,
                   letterSpacingSp = 0.1f,
                 ).sp
-              val pilotCallsignBtnSp =
+              val stageFontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
+              val helmStageTitleSp =
                 computeAutoFitMonospaceSp(
-                  text = pilotIdentityLabel,
-                  availableWidthDp = (stageControlWidthDp.value - 18f).coerceAtLeast(112f),
+                  text = "HELM SYSTEMS",
+                  availableWidthDp = ((stageControlWidthDp.value - 20f) / stageFontScale).coerceAtLeast(108f),
                   maxByHeightSp = if (isTabletDeck) 13.6f else 12.8f,
                   minSp = 9.0f,
                   maxSp = if (isTabletDeck) 13.6f else 12.8f,
                   letterSpacingSp = 0.14f,
                   glyphWidthRatio = 0.68f,
                 ).sp
-              val pilotDossierSubSp =
+              val helmStageSubSp =
                 computeAutoFitMonospaceSp(
-                  text = "PILOT DOSSIER",
-                  availableWidthDp = (stageControlWidthDp.value - 18f).coerceAtLeast(112f),
+                  text = "AUDIO & CODEX",
+                  availableWidthDp = ((stageControlWidthDp.value - 20f) / stageFontScale).coerceAtLeast(108f),
                   maxByHeightSp = if (isTabletDeck) 10.8f else 10.2f,
                   minSp = 8.4f,
                   maxSp = if (isTabletDeck) 10.8f else 10.2f,
@@ -5121,7 +5159,7 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
-              val renderPilotDossierButton: @Composable () -> Unit = {
+              val renderHelmSystemsButton: @Composable () -> Unit = {
                 Column(
                   modifier =
                     Modifier.width(stageControlWidthDp)
@@ -5134,16 +5172,19 @@ private fun OrbitalHubSpatialStage(
                         featherAlpha = 0.72f,
                         angleTopCornersInward = true,
                       )
-                      .clickable { onClickCallsign() }
+                      .clickable {
+                        showInRingRiftIntel = false
+                        onSelectNode(7, NexusCoreNode.HELM_SYSTEMS)
+                      }
                       .padding(horizontal = 10.dp, vertical = 2.dp)
-                      .testTag("nexus_top_callsign"),
+                      .testTag("nexus_node_helm_systems"),
                   verticalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterVertically),
                   horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                   Text(
-                    text = pilotIdentityLabel,
+                    text = "HELM SYSTEMS",
                     color = Color(0xFFF8FAFC),
-                    fontSize = pilotCallsignBtnSp,
+                    fontSize = helmStageTitleSp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
@@ -5151,12 +5192,12 @@ private fun OrbitalHubSpatialStage(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.testTag("hub_top_callsign_text"),
+                    modifier = Modifier.testTag("hub_helm_systems_title_text"),
                   )
                   Text(
-                    text = "PILOT DOSSIER",
-                    color = Color(0xFF7DD3FC),
-                    fontSize = pilotDossierSubSp,
+                    text = "AUDIO & CODEX",
+                    color = Color(0xFF00F5D4),
+                    fontSize = helmStageSubSp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
@@ -5164,6 +5205,7 @@ private fun OrbitalHubSpatialStage(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier.testTag("hub_helm_systems_subtitle_text"),
                   )
                 }
               }
@@ -5386,7 +5428,7 @@ private fun OrbitalHubSpatialStage(
               }
 
               if (isWidescreenPhoneStage) {
-                // WIDESCREEN PHONE STAGE: Larger dynamically outward-shifted Ship (Left) | Open Middle Controls (Ship Name + HANGAR + PILOT DOSSIER) | Integrated Overwatch Aperture (Right)
+                // WIDESCREEN PHONE STAGE: Larger dynamically outward-shifted Ship (Left) | Open Middle Controls (Ship Name + HANGAR + HELM SYSTEMS) | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
                   val shipTopY = ((stageBodyMaxHeightDp.value - phoneStageMetrics.shipSizeDp) * 0.5f).coerceAtLeast(0f)
                   Box(
@@ -5418,7 +5460,7 @@ private fun OrbitalHubSpatialStage(
                     )
                   }
 
-                  // Open Middle Controls Column: Ship Name + Resonance / NNN / NNN, HANGAR, and PILOT DOSSIER (safely left of integrated Overwatch bezel)
+                  // Open Middle Controls Column: Ship Name + Resonance / NNN / NNN, HANGAR, and HELM SYSTEMS directly underneath HANGAR
                   Column(
                     modifier =
                       Modifier.offset(x = phoneStageMetrics.middleColLeftDp.dp)
@@ -5437,7 +5479,7 @@ private fun OrbitalHubSpatialStage(
                           .height(1.dp)
                           .background(Color(0x4D38BDF8)),
                     )
-                    renderPilotDossierButton()
+                    renderHelmSystemsButton()
                   }
 
                   Box(
@@ -5453,7 +5495,7 @@ private fun OrbitalHubSpatialStage(
                   }
                 }
               } else {
-                // SQUARER 8.8-INCH TABLET STAGE: Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & PILOT DOSSIER Below) | Integrated Overwatch Aperture (Right)
+                // SQUARER 8.8-INCH TABLET STAGE: Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & HELM SYSTEMS Stacked Below) | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
                   val fallbackPortalDia =
                     minOf(stageBodyMaxWidthDp.value * 0.44f, stageBodyMaxHeightDp.value - 24f).coerceIn(280f, 360f)
@@ -5475,7 +5517,7 @@ private fun OrbitalHubSpatialStage(
                       Modifier.offset(x = leftViewportStartDp)
                         .width(leftViewportWidthDp)
                         .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -5487,7 +5529,7 @@ private fun OrbitalHubSpatialStage(
                           } else Modifier
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
                     BoxWithConstraints(
@@ -5513,12 +5555,12 @@ private fun OrbitalHubSpatialStage(
                         onClickOpenHangar = openHangarForChargedHull,
                       )
                     }
-                    Row(
-                      horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                      verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                     ) {
                       renderHangarButton()
-                      renderPilotDossierButton()
+                      renderHelmSystemsButton()
                     }
                   }
 
@@ -7818,12 +7860,11 @@ private fun TwinStageTopHeaderBar(
         buildVersion = CURRENT_RIFT_BUILD_VERSION,
       )
     }
-  val helmTitleText = if (isInMatch) "HELM" else "HELM SYSTEMS"
   val pilotCountLabel = if (humanCount == 1) "1 PILOT" else "$humanCount PILOTS"
   val formattedAvgResonance = remember(liveAvgResonance) { formatOverwatchResonance(liveAvgResonance) }
 
   // Transparent top rail anchored 1:1 to full-bleed bg_hub_cockpit_perimeter_frame_3d widened top pockets:
-  // Top-Left: HELM SYSTEMS (+ AUDIO & CODEX) | Top-Center: RIFT HUB + SYNCED + version | Top-Right: Active Rift Name + compact telemetry
+  // Top-Left: Pilot Name + PILOT DOSSIER | Top-Center: RIFT HUB + SYNCED + version | Top-Right: Active Rift Name + compact telemetry
   // Zero floating/hover boxes over the active HUD Border, with symmetric safe-cutout padding applied strictly to text
   BoxWithConstraints(
     modifier =
@@ -7854,7 +7895,7 @@ private fun TwinStageTopHeaderBar(
         Modifier.fillMaxSize()
           .testTag("hub_unified_top_plate_row"),
     ) {
-      // Top-Left Pocket: Flush widened HELM SYSTEMS slot (zero hover box over active HUD Border, centered text)
+      // Top-Left Pocket: Flush widened Pilot Name + PILOT DOSSIER slot (zero hover box over active HUD Border, centered text)
       if (isInMatch) {
         val inMatchLeftW = (centerPocketX - leftPocketX - 8.dp).coerceAtLeast(220.dp)
         Row(
@@ -7871,31 +7912,37 @@ private fun TwinStageTopHeaderBar(
               Modifier.weight(0.40f)
                 .fillMaxHeight()
                 .minimumInteractiveComponentSize()
-                .chamferedSciFiPodSurface(
-                  isRightSide = false,
-                  primaryBorder = Color(0xFF38BDF8),
-                  secondaryBorder = Color(0xFF00F5D4),
+                .then(
+                  if (hasActiveHudBorder) {
+                    Modifier
+                  } else {
+                    Modifier.chamferedSciFiPodSurface(
+                      isRightSide = false,
+                      primaryBorder = Color(0xFF38BDF8),
+                      secondaryBorder = Color(0xFF00F5D4),
+                    )
+                  }
                 )
-                .clickable { onOpenHelmSystems() }
+                .clickable { onClickCallsign() }
                 .padding(horizontal = 8.dp, vertical = 2.dp)
-                .testTag("nexus_node_helm_systems"),
+                .testTag("nexus_top_callsign"),
             contentAlignment = Alignment.Center,
           ) {
-            val helmTextAvailableWidthDp = ((maxWidth.value - 4f) / safeFontScale).coerceAtLeast(52f)
-            val measuredHelmTitleSp =
+            val dossierTextAvailableWidthDp = ((maxWidth.value - 4f) / safeFontScale).coerceAtLeast(52f)
+            val measuredCallsignSp =
               computeAutoFitMonospaceSp(
-                text = helmTitleText,
-                availableWidthDp = helmTextAvailableWidthDp,
+                text = pilotIdentityLabel,
+                availableWidthDp = dossierTextAvailableWidthDp,
                 maxByHeightSp = 14.0f,
                 minSp = 8.8f,
                 maxSp = if (isTabletDeck) 13.8f else 13.0f,
                 letterSpacingSp = 0.12f,
                 glyphWidthRatio = 0.68f,
               ).sp
-            val measuredHelmSubSp =
+            val measuredDossierSubSp =
               computeAutoFitMonospaceSp(
-                text = "AUDIO & CODEX",
-                availableWidthDp = helmTextAvailableWidthDp,
+                text = "PILOT DOSSIER",
+                availableWidthDp = dossierTextAvailableWidthDp,
                 maxByHeightSp = 11.4f,
                 minSp = 8.2f,
                 maxSp = if (isTabletDeck) 11.2f else 10.4f,
@@ -7908,9 +7955,9 @@ private fun TwinStageTopHeaderBar(
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Text(
-                text = helmTitleText,
+                text = pilotIdentityLabel,
                 color = Color(0xFFF8FAFC),
-                fontSize = measuredHelmTitleSp,
+                fontSize = measuredCallsignSp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center,
@@ -7918,12 +7965,12 @@ private fun TwinStageTopHeaderBar(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.testTag("hub_helm_systems_title_text"),
+                modifier = Modifier.testTag("hub_top_callsign_text"),
               )
               Text(
-                text = "AUDIO & CODEX",
-                color = Color(0xFF00F5D4),
-                fontSize = measuredHelmSubSp,
+                text = "PILOT DOSSIER",
+                color = Color(0xFF7DD3FC),
+                fontSize = measuredDossierSubSp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center,
@@ -7931,7 +7978,7 @@ private fun TwinStageTopHeaderBar(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.testTag("hub_helm_systems_subtitle_text"),
+                modifier = Modifier.testTag("hub_top_callsign_subtitle_text"),
               )
             }
           }
@@ -8034,31 +8081,31 @@ private fun TwinStageTopHeaderBar(
                   )
                 }
               )
-              .clickable { onOpenHelmSystems() }
+              .clickable { onClickCallsign() }
               .padding(
                 start = 10.dp + leftTextCutoutPadDp,
                 end = 10.dp,
                 top = 2.dp,
                 bottom = 2.dp,
               )
-              .testTag("nexus_node_helm_systems"),
+              .testTag("nexus_top_callsign"),
           contentAlignment = Alignment.Center,
         ) {
-          val helmTextAvailableWidthDp = ((maxWidth.value - 6f) / safeFontScale).coerceAtLeast(64f)
-          val measuredHelmTitleSp =
+          val dossierTextAvailableWidthDp = ((maxWidth.value - 6f) / safeFontScale).coerceAtLeast(64f)
+          val measuredCallsignSp =
             computeAutoFitMonospaceSp(
-              text = helmTitleText,
-              availableWidthDp = helmTextAvailableWidthDp,
+              text = pilotIdentityLabel,
+              availableWidthDp = dossierTextAvailableWidthDp,
               maxByHeightSp = 14.4f,
               minSp = 9.0f,
               maxSp = if (isTabletDeck) 14.2f else 13.4f,
               letterSpacingSp = 0.14f,
               glyphWidthRatio = 0.68f,
             ).sp
-          val measuredHelmSubSp =
+          val measuredDossierSubSp =
             computeAutoFitMonospaceSp(
-              text = "AUDIO & CODEX",
-              availableWidthDp = helmTextAvailableWidthDp,
+              text = "PILOT DOSSIER",
+              availableWidthDp = dossierTextAvailableWidthDp,
               maxByHeightSp = 11.6f,
               minSp = 8.4f,
               maxSp = if (isTabletDeck) 11.4f else 10.6f,
@@ -8071,9 +8118,9 @@ private fun TwinStageTopHeaderBar(
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             Text(
-              text = helmTitleText,
+              text = pilotIdentityLabel,
               color = Color(0xFFF8FAFC),
-              fontSize = measuredHelmTitleSp,
+              fontSize = measuredCallsignSp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               textAlign = TextAlign.Center,
@@ -8081,12 +8128,12 @@ private fun TwinStageTopHeaderBar(
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              modifier = Modifier.testTag("hub_helm_systems_title_text"),
+              modifier = Modifier.testTag("hub_top_callsign_text"),
             )
             Text(
-              text = "AUDIO & CODEX",
-              color = Color(0xFF00F5D4),
-              fontSize = measuredHelmSubSp,
+              text = "PILOT DOSSIER",
+              color = Color(0xFF7DD3FC),
+              fontSize = measuredDossierSubSp,
               fontWeight = FontWeight.ExtraBold,
               fontFamily = FontFamily.Monospace,
               textAlign = TextAlign.Center,
@@ -8094,7 +8141,7 @@ private fun TwinStageTopHeaderBar(
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              modifier = Modifier.testTag("hub_helm_systems_subtitle_text"),
+              modifier = Modifier.testTag("hub_top_callsign_subtitle_text"),
             )
           }
         }
@@ -9036,6 +9083,8 @@ private fun rememberHubChromeDrawableResId(drawableName: String): Int {
   return remember(context, drawableName, lowGraphics) {
     if (lowGraphics) {
       0
+    } else if (drawableName == "bg_hub_cockpit_perimeter_frame_3d") {
+      com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
     } else {
       try {
         context.resources.getIdentifier(drawableName, "drawable", context.packageName)
@@ -9558,7 +9607,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               )
             }
           }
-          .testTag("hub_cockpit_perimeter_frame"),
+          .testTag("hub_cockpit_perimeter_frame_fallback"),
     )
   }
 }
@@ -9869,10 +9918,14 @@ private fun HubFiveButtonBottomDock(
             68.dp
           }
         )
-        .then(
-          if (useMinimalFallback) {
-            // Calm minimal fallback backing strictly gated to lowGraphics || hudBorderBitmap == null (zero legacy bottom panel image or outer glows)
-            Modifier.drawWithCache {
+        .testTag("hub_bottom_utility_dock"),
+  ) {
+    if (useMinimalFallback) {
+      // Calm minimal fallback backing strictly gated to lowGraphics || hudBorderBitmap == null (zero legacy bottom panel image or outer glows)
+      Box(
+        modifier =
+          Modifier.matchParentSize()
+            .drawWithCache {
               val w = size.width
               val h = size.height
               val topHairlinePx = 1.dp.toPx()
@@ -9887,12 +9940,9 @@ private fun HubFiveButtonBottomDock(
                 )
               }
             }
-          } else {
-            Modifier
-          }
-        )
-        .testTag("hub_bottom_utility_dock"),
-  ) {
+            .testTag("hub_bottom_dock_fallback_backing"),
+      )
+    }
     // Mathematically locks all 5 bay centers to the exact measured 1344x756 HUD Border midpoints:
     // (0.1172, 0.3086, 0.5000, 0.6914, 0.8828) matching PNG dark-glass centers (0.1168, 0.3080, 0.4996, 0.6908, 0.8821)
     val dockDividerWidthDp =

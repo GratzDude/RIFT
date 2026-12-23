@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 393
+const val CURRENT_RIFT_BUILD_VERSION = 394
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 394,
+      versionTag = "v1.0.394 // BUILD #394",
+      releaseDate = "Dec 22, 2026",
+      headline = "Pilot Dossier Top-Left Pocket, Helm Systems Under Hangar & Forced Integrated Overwatch Border",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Fixed Top-Left Pocket & Preserved Top-Right Pocket: Restored the pilot callsign and PILOT DOSSIER label flush inside the widened top-left HUD pocket (never showing the ship name) while leaving the top-right active Rift name and compact telemetry pocket untouched.",
+          "Seated HELM SYSTEMS Directly Underneath HANGAR: Positioned HELM SYSTEMS (AUDIO & CODEX) directly underneath HANGAR in the left-stage stack across both widescreen phones and 8.8-inch tablets with >= 48dp touch targets and single-line ellipsis safety.",
+          "Forced Integrated Overwatch Border & Purged Legacy Chrome: Resolved the unpacked bg_hub_cockpit_perimeter_frame_3d directly at compile time so the integrated right-side Overwatch ring renders full-bleed across Rift Hub and all non-Comms Hub sub-screens while completely suppressing the legacy procedural outer border, standalone top plate, separate bottom dock slabs, duplicate procedural Overwatch bezel, and legacy terminal frame borders (preserving Low Graphics fallback and full-width SUBSPACE COMMS).",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 393,
       versionTag = "v1.0.393 // BUILD #393",
       releaseDate = "Dec 22, 2026",
       headline = "Recovery Build Lockstep: Top-Corner HELM SYSTEMS & Rift Name Swap with Integrated Overwatch Frame",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OVERWATCH LOCKSTEP",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
