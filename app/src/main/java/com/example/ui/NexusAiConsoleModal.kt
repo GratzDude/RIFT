@@ -2689,14 +2689,16 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     val isHubMainFullBleed =
       params.activeNode == NexusCoreNode.ORBITAL_HUB &&
         uiState.sideBayMode == RiftHubSideBayMode.HUB_MAIN
+    val perimeterFrameState = rememberHubValidatedPerimeterFrameState()
     val showIntegratedPerimeterFrame =
-      HubOverwatchFramePolicy.shouldShowIntegratedPerimeterFrame(params.activeNode)
+      perimeterFrameState.shouldShowFrame(params.activeNode)
 
     if (showIntegratedPerimeterFrame) {
-      // FULL-BLEED INTEGRATED OVERWATCH PERIMETER FRAME: Rendered edge-to-edge across Rift Hub and all Hub sub-screens
-      // except SUBSPACE COMMS (which suppresses the Overwatch ring for full-width reading and chat space).
+      // FULL-BLEED INTEGRATED OVERWATCH PERIMETER FRAME: Single root-validated state rendered edge-to-edge across Rift Hub
+      // and all non-Comms Hub sub-screens (SUBSPACE COMMS suppresses the Overwatch ring for full-width reading and chat space).
       // Cleanly falls back to machined-armor cockpit housing in Low Graphics or if drawable is missing/opaque.
       HubFullPerimeterCockpitFrameOverlay(
+        perimeterFrameState = perimeterFrameState,
         modifier =
           Modifier.fillMaxSize()
             .graphicsLayer {
@@ -2712,7 +2714,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
           .zIndex(1f)
           .then(
             if (isHubMainFullBleed) {
-              // Keep HUB_MAIN aligned 1:1 with the full-bleed 2688x1512 HUD Border bay midpoints (no asymmetric cutout drift on 5 bottom bays or centered RIFT HUB)
+              // Keep HUB_MAIN aligned 1:1 with the full-bleed 1344x756 HUD Border bay midpoints (no asymmetric cutout drift on 5 bottom bays or centered RIFT HUB)
               Modifier
             } else {
               Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
@@ -2732,6 +2734,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             activeOverwatchInstance = activeOverwatchInstance,
             onSelectOverwatchKey = handleSelectOverwatchKey,
             hubStageAlpha = hubStageAlpha,
+            perimeterFrameState = perimeterFrameState,
           )
         }
         else -> {
@@ -2745,6 +2748,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
             terminalScale = terminalScale,
             terminalAlpha = terminalAlpha,
             terminalSlideFraction = terminalSlideFraction,
+            perimeterFrameState = perimeterFrameState,
           )
         }
       }
@@ -2835,6 +2839,7 @@ private fun NexusOrbitalHubStageHost(
   activeOverwatchInstance: OverwatchRiftInstance,
   onSelectOverwatchKey: (String) -> Unit,
   hubStageAlpha: Float,
+  perimeterFrameState: HubValidatedPerimeterFrameState,
 ) {
   Box(
     modifier =
@@ -3178,6 +3183,7 @@ private fun NexusOrbitalHubStageHost(
       onSwitchAccount = { uiState.showSwitchAccountConfirmModal = true },
       showStartupWelcomePrompt = params.showStartupWelcomePrompt,
       onDismissStartupWelcomePrompt = params.onDismissStartupWelcomePrompt,
+      perimeterFrameState = perimeterFrameState,
     )
   }
 }
@@ -3193,6 +3199,7 @@ private fun NexusGlassTerminalDeckHost(
   terminalScale: Float,
   terminalAlpha: Float,
   terminalSlideFraction: Float,
+  perimeterFrameState: HubValidatedPerimeterFrameState,
 ) {
   NexusGlassTerminalDeckPanel(
     terminalScale = terminalScale,
@@ -3200,6 +3207,7 @@ private fun NexusGlassTerminalDeckHost(
     terminalSlideFraction = terminalSlideFraction,
     isCalibrationPeekActive = params.isCalibrationPeekActive,
     activeNode = params.activeNode,
+    perimeterFrameState = perimeterFrameState,
     syndicateSubDeck = params.syndicateSubDeck,
     onSelectSyndicateSubDeck = params.onSelectSyndicateSubDeck,
     archiveSubDeck = params.archiveSubDeck,
@@ -3372,6 +3380,7 @@ private fun NexusGlassTerminalDeckPanel(
   terminalSlideFraction: Float,
   isCalibrationPeekActive: Boolean,
   activeNode: NexusCoreNode,
+  perimeterFrameState: HubValidatedPerimeterFrameState,
   syndicateSubDeck: SyndicateCitadelSubDeck,
   onSelectSyndicateSubDeck: (SyndicateCitadelSubDeck) -> Unit,
   archiveSubDeck: ArchiveCodexSubDeck,
@@ -3449,20 +3458,8 @@ private fun NexusGlassTerminalDeckPanel(
   renderModuleForNode: (@Composable (NexusCoreNode) -> Unit)?,
   embeddedModuleContent: (@Composable () -> Unit)?,
 ) {
-  val terminalLowGraphics = RiftSpriteBaker.lowGraphicsMode
-  val terminalPerimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val terminalValidatedPerimeterPainter =
-    rememberValidatedHubPerimeterFramePainter(terminalPerimeterResId, terminalLowGraphics)
   val hasActiveIntegratedTerminalFrame =
-    HubOverwatchFramePolicy.shouldSuppressLegacyOverwatchBezel(
-      activeNode = activeNode,
-      lowGraphics = terminalLowGraphics,
-      hasValidatedPerimeterPainter =
-        !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(
-          terminalLowGraphics,
-          terminalValidatedPerimeterPainter,
-        ),
-    )
+    perimeterFrameState.isIntegratedFrameActive(activeNode)
   val terminalChassisShape =
     CutCornerShape(topStart = 14.dp, topEnd = 8.dp, bottomEnd = 14.dp, bottomStart = 8.dp)
   Surface(
@@ -3875,6 +3872,7 @@ private fun OrbitalHubSpatialStage(
   onSwitchAccount: () -> Unit = {},
   showStartupWelcomePrompt: Boolean = false,
   onDismissStartupWelcomePrompt: () -> Unit = {},
+  perimeterFrameState: HubValidatedPerimeterFrameState,
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
@@ -4044,8 +4042,10 @@ private fun OrbitalHubSpatialStage(
   val cleanHubSynTag = syndicateTag.trim().uppercase(Locale.US)
   val hasRealHubSyndicate =
     cleanHubSynTag.isNotEmpty() && cleanHubSynTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS
-  val pilotIdentityLabel =
-    if (hasRealHubSyndicate) "[$cleanHubSynTag] $callsign" else callsign
+  val persistedHubCallsign =
+    remember(currentUserId, callsign) {
+      localPrefs.getCallsign(currentUserId.ifBlank { null })
+    }
   val cleanSyndicateDisplayTitle =
     if (!hasRealHubSyndicate) {
       "UNAFFILIATED"
@@ -4100,6 +4100,15 @@ private fun OrbitalHubSpatialStage(
       } else {
         indicatedShipSpec.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
       }
+    }
+  val pilotIdentityLabel =
+    remember(callsign, cleanHubSynTag, hangarPrimaryStat, persistedHubCallsign) {
+      resolveHubPilotIdentityLabel(
+        rawCallsign = callsign,
+        rawSyndicateTag = cleanHubSynTag,
+        activeShipTitle = hangarPrimaryStat,
+        persistedFallbackCallsign = persistedHubCallsign,
+      )
     }
   val hangarBadgeText =
     when {
@@ -4688,19 +4697,8 @@ private fun OrbitalHubSpatialStage(
 
     val centerFocused = focusedOrbitalIndex == 0 || hubTutorialStep in listOf(1, 2, 4)
     val tutorialPulseAlpha = 0.55f + 0.45f * (0.5f + 0.5f * kotlin.math.sin(fluxOrbitRad * 2f))
-    val stageLowGraphics = RiftSpriteBaker.lowGraphicsMode
-    val stagePerimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-    val stageValidatedPerimeterPainter = rememberValidatedHubPerimeterFramePainter(stagePerimeterResId, stageLowGraphics)
     val hasActiveIntegratedOverwatchFrame =
-      HubOverwatchFramePolicy.shouldSuppressLegacyOverwatchBezel(
-        activeNode = NexusCoreNode.ORBITAL_HUB,
-        lowGraphics = stageLowGraphics,
-        hasValidatedPerimeterPainter =
-          !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(
-            stageLowGraphics,
-            stageValidatedPerimeterPainter,
-          ),
-      )
+      perimeterFrameState.isIntegratedFrameActive(NexusCoreNode.ORBITAL_HUB)
 
     val renderOverwatchAperture: @Composable (Modifier) -> Unit = { apertureModifier ->
       RoundRipplingOverwatchAperture(
@@ -4938,6 +4936,7 @@ private fun OrbitalHubSpatialStage(
               isInMatch = isInMatch,
               isTabletDeck = isTabletDeck,
               stageHeightDp = safeH,
+              hasActiveHudBorder = hasActiveIntegratedOverwatchFrame,
               onClickCallsign = onClickCallsign,
               onClickShards = onClickShards,
               onClickRiftHubHome = {
@@ -5582,6 +5581,7 @@ private fun OrbitalHubSpatialStage(
           // 3. EDGE-TO-EDGE UNIFIED 5-BUTTON BOTTOM HUB DOCK (top-edge concave scoops between bays, wider bay capacity, >= 48dp each)
           HubFiveButtonBottomDock(
             isTabletDeck = isTabletDeck,
+            useMinimalFallback = !hasActiveIntegratedOverwatchFrame,
             resonanceSubtitle =
               if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
               else formattedLiveResonance,
@@ -7832,6 +7832,7 @@ private fun TwinStageTopHeaderBar(
   isInMatch: Boolean,
   isTabletDeck: Boolean,
   stageHeightDp: Dp = if (isTabletDeck) 600.dp else 540.dp,
+  hasActiveHudBorder: Boolean,
   onClickCallsign: () -> Unit,
   onClickShards: () -> Unit,
   onClickRiftHubHome: () -> Unit,
@@ -7842,11 +7843,6 @@ private fun TwinStageTopHeaderBar(
   onReturnToActiveMatch: () -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
-  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
-  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val validatedPerimeterPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
-  val hasActiveHudBorder =
-    !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPerimeterPainter)
   val density = LocalDensity.current
   val safeFontScale = density.fontScale.coerceAtLeast(1.0f)
   val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
@@ -9139,6 +9135,8 @@ internal object HubPerimeterFrameValidationCache {
   private var cachedDecodedHeight: Int = 0
   private var cachedSampleSize: Int = 1
   private var cachedCenterAlpha: Int = -1
+  private var cachedLeftMidAlpha: Int = -1
+  private var cachedRightMidAlpha: Int = -1
   private var cachedRawBitmapNonNull: Boolean = false
   @Volatile var lastResolutionStatus: String = "UNINITIALIZED"
     private set
@@ -9153,6 +9151,10 @@ internal object HubPerimeterFrameValidationCache {
   @Volatile var lastSampleSize: Int = 1
     private set
   @Volatile var lastCenterAlpha: Int = -1
+    private set
+  @Volatile var lastLeftMidAlpha: Int = -1
+    private set
+  @Volatile var lastRightMidAlpha: Int = -1
     private set
   @Volatile var lastDecodedRawBitmapNonNull: Boolean = false
     private set
@@ -9265,6 +9267,7 @@ internal object HubPerimeterFrameValidationCache {
       leftMidAlpha < 96 &&
       rightMidAlpha < 96
 
+  @Synchronized
   fun getOrResolve(
     context: android.content.Context,
     resId: Int,
@@ -9278,6 +9281,8 @@ internal object HubPerimeterFrameValidationCache {
       lastDecodedHeight = 0
       lastSampleSize = 1
       lastCenterAlpha = -1
+      lastLeftMidAlpha = -1
+      lastRightMidAlpha = -1
       lastDecodedRawBitmapNonNull = false
       lastIsActiveForHud = false
       return null
@@ -9290,6 +9295,8 @@ internal object HubPerimeterFrameValidationCache {
       lastDecodedHeight = cachedDecodedHeight
       lastSampleSize = cachedSampleSize
       lastCenterAlpha = cachedCenterAlpha
+      lastLeftMidAlpha = cachedLeftMidAlpha
+      lastRightMidAlpha = cachedRightMidAlpha
       lastDecodedRawBitmapNonNull = cachedRawBitmapNonNull
       lastIsActiveForHud = cachedPainter != null
       return cachedPainter
@@ -9301,12 +9308,20 @@ internal object HubPerimeterFrameValidationCache {
     var diagDecH = 0
     var diagSample = 1
     var diagCenterAlpha = -1
+    var diagLeftMidAlpha = -1
+    var diagRightMidAlpha = -1
     var diagRawBitmapNonNull = false
+    var shouldCacheResult = false
     val resolved =
       runCatching {
         val webpHeader = readWebpHeader(context, resId)
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+          context.resources.openRawResource(resId).use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+          }
+        }
         val decodedBoundsW = boundsOpts.outWidth
         val decodedBoundsH = boundsOpts.outHeight
         // Robolectric JVM ShadowBitmapFactory synthesizes 100x100 for WebP drawables; use true WebP header dimensions when synthetic
@@ -9323,29 +9338,60 @@ internal object HubPerimeterFrameValidationCache {
           resolvedStatus = "FALLBACK_INVALID_BOUNDS(${outW}x${outH})"
           return@runCatching null
         }
-        // Native full-resolution decode up to 2800px (decodes 2688x1512 HUD Border at inSampleSize=1 cleanly)
+        // Native full-resolution decode up to 2800px (decodes 1344x756 / 2688x1512 HUD Border at inSampleSize=1 cleanly)
         val sample = computeSafePerimeterSampleSize(outW, outH, maxDimPx = 2800)
         diagSample = sample
         val decodeOpts =
           BitmapFactory.Options().apply {
             inScaled = false
             inSampleSize = sample
+            inMutable = false
             inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
           }
-        val bmp = BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
-        if (bmp == null) {
+        val rawBmp =
+          BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+            ?: context.resources.openRawResource(resId).use { stream ->
+              BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+        if (rawBmp == null) {
           resolvedStatus = "FALLBACK_DECODE_NULL(raw=${outW}x${outH},sample=$sample)"
           return@runCatching null
         }
         diagRawBitmapNonNull = true
-        val centerAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2))
-        val leftMidAlpha = android.graphics.Color.alpha(bmp.getPixel(bmp.width / 4, bmp.height / 2))
-        val rightMidAlpha = android.graphics.Color.alpha(bmp.getPixel((bmp.width * 3) / 4, bmp.height / 2))
-        val evalWidth = if (isSyntheticWebpStub) outW / sample else bmp.width
-        val evalHeight = if (isSyntheticWebpStub) outH / sample else bmp.height
+        val sampleableBmp =
+          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            rawBmp.config == android.graphics.Bitmap.Config.HARDWARE
+          ) {
+            rawBmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: rawBmp
+          } else {
+            rawBmp
+          }
+        val safeW = sampleableBmp.width.coerceAtLeast(1)
+        val safeH = sampleableBmp.height.coerceAtLeast(1)
+        val centerX = (safeW / 2).coerceIn(0, safeW - 1)
+        val centerY = (safeH / 2).coerceIn(0, safeH - 1)
+        val leftX = (safeW / 4).coerceIn(0, safeW - 1)
+        val overwatchCenterX =
+          (safeW * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_X_FRAC)
+            .toInt()
+            .coerceIn(0, safeW - 1)
+        val overwatchCenterY =
+          (safeH * HubPerimeterBayAnchors.INTEGRATED_OVERWATCH_CENTER_Y_FRAC)
+            .toInt()
+            .coerceIn(0, safeH - 1)
+        val centerAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(centerX, centerY))
+        val leftMidAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(leftX, centerY))
+        val rightMidAlpha = android.graphics.Color.alpha(sampleableBmp.getPixel(overwatchCenterX, overwatchCenterY))
+        if (sampleableBmp !== rawBmp) {
+          sampleableBmp.recycle()
+        }
+        val evalWidth = if (isSyntheticWebpStub) outW / sample else rawBmp.width
+        val evalHeight = if (isSyntheticWebpStub) outH / sample else rawBmp.height
         diagDecW = evalWidth
         diagDecH = evalHeight
         diagCenterAlpha = centerAlpha
+        diagLeftMidAlpha = leftMidAlpha
+        diagRightMidAlpha = rightMidAlpha
         val headerAllowsTransparency = webpHeader?.hasAlpha ?: true
         val isValid =
           headerAllowsTransparency &&
@@ -9356,17 +9402,19 @@ internal object HubPerimeterFrameValidationCache {
               leftMidAlpha = leftMidAlpha,
               rightMidAlpha = rightMidAlpha,
             )
+        shouldCacheResult = true
         if (!isValid) {
           resolvedStatus =
-            "FALLBACK_OPAQUE_CENTER(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,hasAlpha=$headerAllowsTransparency)"
-          bmp.recycle()
+            "FALLBACK_OPAQUE_CENTER(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,leftAlpha=$leftMidAlpha,rightAlpha=$rightMidAlpha,hasAlpha=$headerAllowsTransparency)"
+          rawBmp.recycle()
           null
         } else {
           resolvedStatus =
-            "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha)"
-          BitmapPainter(image = bmp.asImageBitmap(), filterQuality = FilterQuality.High)
+            "DECODED_VALID_PERIMETER_FRAME(raw=${outW}x${outH},decoded=${evalWidth}x${evalHeight},sample=$sample,centerAlpha=$centerAlpha,leftAlpha=$leftMidAlpha,rightAlpha=$rightMidAlpha)"
+          BitmapPainter(image = rawBmp.asImageBitmap(), filterQuality = FilterQuality.High)
         }
       }.getOrElse { err ->
+        shouldCacheResult = false
         resolvedStatus = "FALLBACK_EXCEPTION(${err.javaClass.simpleName})"
         null
       }
@@ -9377,6 +9425,8 @@ internal object HubPerimeterFrameValidationCache {
     lastDecodedHeight = diagDecH
     lastSampleSize = diagSample
     lastCenterAlpha = diagCenterAlpha
+    lastLeftMidAlpha = diagLeftMidAlpha
+    lastRightMidAlpha = diagRightMidAlpha
     lastDecodedRawBitmapNonNull = diagRawBitmapNonNull
     lastIsActiveForHud = resolved != null
     runCatching {
@@ -9386,45 +9436,123 @@ internal object HubPerimeterFrameValidationCache {
         android.util.Log.w("RiftHubPerimeter", "bg_hub_cockpit_perimeter_frame_3d -> $resolvedStatus")
       }
     }
-    cachedResId = resId
-    cachedPainter = resolved
-    cachedStatus = resolvedStatus
-    cachedRawWidth = diagRawW
-    cachedRawHeight = diagRawH
-    cachedDecodedWidth = diagDecW
-    cachedDecodedHeight = diagDecH
-    cachedSampleSize = diagSample
-    cachedCenterAlpha = diagCenterAlpha
-    cachedRawBitmapNonNull = diagRawBitmapNonNull
+    // Never permanently poison the cache on transient decode nulls or exceptions; only cache definitive decoded results
+    if (shouldCacheResult) {
+      cachedResId = resId
+      cachedPainter = resolved
+      cachedStatus = resolvedStatus
+      cachedRawWidth = diagRawW
+      cachedRawHeight = diagRawH
+      cachedDecodedWidth = diagDecW
+      cachedDecodedHeight = diagDecH
+      cachedSampleSize = diagSample
+      cachedCenterAlpha = diagCenterAlpha
+      cachedLeftMidAlpha = diagLeftMidAlpha
+      cachedRightMidAlpha = diagRightMidAlpha
+      cachedRawBitmapNonNull = diagRawBitmapNonNull
+    }
     return resolved
   }
 }
 
+internal data class HubValidatedPerimeterFrameState(
+  val lowGraphics: Boolean,
+  val resId: Int,
+  val painter: Painter?,
+  val resolutionStatus: String,
+) {
+  val hasValidatedPainter: Boolean
+    get() = !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, painter)
+
+  val useProceduralFallback: Boolean
+    get() = !hasValidatedPainter
+
+  fun shouldShowFrame(activeNode: NexusCoreNode): Boolean =
+    HubOverwatchFramePolicy.shouldShowIntegratedPerimeterFrame(activeNode)
+
+  fun isIntegratedFrameActive(activeNode: NexusCoreNode): Boolean =
+    HubOverwatchFramePolicy.shouldSuppressLegacyOverwatchBezel(
+      activeNode = activeNode,
+      lowGraphics = lowGraphics,
+      hasValidatedPerimeterPainter = hasValidatedPainter,
+    )
+}
+
+private val CANONICAL_HUB_SHIP_NAMES_FOR_CALLSIGN_GUARD: Set<String> =
+  setOf(
+    "PULSAR",
+    "QUASAR",
+    "ORION",
+    "UMBRA",
+    "SOLARIS",
+    "MANTA",
+    "ECLIPSE",
+    "RIFT FRAME",
+  )
+
 /**
- * Decodes and validates the full-perimeter Rift Hub cockpit overlay drawable (`bg_hub_cockpit_perimeter_frame_3d`).
- * Enforces landscape orientation and a genuinely transparent center viewport so an opaque or portrait image can
- * never cover the live arena backdrop, falling back cleanly to the minimal perimeter housing strictly when
- * `lowGraphics || hudBorderBitmap == null`.
+ * Resolves the top-left Pilot Dossier identity label so it always displays the pilot's real callsign
+ * (prefixed with a real player Syndicate tag when affiliated) and never defaults to blank or a ship name.
+ */
+internal fun resolveHubPilotIdentityLabel(
+  rawCallsign: String,
+  rawSyndicateTag: String,
+  activeShipTitle: String = "",
+  persistedFallbackCallsign: String = "COMMANDER",
+): String {
+  val activeShipUpper = activeShipTitle.trim().uppercase(Locale.US)
+  fun isValidPilotCallsign(candidate: String): Boolean {
+    val clean = candidate.trim()
+    if (clean.isEmpty()) return false
+    val upper = clean.uppercase(Locale.US)
+    if (upper in CANONICAL_HUB_SHIP_NAMES_FOR_CALLSIGN_GUARD) return false
+    if (activeShipUpper.isNotEmpty() && upper == activeShipUpper) return false
+    return true
+  }
+  val resolvedCallsign =
+    when {
+      isValidPilotCallsign(rawCallsign) -> rawCallsign.trim()
+      isValidPilotCallsign(persistedFallbackCallsign) -> persistedFallbackCallsign.trim()
+      else -> "COMMANDER"
+    }
+  val cleanSynTag = rawSyndicateTag.trim().uppercase(Locale.US)
+  val hasRealSyndicate =
+    cleanSynTag.isNotEmpty() && cleanSynTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS
+  return if (hasRealSyndicate) "[$cleanSynTag] $resolvedCallsign" else resolvedCallsign
+}
+
+/**
+ * Single Hub-root resolver for the full-perimeter cockpit overlay (`bg_hub_cockpit_perimeter_frame_3d`).
+ * Observes `RiftVisualForgeState.visualRevision` alongside `RiftSpriteBaker.lowGraphicsMode` so graphics-tier
+ * changes synchronously update one shared [HubValidatedPerimeterFrameState] across the entire Rift Hub and
+ * terminal deck tree with zero duplicate lookups or conflicting fallback states.
  */
 @Composable
-private fun rememberValidatedHubPerimeterFramePainter(
-  resId: Int,
-  lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
-): Painter? {
+private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFrameState {
   val context = LocalContext.current
-  return remember(context, resId, lowGraphics) {
-    HubPerimeterFrameValidationCache.getOrResolve(context, resId, lowGraphics)
+  val visualRev = RiftVisualForgeState.visualRevision
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
+  val perimeterResId =
+    if (lowGraphics) 0 else com.example.R.drawable.bg_hub_cockpit_perimeter_frame_3d
+  return remember(context, perimeterResId, lowGraphics, visualRev) {
+    val validatedPainter =
+      HubPerimeterFrameValidationCache.getOrResolve(context, perimeterResId, lowGraphics)
+    HubValidatedPerimeterFrameState(
+      lowGraphics = lowGraphics,
+      resId = perimeterResId,
+      painter = validatedPainter,
+      resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
+    )
   }
 }
 
 @Composable
 private fun HubFullPerimeterCockpitFrameOverlay(
+  perimeterFrameState: HubValidatedPerimeterFrameState,
   modifier: Modifier = Modifier,
 ) {
-  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
-  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
-  val useMinimalFallback = HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPainter)
+  val validatedPainter = perimeterFrameState.painter
+  val useMinimalFallback = perimeterFrameState.useProceduralFallback
 
   if (!useMinimalFallback && validatedPainter != null) {
     Image(
@@ -9885,6 +10013,7 @@ private fun HubBottomDockButton(
 @Suppress("UNUSED_PARAMETER")
 private fun HubFiveButtonBottomDock(
   isTabletDeck: Boolean,
+  useMinimalFallback: Boolean,
   resonanceSubtitle: String,
   accountCombatRatioText: String,
   resonanceHighlighted: Boolean,
@@ -9903,10 +10032,6 @@ private fun HubFiveButtonBottomDock(
   onOpenComms: () -> Unit,
   onOpenPracticeGuide: () -> Unit,
 ) {
-  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
-  val perimeterResId = rememberHubChromeDrawableResId("bg_hub_cockpit_perimeter_frame_3d")
-  val validatedPainter = rememberValidatedHubPerimeterFramePainter(perimeterResId, lowGraphics)
-  val useMinimalFallback = HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, validatedPainter)
 
   BoxWithConstraints(
     modifier =

@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 394
+const val CURRENT_RIFT_BUILD_VERSION = 395
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 395,
+      versionTag = "v1.0.395 // BUILD #395",
+      releaseDate = "Dec 22, 2026",
+      headline = "Single Root Perimeter Frame State, Hardened Alpha Validation Gate & Pilot Callsign Binding",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Hardened Perimeter Frame Validation Gate: Synchronized HubPerimeterFrameValidationCache, eliminated permanent null-cache poisoning on transient decode exceptions, added software ARGB_8888 hardware-bitmap guarding plus openRawResource stream fallback, and sampled the exact 1344x756 center, left viewport, and integrated Overwatch aperture center (alpha = 0).",
+          "Single Shared Root Perimeter Frame State: Resolved bg_hub_cockpit_perimeter_frame_3d once at the Rift Hub root (observing graphics-tier updates) and passed one HubValidatedPerimeterFrameState down into the perimeter overlay, Orbital Hub stage, top bar, 5-bay bottom dock, and terminal deck so legacy procedural outer borders, standalone top plates, separate bottom dock slabs, and duplicate Overwatch ring bezels stay suppressed everywhere except Low Graphics fallback and full-width SUBSPACE COMMS.",
+          "Pilot Callsign Top-Left Pocket Binding Guard: Added resolveHubPilotIdentityLabel so the top-left Pilot Dossier pocket always displays the pilot's real callsign (and Syndicate tag when active), never defaulting to blank or any ship name such as PULSAR, while keeping the top-right active Rift pocket untouched and HELM SYSTEMS directly underneath HANGAR.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 394,
       versionTag = "v1.0.394 // BUILD #394",
       releaseDate = "Dec 22, 2026",
       headline = "Pilot Dossier Top-Left Pocket, Helm Systems Under Hangar & Forced Integrated Overwatch Border",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "INTEGRATED FRAME LOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

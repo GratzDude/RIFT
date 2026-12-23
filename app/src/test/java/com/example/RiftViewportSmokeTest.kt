@@ -36,9 +36,11 @@ import com.example.ui.HubPerimeterFrameValidationCache
 import com.example.ui.HubResponsiveStageLayout
 import com.example.ui.HubStageShipTiltRig
 import com.example.ui.HubStageShipTiltState
+import com.example.ui.HubValidatedPerimeterFrameState
 import com.example.ui.computeAutoFitMonospaceSp
 import com.example.ui.formatHubKillsDeaths
 import com.example.ui.resolveHubChargedShipHeadingRad
+import com.example.ui.resolveHubPilotIdentityLabel
 import com.example.ui.NexusAiConsoleModal
 import com.example.ui.NexusChatMessage
 import com.example.ui.NexusCoreNode
@@ -648,8 +650,28 @@ class RiftViewportSmokeTest {
         .config[SemanticsProperties.Text]
         .joinToString("") { it.text }
     assertTrue(
-      "Top-left pocket must show pilot callsign (not the ship name '$chargedShipTitleText', was '$topCallsignLabelText')",
-      topCallsignLabelText.isNotBlank() && !topCallsignLabelText.equals(chargedShipTitleText, ignoreCase = true),
+      "Top-left pocket must show pilot callsign 'TESTPILOT' (never defaulting to ship name '$chargedShipTitleText', was '$topCallsignLabelText')",
+      topCallsignLabelText == "TESTPILOT" && !topCallsignLabelText.equals(chargedShipTitleText, ignoreCase = true),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must return real player syndicate + callsign",
+      "[VEX] TESTPILOT",
+      resolveHubPilotIdentityLabel("TESTPILOT", "VEX", activeShipTitle = "PULSAR", persistedFallbackCallsign = "COMMANDER"),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must omit non-player syndicate tags like NOVA/GUEST",
+      "ACE_ZERO",
+      resolveHubPilotIdentityLabel("ACE_ZERO", "NOVA", activeShipTitle = "PULSAR", persistedFallbackCallsign = "COMMANDER"),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must never default to a ship name like PULSAR and must fall back to persisted pilot callsign",
+      "VANGUARD",
+      resolveHubPilotIdentityLabel("PULSAR", "", activeShipTitle = "PULSAR", persistedFallbackCallsign = "VANGUARD"),
+    )
+    assertEquals(
+      "resolveHubPilotIdentityLabel must fall back to COMMANDER when both raw and persisted callsigns are blank or ship names",
+      "COMMANDER",
+      resolveHubPilotIdentityLabel("  ", "NONE", activeShipTitle = "PULSAR", persistedFallbackCallsign = "PULSAR"),
     )
     val helmTitleNode =
       composeTestRule.onAllNodesWithTag("hub_helm_systems_title_text", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -975,19 +997,54 @@ class RiftViewportSmokeTest {
       "RIFT_HUD_BORDER_DIAGNOSTIC: resId=$perimeterResId raw=${HubPerimeterFrameValidationCache.lastRawWidth}x${HubPerimeterFrameValidationCache.lastRawHeight} " +
         "decoded=${HubPerimeterFrameValidationCache.lastDecodedWidth}x${HubPerimeterFrameValidationCache.lastDecodedHeight} " +
         "sample=${HubPerimeterFrameValidationCache.lastSampleSize} centerAlpha=${HubPerimeterFrameValidationCache.lastCenterAlpha} " +
+        "leftAlpha=${HubPerimeterFrameValidationCache.lastLeftMidAlpha} rightAlpha=${HubPerimeterFrameValidationCache.lastRightMidAlpha} " +
         "rawBitmapNonNull=${HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull} activeForHud=${HubPerimeterFrameValidationCache.lastIsActiveForHud} status=$perimeterStatus"
     )
     assertTrue(
-      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active landscape transparent-center HUD Border painter (status='$perimeterStatus')",
+      "bg_hub_cockpit_perimeter_frame_3d must resolve to a non-null active 1344x756 transparent-center HUD Border painter (status='$perimeterStatus')",
       resolvedPerimeterPainter != null &&
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
         HubPerimeterFrameValidationCache.lastIsActiveForHud &&
-        HubPerimeterFrameValidationCache.lastRawWidth >= 1280 &&
-        HubPerimeterFrameValidationCache.lastRawHeight >= 720 &&
-        HubPerimeterFrameValidationCache.lastRawWidth > HubPerimeterFrameValidationCache.lastRawHeight &&
+        HubPerimeterFrameValidationCache.lastRawWidth == 1344 &&
+        HubPerimeterFrameValidationCache.lastRawHeight == 756 &&
+        HubPerimeterFrameValidationCache.lastDecodedWidth == 1344 &&
+        HubPerimeterFrameValidationCache.lastDecodedHeight == 756 &&
         HubPerimeterFrameValidationCache.lastSampleSize == 1 &&
-        HubPerimeterFrameValidationCache.lastCenterAlpha == 0,
+        HubPerimeterFrameValidationCache.lastCenterAlpha == 0 &&
+        HubPerimeterFrameValidationCache.lastLeftMidAlpha == 0 &&
+        HubPerimeterFrameValidationCache.lastRightMidAlpha == 0,
+    )
+    val sharedActiveFrameState =
+      HubValidatedPerimeterFrameState(
+        lowGraphics = false,
+        resId = perimeterResId,
+        painter = resolvedPerimeterPainter,
+        resolutionStatus = perimeterStatus,
+      )
+    assertTrue(
+      "Single shared root HubValidatedPerimeterFrameState must stay active across ORBITAL_HUB and non-Comms terminal nodes while hiding on SUBSPACE_COMMS",
+      sharedActiveFrameState.hasValidatedPainter &&
+        !sharedActiveFrameState.useProceduralFallback &&
+        sharedActiveFrameState.shouldShowFrame(NexusCoreNode.ORBITAL_HUB) &&
+        sharedActiveFrameState.isIntegratedFrameActive(NexusCoreNode.ORBITAL_HUB) &&
+        sharedActiveFrameState.isIntegratedFrameActive(NexusCoreNode.ARCHIVE_CODEX) &&
+        !sharedActiveFrameState.shouldShowFrame(NexusCoreNode.SUBSPACE_COMMS) &&
+        !sharedActiveFrameState.isIntegratedFrameActive(NexusCoreNode.SUBSPACE_COMMS),
+    )
+    val sharedLowGfxFrameState =
+      HubValidatedPerimeterFrameState(
+        lowGraphics = true,
+        resId = 0,
+        painter = null,
+        resolutionStatus = "FALLBACK_LOW_GRAPHICS_OR_MISSING_RES",
+      )
+    assertTrue(
+      "Low Graphics shared HubValidatedPerimeterFrameState must engage procedural fallback consistently across Hub and terminal deck",
+      !sharedLowGfxFrameState.hasValidatedPainter &&
+        sharedLowGfxFrameState.useProceduralFallback &&
+        !sharedLowGfxFrameState.isIntegratedFrameActive(NexusCoreNode.ORBITAL_HUB) &&
+        !sharedLowGfxFrameState.isIntegratedFrameActive(NexusCoreNode.ARCHIVE_CODEX),
     )
     // Verify Low Graphics / missing resource fallback returns null and restoring resId recovers cached resolution status
     assertTrue(
@@ -2066,8 +2123,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 394 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 394,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 395 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 395,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
