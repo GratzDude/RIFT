@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +45,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 416
+const val CURRENT_RIFT_BUILD_VERSION = 417
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +64,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 417,
+      versionTag = "v1.0.417 // BUILD #417",
+      releaseDate = "Dec 24, 2026",
+      headline = "Locked Primary Button Positions & Unified Hub-Matched Screen Layouts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Unified Hub-Matched Rail, Stage & Dock Framing (Excluding Subspace Comms): Wrapped all non-Comms Hub sub-screens (Hangar, Rift Frame, Resonance, Squadron, Syndicates, Active Rifts / The Conduit, Helm Systems, Pilot Dossier, Shard Store, Live Sector) and Changelog inside consistent Hub-matched top-rail summary headers, recessed dark-slate cockpit stages, and unified dock containers driven by the active ship/skin trim while leaving Subspace Comms untouched.",
+          "Locked Primary Button Anchors & 100% Data Preservation: Kept every screen's primary navigation, Charge, Launch, Compare, Back, Acknowledge, and Settings action buttons locked in their exact anchors while preserving all telemetry, lists, tabs, daily directives, and build history with neutral high-contrast text and single-line ellipsized labels.",
+          "Full >= 48dp Touch-Target & Settings Parity: Enforced >= 48dp touch targets across Changelog filter tabs, unified top-rail action buttons, and Pilot/Conduit rows while keeping persisted Target Assist toggles (Helm + in-Rift), persisted Dynamic HUD Accents neutral-revert toggle, Practice / Guide inside Helm Systems, top-left Helm Systems trigger, tap-ship Hangar, 5-bay dock order, and instant pause/stop audio silence intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 416,
       versionTag = "v1.0.416 // BUILD #416",
       releaseDate = "Dec 24, 2026",
       headline = "Clean Upper Space Backdrop & Left-Stage Charged Ship Clearance",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STAGE CLEARANCE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -5201,20 +5217,27 @@ fun RiftChangelogModal(
       modifier =
         Modifier.fillMaxSize()
           .border(
-            1.5.dp,
-            Brush.linearGradient(listOf(Color(0xFF00F5D4), Color(0xFFA855F7), Color(0xFF38BDF8))),
-            RoundedCornerShape(16.dp),
+            1.2.dp,
+            Brush.horizontalGradient(listOf(Color(0x9938BDF8), Color(0x66475569), Color(0x9900F5D4))),
+            RoundedCornerShape(12.dp),
           ),
       color = Color(0xF2060D1A),
-      shape = RoundedCornerShape(16.dp),
-      tonalElevation = 10.dp,
+      shape = RoundedCornerShape(12.dp),
+      tonalElevation = 8.dp,
     ) {
       Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        // Unified Hub-matched top rail with locked Acknowledge & Continue anchor on the right
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(9.dp))
+              .background(Brush.verticalGradient(listOf(Color(0xF00B172B), Color(0xEC060E1C))))
+              .border(1.dp, Color(0x6638BDF8), RoundedCornerShape(9.dp))
+              .padding(horizontal = 10.dp, vertical = 6.dp)
+              .testTag("changelog_top_rail"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -5227,10 +5250,13 @@ fun RiftChangelogModal(
             Column {
               Text(
                 text = "RIFT // SECTOR TRANSMISSION & VERSION LOG",
-                color = Color(0xFF00F5D4),
-                fontSize = 15.sp,
+                color = Color(0xFFF8FAFC),
+                fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
               Text(
                 text =
@@ -5239,10 +5265,13 @@ fun RiftChangelogModal(
                   } else {
                     "CURRENT VERSION: v1.0.$CURRENT_RIFT_BUILD_VERSION (BUILD #$CURRENT_RIFT_BUILD_VERSION) • Threshold Dynamics Studio, LLC"
                   },
-                color = Color(0xFFFFD700),
-                fontSize = 10.8.sp,
+                color = Color(0xFF00F5D4),
+                fontSize = 10.4.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -5254,25 +5283,30 @@ fun RiftChangelogModal(
                 containerColor = Color(0xFF00F5D4),
                 contentColor = Color(0xFF030B14),
               ),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("changelog_btn_continue"),
+            modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp).testTag("changelog_btn_continue"),
           ) {
             Text(
               text = "[ACKNOWLEDGE & CONTINUE]",
               fontSize = 12.sp,
               fontWeight = FontWeight.ExtraBold,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
 
+        // Unified recessed filter & summary dock (locked tabs, >= 48dp touch targets)
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .background(Color(0xFF0B1629), RoundedCornerShape(10.dp))
-              .border(1.dp, Color(0x3300F5D4), RoundedCornerShape(10.dp))
-              .padding(horizontal = 10.dp, vertical = 6.dp),
+              .background(Color(0xEB071122), RoundedCornerShape(9.dp))
+              .border(1.dp, Color(0x4D475569), RoundedCornerShape(9.dp))
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .testTag("changelog_filter_dock"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -5299,36 +5333,51 @@ fun RiftChangelogModal(
           }
           Text(
             text = "LATEST: BUILD #$CURRENT_RIFT_BUILD_VERSION",
-            color = Color(0xFF00F5D4),
+            color = Color(0xFFF8FAFC),
             fontSize = 10.5.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
 
-        LazyColumn(
-          modifier = Modifier.weight(1f).fillMaxWidth().testTag("changelog_list"),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          contentPadding = PaddingValues(bottom = 8.dp),
+        // Unified recessed changelog stage container preserving 100% of BUILD #1..CURRENT history
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(Color(0xE6040A15))
+              .border(1.dp, Color(0x4D334155), RoundedCornerShape(10.dp))
+              .padding(6.dp)
+              .testTag("changelog_stage_container"),
         ) {
-          if (isFreshOrUpdated && newUpdates.isNotEmpty()) {
-            items(items = newUpdates, key = { "new_${it.buildNumber}" }) { entry ->
-              VersionLogCard(
-                entry = entry,
-                statusBadge =
-                  if (entry.buildNumber == CURRENT_RIFT_BUILD_VERSION) "LATEST BUILD" else "NEW UPDATE",
-                highlighted = true,
-              )
+          LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("changelog_list"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
+          ) {
+            if (isFreshOrUpdated && newUpdates.isNotEmpty()) {
+              items(items = newUpdates, key = { "new_${it.buildNumber}" }) { entry ->
+                VersionLogCard(
+                  entry = entry,
+                  statusBadge =
+                    if (entry.buildNumber == CURRENT_RIFT_BUILD_VERSION) "LATEST BUILD" else "NEW UPDATE",
+                  highlighted = true,
+                )
+              }
             }
-          }
-          if (selectedFilter == ChangelogFilter.ALL_VERSIONS && previousUpdates.isNotEmpty()) {
-            items(items = previousUpdates, key = { "prev_${it.buildNumber}" }) { entry ->
-              VersionLogCard(
-                entry = entry,
-                statusBadge =
-                  if (entry.buildNumber == CURRENT_RIFT_BUILD_VERSION) "LATEST BUILD" else "ARCHIVED",
-                highlighted = entry.buildNumber == CURRENT_RIFT_BUILD_VERSION,
-              )
+            if (selectedFilter == ChangelogFilter.ALL_VERSIONS && previousUpdates.isNotEmpty()) {
+              items(items = previousUpdates, key = { "prev_${it.buildNumber}" }) { entry ->
+                VersionLogCard(
+                  entry = entry,
+                  statusBadge =
+                    if (entry.buildNumber == CURRENT_RIFT_BUILD_VERSION) "LATEST BUILD" else "ARCHIVED",
+                  highlighted = entry.buildNumber == CURRENT_RIFT_BUILD_VERSION,
+                )
+              }
             }
           }
         }
@@ -5347,11 +5396,13 @@ private fun FilterTabPill(
 ) {
   Box(
     modifier =
-      Modifier.clip(RoundedCornerShape(8.dp))
+      Modifier.minimumInteractiveComponentSize()
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(8.dp))
         .background(if (selected) accentColor.copy(alpha = 0.22f) else Color(0xFF102038))
         .border(
           if (selected) 1.5.dp else 1.dp,
-          if (selected) accentColor else Color(0x337C9BB5),
+          if (selected) accentColor else Color(0x4D64748B),
           RoundedCornerShape(8.dp),
         )
         .clickable(onClick = onClick)
@@ -5360,11 +5411,14 @@ private fun FilterTabPill(
     contentAlignment = Alignment.Center,
   ) {
     Text(
-      label,
-      color = if (selected) accentColor else Color(0xFF9BB4CA),
+      text = label,
+      color = if (selected) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
       fontSize = 11.sp,
       fontWeight = FontWeight.Bold,
       fontFamily = FontFamily.Monospace,
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }
@@ -5381,17 +5435,17 @@ private fun VersionLogCard(entry: RiftVersionLogEntry, statusBadge: String, high
     modifier =
       Modifier.fillMaxWidth()
         .background(
-          if (highlighted) Color(0xFF0C1A30) else Color(0xFF081222),
-          RoundedCornerShape(12.dp),
+          if (highlighted) Color(0xFF0B182C) else Color(0xFF071121),
+          RoundedCornerShape(9.dp),
         )
         .border(
-          if (highlighted) 1.5.dp else 1.dp,
-          if (highlighted) accentColor else accentColor.copy(alpha = 0.42f),
-          RoundedCornerShape(12.dp),
+          if (highlighted) 1.25.dp else 1.dp,
+          if (highlighted) accentColor.copy(alpha = 0.85f) else Color(0x4D475569),
+          RoundedCornerShape(9.dp),
         )
-        .padding(12.dp)
+        .padding(11.dp)
         .testTag("changelog_card_build_${entry.buildNumber}"),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -5399,30 +5453,36 @@ private fun VersionLogCard(entry: RiftVersionLogEntry, statusBadge: String, high
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        "${entry.versionTag} • ${entry.releaseDate} • ${entry.badgeLabel}",
+        text = "${entry.versionTag} • ${entry.releaseDate} • ${entry.badgeLabel}",
         color = accentColor,
-        fontSize = 11.sp,
+        fontSize = 10.8.sp,
         fontWeight = FontWeight.ExtraBold,
         fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
       )
       Text(
-        statusBadge,
-        color = if (highlighted) Color(0xFF00F5D4) else Color(0xFF7C9BB5),
+        text = statusBadge,
+        color = if (highlighted) Color(0xFF00F5D4) else Color(0xFF94A3B8),
         fontSize = 10.sp,
         fontWeight = FontWeight.ExtraBold,
         fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
       )
     }
     Text(
-      entry.headline,
-      color = Color.White,
+      text = entry.headline,
+      color = Color(0xFFF8FAFC),
       fontSize = 13.5.sp,
       fontWeight = FontWeight.Bold,
       fontFamily = FontFamily.SansSerif,
     )
     entry.highlights.forEach { bullet ->
       Text(
-        "> $bullet",
+        text = "> $bullet",
         color = Color(0xFFD5E6F7),
         fontSize = 12.sp,
         lineHeight = 16.sp,

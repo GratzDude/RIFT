@@ -5689,7 +5689,37 @@ private fun OrbitalHubSpatialStage(
           ) {}
         }
       } else {
-      // SUB-BAYS: 3-COLUMN OVERWATCH WORKBENCH + UNIVERSAL TOP-CENTER RIFT HUB RETURN BUTTON
+      // SUB-BAYS: UNIFIED HUB-MATCHED RAIL, RECESSED STAGE & DOCK LAYOUT WITH LOCKED PRIMARY BUTTON ANCHORS (EXCLUDING SUBSPACE COMMS)
+      val subBayEquippedTrim =
+        remember(hangarIndicatedShipId, currentUserId, hangarCosmeticRefreshNonce) {
+          localPrefs
+            .getEquippedShipCosmeticId("HULL_TRIM", hangarIndicatedShipId, currentUserId.ifBlank { null })
+            .coerceIn(0, 5)
+        }
+      val subBayAccentPalette =
+        remember(
+          hangarIndicatedShipId,
+          subBayEquippedTrim,
+          HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+          RiftCodex.customShip9Spec.accentColorHex,
+        ) {
+          HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+            shipId = hangarIndicatedShipId,
+            trimStyleId = subBayEquippedTrim,
+            dynamicEnabled = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+          )
+        }
+      val subBayStageRimColor =
+        if (subBayAccentPalette.isDynamicActive) subBayAccentPalette.bulkheadSecondaryBevelColor.copy(alpha = 0.56f)
+        else Color(0x66475569)
+      val subBayStageShape = remember { RoundedCornerShape(10.dp) }
+      val subBayStageBackdropBrush =
+        remember {
+          Brush.verticalGradient(
+            listOf(Color(0xDE07101F), Color(0xE8050B16), Color(0xEE030710))
+          )
+        }
+
       // 1. CIRCULAR OVERWATCH CENTERPIECE (Elevated above wing inner chords so touch gestures stay 100% unobstructed)
       renderOverwatchAperture(
         Modifier.align(Alignment.Center)
@@ -5706,14 +5736,19 @@ private fun OrbitalHubSpatialStage(
           ),
       )
 
-      // 2. PORT FLANKING 3D COCKPIT WING
+      // 2. PORT FLANKING 3D COCKPIT WING (Unified recessed Hub stage container; existing buttons stay locked)
       HubDigitizingScanlineBox(
         modifier =
           Modifier.align(Alignment.CenterStart)
             .zIndex(1f)
-            .padding(start = outerPadH, top = 2.dp, bottom = 2.dp)
+            .padding(start = outerPadH)
             .width(wingWidthDp)
             .fillMaxHeight()
+            .clip(subBayStageShape)
+            .background(subBayStageBackdropBrush, subBayStageShape)
+            .border(1.dp, subBayStageRimColor, subBayStageShape)
+            .padding(1.dp)
+            .testTag("hub_unified_port_wing_stage")
             .then(
               if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                 Modifier.cockpitReticleSurface(
@@ -6357,25 +6392,7 @@ private fun OrbitalHubSpatialStage(
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
               val targetAssistActive = RiftCalibrationState.targetAssistEnabled
               val dynamicAccentsActive = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled
-              val helmQuickEquippedTrim =
-                remember(hangarIndicatedShipId, currentUserId, hangarCosmeticRefreshNonce) {
-                  localPrefs
-                    .getEquippedShipCosmeticId("HULL_TRIM", hangarIndicatedShipId, currentUserId.ifBlank { null })
-                    .coerceIn(0, 5)
-                }
-              val helmQuickPalette =
-                remember(
-                  hangarIndicatedShipId,
-                  helmQuickEquippedTrim,
-                  dynamicAccentsActive,
-                  RiftCodex.customShip9Spec.accentColorHex,
-                ) {
-                  HubDynamicHudAccentPolicy.resolveHubAccentPalette(
-                    shipId = hangarIndicatedShipId,
-                    trimStyleId = helmQuickEquippedTrim,
-                    dynamicEnabled = dynamicAccentsActive,
-                  )
-                }
+              val helmQuickPalette = subBayAccentPalette
               Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -6437,134 +6454,148 @@ private fun OrbitalHubSpatialStage(
                   )
                 }
 
-                // Practice / Guide (Range & Tutorial) entry relocated cleanly inside Helm Systems (>= 48dp touch target)
-                Row(
+                // Unified recessed Helm dock container holding Practice / Guide + persisted Target Assist & Dynamic HUD Accents toggles (all >= 48dp, locked in place)
+                Column(
                   modifier =
                     Modifier.fillMaxWidth()
-                      .minimumInteractiveComponentSize()
-                      .height(48.dp)
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(Color(0xD90A1C2E))
-                      .border(1.1.dp, helmQuickPalette.primaryTrim.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                      .semantics {
-                        contentDescription = "Practice / Guide"
-                        role = Role.Button
-                      }
-                      .clickable { openPracticeOrGuidePrompt() }
-                      .padding(horizontal = 10.dp, vertical = 4.dp)
-                      .testTag("helm_practice_guide_button"),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.SpaceBetween,
+                      .clip(RoundedCornerShape(9.dp))
+                      .background(Color(0xE8060E1C))
+                      .border(1.dp, subBayStageRimColor, RoundedCornerShape(9.dp))
+                      .padding(3.dp)
+                      .testTag("helm_unified_dock_container"),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  Text(
-                    text = "PRACTICE / GUIDE",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 10.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.4.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                  Text(
-                    text = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
-                    color = Color(0xFF00F5D4),
-                    fontSize = 8.6.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-
-                // Clean >= 48dp quick-toggle bar surfaced in both Helm Systems and the in-Rift playfield settings menu
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .height(48.dp)
-                      .testTag(if (isInMatch) "in_rift_playfield_settings_bar" else "helm_quick_settings_bar"),
-                  horizontalArrangement = Arrangement.spacedBy(5.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  val targetAssistBorder =
-                    if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
-                  Column(
+                  // Practice / Guide (Range & Tutorial) entry relocated cleanly inside Helm Systems (>= 48dp touch target)
+                  Row(
                     modifier =
-                      Modifier.weight(1f)
+                      Modifier.fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .height(48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (targetAssistActive) Color(0xD90A1C2E) else Color(0xD90B121F))
-                        .border(1.1.dp, targetAssistBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                        .clickable {
-                          RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
+                        .background(Color(0xD90A1C2E))
+                        .border(1.1.dp, helmQuickPalette.primaryTrim.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .semantics {
+                          contentDescription = "Practice / Guide"
+                          role = Role.Button
                         }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                        .testTag(if (isInMatch) "in_rift_target_assist_toggle" else "helm_quick_target_assist_toggle"),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .clickable { openPracticeOrGuidePrompt() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("helm_practice_guide_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                   ) {
                     Text(
-                      text = "TARGET ASSIST",
-                      color = Color(0xFFE2E8F0),
-                      fontSize = 8.4.sp,
+                      text = "PRACTICE / GUIDE",
+                      color = Color(0xFFF8FAFC),
+                      fontSize = 10.0.sp,
                       fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      letterSpacing = 0.4.sp,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp),
+                    )
+                    Text(
+                      text = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
+                      color = Color(0xFF00F5D4),
+                      fontSize = 8.6.sp,
+                      fontWeight = FontWeight.ExtraBold,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
                       softWrap = false,
                       overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = if (targetAssistActive) "ON" else "OFF",
-                      color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                      fontSize = 9.4.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
                     )
                   }
 
-                  val dynamicAccentBorder =
-                    if (dynamicAccentsActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
-                  Column(
+                  // Clean >= 48dp quick-toggle bar surfaced in both Helm Systems and the in-Rift playfield settings menu
+                  Row(
                     modifier =
-                      Modifier.weight(1f)
-                        .minimumInteractiveComponentSize()
+                      Modifier.fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (dynamicAccentsActive) Color(0xD90A1C2E) else Color(0xD90B121F))
-                        .border(1.1.dp, dynamicAccentBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                        .clickable {
-                          HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 3.dp)
-                        .testTag("helm_dynamic_hud_accents_toggle"),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .testTag(if (isInMatch) "in_rift_playfield_settings_bar" else "helm_quick_settings_bar"),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                   ) {
-                    Text(
-                      text = "DYNAMIC HUD ACCENTS",
-                      color = Color(0xFFE2E8F0),
-                      fontSize = 7.6.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = if (dynamicAccentsActive) "ON" else "OFF",
-                      color = if (dynamicAccentsActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                      fontSize = 9.2.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                    )
+                    val targetAssistBorder =
+                      if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
+                    Column(
+                      modifier =
+                        Modifier.weight(1f)
+                          .minimumInteractiveComponentSize()
+                          .height(48.dp)
+                          .clip(RoundedCornerShape(8.dp))
+                          .background(if (targetAssistActive) Color(0xD90A1C2E) else Color(0xD90B121F))
+                          .border(1.1.dp, targetAssistBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                          .clickable {
+                            RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
+                          }
+                          .padding(horizontal = 6.dp, vertical = 3.dp)
+                          .testTag(if (isInMatch) "in_rift_target_assist_toggle" else "helm_quick_target_assist_toggle"),
+                      verticalArrangement = Arrangement.Center,
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                      Text(
+                        text = "TARGET ASSIST",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 8.4.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        text = if (targetAssistActive) "ON" else "OFF",
+                        color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                        fontSize = 9.4.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+
+                    val dynamicAccentBorder =
+                      if (dynamicAccentsActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
+                    Column(
+                      modifier =
+                        Modifier.weight(1f)
+                          .minimumInteractiveComponentSize()
+                          .height(48.dp)
+                          .clip(RoundedCornerShape(8.dp))
+                          .background(if (dynamicAccentsActive) Color(0xD90A1C2E) else Color(0xD90B121F))
+                          .border(1.1.dp, dynamicAccentBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                          .clickable {
+                            HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
+                          }
+                          .padding(horizontal = 4.dp, vertical = 3.dp)
+                          .testTag("helm_dynamic_hud_accents_toggle"),
+                      verticalArrangement = Arrangement.Center,
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                      Text(
+                        text = "DYNAMIC HUD ACCENTS",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 7.6.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        text = if (dynamicAccentsActive) "ON" else "OFF",
+                        color = if (dynamicAccentsActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                        fontSize = 9.2.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
                   }
                 }
               }
@@ -6593,14 +6624,19 @@ private fun OrbitalHubSpatialStage(
         }
       }
 
-      // 3. STARBOARD FLANKING 3D COCKPIT WING
+      // 3. STARBOARD FLANKING 3D COCKPIT WING (Unified recessed Hub stage container; existing buttons stay locked)
       HubDigitizingScanlineBox(
         modifier =
           Modifier.align(Alignment.CenterEnd)
             .zIndex(1f)
-            .padding(end = outerPadH, top = 2.dp, bottom = 2.dp)
+            .padding(end = outerPadH)
             .width(wingWidthDp)
             .fillMaxHeight()
+            .clip(subBayStageShape)
+            .background(subBayStageBackdropBrush, subBayStageShape)
+            .border(1.dp, subBayStageRimColor, subBayStageShape)
+            .padding(1.dp)
+            .testTag("hub_unified_starboard_wing_stage")
             .then(
               if (hubTutorialStep in listOf(3, 4, 5, 6)) {
                 Modifier.cockpitReticleSurface(
@@ -11589,6 +11625,38 @@ internal object HubOverwatchFramePolicy {
     shouldShowIntegratedPerimeterFrame(activeNode) && !lowGraphics && hasValidatedPerimeterPainter
 }
 
+/**
+ * Codifies Build #417 unified Hub-matched rail/stage/dock layout and button-position lock across all
+ * non-Subspace-Comms screens (Hangar, Rift Frame, Resonance, Squadron, Syndicates, Active Rifts / The Conduit,
+ * Helm Systems, Pilot Dossier, Shard Store, Live Sector, Changelog, and in-Rift settings), while explicitly
+ * excluding Subspace Comms from layout/button-lock changes.
+ */
+internal object HubUnifiedLayoutPolicy {
+  const val SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT: Boolean = true
+  const val LOCK_PRIMARY_BUTTON_ANCHORS: Boolean = true
+  const val MIN_INTERACTIVE_TOUCH_TARGET_DP: Float = 48f
+
+  val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
+    setOf(
+      RiftHubSideBayMode.HANGAR_BAY,
+      RiftHubSideBayMode.RIFT_FRAME_BAY,
+      RiftHubSideBayMode.CONDUIT_BAY,
+      RiftHubSideBayMode.SQUADRON_BAY,
+      RiftHubSideBayMode.SYNDICATE_BAY,
+      RiftHubSideBayMode.GAME_MODES_BAY,
+      RiftHubSideBayMode.HELM_CODEX_BAY,
+      RiftHubSideBayMode.DOSSIER_BAY,
+      RiftHubSideBayMode.SHARD_STORE_BAY,
+      RiftHubSideBayMode.OVERWATCH_INSPECT_BAY,
+    )
+
+  fun isUnifiedHubLayoutActiveForNode(node: NexusCoreNode): Boolean =
+    node != NexusCoreNode.SUBSPACE_COMMS
+
+  fun isUnifiedHubLayoutActiveForBay(bay: RiftHubSideBayMode): Boolean =
+    bay == RiftHubSideBayMode.HUB_MAIN || bay in UNIFIED_SUB_BAYS
+}
+
 internal enum class HubShellAccentPixelZone {
   NONE,
   BULKHEAD_PRIMARY_ARMOR,
@@ -13407,7 +13475,7 @@ private fun HubFiveButtonBottomDock(
 @Composable
 internal fun HubDigitizedReturnBar(
   heightDp: Dp,
-  isRightSide: Boolean,
+  @Suppress("UNUSED_PARAMETER") isRightSide: Boolean,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   sectionTitle: String,
   accent: Color,
@@ -13417,16 +13485,21 @@ internal fun HubDigitizedReturnBar(
   @Suppress("UNUSED_PARAMETER") onBackToHub: (() -> Unit)? = null,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
+  val railShape = remember { RoundedCornerShape(8.dp) }
+  val railBgBrush =
+    remember {
+      Brush.verticalGradient(listOf(Color(0xF00B172B), Color(0xEC060E1C)))
+    }
+  val hasInteractiveAction = trailingLabel != null && onTrailingClick != null
+  val resolvedHeightDp = if (hasInteractiveAction) heightDp.coerceAtLeast(48.dp) else heightDp
   Row(
     modifier =
       Modifier.fillMaxWidth()
-        .height(heightDp)
-        .chamferedSciFiPodSurface(
-          isRightSide = isRightSide,
-          primaryBorder = accent,
-          secondaryBorder = Color(0xFF00F5D4),
-        )
-        .padding(horizontal = 4.dp, vertical = 2.dp),
+        .height(resolvedHeightDp)
+        .clip(railShape)
+        .background(railBgBrush, railShape)
+        .border(1.dp, accent.copy(alpha = 0.52f), railShape)
+        .padding(horizontal = 6.dp, vertical = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -13447,7 +13520,7 @@ internal fun HubDigitizedReturnBar(
 
     Text(
       text = cleanSectionTitle,
-      color = Color.White,
+      color = Color(0xFFF8FAFC),
       fontSize = titleFontSize,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
@@ -13455,13 +13528,14 @@ internal fun HubDigitizedReturnBar(
       softWrap = false,
       overflow = TextOverflow.Ellipsis,
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+      modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
     )
 
     if (trailingLabel != null && onTrailingClick != null) {
       Box(
         modifier =
           Modifier.minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
             .fillMaxHeight()
             .cockpitReticleSurface(
               accent = Color(0xFFFACC15),
@@ -13470,18 +13544,19 @@ internal fun HubDigitizedReturnBar(
               featherAlpha = 0.25f,
             )
             .clickable { onTrailingClick() }
-            .padding(horizontal = 6.dp)
+            .padding(horizontal = 8.dp)
             .let { mod -> if (trailingTag != null) mod.testTag(trailingTag) else mod },
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = trailingLabel,
           color = Color(0xFFFACC15),
-          fontSize = 9.6.sp,
+          fontSize = 9.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
+          overflow = TextOverflow.Ellipsis,
           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
@@ -21150,10 +21225,14 @@ private fun ConduitLeftDirectivesBay(
         ) {
           Text(
             text = conduitTier.title.uppercase(Locale.US),
-            color = Color.White,
+            color = Color(0xFFF8FAFC),
             fontSize = 10.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
           )
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ResonanceCrestIcon(sizeDp = 12.dp)
@@ -21163,6 +21242,8 @@ private fun ConduitLeftDirectivesBay(
               fontSize = 9.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
             )
           }
         }
@@ -21179,6 +21260,10 @@ private fun ConduitLeftDirectivesBay(
             fontSize = 8.6.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
           )
           ResonanceCrestIcon(sizeDp = 10.5.dp)
           Text(
@@ -21187,6 +21272,8 @@ private fun ConduitLeftDirectivesBay(
             fontSize = 8.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }
@@ -21214,11 +21301,12 @@ private fun ConduitLeftDirectivesBay(
           ) {
             Text(
               text = dir.title.uppercase(Locale.US),
-              color = Color.White,
+              color = Color(0xFFF8FAFC),
               fontSize = 10.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f).padding(end = 6.dp),
             )
@@ -21229,6 +21317,7 @@ private fun ConduitLeftDirectivesBay(
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
             )
           }
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -21239,6 +21328,7 @@ private fun ConduitLeftDirectivesBay(
               fontWeight = FontWeight.Bold,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
             )
             val directiveShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
             HubContrastIconBadge(
@@ -21263,6 +21353,7 @@ private fun ConduitLeftDirectivesBay(
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
             )
             ResonanceCrestIcon(sizeDp = 14.dp)
             Text(
@@ -21272,6 +21363,7 @@ private fun ConduitLeftDirectivesBay(
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
+              softWrap = false,
             )
           }
           Row(
@@ -21311,6 +21403,9 @@ private fun ConduitLeftDirectivesBay(
                 fontSize = 8.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             if (!dir.claimed && !dir.isComplete) {
@@ -21329,6 +21424,8 @@ private fun ConduitLeftDirectivesBay(
                   fontSize = 8.2.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
                 )
               }
             }
@@ -21358,6 +21455,9 @@ private fun ConduitLeftDirectivesBay(
             fontSize = 9.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
@@ -21387,11 +21487,11 @@ private fun OverwatchInspectLeftInfoBay(
       customCfg != null ->
         "Player-created Custom Rift (${customCfg.baseMode.name.replace("_", " ")}). Damage Taken ${(customCfg.damageTakenScalePct)}% • Weapon Flux Cost ${(customCfg.weaponFluxCostScalePct)}% • Speed ${String.format(Locale.US, "%.2fx", customCfg.speedMult)}."
       activeInstance.rankedMode == RankedGameMode.FLUX_CORE ->
-        "Two teams battle around the central Safe Zone to secure and escort the Flux Core while contesting Supply Crates and Playfield Rifts."
+        "Two teams battle around Rift Station Sanctuary to secure and escort the Flux Core while contesting Supply Crates and Playfield Rifts."
       activeInstance.rankedMode == RankedGameMode.FRACTURE ->
         "Team battle across a ruined concentric-ring Rift Station with linked North and South Phase Rifts and a contested center ring granting +35% Flux recharge to the holding team."
       else ->
-        "Open free-for-all sector combat around the central Safe Zone. Build Resonance, harvest Supply Crates, and ride Playfield Rifts."
+        "Open free-for-all sector combat around Rift Station Sanctuary. Build Resonance, harvest Supply Crates, and ride Playfield Rifts."
     }
 
   Column(
@@ -21427,10 +21527,13 @@ private fun OverwatchInspectLeftInfoBay(
       ) {
         Text(
           text = activeInstance.modeTitle.uppercase(Locale.US),
-          color = Color.White,
+          color = Color(0xFFF8FAFC),
           fontSize = if (isTabletDeck) 10.6.sp else 9.4.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -21442,6 +21545,8 @@ private fun OverwatchInspectLeftInfoBay(
             fontSize = 8.2.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
           )
           ResonanceCrestIcon(sizeDp = 12.dp)
           Text(
@@ -21450,6 +21555,9 @@ private fun OverwatchInspectLeftInfoBay(
             fontSize = 8.8.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         Text(
@@ -21460,6 +21568,9 @@ private fun OverwatchInspectLeftInfoBay(
           fontSize = 7.8.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
       }
 
@@ -21480,6 +21591,9 @@ private fun OverwatchInspectLeftInfoBay(
           fontSize = 7.8.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
         Text(
           text = modeSummary,
@@ -21512,6 +21626,9 @@ private fun OverwatchInspectLeftInfoBay(
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           letterSpacing = 0.7.sp,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -21585,6 +21702,7 @@ private fun OverwatchInspectRightPilotsBay(
             modifier =
               Modifier.fillMaxWidth()
                 .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
                 .chamferedSciFiPodSurface(
                   isRightSide = true,
                   primaryBorder = if (isSelected) Color(0xFF00F5D4) else Color(0xFF38BDF8),
@@ -21608,11 +21726,12 @@ private fun OverwatchInspectRightPilotsBay(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
                 text = if (isSelf) "$displayCallsign (YOU)" else displayCallsign,
-                color = Color.White,
+                color = Color(0xFFF8FAFC),
                 fontSize = if (isTabletDeck) 8.8.sp else 7.8.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
               )
               Row(
@@ -21627,6 +21746,7 @@ private fun OverwatchInspectRightPilotsBay(
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
+                  softWrap = false,
                   overflow = TextOverflow.Ellipsis,
                 )
               }
@@ -21638,6 +21758,8 @@ private fun OverwatchInspectRightPilotsBay(
                 fontSize = 8.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
               )
             }
           }
@@ -22020,7 +22142,8 @@ private fun GlassTerminalTopHeader(
       NexusCoreNode.ORBITAL_HUB -> "RIFT HUB" to Color(0xFF00F5D4)
     }
 
-  // Clean, stripped-down full-screen header (zero legacy multi-tab switcher strip)
+  val isUnifiedNonCommsHeader = HubUnifiedLayoutPolicy.isUnifiedHubLayoutActiveForNode(activeNode)
+  // Clean, stripped-down full-screen header (zero legacy multi-tab switcher strip; Subspace Comms untouched)
   Row(
     modifier =
       Modifier.fillMaxWidth()
@@ -22038,7 +22161,8 @@ private fun GlassTerminalTopHeader(
           ),
           RoundedCornerShape(10.dp),
         )
-        .padding(horizontal = 8.dp),
+        .padding(horizontal = 8.dp)
+        .let { mod -> if (isUnifiedNonCommsHeader) mod.testTag("unified_terminal_top_rail") else mod },
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -22070,17 +22194,21 @@ private fun GlassTerminalTopHeader(
             fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
       GlassTerminalHeaderGlyph(node = activeNode, accent = accent, sizeDp = 22)
       Text(
         text = title,
-        color = accent,
+        color = if (isUnifiedNonCommsHeader) Color(0xFFF8FAFC) else accent,
         fontSize = 11.4.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
     }
@@ -22104,7 +22232,15 @@ private fun GlassTerminalTopHeader(
                 .padding(horizontal = 9.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text("CLEAR AI", color = Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text(
+              text = "CLEAR AI",
+              color = Color(0xFFCBD5E1),
+              fontSize = 8.8.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+            )
           }
         }
       }
@@ -22140,6 +22276,9 @@ private fun GlassTerminalTopHeader(
               fontSize = 8.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
@@ -22160,7 +22299,16 @@ private fun GlassTerminalTopHeader(
                 .padding(horizontal = 9.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text("EXIT RIFT", color = Color(0xFFFFCDD5), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            Text(
+              text = "EXIT RIFT",
+              color = Color(0xFFFFCDD5),
+              fontSize = 8.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
       }
@@ -22193,6 +22341,9 @@ private fun GlassTerminalTopHeader(
             fontSize = 9.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }

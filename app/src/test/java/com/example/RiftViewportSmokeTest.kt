@@ -39,6 +39,7 @@ import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
 import com.example.ui.HubRiftCoreFluxResolver
 import com.example.ui.HubShellAccentPixelZone
+import com.example.ui.HubUnifiedLayoutPolicy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -2420,8 +2421,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 416 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 416,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 417 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 417,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -2455,7 +2456,23 @@ class RiftViewportSmokeTest {
         "Historical Build #1 entry must remain preserved in cumulative changelog",
         RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
       )
-      assertAllVisibleTagsInsideRoot(listOf("rift_changelog_modal", "changelog_btn_continue"))
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "rift_changelog_modal",
+          "changelog_top_rail",
+          "changelog_filter_dock",
+          "changelog_stage_container",
+          "changelog_tab_all",
+          "changelog_tab_new",
+          "changelog_btn_continue",
+        ),
+      )
+      listOf("changelog_tab_all", "changelog_tab_new", "changelog_btn_continue").forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        val heightDp = node.size.height / dens
+        assertTrue("Changelog control '$tag' must meet >= 48dp touch height (was ${heightDp}dp)", heightDp >= 47.5f)
+      }
       assertTrue(
         "Changelog modal must display current build version $CURRENT_RIFT_BUILD_VERSION",
         composeTestRule.onAllNodesWithText(
@@ -3601,6 +3618,250 @@ class RiftViewportSmokeTest {
     assertTrue(
       "Tablet 8.8-inch charged ship must retain >= ${HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP}dp breathing room above bottom dock (clearance=${bottomClearanceDp}dp, shipBottom=${shipBottomDp}dp, dockTop=${dockTopDp}dp)",
       bottomClearanceDp >= HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP,
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun unifiedHubLayoutAndButtonLock_coversNonCommsScreensAndExcludesSubspaceComms() {
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from unified layout changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "Primary navigation/action button anchors must stay locked",
+      HubUnifiedLayoutPolicy.LOCK_PRIMARY_BUTTON_ANCHORS,
+    )
+    assertTrue(
+      "Minimum interactive touch target policy must be >= 48dp",
+      HubUnifiedLayoutPolicy.MIN_INTERACTIVE_TOUCH_TARGET_DP >= 48f,
+    )
+    assertFalse(
+      "Subspace Comms node must return false for unified Hub layout",
+      HubUnifiedLayoutPolicy.isUnifiedHubLayoutActiveForNode(NexusCoreNode.SUBSPACE_COMMS),
+    )
+    NexusCoreNode.entries.filter { it != NexusCoreNode.SUBSPACE_COMMS }.forEach { node ->
+      assertTrue(
+        "Non-Comms node $node must participate in unified Hub layout",
+        HubUnifiedLayoutPolicy.isUnifiedHubLayoutActiveForNode(node),
+      )
+    }
+    RiftHubSideBayMode.entries.forEach { bay ->
+      assertTrue(
+        "Hub side bay $bay must participate in unified Hub layout",
+        HubUnifiedLayoutPolicy.isUnifiedHubLayoutActiveForBay(bay),
+      )
+    }
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 1. Hub main: all locked primary buttons stay inside root
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+
+    // 2. Sweep non-Comms Hub sub-bays and verify unified Port + Starboard stage framing and locked return/action buttons
+    val bayTriggers =
+      listOf(
+        listOf("hub_charged_ship_showcase") to listOf("overwatch_ship_charge_button", "hangar_compare_button"),
+        listOf("nexus_node_resonance") to emptyList(),
+        listOf("nexus_top_wing") to emptyList(),
+        listOf("nexus_top_syn") to emptyList(),
+        listOf("nexus_overwatch_terminal_readout", "nexus_node_convergence_gate") to
+          listOf("game_mode_card_RIFT_SKIRMISH", "custom_right_tab_0"),
+        listOf("nexus_top_callsign") to listOf("dossier_left_identity_bay", "dossier_right_career_bay"),
+        listOf("nexus_node_helm_systems") to
+          listOf(
+            "helm_unified_dock_container",
+            "helm_practice_guide_button",
+            "helm_quick_target_assist_toggle",
+            "helm_dynamic_hud_accents_toggle",
+          ),
+      )
+
+    for ((triggerSequence, requiredExtraTags) in bayTriggers) {
+      for (triggerTag in triggerSequence) {
+        clickFirstTag(triggerTag)
+      }
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_unified_port_wing_stage",
+          "hub_unified_starboard_wing_stage",
+          "nexus_scoop_window_identifier",
+        ) + requiredExtraTags,
+      )
+      if (triggerSequence.last() == "nexus_node_helm_systems") {
+        listOf(
+          "helm_practice_guide_button",
+          "helm_quick_target_assist_toggle",
+          "helm_dynamic_hud_accents_toggle",
+        ).forEach { helmControlTag ->
+          val node =
+            composeTestRule.onAllNodesWithTag(helmControlTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+          val heightDp = node.size.height / dens
+          assertTrue(
+            "Helm unified dock control '$helmControlTag' must be >= 48dp tall (was ${heightDp}dp)",
+            heightDp >= 47.5f,
+          )
+        }
+      }
+      assertNoBannedCopyOrEmojis()
+      // Return cleanly to Hub main via locked top-center RIFT HUB identifier
+      clickFirstTag("nexus_scoop_window_identifier")
+      assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    }
+
+    // 3. Explicitly verify Subspace Comms is EXCLUDED from unified Hub layout and perimeter chrome
+    clickFirstTag("nexus_node_subspace_comms")
+    assertEquals("Clicking SUBSPACE COMMS must open SUBSPACE_COMMS node", NexusCoreNode.SUBSPACE_COMMS, activeNode)
+    assertTrue(
+      "Subspace Comms must NOT attach hub_unified_port_wing_stage",
+      composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertTrue(
+      "Subspace Comms must NOT attach hub_unified_starboard_wing_stage",
+      composeTestRule.onAllNodesWithTag("hub_unified_starboard_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertTrue(
+      "Subspace Comms must NOT attach unified_terminal_top_rail",
+      composeTestRule.onAllNodesWithTag("unified_terminal_top_rail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertTrue(
+      "Subspace Comms must continue hiding the Hub perimeter cockpit frame",
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun inRiftHeaderRail_appliesUnifiedRailToNonCommsAndExcludesSubspaceComms() {
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.HELM_SYSTEMS)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = true,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    assertAllVisibleTagsInsideRoot(listOf("unified_terminal_top_rail", "in_rift_header_target_assist_toggle"))
+    val assistNode =
+      composeTestRule.onAllNodesWithTag("in_rift_header_target_assist_toggle", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val assistDens = assistNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "In-Rift header Target Assist toggle must be >= 48dp tall (was ${assistNode.size.height / assistDens}dp)",
+      assistNode.size.height / assistDens >= 47.5f,
+    )
+    val initialAssist = RiftCalibrationState.targetAssistEnabled
+    clickFirstTag("in_rift_header_target_assist_toggle")
+    assertEquals(
+      "In-Rift header Target Assist toggle must persist toggled state",
+      !initialAssist,
+      RiftCalibrationState.targetAssistEnabled,
+    )
+
+    // Switch to Subspace Comms while in-match -> unified_terminal_top_rail must NOT apply
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "In-match Subspace Comms must remain excluded from unified_terminal_top_rail",
+      composeTestRule.onAllNodesWithTag("unified_terminal_top_rail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()
   }
