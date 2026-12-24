@@ -128,6 +128,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -142,7 +143,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
@@ -5044,8 +5047,8 @@ private fun OrbitalHubSpatialStage(
 
             // 2. RESPONSIVE HUB STAGE BODY:
             // - Integrated bg_hub_overwatch_cockpit_shell_3d right-side Overwatch circular aperture hosts live radar + Intel-gated ENTER RIFT
-            // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR + HELM SYSTEMS (Open Middle) | Integrated Overwatch Aperture (Right)
-            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & HELM SYSTEMS Stacked Below) | Integrated Overwatch Aperture (Right)
+            // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR (Open Middle) | Integrated Overwatch Aperture (Right)
+            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR Below) | Integrated Overwatch Aperture (Right)
             BoxWithConstraints(
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -5099,27 +5102,6 @@ private fun OrbitalHubSpatialStage(
                   minSp = 9.6f,
                   maxSp = if (isTabletDeck) 14.2f else 13.2f,
                   letterSpacingSp = 0.1f,
-                ).sp
-              val stageFontScale = LocalDensity.current.fontScale.coerceAtLeast(1.0f)
-              val helmStageTitleSp =
-                computeAutoFitMonospaceSp(
-                  text = "HELM SYSTEMS",
-                  availableWidthDp = ((stageControlWidthDp.value - 20f) / stageFontScale).coerceAtLeast(108f),
-                  maxByHeightSp = if (isTabletDeck) 13.6f else 12.8f,
-                  minSp = 9.0f,
-                  maxSp = if (isTabletDeck) 13.6f else 12.8f,
-                  letterSpacingSp = 0.14f,
-                  glyphWidthRatio = 0.68f,
-                ).sp
-              val helmStageSubSp =
-                computeAutoFitMonospaceSp(
-                  text = "AUDIO & CODEX",
-                  availableWidthDp = ((stageControlWidthDp.value - 20f) / stageFontScale).coerceAtLeast(108f),
-                  maxByHeightSp = if (isTabletDeck) 10.8f else 10.2f,
-                  minSp = 8.4f,
-                  maxSp = if (isTabletDeck) 10.8f else 10.2f,
-                  letterSpacingSp = 0.12f,
-                  glyphWidthRatio = 0.68f,
                 ).sp
               val inRingEnterRiftLabelSp =
                 computeAutoFitMonospaceSp(
@@ -5236,57 +5218,6 @@ private fun OrbitalHubSpatialStage(
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                     modifier = Modifier.testTag("hub_hangar_button_label"),
-                  )
-                }
-              }
-
-              val renderHelmSystemsButton: @Composable () -> Unit = {
-                Column(
-                  modifier =
-                    Modifier.width(stageControlWidthDp)
-                      .minimumInteractiveComponentSize()
-                      .height(48.dp)
-                      .cockpitReticleSurface(
-                        accent = hubAccentPalette.secondaryTrim,
-                        isSelected = false,
-                        drawCornerTicks = true,
-                        featherAlpha = 0.72f,
-                        angleTopCornersInward = true,
-                      )
-                      .clickable {
-                        showInRingRiftIntel = false
-                        onSelectNode(7, NexusCoreNode.HELM_SYSTEMS)
-                      }
-                      .padding(horizontal = 10.dp, vertical = 2.dp)
-                      .testTag("nexus_node_helm_systems"),
-                  verticalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterVertically),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                  Text(
-                    text = "HELM SYSTEMS",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = helmStageTitleSp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.testTag("hub_helm_systems_title_text"),
-                  )
-                  Text(
-                    text = "AUDIO & CODEX",
-                    color = Color(0xFF00F5D4),
-                    fontSize = helmStageSubSp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.testTag("hub_helm_systems_subtitle_text"),
                   )
                 }
               }
@@ -5511,7 +5442,7 @@ private fun OrbitalHubSpatialStage(
               }
 
               if (isWidescreenPhoneStage) {
-                // WIDESCREEN PHONE STAGE: Larger dynamically outward-shifted Ship (Left) | Open Middle Controls (Ship Name + HANGAR + HELM SYSTEMS) | Integrated Overwatch Aperture (Right)
+                // WIDESCREEN PHONE STAGE: Larger dynamically outward-shifted Ship (Left) | Clean Open Middle Controls (Ship Name + HANGAR) | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
                   val shipTopY = ((stageBodyMaxHeightDp.value - phoneStageMetrics.shipSizeDp) * 0.5f).coerceAtLeast(0f)
                   Box(
@@ -5542,7 +5473,7 @@ private fun OrbitalHubSpatialStage(
                     )
                   }
 
-                  // Open Middle Controls Column: Ship Name + Resonance / NNN / NNN, HANGAR, and HELM SYSTEMS directly underneath HANGAR
+                  // Open Middle Controls Column: Ship Name + Resonance / NNN / NNN cleanly balanced above HANGAR (Helm Systems lives on top-left corner icon)
                   Column(
                     modifier =
                       Modifier.offset(x = phoneStageMetrics.middleColLeftDp.dp)
@@ -5551,17 +5482,10 @@ private fun OrbitalHubSpatialStage(
                         .padding(vertical = 8.dp)
                         .testTag("hub_phone_middle_controls_column"),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
                     renderHangarButton()
-                    Box(
-                      modifier =
-                        Modifier.width(116.dp)
-                          .height(1.dp)
-                          .background(Color(0x4D38BDF8)),
-                    )
-                    renderHelmSystemsButton()
                   }
 
                   Box(
@@ -5577,7 +5501,7 @@ private fun OrbitalHubSpatialStage(
                   }
                 }
               } else {
-                // SQUARER 8.8-INCH TABLET STAGE: Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR & HELM SYSTEMS Stacked Below) | Integrated Overwatch Aperture (Right)
+                // SQUARER 8.8-INCH TABLET STAGE: Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR Below) | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
                   val fallbackPortalDia =
                     minOf(stageBodyMaxWidthDp.value * 0.44f, stageBodyMaxHeightDp.value - 24f).coerceIn(280f, 360f)
@@ -5596,14 +5520,14 @@ private fun OrbitalHubSpatialStage(
                     ) - 20f)
                       .coerceAtLeast(360f)
                       .dp
-                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 168.dp).coerceIn(244.dp, 280.dp)
+                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 134.dp).coerceIn(256.dp, 304.dp)
 
                   Column(
                     modifier =
                       Modifier.offset(x = leftViewportStartDp)
                         .width(leftViewportWidthDp)
                         .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -5615,7 +5539,7 @@ private fun OrbitalHubSpatialStage(
                           } else Modifier
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
                     BoxWithConstraints(
@@ -5642,13 +5566,7 @@ private fun OrbitalHubSpatialStage(
                         onClickOpenHangar = openHangarForChargedHull,
                       )
                     }
-                    Column(
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-                    ) {
-                      renderHangarButton()
-                      renderHelmSystemsButton()
-                    }
+                    renderHangarButton()
                   }
 
                   Box(
@@ -8121,12 +8039,87 @@ private fun TwinStageTopHeaderBar(
     val rightTextCutoutPadDp = (cutoutRightDp - rightEdgeInsetDp).coerceAtLeast(0.dp)
     val sideSlotTopY = floatingPockets.slotTopYDp.dp
     val centerSlotTopY = floatingPockets.slotTopYDp.dp
+    val topLeftHelmHitbox =
+      remember(shellGeom, topBarHeightDp, cutoutLeftDp) {
+        HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+          shellGeom = shellGeom,
+          topBarHeightDp = topBarHeightDp.value,
+          cutoutLeftDp = cutoutLeftDp.value,
+        )
+      }
 
     Box(
       modifier =
         Modifier.fillMaxSize()
           .testTag("hub_unified_top_plate_row"),
     ) {
+      // Top-Left Corner Circular Helm Systems Hitbox (>= 48dp accessible touch target aligned over the v5 border's top-left gear/rift icon)
+      Box(
+        modifier =
+          Modifier.offset(x = topLeftHelmHitbox.leftDp.dp, y = topLeftHelmHitbox.topDp.dp)
+            .minimumInteractiveComponentSize()
+            .size(topLeftHelmHitbox.sizeDp.dp)
+            .clip(CircleShape)
+            .semantics {
+              contentDescription = "Helm Systems"
+              role = Role.Button
+            }
+            .clickable { onOpenHelmSystems() }
+            .then(
+              if (!hasActiveHudBorder) {
+                // Low Graphics procedural fallback: calm circular gear/rift corner emblem so Helm Systems stays clearly discoverable
+                Modifier.drawWithCache {
+                  val cx = size.width * 0.5f
+                  val cy = size.height * 0.5f
+                  val outerR = minOf(cx, cy) * 0.78f
+                  val innerR = outerR * 0.44f
+                  val toothInnerR = outerR * 0.80f
+                  val toothOuterR = outerR * 0.96f
+                  val ringColor =
+                    if (accentPalette.isDynamicActive) accentPalette.primaryTrim.copy(alpha = 0.82f)
+                    else Color(0xCC38BDF8)
+                  val fillColor = Color(0xCC091322)
+                  val ringStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                  val toothStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+                  val toothStarts =
+                    Array(8) { idx ->
+                      val rad = idx * (kotlin.math.PI / 4.0)
+                      Offset(
+                        x = cx + (kotlin.math.cos(rad) * toothInnerR).toFloat(),
+                        y = cy + (kotlin.math.sin(rad) * toothInnerR).toFloat(),
+                      )
+                    }
+                  val toothEnds =
+                    Array(8) { idx ->
+                      val rad = idx * (kotlin.math.PI / 4.0)
+                      Offset(
+                        x = cx + (kotlin.math.cos(rad) * toothOuterR).toFloat(),
+                        y = cy + (kotlin.math.sin(rad) * toothOuterR).toFloat(),
+                      )
+                    }
+                  onDrawBehind {
+                    drawCircle(color = fillColor, radius = outerR, center = Offset(cx, cy))
+                    drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy), style = ringStroke)
+                    drawCircle(color = ringColor.copy(alpha = 0.72f), radius = innerR, center = Offset(cx, cy), style = ringStroke)
+                    for (i in 0 until 8) {
+                      drawLine(
+                        color = ringColor,
+                        start = toothStarts[i],
+                        end = toothEnds[i],
+                        strokeWidth = toothStroke.width,
+                        cap = StrokeCap.Round,
+                      )
+                    }
+                  }
+                }
+              } else {
+                Modifier
+              }
+            )
+            .testTag("nexus_node_helm_systems"),
+        contentAlignment = Alignment.Center,
+      ) {}
+
       // Top-Left Pocket: Pilot Name + PILOT DOSSIER dead-centered at (21.2% W, 5.7% H)
       if (isInMatch) {
         val inMatchLeftW = (centerPocketX - leftPocketX - 8.dp).coerceAtLeast(220.dp)
@@ -8943,6 +8936,43 @@ internal object HubResponsiveStageLayout {
       slotTopYDp = slotTopYDp,
       slotHeightDp = slotHeightDp,
       pocketMidYDp = actualMidYDp,
+    )
+  }
+
+  internal data class HubTopLeftHelmHitbox(
+    val leftDp: Float,
+    val topDp: Float,
+    val sizeDp: Float,
+  ) {
+    val centerXDp: Float get() = leftDp + sizeDp * 0.5f
+    val centerYDp: Float get() = topDp + sizeDp * 0.5f
+    val rightDp: Float get() = leftDp + sizeDp
+    val bottomDp: Float get() = topDp + sizeDp
+  }
+
+  /**
+   * Aligns the transparent >= 48dp circular Helm Systems hitbox directly over the v5 cockpit border's
+   * top-left gear/rift corner icon while respecting display cutouts and guaranteeing clear separation
+   * from the top-left Pilot Dossier pocket across 960x540 phones and 8.8-inch tablets.
+   */
+  fun computeTopLeftHelmHitbox(
+    shellGeom: HubOverwatchShellGeometry,
+    topBarHeightDp: Float,
+    cutoutLeftDp: Float = 0f,
+  ): HubTopLeftHelmHitbox {
+    val sizeDp =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX * shellGeom.ringScale)
+        .coerceIn(48f, 58f)
+    val rawCenterXDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX * shellGeom.ringScale
+    val minLeftDp = cutoutLeftDp.coerceAtLeast(4f)
+    val maxLeftDp = (shellGeom.topLeftPocketLeftDp - sizeDp - 6f).coerceAtLeast(minLeftDp)
+    val leftDp = (rawCenterXDp - sizeDp * 0.5f).coerceIn(minLeftDp, maxLeftDp)
+    val maxTopDp = (topBarHeightDp - sizeDp).coerceAtLeast(0f)
+    val topDp = (shellGeom.topLeftPocketMidYDp - sizeDp * 0.5f).coerceIn(0f, maxTopDp)
+    return HubTopLeftHelmHitbox(
+      leftDp = leftDp,
+      topDp = topDp,
+      sizeDp = sizeDp,
     )
   }
 
@@ -10231,6 +10261,8 @@ internal object HubPerimeterFrameValidationCache {
     private set
   @Volatile var lastResolvedImageBitmap: ImageBitmap? = null
     private set
+  @Volatile var lastResolvedBitmap: android.graphics.Bitmap? = null
+    private set
 
   internal data class WebpHeaderInfo(
     val width: Int,
@@ -10347,6 +10379,8 @@ internal object HubPerimeterFrameValidationCache {
     cachedPainter = null
     cachedStatus = "UNINITIALIZED"
     lastResolvedImageBitmap = null
+    lastResolvedBitmap = null
+    HubCockpitShellAccentCache.clearForTests()
   }
 
   @Synchronized
@@ -10368,6 +10402,7 @@ internal object HubPerimeterFrameValidationCache {
       lastDecodedRawBitmapNonNull = false
       lastIsActiveForHud = false
       lastResolvedImageBitmap = null
+      lastResolvedBitmap = null
       return null
     }
     val entryName = runCatching { context.resources.getResourceEntryName(resId) }.getOrDefault("res_$resId")
@@ -10385,6 +10420,7 @@ internal object HubPerimeterFrameValidationCache {
       lastDecodedRawBitmapNonNull = cachedRawBitmapNonNull
       lastIsActiveForHud = true
       lastResolvedImageBitmap = cachedImageBitmap
+      lastResolvedBitmap = cachedBitmap
       return cachedPainter
     }
     var resolvedStatus = "FALLBACK_DECODE_ERROR"
@@ -10550,6 +10586,7 @@ internal object HubPerimeterFrameValidationCache {
     lastDecodedRawBitmapNonNull = diagRawBitmapNonNull
     lastIsActiveForHud = resolved != null
     lastResolvedImageBitmap = if (resolved != null) resolvedImageBitmapForCache else null
+    lastResolvedBitmap = if (resolved != null) resolvedBitmapForCache else null
     runCatching {
       if (resolved != null) {
         android.util.Log.i("RiftHubPerimeter", "bg_hub_overwatch_cockpit_shell_3d -> $resolvedStatus")
@@ -10586,6 +10623,7 @@ internal data class HubValidatedPerimeterFrameState(
   val painter: Painter?,
   val resolutionStatus: String,
   val imageBitmap: ImageBitmap? = null,
+  val bitmap: android.graphics.Bitmap? = null,
 ) {
   val hasValidatedPainter: Boolean
     get() = !HubPerimeterFrameValidationCache.shouldUseProceduralFallback(lowGraphics, painter)
@@ -10697,6 +10735,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
         painter = validatedPainter,
         resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
         imageBitmap = if (validatedPainter != null) HubPerimeterFrameValidationCache.lastResolvedImageBitmap else null,
+        bitmap = if (validatedPainter != null) HubPerimeterFrameValidationCache.lastResolvedBitmap else null,
       )
     }
   if (!lowGraphics && perimeterResId != 0 && memoized.painter == null) {
@@ -10709,6 +10748,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
         painter = recoveredPainter,
         resolutionStatus = HubPerimeterFrameValidationCache.lastResolutionStatus,
         imageBitmap = HubPerimeterFrameValidationCache.lastResolvedImageBitmap,
+        bitmap = HubPerimeterFrameValidationCache.lastResolvedBitmap,
       )
     }
   }
@@ -10723,7 +10763,30 @@ private fun HubFullPerimeterCockpitFrameOverlay(
 ) {
   val validatedPainter = perimeterFrameState.painter
   val validatedImageBitmap = perimeterFrameState.imageBitmap
+  val validatedBitmap = perimeterFrameState.bitmap
   val useMinimalFallback = perimeterFrameState.useProceduralFallback
+
+  // Cached pixel-accurate cockpit shell accenting (runs once per locked-in ship/skin/Rift change, zero per-frame allocations,
+  // and immediately returns the untouched neutral ImageBitmap when Dynamic HUD Accents is toggled OFF).
+  val activeShellImageBitmap =
+    remember(
+      validatedBitmap,
+      validatedImageBitmap,
+      accentPalette.isDynamicActive,
+      accentPalette.primaryTrim,
+      accentPalette.fluxTubePrimaryColor,
+      accentPalette.fluxTubeSecondaryColor,
+    ) {
+      if (validatedImageBitmap == null) {
+        null
+      } else {
+        HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(
+          sourceBitmap = validatedBitmap,
+          sourceImageBitmap = validatedImageBitmap,
+          accentPalette = accentPalette,
+        )
+      }
+    }
 
   // Smooth calm color transitions when switching locked-in ship or armor skin (zero strobing);
   // turning Dynamic HUD Accents OFF immediately gates dynamic drawing off back to neutral frame lighting.
@@ -10751,7 +10814,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
     )
 
   if (!useMinimalFallback && validatedPainter != null) {
-    if (validatedImageBitmap != null) {
+    if (activeShellImageBitmap != null) {
       // Aspect-preserving multi-slice v4 shell render with zero per-frame allocations (drawWithCache) and zero lower-arc flat clipping:
       // 1. Renders top rail (0..86px) + full uncut 1:1 circular Overwatch ring & lower gold arc / Flux Capacitor coil (86..642px) at uniform ringScale.
       // 2. Renders full uncropped 5-bay bottom cockpit dock (642..756px) cleanly below the ring's curved lower arc with zero dark rectangular seam patch.
@@ -10762,8 +10825,8 @@ private fun HubFullPerimeterCockpitFrameOverlay(
             .drawWithCache {
               val wPx = size.width
               val hPx = size.height
-              val srcW = validatedImageBitmap.width.coerceAtLeast(1)
-              val srcH = validatedImageBitmap.height.coerceAtLeast(1)
+              val srcW = activeShellImageBitmap.width.coerceAtLeast(1)
+              val srcH = activeShellImageBitmap.height.coerceAtLeast(1)
               val d = density.coerceAtLeast(0.5f)
               val geom =
                 HubResponsiveStageLayout.computeOverwatchShellGeometry(
@@ -10788,7 +10851,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val hasDynamicTrim = accentPalette.isDynamicActive && accentPalette.rimTintAlpha > 0f
               val hasDynamicFluxTubes = accentPalette.isDynamicActive && accentPalette.fluxTubeGlowAlpha > 0f
               val frameTintWash =
-                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = accentPalette.rimTintAlpha.coerceAtMost(0.14f))
+                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = (accentPalette.rimTintAlpha * 0.72f).coerceAtMost(0.10f))
                 else Color.Transparent
               val trimHairlineColor =
                 if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = (accentPalette.rimTintAlpha * 1.15f).coerceAtMost(0.16f))
@@ -10814,14 +10877,14 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val ringTrimStroke = Stroke(width = 1.8f * d)
               val trimHairlineStrokePx = 1.4f * d
 
-              // Pre-allocated Rift-driven segmented Overwatch flux tube conduits (preserving dark metallic seams between arcs)
+              // Pre-allocated Rift-driven segmented Overwatch flux tube conduits, upper-right conduit & lower-right energy cell glow halos
               val fluxTubeRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d * 1.072f).coerceAtLeast(16f)
               val fluxArcTopLeft = Offset(ringTrimCenter.x - fluxTubeRadiusPx, ringTrimCenter.y - fluxTubeRadiusPx)
               val fluxArcSize = Size(fluxTubeRadiusPx * 2f, fluxTubeRadiusPx * 2f)
-              val fluxTubeHaloStroke = Stroke(width = 5.2f * d, cap = StrokeCap.Round)
-              val fluxTubeCoreStroke = Stroke(width = 2.1f * d, cap = StrokeCap.Round)
-              val fluxHaloAlpha = (accentPalette.fluxTubeGlowAlpha * 0.52f).coerceIn(0f, 0.16f)
-              val fluxCoreAlpha = accentPalette.fluxTubeGlowAlpha.coerceIn(0f, 0.28f)
+              val fluxTubeHaloStroke = Stroke(width = 5.0f * d, cap = StrokeCap.Round)
+              val fluxTubeCoreStroke = Stroke(width = 2.0f * d, cap = StrokeCap.Round)
+              val fluxHaloAlpha = (accentPalette.fluxTubeGlowAlpha * 0.50f).coerceIn(0f, 0.15f)
+              val fluxCoreAlpha = (accentPalette.fluxTubeGlowAlpha * 0.92f).coerceIn(0f, 0.25f)
               val fluxTubeHaloBrush =
                 if (hasDynamicFluxTubes) {
                   Brush.sweepGradient(
@@ -10847,6 +10910,53 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   )
                 } else null
 
+              val ringSliceRefW =
+                (HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX)
+                  .coerceAtLeast(1f)
+              val ringSliceRefH =
+                (HubPerimeterBayAnchors.SHELL_RING_SLICE_BOTTOM_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX)
+                  .coerceAtLeast(1f)
+              val ringSliceDstW = (wPx - ringOuterLeftPx).coerceAtLeast(1f)
+              val ringSliceDstH = (ringBodyBottomPx - ringBodyTopPx).coerceAtLeast(1f)
+              val upperRightConduitCenter =
+                Offset(
+                  x = ringOuterLeftPx + ((1238f - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX) / ringSliceRefW) * ringSliceDstW,
+                  y = ringBodyTopPx + ((156f - HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX) / ringSliceRefH) * ringSliceDstH,
+                )
+              val upperRightConduitRadius = (ringSliceDstH * 0.14f).coerceAtLeast(14f)
+              val lowerRightCellCenter =
+                Offset(
+                  x = ringOuterLeftPx + ((1234f - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX) / ringSliceRefW) * ringSliceDstW,
+                  y = ringBodyTopPx + ((544f - HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX) / ringSliceRefH) * ringSliceDstH,
+                )
+              val lowerRightCellRadius = (ringSliceDstH * 0.15f).coerceAtLeast(14f)
+              val upperRightConduitBrush =
+                if (hasDynamicFluxTubes) {
+                  Brush.radialGradient(
+                    colors =
+                      listOf(
+                        smoothFluxSecondaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.68f).coerceIn(0f, 0.18f)),
+                        smoothFluxPrimaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.28f).coerceIn(0f, 0.08f)),
+                        Color.Transparent,
+                      ),
+                    center = upperRightConduitCenter,
+                    radius = upperRightConduitRadius,
+                  )
+                } else null
+              val lowerRightCellBrush =
+                if (hasDynamicFluxTubes) {
+                  Brush.radialGradient(
+                    colors =
+                      listOf(
+                        smoothFluxPrimaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.64f).coerceIn(0f, 0.17f)),
+                        smoothFluxSecondaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.26f).coerceIn(0f, 0.08f)),
+                        Color.Transparent,
+                      ),
+                    center = lowerRightCellCenter,
+                    radius = lowerRightCellRadius,
+                  )
+                } else null
+
               onDrawBehind {
                 if (wPx <= 24f || hPx <= 24f) return@onDrawBehind
                 fun drawShellSlice(
@@ -10868,7 +10978,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   val dW = (dstRPx.roundToInt() - dL).coerceAtLeast(1)
                   val dH = (dstBPx.roundToInt() - dT).coerceAtLeast(1)
                   drawImage(
-                    image = validatedImageBitmap,
+                    image = activeShellImageBitmap,
                     srcOffset = IntOffset(sL, sT),
                     srcSize = IntSize(sR - sL, sB - sT),
                     dstOffset = IntOffset(dL, dT),
@@ -11030,6 +11140,20 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                       style = fluxTubeCoreStroke,
                     )
                   }
+                  if (upperRightConduitBrush != null) {
+                    drawCircle(
+                      brush = upperRightConduitBrush,
+                      radius = upperRightConduitRadius,
+                      center = upperRightConduitCenter,
+                    )
+                  }
+                  if (lowerRightCellBrush != null) {
+                    drawCircle(
+                      brush = lowerRightCellBrush,
+                      radius = lowerRightCellRadius,
+                      center = lowerRightCellCenter,
+                    )
+                  }
                 }
               }
             }
@@ -11130,8 +11254,11 @@ private fun HubFullPerimeterCockpitFrameOverlay(
             val leftRibX = sideMidW * 0.44f
             val rightRibX = w - sideMidW * 0.44f
             val fallbackCornerAccentColor =
-              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.42f)
+              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.56f)
               else Color(0x6638BDF8)
+            val fallbackRailAccentColor =
+              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.36f)
+              else Color(0x4D94A3B8)
 
             onDrawBehind {
               if (w <= 24f || h <= 24f) return@onDrawBehind
@@ -11139,21 +11266,21 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               drawPath(path = leftCanopyPillarPath, brush = leftSideMetalBrush)
               drawPath(path = rightCanopyPillarPath, brush = rightSideMetalBrush)
               drawPath(path = innerCanopyBevelPath, color = Color(0xCC64748B), style = bevelStroke)
-              // Brushed titanium specular highlight along top brow & vertical pillar ribs
+              // Brushed titanium specular highlight along top brow & vertical pillar ribs (shifts calmly with ship/skin trim when ON)
               drawLine(
-                color = Color(0x7A94A3B8),
+                color = if (accentPalette.isDynamicActive) fallbackCornerAccentColor else Color(0x7A94A3B8),
                 start = Offset(topCornerChamfer, topBrowH - 1.2.dp.toPx()),
                 end = Offset(w - topCornerChamfer, topBrowH - 1.2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
               )
               drawLine(
-                color = Color(0x4D94A3B8),
+                color = fallbackRailAccentColor,
                 start = Offset(leftRibX, topShoulderDrop),
                 end = Offset(leftRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
               )
               drawLine(
-                color = Color(0x4D94A3B8),
+                color = fallbackRailAccentColor,
                 start = Offset(rightRibX, topShoulderDrop),
                 end = Offset(rightRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
@@ -11215,6 +11342,437 @@ internal object HubOverwatchFramePolicy {
     hasValidatedPerimeterPainter: Boolean,
   ): Boolean =
     shouldShowIntegratedPerimeterFrame(activeNode) && !lowGraphics && hasValidatedPerimeterPainter
+}
+
+internal enum class HubShellAccentPixelZone {
+  NONE,
+  FRAME_TRIM,
+  OVERWATCH_FLUX,
+}
+
+internal data class HubShellPixelClassification(
+  val zone: HubShellAccentPixelZone,
+  val weight: Float,
+)
+
+/**
+ * Pixel-accurate, zero-per-frame-allocation accent renderer & bounded cache for `bg_hub_overwatch_cockpit_shell_3d`.
+ * Separates baked gold/bronze border trim (top pockets, side rails, corner brackets, 5 bottom bay rims, ring trim clamps)
+ * and baked luminous Overwatch energy pixels (segmented ring flux tubes, upper-right Rift conduit, lower-right energy cell)
+ * from dark gunmetal armor plates and panel seams. Never modifies any image asset on disk and returns the untouched neutral
+ * `ImageBitmap` immediately when Dynamic HUD Accents is OFF.
+ */
+internal object HubCockpitShellAccentCache {
+  private const val MAX_CACHED_ACCENTED_SHELLS = 2
+
+  private class IndexedShellMask(
+    val sourceIdentity: Int,
+    val width: Int,
+    val height: Int,
+    val trimIndices: IntArray,
+    val trimWeights: ByteArray,
+    val fluxIndices: IntArray,
+    val fluxWeights: ByteArray,
+    val fluxDualMix: ByteArray,
+  )
+
+  private var cachedMask: IndexedShellMask? = null
+  private val accentedShellCache =
+    object : LinkedHashMap<String, ImageBitmap>(4, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean =
+        size > MAX_CACHED_ACCENTED_SHELLS
+    }
+
+  internal fun isOverwatchFluxRegion(normX: Float, normY: Float): Boolean =
+    normX >= 0.52f && normY >= 0.062f && normY <= 0.858f
+
+  internal fun classifyShellAccentPixel(
+    argb: Int,
+    normX: Float,
+    normY: Float,
+  ): HubShellPixelClassification {
+    val a = (argb ushr 24) and 0xFF
+    if (a < 24) return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+    val r = (argb ushr 16) and 0xFF
+    val g = (argb ushr 8) and 0xFF
+    val b = argb and 0xFF
+    val maxInt = maxOf(r, maxOf(g, b))
+    if (maxInt < 44) return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+    val minInt = minOf(r, minOf(g, b))
+    val deltaInt = maxInt - minInt
+    val maxC = maxInt / 255f
+    val sat = if (maxInt == 0) 0f else deltaInt.toFloat() / maxInt.toFloat()
+    val inOverwatchFlux = isOverwatchFluxRegion(normX, normY)
+
+    // Bright white-hot plasma energy cores inside Overwatch flux tubes / upper-right conduit / lower-right energy cell
+    if (inOverwatchFlux && maxC >= 0.82f && sat in 0.04f..0.24f && b >= r + 6) {
+      val coreWeight = (((maxC - 0.80f) / 0.20f) * 0.44f).coerceIn(0f, 0.44f)
+      return HubShellPixelClassification(HubShellAccentPixelZone.OVERWATCH_FLUX, coreWeight)
+    }
+    if (deltaInt <= 4 || sat < 0.17f) {
+      return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+    }
+
+    val deltaF = deltaInt.toFloat()
+    var hue =
+      when (maxInt) {
+        r -> 60f * (((g - b) / deltaF) % 6f)
+        g -> 60f * (((b - r) / deltaF) + 2f)
+        else -> 60f * (((r - g) / deltaF) + 4f)
+      }
+    if (hue < 0f) hue += 360f
+
+    // Zone A: Baked warm gold/amber/bronze metallic trim across top pockets, side rails, corner brackets, 5 bottom bay rims, and ring clamps
+    if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.20f) {
+      val satW = ((sat - 0.16f) / 0.26f).coerceIn(0f, 1f)
+      val valW = ((maxC - 0.18f) / 0.24f).coerceIn(0f, 1f)
+      val weight = (satW * valW * 0.86f).coerceIn(0f, 0.86f)
+      return if (weight > 0.03f) {
+        HubShellPixelClassification(HubShellAccentPixelZone.FRAME_TRIM, weight)
+      } else {
+        HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+      }
+    }
+
+    // Zone B / Perimeter LEDs: Luminous cyan/blue/indigo/violet energy pixels
+    if (hue in 158f..295f) {
+      if (inOverwatchFlux) {
+        if (sat >= 0.24f && maxC >= 0.28f) {
+          val satW = ((sat - 0.22f) / 0.28f).coerceIn(0f, 1f)
+          val valW = ((maxC - 0.26f) / 0.28f).coerceIn(0f, 1f)
+          val weight = (satW * valW * 0.94f).coerceIn(0f, 0.94f)
+          return if (weight > 0.03f) {
+            HubShellPixelClassification(HubShellAccentPixelZone.OVERWATCH_FLUX, weight)
+          } else {
+            HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+          }
+        }
+      } else if (sat >= 0.30f && maxC >= 0.36f) {
+        // Outer perimeter cyan accent strips (side rails & bottom dock notches) align with ship/skin border trim
+        val satW = ((sat - 0.28f) / 0.30f).coerceIn(0f, 1f)
+        val valW = ((maxC - 0.34f) / 0.28f).coerceIn(0f, 1f)
+        val weight = (satW * valW * 0.82f).coerceIn(0f, 0.82f)
+        return if (weight > 0.03f) {
+          HubShellPixelClassification(HubShellAccentPixelZone.FRAME_TRIM, weight)
+        } else {
+          HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+        }
+      }
+    }
+
+    return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+  }
+
+  private fun colorToHueSat(color: Color): Pair<Float, Float> {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val maxC = maxOf(r, maxOf(g, b))
+    val minC = minOf(r, minOf(g, b))
+    val delta = maxC - minC
+    var hue =
+      when {
+        delta <= 1e-5f -> 0f
+        maxC == r -> 60f * (((g - b) / delta) % 6f)
+        maxC == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+      }
+    if (hue < 0f) hue += 360f
+    val sat = if (maxC <= 1e-5f) 0f else delta / maxC
+    return hue to sat
+  }
+
+  internal fun recolorShellPixelHsv(
+    argb: Int,
+    targetHue: Float,
+    targetSat: Float,
+    blendWeight: Float,
+    isLuminousEnergy: Boolean,
+  ): Int {
+    val w = blendWeight.coerceIn(0f, 1f)
+    if (w <= 0.001f) return argb
+    val a = (argb ushr 24) and 0xFF
+    val rInt = (argb ushr 16) and 0xFF
+    val gInt = (argb ushr 8) and 0xFF
+    val bInt = argb and 0xFF
+    val srcR = rInt / 255f
+    val srcG = gInt / 255f
+    val srcB = bInt / 255f
+    val maxC = maxOf(srcR, maxOf(srcG, srcB))
+    val minC = minOf(srcR, minOf(srcG, srcB))
+    val srcSat = if (maxC <= 1e-5f) 0f else (maxC - minC) / maxC
+
+    val outSat =
+      if (isLuminousEnergy) {
+        (srcSat * 0.35f + (targetSat * 1.12f).coerceAtMost(0.76f) * 0.65f).coerceIn(0.14f, 0.78f)
+      } else {
+        (srcSat * 0.25f + targetSat * 0.75f).coerceIn(0.14f, 0.72f)
+      }
+    val outVal = maxC
+    val c = outVal * outSat
+    val x = c * (1f - kotlin.math.abs(((targetHue / 60f) % 2f) - 1f))
+    val m = outVal - c
+    val r1: Float
+    val g1: Float
+    val b1: Float
+    when {
+      targetHue < 60f -> {
+        r1 = c; g1 = x; b1 = 0f
+      }
+      targetHue < 120f -> {
+        r1 = x; g1 = c; b1 = 0f
+      }
+      targetHue < 180f -> {
+        r1 = 0f; g1 = c; b1 = x
+      }
+      targetHue < 240f -> {
+        r1 = 0f; g1 = x; b1 = c
+      }
+      targetHue < 300f -> {
+        r1 = x; g1 = 0f; b1 = c
+      }
+      else -> {
+        r1 = c; g1 = 0f; b1 = x
+      }
+    }
+    val tr = (r1 + m).coerceIn(0f, 1f)
+    val tg = (g1 + m).coerceIn(0f, 1f)
+    val tb = (b1 + m).coerceIn(0f, 1f)
+
+    val outR = ((srcR + (tr - srcR) * w) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val outG = ((srcG + (tg - srcG) * w) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val outB = ((srcB + (tb - srcB) * w) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+  }
+
+  private fun getOrBuildMask(sourceBitmap: android.graphics.Bitmap, pixels: IntArray): IndexedShellMask {
+    val id = System.identityHashCode(sourceBitmap)
+    val w = sourceBitmap.width
+    val h = sourceBitmap.height
+    val existing = cachedMask
+    if (existing != null && existing.sourceIdentity == id && existing.width == w && existing.height == h) {
+      return existing
+    }
+    val total = w * h
+    var trimCount = 0
+    var fluxCount = 0
+    val zoneBuf = ByteArray(total)
+    val weightBuf = ByteArray(total)
+    val invW = 1f / w.coerceAtLeast(1).toFloat()
+    val invH = 1f / h.coerceAtLeast(1).toFloat()
+    var idx = 0
+    for (y in 0 until h) {
+      val normY = (y + 0.5f) * invH
+      val inOverwatchY = normY >= 0.062f && normY <= 0.858f
+      for (x in 0 until w) {
+        val argb = pixels[idx]
+        val a = (argb ushr 24) and 0xFF
+        if (a >= 24) {
+          val r = (argb ushr 16) and 0xFF
+          val g = (argb ushr 8) and 0xFF
+          val b = argb and 0xFF
+          val maxInt = maxOf(r, maxOf(g, b))
+          if (maxInt >= 44) {
+            val minInt = minOf(r, minOf(g, b))
+            val deltaInt = maxInt - minInt
+            val maxC = maxInt / 255f
+            val sat = deltaInt.toFloat() / maxInt.toFloat()
+            val normX = (x + 0.5f) * invW
+            val inOverwatch = inOverwatchY && normX >= 0.52f
+            if (inOverwatch && maxC >= 0.82f && sat in 0.04f..0.24f && b >= r + 6) {
+              val cw = (((maxC - 0.80f) / 0.20f) * 0.44f).coerceIn(0f, 0.44f)
+              if (cw > 0.03f) {
+                zoneBuf[idx] = 2
+                weightBuf[idx] = (cw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                fluxCount++
+              }
+            } else if (deltaInt > 4 && sat >= 0.17f) {
+              val deltaF = deltaInt.toFloat()
+              var hue =
+                when (maxInt) {
+                  r -> 60f * (((g - b) / deltaF) % 6f)
+                  g -> 60f * (((b - r) / deltaF) + 2f)
+                  else -> 60f * (((r - g) / deltaF) + 4f)
+                }
+              if (hue < 0f) hue += 360f
+              if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.20f) {
+                val satW = ((sat - 0.16f) / 0.26f).coerceIn(0f, 1f)
+                val valW = ((maxC - 0.18f) / 0.24f).coerceIn(0f, 1f)
+                val tw = (satW * valW * 0.86f).coerceIn(0f, 0.86f)
+                if (tw > 0.03f) {
+                  zoneBuf[idx] = 1
+                  weightBuf[idx] = (tw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                  trimCount++
+                }
+              } else if (hue in 158f..295f) {
+                if (inOverwatch) {
+                  if (sat >= 0.24f && maxC >= 0.28f) {
+                    val satW = ((sat - 0.22f) / 0.28f).coerceIn(0f, 1f)
+                    val valW = ((maxC - 0.26f) / 0.28f).coerceIn(0f, 1f)
+                    val fw = (satW * valW * 0.94f).coerceIn(0f, 0.94f)
+                    if (fw > 0.03f) {
+                      zoneBuf[idx] = 2
+                      weightBuf[idx] = (fw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                      fluxCount++
+                    }
+                  }
+                } else if (sat >= 0.30f && maxC >= 0.36f) {
+                  val satW = ((sat - 0.28f) / 0.30f).coerceIn(0f, 1f)
+                  val valW = ((maxC - 0.34f) / 0.28f).coerceIn(0f, 1f)
+                  val tw = (satW * valW * 0.82f).coerceIn(0f, 0.82f)
+                  if (tw > 0.03f) {
+                    zoneBuf[idx] = 1
+                    weightBuf[idx] = (tw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                    trimCount++
+                  }
+                }
+              }
+            }
+          }
+        }
+        idx++
+      }
+    }
+
+    val trimIndices = IntArray(trimCount)
+    val trimWeights = ByteArray(trimCount)
+    val fluxIndices = IntArray(fluxCount)
+    val fluxWeights = ByteArray(fluxCount)
+    val fluxDualMix = ByteArray(fluxCount)
+    var tPos = 0
+    var fPos = 0
+    for (p in 0 until total) {
+      when (zoneBuf[p].toInt()) {
+        1 -> {
+          trimIndices[tPos] = p
+          trimWeights[tPos] = weightBuf[p]
+          tPos++
+        }
+        2 -> {
+          fluxIndices[fPos] = p
+          fluxWeights[fPos] = weightBuf[p]
+          val py = p / w
+          val px = p - py * w
+          val normY = (py + 0.5f) * invH
+          val normX = (px + 0.5f) * invW
+          // Smooth vertical/diagonal gradient from upper-right conduit (secondary) to lower-right cell (primary)
+          val dualMix = (((0.85f - normY) * 0.72f + (normX - 0.52f) * 0.45f)).coerceIn(0f, 1f)
+          fluxDualMix[fPos] = (dualMix * 255f + 0.5f).toInt().coerceIn(0, 255).toByte()
+          fPos++
+        }
+      }
+    }
+    val built =
+      IndexedShellMask(
+        sourceIdentity = id,
+        width = w,
+        height = h,
+        trimIndices = trimIndices,
+        trimWeights = trimWeights,
+        fluxIndices = fluxIndices,
+        fluxWeights = fluxWeights,
+        fluxDualMix = fluxDualMix,
+      )
+    cachedMask = built
+    return built
+  }
+
+  @Synchronized
+  fun resolveAccentedShellImageBitmap(
+    sourceBitmap: android.graphics.Bitmap?,
+    sourceImageBitmap: ImageBitmap,
+    accentPalette: HubDynamicAccentPalette,
+  ): ImageBitmap {
+    if (!accentPalette.isDynamicActive || sourceBitmap == null || sourceBitmap.isRecycled) {
+      return sourceImageBitmap
+    }
+    val w = sourceBitmap.width
+    val h = sourceBitmap.height
+    if (w <= 1 || h <= 1) return sourceImageBitmap
+    val sourceId = System.identityHashCode(sourceBitmap)
+    val trimArgb = accentPalette.primaryTrim.toArgb()
+    val flux1Argb = accentPalette.fluxTubePrimaryColor.toArgb()
+    val flux2Argb = accentPalette.fluxTubeSecondaryColor.toArgb()
+    val cacheKey = "$sourceId|${w}x${h}|$trimArgb|$flux1Argb|$flux2Argb"
+    accentedShellCache[cacheKey]?.let { return it }
+
+    return runCatching {
+      val pixels = IntArray(w * h)
+      sourceBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+      val mask = getOrBuildMask(sourceBitmap, pixels)
+      if (mask.trimIndices.isEmpty() && mask.fluxIndices.isEmpty()) {
+        accentedShellCache[cacheKey] = sourceImageBitmap
+        return@runCatching sourceImageBitmap
+      }
+      val (trimHue, trimSat) = colorToHueSat(accentPalette.primaryTrim)
+      val (flux1Hue, flux1Sat) = colorToHueSat(accentPalette.fluxTubePrimaryColor)
+      val (flux2Hue, flux2Sat) = colorToHueSat(accentPalette.fluxTubeSecondaryColor)
+      val useDualFluxTone = flux1Argb != flux2Argb
+
+      for (i in mask.trimIndices.indices) {
+        val pixelIdx = mask.trimIndices[i]
+        val weight = (mask.trimWeights[i].toInt() and 0xFF) / 255f
+        pixels[pixelIdx] =
+          recolorShellPixelHsv(
+            argb = pixels[pixelIdx],
+            targetHue = trimHue,
+            targetSat = trimSat,
+            blendWeight = weight,
+            isLuminousEnergy = false,
+          )
+      }
+
+      for (i in mask.fluxIndices.indices) {
+        val pixelIdx = mask.fluxIndices[i]
+        val weight = (mask.fluxWeights[i].toInt() and 0xFF) / 255f
+        val hue: Float
+        val sat: Float
+        if (useDualFluxTone) {
+          val mix = (mask.fluxDualMix[i].toInt() and 0xFF) / 255f
+          // Shortest-arc hue blend only when close; otherwise crisp conduit/cell split for dual-spectrum Rifts (Unstable Rift)
+          var dh = flux2Hue - flux1Hue
+          if (dh > 180f) dh -= 360f
+          if (dh < -180f) dh += 360f
+          if (kotlin.math.abs(dh) <= 95f) {
+            var blendedHue = flux1Hue + dh * mix
+            if (blendedHue < 0f) blendedHue += 360f
+            if (blendedHue >= 360f) blendedHue -= 360f
+            hue = blendedHue
+            sat = flux1Sat + (flux2Sat - flux1Sat) * mix
+          } else {
+            val useSecondary = mix >= 0.52f
+            hue = if (useSecondary) flux2Hue else flux1Hue
+            sat = if (useSecondary) flux2Sat else flux1Sat
+          }
+        } else {
+          hue = flux1Hue
+          sat = flux1Sat
+        }
+        pixels[pixelIdx] =
+          recolorShellPixelHsv(
+            argb = pixels[pixelIdx],
+            targetHue = hue,
+            targetSat = sat,
+            blendWeight = weight,
+            isLuminousEnergy = true,
+          )
+      }
+
+      val accentedBmp = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+      val accentedImageBitmap = accentedBmp.asImageBitmap()
+      accentedShellCache[cacheKey] = accentedImageBitmap
+      accentedImageBitmap
+    }.getOrDefault(sourceImageBitmap)
+  }
+
+  @Synchronized
+  internal fun cachedEntryCountForTests(): Int = accentedShellCache.size
+
+  @Synchronized
+  internal fun clearForTests() {
+    cachedMask = null
+    accentedShellCache.clear()
+  }
 }
 
 internal enum class HubHarnessedRiftType(
@@ -11494,6 +12052,9 @@ internal object HubPerimeterBayAnchors {
   const val SHELL_RING_APERTURE_DIAMETER_PX = 485f
   const val SHELL_RING_APERTURE_CENTER_X_PX = 1055f
   const val SHELL_RING_APERTURE_CENTER_Y_PX = 353.5f
+  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX = 66f
+  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_Y_PX = 43.092f
+  const val SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX = 68f
   const val SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX = 285f
   const val SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX = 250f
   const val SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX = 282f

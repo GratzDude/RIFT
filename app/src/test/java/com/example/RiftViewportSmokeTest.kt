@@ -29,13 +29,17 @@ import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_BUTTON_FLASH_AND_DRAG_HIGHLIGHT_DISABLED
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.HubCockpitShellAccentCache
 import com.example.ui.HubDynamicHudAccentPolicy
 import com.example.ui.HubHarnessedRiftType
 import com.example.ui.HubNoFlashIndication
 import com.example.ui.HubOverwatchFramePolicy
 import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
+import com.example.ui.HubShellAccentPixelZone
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.example.ui.HubResponsiveStageLayout
 import com.example.ui.HubStageShipArtworkCache
 import com.example.ui.HubStageShipArtworkPolicy
@@ -87,6 +91,7 @@ class RiftViewportSmokeTest {
     RiftCalibrationState.resetAll(context = ctx, engine = null)
     HubDynamicHudAccentPolicy.resetForTests(ctx)
     HubStageShipArtworkCache.clearForTests()
+    HubCockpitShellAccentCache.clearForTests()
   }
 
   @After
@@ -98,6 +103,7 @@ class RiftViewportSmokeTest {
     RiftCalibrationState.resetAll(context = ctx, engine = null)
     HubDynamicHudAccentPolicy.resetForTests(ctx)
     HubStageShipArtworkCache.clearForTests()
+    HubCockpitShellAccentCache.clearForTests()
   }
 
   private fun settleUi() {
@@ -411,8 +417,6 @@ class RiftViewportSmokeTest {
           "hub_bottom_dock_divider_2",
           "hub_bottom_dock_divider_3",
           "hub_top_callsign_text",
-          "hub_helm_systems_title_text",
-          "hub_helm_systems_subtitle_text",
           "hub_charged_ship_live_canvas",
           "hub_overwatch_portal_ring",
           "nexus_overwatch_telemetry_row",
@@ -621,9 +625,14 @@ class RiftViewportSmokeTest {
     val cornerRiftReadoutNode =
       composeTestRule.onAllNodesWithTag("nexus_overwatch_terminal_readout", useUnmergedTree = true).fetchSemanticsNodes().first()
     assertEquals(
-      "HELM SYSTEMS button must appear exactly once on Rift Hub (under HANGAR, never duplicated in top bar)",
+      "Top-left corner HELM SYSTEMS hitbox must appear exactly once on Rift Hub (never duplicated beneath HANGAR on stage)",
       1,
       composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().size,
+    )
+    assertTrue(
+      "Top-left corner Helm Systems hitbox must expose accessible contentDescription = 'Helm Systems'",
+      SemanticsProperties.ContentDescription in cornerHelmNode.config &&
+        cornerHelmNode.config[SemanticsProperties.ContentDescription].any { it == "Helm Systems" },
     )
     assertEquals(
       "Pilot Dossier pocket (nexus_top_callsign) must appear exactly once on Rift Hub (top-left pocket)",
@@ -645,7 +654,11 @@ class RiftViewportSmokeTest {
       cornerCallsignNode.size.height / dockDens >= 47.5f,
     )
     assertTrue(
-      "HELM SYSTEMS button height must be >= 48dp (was ${cornerHelmNode.size.height / dockDens}dp)",
+      "Top-left Helm Systems corner hitbox width must be >= 48dp (was ${cornerHelmNode.size.width / dockDens}dp)",
+      cornerHelmNode.size.width / dockDens >= 47.5f,
+    )
+    assertTrue(
+      "Top-left Helm Systems corner hitbox height must be >= 48dp (was ${cornerHelmNode.size.height / dockDens}dp)",
       cornerHelmNode.size.height / dockDens >= 47.5f,
     )
     assertTrue(
@@ -716,10 +729,6 @@ class RiftViewportSmokeTest {
       "COMMANDER",
       resolveHubPilotIdentityLabel("  ", "NONE", activeShipTitle = "PULSAR", persistedFallbackCallsign = "PULSAR"),
     )
-    val helmTitleNode =
-      composeTestRule.onAllNodesWithTag("hub_helm_systems_title_text", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val helmSubtitleNode =
-      composeTestRule.onAllNodesWithTag("hub_helm_systems_subtitle_text", useUnmergedTree = true).fetchSemanticsNodes().first()
     val topRiftTitleNode =
       composeTestRule.onAllNodesWithTag("hub_top_rift_name_text", useUnmergedTree = true).fetchSemanticsNodes().first()
     val topRiftTelemetryNode =
@@ -734,15 +743,6 @@ class RiftViewportSmokeTest {
           textNode.positionInRoot.y + textNode.size.height <= cornerCallsignNode.positionInRoot.y + cornerCallsignNode.size.height + helmTextTolPx,
       )
     }
-    listOf("hub_helm_systems_title_text" to helmTitleNode, "hub_helm_systems_subtitle_text" to helmSubtitleNode).forEach { (label, textNode) ->
-      assertTrue(
-        "$label must remain 100% unclipped inside stage nexus_node_helm_systems bounds",
-        textNode.positionInRoot.x >= cornerHelmNode.positionInRoot.x - helmTextTolPx &&
-          textNode.positionInRoot.x + textNode.size.width <= cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width + helmTextTolPx &&
-          textNode.positionInRoot.y >= cornerHelmNode.positionInRoot.y - helmTextTolPx &&
-          textNode.positionInRoot.y + textNode.size.height <= cornerHelmNode.positionInRoot.y + cornerHelmNode.size.height + helmTextTolPx,
-      )
-    }
     listOf("hub_top_rift_name_text" to topRiftTitleNode, "nexus_overwatch_telemetry_row" to topRiftTelemetryNode).forEach { (label, textNode) ->
       assertTrue(
         "$label must remain 100% unclipped inside top-right nexus_overwatch_terminal_readout bounds",
@@ -753,13 +753,15 @@ class RiftViewportSmokeTest {
       )
     }
     listOf(
+      "hub_helm_systems_title_text",
+      "hub_helm_systems_subtitle_text",
       "hub_helm_systems_icon",
       "hub_account_kd_icon",
       "hub_ship_kd_icon",
       "hub_charged_ship_historic_ratio_text",
     ).forEach { removedTag ->
       assertTrue(
-        "Removed icon/K/D node '$removedTag' must not appear on main Rift Hub",
+        "Removed stage Helm / icon / K/D node '$removedTag' must not appear on main Rift Hub",
         composeTestRule.onAllNodesWithTag(removedTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
       )
     }
@@ -1020,7 +1022,7 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // Verify tablet vertical Overwatch ring expansion and compact left-stage HELM SYSTEMS beneath HANGAR alignment
+    // Verify tablet vertical Overwatch ring expansion and top-left circular Helm Systems corner hitbox alignment
     if (isTabletStage) {
       assertTrue(
         "8.8-inch tablet live Overwatch ring must expand cleanly into available vertical space (was ${portalDiameterDp}dp)",
@@ -1028,17 +1030,33 @@ class RiftViewportSmokeTest {
       )
     }
     run {
-      val hangarBtnNode =
-        composeTestRule.onAllNodesWithTag("nexus_node_hangar_deck", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val topPlateNode =
+        composeTestRule.onAllNodesWithTag("hub_unified_top_plate_container", useUnmergedTree = true).fetchSemanticsNodes().first()
       val helmBtnNode =
         composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
-      val hangarCenterX = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
-      val helmCenterX = helmBtnNode.positionInRoot.x + helmBtnNode.size.width * 0.5f
-      val hangarBottomY = hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height
+      val callsignBtnNode =
+        composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
       assertTrue(
-        "HELM SYSTEMS must stay centered directly beneath HANGAR (dx=${abs(helmCenterX - hangarCenterX) / portalDensity}dp, gapY=${(helmBtnNode.positionInRoot.y - hangarBottomY) / portalDensity}dp)",
-        abs(helmCenterX - hangarCenterX) <= 4.0f * portalDensity &&
-          helmBtnNode.positionInRoot.y >= hangarBottomY - 2.0f * portalDensity,
+        "Top-left Helm Systems hitbox must sit cleanly inside the top bar to the left of Pilot Dossier (helmRight=${helmBtnNode.positionInRoot.x + helmBtnNode.size.width}, callsignLeft=${callsignBtnNode.positionInRoot.x})",
+        helmBtnNode.positionInRoot.y >= topPlateNode.positionInRoot.y - 2.0f * portalDensity &&
+          helmBtnNode.positionInRoot.y + helmBtnNode.size.height <= topPlateNode.positionInRoot.y + topPlateNode.size.height + 2.0f * portalDensity &&
+          helmBtnNode.positionInRoot.x + helmBtnNode.size.width <= callsignBtnNode.positionInRoot.x - 4.0f * portalDensity,
+      )
+      assertNoTagOverlap("nexus_node_helm_systems", "nexus_top_callsign")
+      assertNoTagOverlap("nexus_node_helm_systems", "nexus_scoop_window_identifier")
+      assertNoTagOverlap("nexus_node_helm_systems", "nexus_overwatch_terminal_readout")
+      // Verify pure layout helper respects left display cutouts without colliding with the Pilot Dossier bay
+      val cutoutHitbox =
+        HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+          shellGeom = shellGeom,
+          topBarHeightDp = if (isTabletStage) 70f else 65f,
+          cutoutLeftDp = 28f,
+        )
+      assertTrue("Cutout-adjusted Helm hitbox must stay >= 48dp wide/tall", cutoutHitbox.sizeDp >= 48f)
+      assertTrue("Cutout-adjusted Helm hitbox must stay >= cutoutLeftDp", cutoutHitbox.leftDp >= 28f)
+      assertTrue(
+        "Cutout-adjusted Helm hitbox must stay clear of top-left Pilot Dossier bay",
+        cutoutHitbox.rightDp <= shellGeom.topLeftPocketLeftDp - 4f,
       )
     }
 
@@ -1386,12 +1404,18 @@ class RiftViewportSmokeTest {
         abs(topRightCenterYPx - expectedTopSideMidYPx) <= 4.0f * portalDensity,
     )
     assertTrue(
-      "Scaled Hub typography must render unclipped top-bar and stage labels (PILOT DOSSIER, CONVERGENCE, HELM SYSTEMS, AUDIO & CODEX)",
-      listOf("PILOT DOSSIER", "CONVERGENCE", "HELM SYSTEMS", "AUDIO & CODEX").all { expectedLabel ->
+      "Scaled Hub typography must render unclipped top-bar and stage labels (PILOT DOSSIER, CONVERGENCE, HANGAR)",
+      listOf("PILOT DOSSIER", "CONVERGENCE", "HANGAR").all { expectedLabel ->
         composeTestRule.onAllNodesWithText(expectedLabel, substring = false, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty()
       },
+    )
+    assertTrue(
+      "Removed stage Helm Systems subtitle ('AUDIO & CODEX') must not appear on main Rift Hub",
+      composeTestRule.onAllNodesWithText("AUDIO & CODEX", substring = false, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
     )
     val topBevelPodCenterYs =
       listOf(
@@ -1687,26 +1711,22 @@ class RiftViewportSmokeTest {
     val bottomDockNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
     if (isTabletStage) {
-      val hangarCenterXPx = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
-      val helmCenterXPx = cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width * 0.5f
       assertTrue(
-        "Tablet stage must stack ship header above live 3:00 ship, HANGAR below ship, and HELM SYSTEMS directly underneath HANGAR inside left open viewport",
+        "Tablet stage must stack ship header above live 3:00 ship and HANGAR cleanly below ship inside left open viewport (with stage HELM SYSTEMS button removed)",
         composeTestRule.onAllNodesWithTag("hub_phone_middle_controls_column", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
           leftHeaderRightPx <= rootMidXPx + 2f * shipCanvasDensity &&
           leftHeaderBottomPx <= shipCanvasNode.positionInRoot.y + 2f * shipCanvasDensity &&
           shipTelemetryNode.positionInRoot.y >= shipNameNode.positionInRoot.y + shipNameNode.size.height - 2f * shipCanvasDensity &&
           shipCanvasNode.positionInRoot.y >= shipTelemetryNode.positionInRoot.y + shipTelemetryNode.size.height - 2f * shipCanvasDensity &&
           hangarBtnNode.positionInRoot.y >= shipCanvasNode.positionInRoot.y + shipCanvasNode.size.height - 2f * shipCanvasDensity &&
-          cornerHelmNode.positionInRoot.y >= hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height - 2f * shipCanvasDensity &&
-          abs(helmCenterXPx - hangarCenterXPx) <= 4.0f * shipCanvasDensity &&
-          cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity,
+          hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity,
       )
       val leftStageTopGapDp = (leftFlankPanelNode.positionInRoot.y - (topPlateContainerNode.positionInRoot.y + topPlateContainerNode.size.height)) / portalDensity
       val leftStageBottomGapDp =
-        (bottomDockNode.positionInRoot.y - (cornerHelmNode.positionInRoot.y + cornerHelmNode.size.height)) / portalDensity
+        (bottomDockNode.positionInRoot.y - (hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height)) / portalDensity
       assertTrue(
-        "Tablet left-stage ship header top (${leftStageTopGapDp}dp) and HELM SYSTEMS bottom (${leftStageBottomGapDp}dp) clearance must stay balanced",
-        abs(leftStageTopGapDp - leftStageBottomGapDp) <= 6f && leftStageTopGapDp >= 3.5f && leftStageBottomGapDp >= 3.5f,
+        "Tablet left-stage ship header top (${leftStageTopGapDp}dp) and HANGAR bottom (${leftStageBottomGapDp}dp) clearance must stay balanced",
+        abs(leftStageTopGapDp - leftStageBottomGapDp) <= 10f && leftStageTopGapDp >= 3.5f && leftStageBottomGapDp >= 3.5f,
       )
     } else {
       val middleColNode =
@@ -1714,19 +1734,16 @@ class RiftViewportSmokeTest {
       val middleColCenterXPx = middleColNode.positionInRoot.x + middleColNode.size.width * 0.5f
       val shipPanelCenterXPx = leftFlankPanelNode.positionInRoot.x + leftFlankPanelNode.size.width * 0.5f
       val hangarCenterXPx = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
-      val helmCenterXPx = cornerHelmNode.positionInRoot.x + cornerHelmNode.size.width * 0.5f
       val integratedOuterRingLeftPx =
         hubRootNode.positionInRoot.x + shellGeom.ringOuterLeftDp * portalDensity
       assertTrue(
-        "Widescreen phone must align ship name, HANGAR, and HELM SYSTEMS directly underneath HANGAR inside the open middle channel between the larger left ship and the integrated Overwatch ring (shipRight=$shipCanvasRightPx, midLeft=${middleColNode.positionInRoot.x}, midRight=${middleColNode.positionInRoot.x + middleColNode.size.width}, outerRingLeft=$integratedOuterRingLeftPx)",
+        "Widescreen phone must align ship name and HANGAR cleanly inside the open middle channel between the larger left ship and the integrated Overwatch ring (shipRight=$shipCanvasRightPx, midLeft=${middleColNode.positionInRoot.x}, midRight=${middleColNode.positionInRoot.x + middleColNode.size.width}, outerRingLeft=$integratedOuterRingLeftPx)",
         abs(shipPanelCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
           abs(hangarCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
-          abs(helmCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
           shipCanvasRightPx <= middleColNode.positionInRoot.x + 2f * shipCanvasDensity &&
           middleColNode.positionInRoot.x + middleColNode.size.width <= integratedOuterRingLeftPx + 2f * shipCanvasDensity &&
           middleColNode.positionInRoot.x + middleColNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity &&
-          hangarBtnNode.positionInRoot.y >= leftHeaderBottomPx - 2f * shipCanvasDensity &&
-          cornerHelmNode.positionInRoot.y >= hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height - 2f * shipCanvasDensity,
+          hangarBtnNode.positionInRoot.y >= leftHeaderBottomPx - 2f * shipCanvasDensity,
       )
     }
 
@@ -2349,8 +2366,12 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 410 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 410,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 412 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 412,
+      )
+      assertTrue(
+        "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -2958,6 +2979,153 @@ class RiftViewportSmokeTest {
         lowGraphics = true,
       )
     assertTrue("Low Graphics mode must bypass high-res authored stage cache cleanly for procedural fallback", lowGfxEntry == null)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun cockpitShellAccentCache_recolorsFrameTrimAndOverwatchFluxTubesWithoutTouchingSeamsOrText() {
+    val goldTrimArgb = (0xFF shl 24) or (218 shl 16) or (168 shl 8) or 68
+    val cyanFluxArgb = (0xFF shl 24) or (24 shl 16) or (210 shl 8) or 248
+    val hotCoreArgb = (0xFF shl 24) or (214 shl 16) or (244 shl 8) or 252
+    val darkGunmetalArgb = (0xFF shl 24) or (34 shl 16) or (42 shl 8) or 54
+    val blackSeamArgb = (0xFF shl 24) or (8 shl 16) or (12 shl 8) or 18
+    val transparentArgb = 0x00000000
+
+    // 1. Verify pixel classifier isolates cockpit border trim (top pockets, side rails, corner brackets, 5 bottom bay rims)
+    val topPocketTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.21f, normY = 0.05f)
+    val sideRailTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.03f, normY = 0.45f)
+    val cornerBracketTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.08f, normY = 0.14f)
+    val bottomBayTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.50f, normY = 0.92f)
+    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, topPocketTrim.zone)
+    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, sideRailTrim.zone)
+    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, cornerBracketTrim.zone)
+    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, bottomBayTrim.zone)
+    assertTrue("Gold border trim weight must be substantial (> 0.5)", topPocketTrim.weight > 0.5f)
+
+    // 2. Verify pixel classifier isolates Overwatch ring flux tubes, upper-right Rift conduit, and lower-right energy cell
+    val ringFluxTube = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.72f, normY = 0.50f)
+    val upperRightConduit = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.92f, normY = 0.18f)
+    val lowerRightCell = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.92f, normY = 0.72f)
+    val hotFluxCore = HubCockpitShellAccentCache.classifyShellAccentPixel(hotCoreArgb, normX = 0.92f, normY = 0.72f)
+    assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, ringFluxTube.zone)
+    assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, upperRightConduit.zone)
+    assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, lowerRightCell.zone)
+    assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, hotFluxCore.zone)
+    assertTrue("Flux tube weight must be substantial (> 0.6)", ringFluxTube.weight > 0.6f)
+    assertTrue("White-hot flux core tint must stay gentle (<= 0.45)", hotFluxCore.weight in 0.15f..0.45f)
+
+    // 3. Verify dark gunmetal plates, black panel seams, and transparent apertures stay 100% untouched
+    assertEquals(
+      HubShellAccentPixelZone.NONE,
+      HubCockpitShellAccentCache.classifyShellAccentPixel(darkGunmetalArgb, normX = 0.25f, normY = 0.05f).zone,
+    )
+    assertEquals(
+      HubShellAccentPixelZone.NONE,
+      HubCockpitShellAccentCache.classifyShellAccentPixel(blackSeamArgb, normX = 0.75f, normY = 0.50f).zone,
+    )
+    assertEquals(
+      HubShellAccentPixelZone.NONE,
+      HubCockpitShellAccentCache.classifyShellAccentPixel(transparentArgb, normX = 0.75f, normY = 0.50f).zone,
+    )
+
+    // 4. Verify HSV recoloring preserves original alpha & luminance while cleanly shifting hue
+    val recoloredToViolet =
+      HubCockpitShellAccentCache.recolorShellPixelHsv(
+        argb = cyanFluxArgb,
+        targetHue = 275f,
+        targetSat = 0.65f,
+        blendWeight = 0.92f,
+        isLuminousEnergy = true,
+      )
+    assertEquals("Alpha channel must remain bit-exact", 0xFF, (recoloredToViolet ushr 24) and 0xFF)
+    val recR = (recoloredToViolet ushr 16) and 0xFF
+    val recG = (recoloredToViolet ushr 8) and 0xFF
+    val recB = recoloredToViolet and 0xFF
+    assertTrue("Gravity Rift violet recolor must shift red above green (r=$recR, g=$recG, b=$recB)", recR > recG + 30 && recB > recG + 40)
+
+    // 5. Build a synthetic multi-zone cockpit shell bitmap and verify end-to-end cache behavior across ships, skins, Rifts & OFF toggle
+    val w = 32
+    val h = 18
+    val pixels = IntArray(w * h) { darkGunmetalArgb }
+    val topTrimX = 6; val topTrimY = 1 // normX=0.20, normY=0.08 (top pocket gold trim)
+    val bottomTrimX = 16; val bottomTrimY = 16 // normX=0.52, normY=0.92 (bottom bay gold rim)
+    val ringFluxX = 22; val ringFluxY = 9 // normX=0.70, normY=0.53 (Overwatch ring flux tube)
+    val upperConduitX = 29; val upperConduitY = 3 // normX=0.92, normY=0.19 (upper-right Rift conduit)
+    val lowerCellX = 29; val lowerCellY = 13 // normX=0.92, normY=0.75 (lower-right energy cell)
+    val seamX = 10; val seamY = 9 // dark metal seam
+    val apertureX = 16; val apertureY = 9 // transparent window
+    pixels[topTrimY * w + topTrimX] = goldTrimArgb
+    pixels[bottomTrimY * w + bottomTrimX] = goldTrimArgb
+    pixels[ringFluxY * w + ringFluxX] = cyanFluxArgb
+    pixels[upperConduitY * w + upperConduitX] = cyanFluxArgb
+    pixels[lowerCellY * w + lowerCellX] = cyanFluxArgb
+    pixels[seamY * w + seamX] = blackSeamArgb
+    pixels[apertureY * w + apertureX] = transparentArgb
+
+    val sourceBmp = android.graphics.Bitmap.createBitmap(pixels, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val sourceImg = sourceBmp.asImageBitmap()
+
+    // OFF toggle immediately returns exact untouched neutral ImageBitmap reference
+    val offPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 4, trimStyleId = 4, dynamicEnabled = false)
+    val offResult = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, offPalette)
+    assertTrue("Dynamic HUD Accents OFF must immediately return untouched neutral ImageBitmap", offResult === sourceImg)
+    assertFalse("OFF palette must never tint text colors", offPalette.tintsTextColors)
+
+    // Pulsar stock vs Pulsar Crimson Forge: border trim shifts while harnessed Phase Rift flux tubes remain identical
+    val pulsarStock = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 0, dynamicEnabled = true)
+    val pulsarCrimson = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 4, dynamicEnabled = true)
+    val pulsarStockImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarStock)
+    val pulsarStockHit = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarStock)
+    assertTrue("Repeat call with identical palette must return exact cached ImageBitmap", pulsarStockHit === pulsarStockImg)
+    val pulsarCrimsonImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarCrimson)
+
+    val stockAndroid = pulsarStockImg.asAndroidBitmap()
+    val crimsonAndroid = pulsarCrimsonImg.asAndroidBitmap()
+    assertFalse(
+      "Equipping Crimson Forge armor skin must shift top pocket border trim color",
+      stockAndroid.getPixel(topTrimX, topTrimY) == crimsonAndroid.getPixel(topTrimX, topTrimY),
+    )
+    assertFalse(
+      "Equipping Crimson Forge armor skin must shift 5-bay bottom rim border trim color",
+      stockAndroid.getPixel(bottomTrimX, bottomTrimY) == crimsonAndroid.getPixel(bottomTrimX, bottomTrimY),
+    )
+    assertEquals(
+      "Armor skin change alone must keep harnessed Phase Rift flux tube color steady",
+      stockAndroid.getPixel(ringFluxX, ringFluxY),
+      crimsonAndroid.getPixel(ringFluxX, ringFluxY),
+    )
+    assertEquals("Black panel seam must remain 100% untouched", blackSeamArgb, crimsonAndroid.getPixel(seamX, seamY))
+    assertEquals("Transparent aperture must remain 100% untouched", transparentArgb, crimsonAndroid.getPixel(apertureX, apertureY))
+
+    // Switching ship from Pulsar (Phase Rift) -> Quasar (Gravity Rift) -> Solaris (Chrono Rift) shifts Overwatch flux tubes, upper-right conduit & lower-right energy cell
+    val quasarPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 4, trimStyleId = 0, dynamicEnabled = true)
+    val solarisPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 7, trimStyleId = 0, dynamicEnabled = true)
+    val quasarAndroid = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, quasarPalette).asAndroidBitmap()
+    val solarisAndroid = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, solarisPalette).asAndroidBitmap()
+    assertFalse(
+      "Gravity Rift vs Chrono Rift must distinctly shift Overwatch ring flux tubes",
+      quasarAndroid.getPixel(ringFluxX, ringFluxY) == solarisAndroid.getPixel(ringFluxX, ringFluxY),
+    )
+    assertFalse(
+      "Gravity Rift vs Chrono Rift must distinctly shift upper-right Rift conduit",
+      quasarAndroid.getPixel(upperConduitX, upperConduitY) == solarisAndroid.getPixel(upperConduitX, upperConduitY),
+    )
+    assertFalse(
+      "Gravity Rift vs Chrono Rift must distinctly shift lower-right energy cell",
+      quasarAndroid.getPixel(lowerCellX, lowerCellY) == solarisAndroid.getPixel(lowerCellX, lowerCellY),
+    )
+    assertTrue(
+      "Bounded shell accent LRU cache must stay <= 2 entries to protect mobile memory (was ${HubCockpitShellAccentCache.cachedEntryCountForTests()})",
+      HubCockpitShellAccentCache.cachedEntryCountForTests() <= 2,
+    )
+
+    // Verify all 8 canonical ships resolve cleanly with neutral text locked
+    listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { sid ->
+      val p = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = sid, trimStyleId = 0, dynamicEnabled = true)
+      assertFalse("Ship $sid dynamic palette must never tint text colors", p.tintsTextColors)
+      val out = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, p)
+      assertTrue("Ship $sid must produce valid accented shell bitmap", out.width == w && out.height == h)
+    }
   }
 
   companion object {

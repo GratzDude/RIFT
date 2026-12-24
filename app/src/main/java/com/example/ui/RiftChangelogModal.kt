@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 410
+const val CURRENT_RIFT_BUILD_VERSION = 412
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 412,
+      versionTag = "v1.0.412 // BUILD #412",
+      releaseDate = "Dec 24, 2026",
+      headline = "Top-Left Corner Helm Systems Hitbox & Clean Left Stage Beneath Hangar",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Top-Left Corner Helm Systems Icon Hitbox: Added a transparent, accessible >= 48dp circular clickable hitbox (contentDescription = Helm Systems) anchored directly over the cockpit border's top-left corner gear/rift icon, respecting display cutouts and staying cleanly separated from the top-left Pilot Dossier bay, top-center Rift Hub header, and top-right Convergence bay across 960x540 phones and 8.8-inch tablets.",
+          "Clean Left Stage Around Ship & Hangar: Removed the duplicate stage Helm Systems button from beneath Hangar and rebalanced vertical spacing between the locked-in ship title/Resonance readout, live ship showcase, and Hangar button on both widescreen phones and 8.8-inch tablets.",
+          "Full Helm Systems & Cockpit Parity Preserved: Clicking the top-left Helm Systems corner hitbox opens the complete Helm Systems terminal (persisted Target Assist toggle, Dynamic HUD Accents toggle, Audio Synth Deck, Codex, and background brightness slider) while keeping frame-trim accents, harnessed-Rift Overwatch flux tubes, neutral high-contrast text, Subspace Comms ring suppression, Low Graphics procedural gear fallback, and instant pause/stop audio silence intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 411,
+      versionTag = "v1.0.411 // BUILD #411",
+      releaseDate = "Dec 24, 2026",
+      headline = "Frame Trim & Overwatch Flux-Tube Accents Driven by Ship, Skin & Harnessed Rift",
+      badgeLabel = "FRAME TRIM & FLUX TUBES",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Pixel-Accurate Cockpit Border Trim Accents (Ship & Armor Skin): Added cached, zero-per-frame-allocation border trim re-accenting across the cockpit top pockets, side rails, corner brackets, and 5 bottom bay rims so metallic trim shifts calmly to match your active locked-in ship and equipped armor skin while keeping dark gunmetal seams untouched and every Hub and in-Rift text color strictly neutral and high-contrast.",
+          "Harnessed-Rift Overwatch Flux Tubes, Upper-Right Conduit & Lower-Right Energy Cell: Extended Rift-driven energy re-accenting directly into the Overwatch ring's glowing flux tubes, upper-right Rift conduit, and lower-right energy cell so each hull's harnessed Rift (Phase, Gravity, Repulsor, Void, Chrono, Kinetic, Stasis, or Unstable Rift) illuminates the Overwatch assembly calmly with zero strobing and zero asset edits.",
+          "Instant Neutral Revert & Persisted Toggles: Kept the persisted Dynamic HUD Accents toggle in Helm Systems to immediately restore the untouched neutral cockpit shell when OFF, preserved persisted >= 48dp Target Assist OFF toggles in both Helm Systems and in-Rift playfield settings, and maintained full Build #410 crisp ship scaling, 960x540 framing, Low Graphics fallback, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 410,
       versionTag = "v1.0.410 // BUILD #410",
       releaseDate = "Dec 24, 2026",
       headline = "Crisp Hub Ship Art Scaling, Edge-Preserving De-Grain & High-Quality Filtering",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CRISP HUB SHIP ART",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Full Un-Downsampled Hub Ship Decode & De-Grain Polish: Upgraded the Rift Hub left-stage ship renderer to decode full un-downsampled drawable-nodpi hull art for all 8 ships (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) with cached interior edge-preserving de-grain and premultiplied-alpha Mitchell-Netravali bicubic supersampling so armor plates render smoothly without grain or jaggy edges across phones, Studio previews, and 8.8-inch tablets.",
