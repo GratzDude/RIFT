@@ -2420,8 +2420,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 414 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 414,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 415 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 415,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -3111,15 +3111,34 @@ class RiftViewportSmokeTest {
     assertEquals(HubShellAccentPixelZone.BULKHEAD_EDGE_RIM, outerEdgeRim.zone)
     assertTrue("Outer edge-rim strip weight must be substantial (> 0.5)", outerEdgeRim.weight > 0.5f)
 
-    // 2. Verify pixel classifier isolates Overwatch ring flux tubes, upper-right Rift conduit, and lower-right energy cell
+    // 2. Verify pixel classifier isolates Overwatch ring flux tubes, upper-right Rift conduit, lower-right energy cell & circular corner Rift cutout
     val ringFluxTube = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.72f, normY = 0.50f)
-    val upperRightConduit = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.92f, normY = 0.18f)
+    val upperRightConduit = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.89f, normY = 0.20f)
     val lowerRightCell = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.92f, normY = 0.72f)
     val hotFluxCore = HubCockpitShellAccentCache.classifyShellAccentPixel(hotCoreArgb, normX = 0.92f, normY = 0.72f)
+    val cornerRiftCenter =
+      HubCockpitShellAccentCache.classifyShellAccentPixel(
+        cyanFluxArgb,
+        normX = HubPerimeterBayAnchors.SHELL_CORNER_RIFT_CENTER_X_PX / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+        normY = HubPerimeterBayAnchors.SHELL_CORNER_RIFT_CENTER_Y_PX / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX,
+      )
     assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, ringFluxTube.zone)
     assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, upperRightConduit.zone)
     assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, lowerRightCell.zone)
     assertEquals(HubShellAccentPixelZone.OVERWATCH_FLUX, hotFluxCore.zone)
+    assertEquals(HubShellAccentPixelZone.CORNER_RIFT_CUTOUT, cornerRiftCenter.zone)
+    assertEquals("Corner Rift cutout center must punch out at 100% strength", 1f, cornerRiftCenter.weight, 0.001f)
+    assertTrue(
+      "Corner Rift center must lie inside circular cutout mask",
+      HubCockpitShellAccentCache.isInsideCornerRiftCutout(
+        HubPerimeterBayAnchors.SHELL_CORNER_RIFT_CENTER_X_PX / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
+        HubPerimeterBayAnchors.SHELL_CORNER_RIFT_CENTER_Y_PX / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX,
+      ),
+    )
+    assertFalse(
+      "Upper-right conduit pipe outside circular bezel must remain outside cutout mask",
+      HubCockpitShellAccentCache.isInsideCornerRiftCutout(0.89f, 0.20f),
+    )
     assertTrue("Flux tube weight must be substantial (> 0.6)", ringFluxTube.weight > 0.6f)
     assertTrue("White-hot flux core tint must stay gentle (<= 0.45)", hotFluxCore.weight in 0.15f..0.45f)
 
@@ -3152,7 +3171,7 @@ class RiftViewportSmokeTest {
     val recB = recoloredToViolet and 0xFF
     assertTrue("Gravity Rift violet recolor must shift red above green (r=$recR, g=$recG, b=$recB)", recR > recG + 30 && recB > recG + 40)
 
-    // 5. Build a synthetic multi-zone cockpit shell bitmap and verify end-to-end cache behavior across ships, skins, Rifts & OFF toggle
+    // 5. Build a synthetic multi-zone cockpit shell bitmap and verify end-to-end cache behavior across ships, skins, Rifts, corner cutout & OFF toggle
     val w = 32
     val h = 18
     val pixels = IntArray(w * h) { darkGunmetalArgb }
@@ -3161,7 +3180,8 @@ class RiftViewportSmokeTest {
     val bottomBevelX = 16; val bottomBevelY = 16 // normX=0.52, normY=0.92 (5-bay bottom bevel rim)
     val edgeRimX = 5; val edgeRimY = 16 // normX=0.17, normY=0.92 (outer bulkhead edge-rim strip)
     val ringFluxX = 22; val ringFluxY = 9 // normX=0.70, normY=0.53 (Overwatch ring flux tube)
-    val upperConduitX = 29; val upperConduitY = 3 // normX=0.92, normY=0.19 (upper-right Rift conduit)
+    val upperConduitX = 28; val upperConduitY = 3 // normX=0.89, normY=0.19 (upper-right Rift conduit outside circular corner socket)
+    val cornerRiftX = 29; val cornerRiftY = 2 // normX=0.92, normY=0.14 (inside circular upper-right corner Rift cutout)
     val lowerCellX = 29; val lowerCellY = 13 // normX=0.92, normY=0.75 (lower-right energy cell)
     val darkPocketX = 8; val darkPocketY = 1 // dark gunmetal pocket recess
     val seamX = 10; val seamY = 9 // dark metal seam
@@ -3172,6 +3192,7 @@ class RiftViewportSmokeTest {
     pixels[edgeRimY * w + edgeRimX] = perimeterEdgeCyanArgb
     pixels[ringFluxY * w + ringFluxX] = cyanFluxArgb
     pixels[upperConduitY * w + upperConduitX] = cyanFluxArgb
+    pixels[cornerRiftY * w + cornerRiftX] = cyanFluxArgb
     pixels[lowerCellY * w + lowerCellX] = cyanFluxArgb
     pixels[darkPocketY * w + darkPocketX] = darkGunmetalArgb
     pixels[seamY * w + seamX] = blackSeamArgb
@@ -3186,7 +3207,7 @@ class RiftViewportSmokeTest {
     assertTrue("Dynamic HUD Accents OFF must immediately return untouched neutral ImageBitmap", offResult === sourceImg)
     assertFalse("OFF palette must never tint text colors", offPalette.tintsTextColors)
 
-    // Pulsar Stock vs Pulsar Sovereign Gold (skin 2): all 3 bulkhead zones shift with multi-tone separation while Phase Rift flux tubes remain steady
+    // Pulsar Stock vs Pulsar Sovereign Gold (skin 2): all 3 bulkhead zones shift with 2-tone separation while Phase Rift flux tubes remain steady
     val pulsarStock = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 0, dynamicEnabled = true)
     val pulsarSovereign = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
     val pulsarStockImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarStock)
@@ -3196,6 +3217,16 @@ class RiftViewportSmokeTest {
 
     val stockAndroid = pulsarStockImg.asAndroidBitmap()
     val sovereignAndroid = pulsarSovereignImg.asAndroidBitmap()
+    assertEquals(
+      "Static baked corner Rift pixel inside circular upper-right cutout must be cleanly punched out (alpha == 0)",
+      0,
+      (stockAndroid.getPixel(cornerRiftX, cornerRiftY) ushr 24) and 0xFF,
+    )
+    assertEquals(
+      "Static baked corner Rift pixel must remain cleanly punched out across equipped armor skins",
+      0,
+      (sovereignAndroid.getPixel(cornerRiftX, cornerRiftY) ushr 24) and 0xFF,
+    )
     assertFalse(
       "Equipping Sovereign Gold armor skin must shift primary brushed armor plate tone",
       stockAndroid.getPixel(armorPlateX, armorPlateY) == sovereignAndroid.getPixel(armorPlateX, armorPlateY),
@@ -3239,7 +3270,7 @@ class RiftViewportSmokeTest {
     assertEquals("Black panel seam must remain 100% untouched", blackSeamArgb, sovereignAndroid.getPixel(seamX, seamY))
     assertEquals("Transparent aperture must remain 100% untouched", transparentArgb, sovereignAndroid.getPixel(apertureX, apertureY))
 
-    // Switching ship from Quasar (Gravity Rift) -> Solaris (Chrono Rift) shifts Overwatch flux tubes, upper-right conduit & lower-right energy cell
+    // Switching ship from Quasar (Gravity Rift amber-gold) -> Solaris (Chrono Rift emerald-mint) shifts Overwatch flux tubes, upper-right conduit & lower-right energy cell
     val quasarPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 4, trimStyleId = 0, dynamicEnabled = true)
     val solarisPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 7, trimStyleId = 0, dynamicEnabled = true)
     val quasarAndroid = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, quasarPalette).asAndroidBitmap()
@@ -3267,6 +3298,144 @@ class RiftViewportSmokeTest {
       assertFalse("Ship $sid dynamic palette must never tint text colors", p.tintsTextColors)
       val out = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, p)
       assertTrue("Ship $sid must produce valid accented shell bitmap", out.width == w && out.height == h)
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun dominantTwoToneSkinExtractionAndLiveCornerRift_verifyCutoutPlacementAndCoreExclusion() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    HubDynamicHudAccentPolicy.resetForTests(context)
+    HubCockpitShellAccentCache.clearForTests()
+
+    // 1. Synthetic armor skin bitmap with Crimson plates (hue ~350deg), Cobalt trim (hue ~220deg), and a neon-green central Rift Core socket (hue ~120deg)
+    val dim = 32
+    val skinPixels = IntArray(dim * dim) { 0x00000000 }
+    val crimsonPlateArgb = (0xFF shl 24) or (215 shl 16) or (42 shl 8) or 68
+    val cobaltTrimArgb = (0xFF shl 24) or (40 shl 16) or (118 shl 8) or 224
+    val neonGreenCoreArgb = (0xFF shl 24) or (20 shl 16) or (245 shl 8) or 45
+    for (y in 4 until dim - 4) {
+      for (x in 4 until dim - 4) {
+        val dx = (x + 0.5f) / dim - 0.5f
+        val dy = (y + 0.5f) / dim - 0.5f
+        val dist = kotlin.math.hypot(dx, dy)
+        skinPixels[y * dim + x] =
+          when {
+            dist <= 0.14f -> neonGreenCoreArgb // Inside central Rift Core socket: MUST be excluded from armor extraction!
+            y < 11 || y >= dim - 11 -> cobaltTrimArgb // Secondary contrasting trim band
+            else -> crimsonPlateArgb // Primary dominant armor plate
+          }
+      }
+    }
+    val syntheticSkinBmp = android.graphics.Bitmap.createBitmap(skinPixels, dim, dim, android.graphics.Bitmap.Config.ARGB_8888)
+    val extracted =
+      HubBulkheadSkinAccentResolver.extractDominantTwoToneSkinColors(
+        bitmap = syntheticSkinBmp,
+        fallbackPrimaryColor = androidx.compose.ui.graphics.Color(0xFF38BDF8),
+        fallbackSecondaryColor = androidx.compose.ui.graphics.Color(0xFFEAB308),
+        coreSocket = com.example.engine.AuthoredCoreSocket(0.5f, 0.5f, 0.14f),
+      )
+    assertTrue("Extractor must mark bitmap extraction active", extracted.extractedFromBitmap)
+    assertTrue(
+      "Extracted 2-tone bulkhead colors must maintain >= 40deg high-contrast hue separation (was ${extracted.hueSeparationDeg})",
+      extracted.hueSeparationDeg >= HubBulkheadSkinAccentResolver.MIN_TWO_TONE_HUE_SEPARATION_DEG - 1f,
+    )
+    val h1 = HubBulkheadSkinAccentResolver.colorHueDeg(extracted.dominantPrimaryColor)
+    val h2 = HubBulkheadSkinAccentResolver.colorHueDeg(extracted.dominantSecondaryColor)
+    assertTrue(
+      "Extracted tones must exclude central neon-green Rift Core (~120deg); got h1=$h1, h2=$h2",
+      HubBulkheadSkinAccentResolver.circularHueDistanceDeg(h1, 120f) > 35f &&
+        HubBulkheadSkinAccentResolver.circularHueDistanceDeg(h2, 120f) > 35f,
+    )
+
+    // 2. Verify live Hub renders 1:1 circular live corner Rift cutout inside root bounds in BOTH full graphics and Low Graphics fallback
+    var recomposeTick by mutableIntStateOf(0)
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val prevLowGfx = com.example.engine.RiftSpriteBaker.lowGraphicsMode
+    com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+    try {
+      composeTestRule.setContent {
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            androidx.compose.runtime.key(recomposeTick) {
+              NexusAiConsoleModal(
+                messages = emptyList<NexusChatMessage>(),
+                streamState = NexusStreamState.Idle,
+                lastFailedQuestion = null,
+                activeShipSummary = "INTERCEPTOR MK-I",
+                pilotLevel = 1,
+                pointBudget = 100,
+                highestBountySummary = "320",
+                onSendQuestion = {},
+                onRetryLastQuestion = {},
+                onClearHistory = {},
+                onCloseModal = {},
+                callsign = "TESTPILOT",
+                syndicateTag = "NOVA",
+                syndicateName = "SOLAR NOVA",
+                activeShipId = 4,
+                bestShipId = 4,
+                riftShards = 999L,
+                unreadCommsCount = 0,
+                currentUserId = "pilot_1",
+                totalOnlinePilots = 2,
+                syndicateOnlineCount = 1,
+                strikeWingOnlineCount = 1,
+                onlineHumanPilots = samplePilots,
+                isInMatch = false,
+                activeNode = NexusCoreNode.ORBITAL_HUB,
+                onSelectNode = {},
+                onSelectNexusLobby = {},
+                liveResonance = 320,
+                isGoogleAuthenticated = true,
+                overwatchInstances = sampleInstances,
+                selectedOverwatchKey = "SECTOR_CONVERGENCE",
+                isNetworkOnline = true,
+                cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+                syndicateDirectory = sampleSyndicates,
+                cloudLeaderboard = sampleLeaderboard,
+                showStartupWelcomePrompt = false,
+                onDismissStartupWelcomePrompt = {},
+              )
+            }
+          }
+        }
+      }
+      settleUi()
+
+      assertAllVisibleTagsInsideRoot(listOf("hub_cockpit_perimeter_frame", "hub_overwatch_live_corner_rift"))
+      val cornerNode =
+        composeTestRule.onAllNodesWithTag("hub_overwatch_live_corner_rift", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+      assertTrue(
+        "Live corner Rift cutout must maintain strict 1:1 circular aspect ratio (w=${cornerNode.size.width}, h=${cornerNode.size.height})",
+        abs(cornerNode.size.width - cornerNode.size.height) <= 2,
+      )
+      assertTrue(
+        "Live corner Rift cutout must have non-trivial visible diameter (w=${cornerNode.size.width})",
+        cornerNode.size.width >= 16,
+      )
+      assertNoBannedCopyOrEmojis()
+
+      // Switch to Low Graphics fallback and verify fallback frame + procedural corner Rift remain cleanly inside bounds
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      recomposeTick++
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("hub_cockpit_perimeter_frame_fallback", "hub_overwatch_live_corner_rift"))
+      val fallbackCornerNode =
+        composeTestRule.onAllNodesWithTag("hub_overwatch_live_corner_rift", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+      assertTrue(
+        "Low Graphics corner Rift node must remain 1:1 circular (w=${fallbackCornerNode.size.width}, h=${fallbackCornerNode.size.height})",
+        abs(fallbackCornerNode.size.width - fallbackCornerNode.size.height) <= 2,
+      )
+    } finally {
+      com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
   }
 

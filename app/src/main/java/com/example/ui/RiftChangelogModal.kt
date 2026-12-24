@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 414
+const val CURRENT_RIFT_BUILD_VERSION = 415
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 415,
+      versionTag = "v1.0.415 // BUILD #415",
+      releaseDate = "Dec 24, 2026",
+      headline = "Rift-Core Flux Tubes, Live Corner Rift Cutout & 2-Tone Skin-Driven Bulkheads",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "2-Tone Dominant Skin Bulkhead Accents: Added cached HSV dominant-color extraction over each charged ship's equipped armor skin (excluding the central Rift Core socket) to drive outer cockpit bulkheads — top bays, side rails, corner brackets, and 5 bottom dock rims — with 2 high-contrast, calm low-glare tones while preserving dark metal seams and strictly neutral high-contrast text across all Hub and in-Rift screens.",
+          "Live Corner Rift Cutout & Shader Replacement: Punched out the static upper-right corner Rift graphic on the Overwatch cockpit frame cleanly along its exact circular bevel and replaced it with the live swirling Rift Core view of the currently charged ship (with calm lifecycle-pausing motion, zero per-frame allocations, and a matching Low Graphics procedural Rift fallback).",
+          "Exact Rift-Core-Matched Overwatch Flux Tubes: Aligned all 8 harnessed Rift Core flux palettes 1:1 with each ship's real core vortex across the Overwatch ring flux tubes, upper-right conduit, and lower-right energy cell, keeping them invariant across armor skin swaps and preserving the persisted Helm Dynamic HUD Accents neutral-revert toggle, Target Assist OFF toggles, top-left Helm hitbox, tap-ship Hangar, 5-bay dock order, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 414,
       versionTag = "v1.0.414 // BUILD #414",
       releaseDate = "Dec 24, 2026",
       headline = "Tap-Ship Hangar, Full Top-Left Helm Hitbox, Practice in Helm & Reordered 5-Bay Dock",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TAP-SHIP & 5-BAY DOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
