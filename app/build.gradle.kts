@@ -17,8 +17,8 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 413
-    versionName = "1.0.413"
+    versionCode = 414
+    versionName = "1.0.414"
 
     val telemetryWebhookUrl = (System.getenv("RIFT_TELEMETRY_WEBHOOK_URL") ?: "").trim().replace("\"", "\\\"")
     val telemetryToken = (System.getenv("RIFT_TELEMETRY_TOKEN") ?: "").trim().replace("\"", "\\\"")

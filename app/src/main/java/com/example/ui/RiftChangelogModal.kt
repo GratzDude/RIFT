@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 413
+const val CURRENT_RIFT_BUILD_VERSION = 414
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 414,
+      versionTag = "v1.0.414 // BUILD #414",
+      releaseDate = "Dec 24, 2026",
+      headline = "Tap-Ship Hangar, Full Top-Left Helm Hitbox, Practice in Helm & Reordered 5-Bay Dock",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Tap-Ship Hangar & Uncluttered Left Stage: Removed the standalone HANGAR button from the Rift Hub stage on both widescreen phones and 8.8-inch tablets so the currently charged ship owns the open left viewport cleanly, with tapping the ship itself opening the Hangar directly (accessible contentDescription = Open Hangar, >= 48dp touch target, calm non-strobing feedback).",
+          "Full-Button Top-Left Helm Systems Hitbox: Moved the top-left Helm Systems corner hitbox to the Hub root layer above the top rail and stage body, expanding it across the entire visible v5 gear/rift button (including its lower half below y=86px and outer curved-phone safe-edge padding anchored at 0,0) while keeping clean separation from the Pilot Dossier pocket and charged ship.",
+          "Practice / Guide Inside Helm Systems & Reordered 5-Bay Bottom Dock: Relocated Practice / Guide (Range & Tutorial) to a full-width >= 48dp control inside Helm Systems and ordered the 5 bottom dock bays cleanly left-to-right as RESONANCE | HANGAR | SQUADRON | SYNDICATES | SUBSPACE COMMS (with the unread comms pill inset inside bay 5), preserving multi-tone bulkhead accents, Rift-Core flux tubes, neutral text, Target Assist & Dynamic HUD Accents toggles, Low Graphics fallback, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 413,
       versionTag = "v1.0.413 // BUILD #413",
       releaseDate = "Dec 24, 2026",
       headline = "Multi-Tone Bulkhead Skin Accents & Rift-Core-Driven Overwatch Flux Tubes",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "MULTI-TONE BULKHEAD",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -4998,12 +4998,32 @@ private fun OrbitalHubSpatialStage(
             }
           }
 
+        val hubRootDensity = LocalDensity.current
+        val hubRootLayoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val hubCutoutLeftDp =
+          with(hubRootDensity) { WindowInsets.displayCutout.getLeft(hubRootDensity, hubRootLayoutDir).toDp() }
+        val hubTopBarHeightDp = if (isTabletDeck) 70.dp else 65.dp
+        val hubRootShellGeom =
+          remember(safeW, safeH) {
+            HubResponsiveStageLayout.computeOverwatchShellGeometry(
+              rootWidthDp = safeW.value,
+              rootHeightDp = safeH.value,
+            )
+          }
+        val topLeftHelmHitbox =
+          remember(hubRootShellGeom, hubTopBarHeightDp, hubCutoutLeftDp) {
+            HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+              shellGeom = hubRootShellGeom,
+              topBarHeightDp = hubTopBarHeightDp.value,
+              cutoutLeftDp = hubCutoutLeftDp.value,
+            )
+          }
+
         Box(modifier = Modifier.fillMaxSize()) {
           Column(
             modifier = Modifier.fillMaxSize().zIndex(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
           ) {
-            val hubTopBarHeightDp = if (isTabletDeck) 70.dp else 65.dp
             // 1. TOP COMMAND HEADER BAR: Pilot Name + PILOT DOSSIER (Left) | Single Centered RIFT HUB Header (Center -> Rift Modes) | Active Rift Name + Compact Telemetry (Right -> Rift Intel)
             TwinStageTopHeaderBar(
               pilotIdentityLabel = pilotIdentityLabel,
@@ -5047,8 +5067,8 @@ private fun OrbitalHubSpatialStage(
 
             // 2. RESPONSIVE HUB STAGE BODY:
             // - Integrated bg_hub_overwatch_cockpit_shell_3d right-side Overwatch circular aperture hosts live radar + Intel-gated ENTER RIFT
-            // - Widescreen phones (!isTabletDeck): Larger dynamically outward-shifted Ship (Left) | Ship Name + HANGAR (Open Middle) | Integrated Overwatch Aperture (Right)
-            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR Below) | Integrated Overwatch Aperture (Right)
+            // - Widescreen phones (!isTabletDeck): Larger outward-shifted Tap-to-Hangar Ship (Left) | Ship Name & Resonance (Open Middle) | Integrated Overwatch Aperture (Right)
+            // - Squarer 8.8-inch tablets (isTabletDeck): Left Open Viewport (Ship Name Above + Larger Outward-Shifted Tap-to-Hangar Ship) | Integrated Overwatch Aperture (Right)
             BoxWithConstraints(
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -5183,42 +5203,6 @@ private fun OrbitalHubSpatialStage(
                       modifier = Modifier.testTag("hub_charged_ship_combat_ratio_text"),
                     )
                   }
-                }
-              }
-
-              val renderHangarButton: @Composable () -> Unit = {
-                Row(
-                  modifier =
-                    Modifier.width(stageControlWidthDp)
-                      .minimumInteractiveComponentSize()
-                      .height(48.dp)
-                      .cockpitReticleSurface(
-                        accent = if (hasChargedShip) hubAccentPalette.primaryTrim else hubAccentPalette.secondaryTrim,
-                        isSelected = true,
-                        drawCornerTicks = true,
-                        featherAlpha = 0.76f,
-                        angleTopCornersInward = true,
-                      )
-                      .clickable { openHangarForChargedHull() }
-                      .padding(horizontal = 12.dp, vertical = 2.dp)
-                      .testTag("nexus_node_hangar_deck"),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                  FluxToroidIcon(sizeDp = 18.dp)
-                  Text(
-                    text = "HANGAR",
-                    color = Color.White,
-                    fontSize = leftStageTitleSp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.0.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.testTag("hub_hangar_button_label"),
-                  )
                 }
               }
 
@@ -5441,17 +5425,24 @@ private fun OrbitalHubSpatialStage(
                 }
               }
 
+              val helmClearTopInStageDp =
+                (topLeftHelmHitbox.bottomDp - hubTopBarHeightDp.value + 4f).coerceAtLeast(6f)
               if (isWidescreenPhoneStage) {
-                // WIDESCREEN PHONE STAGE: Larger dynamically outward-shifted Ship (Left) | Clean Open Middle Controls (Ship Name + HANGAR) | Integrated Overwatch Aperture (Right)
+                // WIDESCREEN PHONE STAGE: Larger outward-shifted Tap-to-Hangar Ship (Left) | Clean Open Middle Ship Header | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
-                  val shipTopY = ((stageBodyMaxHeightDp.value - phoneStageMetrics.shipSizeDp) * 0.5f).coerceAtLeast(0f)
+                  val maxShipClearHeightDp = (stageBodyMaxHeightDp.value - helmClearTopInStageDp - 4f).coerceAtLeast(192f)
+                  val phoneShipSizeDp = minOf(phoneStageMetrics.shipSizeDp, maxShipClearHeightDp)
+                  val maxShipTopY = (stageBodyMaxHeightDp.value - phoneShipSizeDp).coerceAtLeast(helmClearTopInStageDp)
+                  val shipTopY =
+                    ((stageBodyMaxHeightDp.value - phoneShipSizeDp) * 0.5f)
+                      .coerceIn(helmClearTopInStageDp.coerceAtMost(maxShipTopY), maxShipTopY)
                   Box(
                     modifier =
                       Modifier.offset(
                         x = phoneStageMetrics.shipLeftDp.dp,
                         y = shipTopY.dp,
                       )
-                        .size(phoneStageMetrics.shipSizeDp.dp)
+                        .size(phoneShipSizeDp.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -5468,12 +5459,12 @@ private fun OrbitalHubSpatialStage(
                       modifier = Modifier.fillMaxSize(),
                       shipId = hangarIndicatedShipId,
                       trimStyleOverride = equippedChargedTrim,
-                      maxShipSizeDp = phoneStageMetrics.shipSizeDp.dp,
+                      maxShipSizeDp = phoneShipSizeDp.dp,
                       onClickOpenHangar = openHangarForChargedHull,
                     )
                   }
 
-                  // Open Middle Controls Column: Ship Name + Resonance / NNN / NNN cleanly balanced above HANGAR (Helm Systems lives on top-left corner icon)
+                  // Open Middle Readout Column: Charged Ship Name + Resonance / NNN / NNN cleanly centered (tapping ship or bottom-dock HANGAR opens Hangar)
                   Column(
                     modifier =
                       Modifier.offset(x = phoneStageMetrics.middleColLeftDp.dp)
@@ -5482,10 +5473,9 @@ private fun OrbitalHubSpatialStage(
                         .padding(vertical = 8.dp)
                         .testTag("hub_phone_middle_controls_column"),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
-                    renderHangarButton()
                   }
 
                   Box(
@@ -5501,7 +5491,7 @@ private fun OrbitalHubSpatialStage(
                   }
                 }
               } else {
-                // SQUARER 8.8-INCH TABLET STAGE: Left Open Viewport (Ship Name Above + Larger Outward-Shifted Ship + HANGAR Below) | Integrated Overwatch Aperture (Right)
+                // SQUARER 8.8-INCH TABLET STAGE: Clean Left Open Viewport (Ship Name Above + Larger Outward-Shifted Tap-to-Hangar Ship) | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
                   val fallbackPortalDia =
                     minOf(stageBodyMaxWidthDp.value * 0.44f, stageBodyMaxHeightDp.value - 24f).coerceIn(280f, 360f)
@@ -5520,14 +5510,14 @@ private fun OrbitalHubSpatialStage(
                     ) - 20f)
                       .coerceAtLeast(360f)
                       .dp
-                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 134.dp).coerceIn(256.dp, 304.dp)
+                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 88.dp).coerceIn(272.dp, 332.dp)
 
                   Column(
                     modifier =
                       Modifier.offset(x = leftViewportStartDp)
                         .width(leftViewportWidthDp)
                         .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -5539,7 +5529,7 @@ private fun OrbitalHubSpatialStage(
                           } else Modifier
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
                     BoxWithConstraints(
@@ -5566,7 +5556,6 @@ private fun OrbitalHubSpatialStage(
                         onClickOpenHangar = openHangarForChargedHull,
                       )
                     }
-                    renderHangarButton()
                   }
 
                   Box(
@@ -5584,35 +5573,111 @@ private fun OrbitalHubSpatialStage(
               }
             }
 
-          // 3. EDGE-TO-EDGE UNIFIED 5-BUTTON BOTTOM HUB DOCK (exact dead-center locked to 1344x756 v3 bays, >= 48dp each)
-          HubFiveButtonBottomDock(
-            isTabletDeck = isTabletDeck,
-            stageHeightDp = safeH,
-            useMinimalFallback = !hasActiveIntegratedOverwatchFrame,
-            resonanceSubtitle =
-              if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
-              else formattedLiveResonance,
-            accountCombatRatioText = accountCombatRatioText,
-            resonanceHighlighted = focusedOrbitalIndex == 2 || claimableDirectives > 0,
-            squadronSubtitle = "${maxOf(strikeWingOnlineCount, armadaCount).coerceIn(1, 5)}/5 PILOTS",
-            squadronHighlighted = strikeWingOnlineCount > 1,
-            squadronOnline = strikeWingOnlineCount > 0,
-            syndicateSubtitle = if (hasRealHubSyndicate) cleanSyndicateDisplayTitle else "JOIN / CREATE",
-            syndicateHighlighted = hasRealHubSyndicate && syndicateOnlineCount > 0,
-            commsSubtitle = commsStatusSubtitle,
-            unreadCommsCount = unreadCommsCount,
-            commsHighlighted = focusedOrbitalIndex == 3 || unreadCommsCount > 0,
-            practiceSubtitle = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
-            onOpenResonance = {
-              onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
-              onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
-            },
-            onOpenSquadron = { onChangeSideBayMode(RiftHubSideBayMode.SQUADRON_BAY) },
-            onOpenSyndicates = onClickSyn,
-            onOpenComms = { onSelectNode(3, NexusCoreNode.SUBSPACE_COMMS) },
-            onOpenPracticeGuide = openPracticeOrGuidePrompt,
-          )
+            // 3. EDGE-TO-EDGE UNIFIED 5-BUTTON BOTTOM HUB DOCK: RESONANCE | HANGAR | SQUADRON | SYNDICATES | SUBSPACE COMMS
+            HubFiveButtonBottomDock(
+              isTabletDeck = isTabletDeck,
+              stageHeightDp = safeH,
+              useMinimalFallback = !hasActiveIntegratedOverwatchFrame,
+              resonanceSubtitle =
+                if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
+                else formattedLiveResonance,
+              accountCombatRatioText = accountCombatRatioText,
+              resonanceHighlighted = focusedOrbitalIndex == 2 || claimableDirectives > 0,
+              hangarSubtitle = hangarPrimaryStat,
+              hangarHighlighted = focusedOrbitalIndex == 1 || hasChargedShip,
+              squadronSubtitle = "${maxOf(strikeWingOnlineCount, armadaCount).coerceIn(1, 5)}/5 PILOTS",
+              squadronHighlighted = strikeWingOnlineCount > 1,
+              squadronOnline = strikeWingOnlineCount > 0,
+              syndicateSubtitle = if (hasRealHubSyndicate) cleanSyndicateDisplayTitle else "JOIN / CREATE",
+              syndicateHighlighted = hasRealHubSyndicate && syndicateOnlineCount > 0,
+              commsSubtitle = commsStatusSubtitle,
+              unreadCommsCount = unreadCommsCount,
+              commsHighlighted = focusedOrbitalIndex == 3 || unreadCommsCount > 0,
+              onOpenResonance = {
+                onChangeSideBayMode(RiftHubSideBayMode.CONDUIT_BAY)
+                onChangeOverwatchPrompt(OverwatchCircularPrompt.ResonanceLeaderboard)
+              },
+              onOpenHangar = openHangarForChargedHull,
+              onOpenSquadron = { onChangeSideBayMode(RiftHubSideBayMode.SQUADRON_BAY) },
+              onOpenSyndicates = onClickSyn,
+              onOpenComms = { onSelectNode(3, NexusCoreNode.SUBSPACE_COMMS) },
+            )
           }
+
+          // Top-Left Full-Button Helm Systems Hitbox (mounted at root zIndex(6f) above top bar & stage so the entire
+          // visible v5 gear/rift icon — including its lower half below y=86px and outer curved-phone corner — is clickable)
+          val helmCornerHitboxShape = remember { RoundedCornerShape(bottomEnd = 24.dp) }
+          val helmCornerInteraction = remember { MutableInteractionSource() }
+          Box(
+            modifier =
+              Modifier.offset(x = topLeftHelmHitbox.leftDp.dp, y = topLeftHelmHitbox.topDp.dp)
+                .zIndex(6f)
+                .minimumInteractiveComponentSize()
+                .width(topLeftHelmHitbox.widthDp.dp)
+                .height(topLeftHelmHitbox.heightDp.dp)
+                .clip(helmCornerHitboxShape)
+                .semantics {
+                  contentDescription = "Helm Systems"
+                  role = Role.Button
+                }
+                .clickable(interactionSource = helmCornerInteraction, indication = null) {
+                  showInRingRiftIntel = false
+                  onSelectNode(7, NexusCoreNode.HELM_SYSTEMS)
+                }
+                .then(
+                  if (!hasActiveIntegratedOverwatchFrame) {
+                    // Low Graphics procedural fallback: calm circular gear/rift emblem centered on the corner button
+                    Modifier.drawWithCache {
+                      val cx = topLeftHelmHitbox.iconCenterXDp.dp.toPx()
+                      val cy = topLeftHelmHitbox.iconCenterYDp.dp.toPx()
+                      val outerR = topLeftHelmHitbox.iconRadiusDp.dp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.42f)
+                      val innerR = outerR * 0.44f
+                      val toothInnerR = outerR * 0.80f
+                      val toothOuterR = outerR * 0.96f
+                      val ringColor =
+                        if (hubAccentPalette.isDynamicActive) hubAccentPalette.bulkheadSecondaryBevelColor.copy(alpha = 0.84f)
+                        else Color(0xCC38BDF8)
+                      val fillColor = Color(0xCC091322)
+                      val ringStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                      val toothStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+                      val toothStarts =
+                        Array(8) { idx ->
+                          val rad = idx * (kotlin.math.PI / 4.0)
+                          Offset(
+                            x = cx + (kotlin.math.cos(rad) * toothInnerR).toFloat(),
+                            y = cy + (kotlin.math.sin(rad) * toothInnerR).toFloat(),
+                          )
+                        }
+                      val toothEnds =
+                        Array(8) { idx ->
+                          val rad = idx * (kotlin.math.PI / 4.0)
+                          Offset(
+                            x = cx + (kotlin.math.cos(rad) * toothOuterR).toFloat(),
+                            y = cy + (kotlin.math.sin(rad) * toothOuterR).toFloat(),
+                          )
+                        }
+                      onDrawBehind {
+                        drawCircle(color = fillColor, radius = outerR, center = Offset(cx, cy))
+                        drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy), style = ringStroke)
+                        drawCircle(color = ringColor.copy(alpha = 0.72f), radius = innerR, center = Offset(cx, cy), style = ringStroke)
+                        for (i in 0 until 8) {
+                          drawLine(
+                            color = ringColor,
+                            start = toothStarts[i],
+                            end = toothEnds[i],
+                            strokeWidth = toothStroke.width,
+                            cap = StrokeCap.Round,
+                          )
+                        }
+                      }
+                    }
+                  } else {
+                    Modifier
+                  }
+                )
+                .testTag("nexus_node_helm_systems"),
+            contentAlignment = Alignment.Center,
+          ) {}
         }
       } else {
       // SUB-BAYS: 3-COLUMN OVERWATCH WORKBENCH + UNIVERSAL TOP-CENTER RIFT HUB RETURN BUTTON
@@ -6360,6 +6425,48 @@ private fun OrbitalHubSpatialStage(
                         onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                       }
                     },
+                  )
+                }
+
+                // Practice / Guide (Range & Tutorial) entry relocated cleanly inside Helm Systems (>= 48dp touch target)
+                Row(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .minimumInteractiveComponentSize()
+                      .height(48.dp)
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(Color(0xD90A1C2E))
+                      .border(1.1.dp, helmQuickPalette.primaryTrim.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                      .semantics {
+                        contentDescription = "Practice / Guide"
+                        role = Role.Button
+                      }
+                      .clickable { openPracticeOrGuidePrompt() }
+                      .padding(horizontal = 10.dp, vertical = 4.dp)
+                      .testTag("helm_practice_guide_button"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "PRACTICE / GUIDE",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 10.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
+                    color = Color(0xFF00F5D4),
+                    fontSize = 8.6.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                   )
                 }
 
@@ -8039,87 +8146,12 @@ private fun TwinStageTopHeaderBar(
     val rightTextCutoutPadDp = (cutoutRightDp - rightEdgeInsetDp).coerceAtLeast(0.dp)
     val sideSlotTopY = floatingPockets.slotTopYDp.dp
     val centerSlotTopY = floatingPockets.slotTopYDp.dp
-    val topLeftHelmHitbox =
-      remember(shellGeom, topBarHeightDp, cutoutLeftDp) {
-        HubResponsiveStageLayout.computeTopLeftHelmHitbox(
-          shellGeom = shellGeom,
-          topBarHeightDp = topBarHeightDp.value,
-          cutoutLeftDp = cutoutLeftDp.value,
-        )
-      }
 
     Box(
       modifier =
         Modifier.fillMaxSize()
           .testTag("hub_unified_top_plate_row"),
     ) {
-      // Top-Left Corner Circular Helm Systems Hitbox (>= 48dp accessible touch target aligned over the v5 border's top-left gear/rift icon)
-      Box(
-        modifier =
-          Modifier.offset(x = topLeftHelmHitbox.leftDp.dp, y = topLeftHelmHitbox.topDp.dp)
-            .minimumInteractiveComponentSize()
-            .size(topLeftHelmHitbox.sizeDp.dp)
-            .clip(CircleShape)
-            .semantics {
-              contentDescription = "Helm Systems"
-              role = Role.Button
-            }
-            .clickable { onOpenHelmSystems() }
-            .then(
-              if (!hasActiveHudBorder) {
-                // Low Graphics procedural fallback: calm circular gear/rift corner emblem so Helm Systems stays clearly discoverable
-                Modifier.drawWithCache {
-                  val cx = size.width * 0.5f
-                  val cy = size.height * 0.5f
-                  val outerR = minOf(cx, cy) * 0.78f
-                  val innerR = outerR * 0.44f
-                  val toothInnerR = outerR * 0.80f
-                  val toothOuterR = outerR * 0.96f
-                  val ringColor =
-                    if (accentPalette.isDynamicActive) accentPalette.bulkheadSecondaryBevelColor.copy(alpha = 0.84f)
-                    else Color(0xCC38BDF8)
-                  val fillColor = Color(0xCC091322)
-                  val ringStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                  val toothStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
-                  val toothStarts =
-                    Array(8) { idx ->
-                      val rad = idx * (kotlin.math.PI / 4.0)
-                      Offset(
-                        x = cx + (kotlin.math.cos(rad) * toothInnerR).toFloat(),
-                        y = cy + (kotlin.math.sin(rad) * toothInnerR).toFloat(),
-                      )
-                    }
-                  val toothEnds =
-                    Array(8) { idx ->
-                      val rad = idx * (kotlin.math.PI / 4.0)
-                      Offset(
-                        x = cx + (kotlin.math.cos(rad) * toothOuterR).toFloat(),
-                        y = cy + (kotlin.math.sin(rad) * toothOuterR).toFloat(),
-                      )
-                    }
-                  onDrawBehind {
-                    drawCircle(color = fillColor, radius = outerR, center = Offset(cx, cy))
-                    drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy), style = ringStroke)
-                    drawCircle(color = ringColor.copy(alpha = 0.72f), radius = innerR, center = Offset(cx, cy), style = ringStroke)
-                    for (i in 0 until 8) {
-                      drawLine(
-                        color = ringColor,
-                        start = toothStarts[i],
-                        end = toothEnds[i],
-                        strokeWidth = toothStroke.width,
-                        cap = StrokeCap.Round,
-                      )
-                    }
-                  }
-                }
-              } else {
-                Modifier
-              }
-            )
-            .testTag("nexus_node_helm_systems"),
-        contentAlignment = Alignment.Center,
-      ) {}
-
       // Top-Left Pocket: Pilot Name + PILOT DOSSIER dead-centered at (21.2% W, 5.7% H)
       if (isInMatch) {
         val inMatchLeftW = (centerPocketX - leftPocketX - 8.dp).coerceAtLeast(220.dp)
@@ -8942,37 +8974,53 @@ internal object HubResponsiveStageLayout {
   internal data class HubTopLeftHelmHitbox(
     val leftDp: Float,
     val topDp: Float,
-    val sizeDp: Float,
+    val widthDp: Float,
+    val heightDp: Float,
+    val iconCenterXDp: Float = leftDp + widthDp * 0.5f,
+    val iconCenterYDp: Float = topDp + heightDp * 0.5f,
+    val iconRadiusDp: Float = minOf(widthDp, heightDp) * 0.36f,
   ) {
-    val centerXDp: Float get() = leftDp + sizeDp * 0.5f
-    val centerYDp: Float get() = topDp + sizeDp * 0.5f
-    val rightDp: Float get() = leftDp + sizeDp
-    val bottomDp: Float get() = topDp + sizeDp
+    val sizeDp: Float get() = minOf(widthDp, heightDp)
+    val centerXDp: Float get() = leftDp + widthDp * 0.5f
+    val centerYDp: Float get() = topDp + heightDp * 0.5f
+    val rightDp: Float get() = leftDp + widthDp
+    val bottomDp: Float get() = topDp + heightDp
   }
 
   /**
-   * Aligns the transparent >= 48dp circular Helm Systems hitbox directly over the v5 cockpit border's
-   * top-left gear/rift corner icon while respecting display cutouts and guaranteeing clear separation
-   * from the top-left Pilot Dossier pocket across 960x540 phones and 8.8-inch tablets.
+   * Computes the full-button, unclipped >= 48dp Helm Systems corner hitbox spanning the entire visible
+   * top-left gear/rift icon (including its lower half below the y=86px top rail and generous curved-phone
+   * outer-edge padding anchored at (0, 0)) while remaining strictly clear of the Pilot Dossier pocket.
    */
   fun computeTopLeftHelmHitbox(
     shellGeom: HubOverwatchShellGeometry,
-    topBarHeightDp: Float,
+    @Suppress("UNUSED_PARAMETER") topBarHeightDp: Float = 65f,
     cutoutLeftDp: Float = 0f,
   ): HubTopLeftHelmHitbox {
-    val sizeDp =
-      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX * shellGeom.ringScale)
-        .coerceIn(48f, 58f)
-    val rawCenterXDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX * shellGeom.ringScale
-    val minLeftDp = cutoutLeftDp.coerceAtLeast(4f)
-    val maxLeftDp = (shellGeom.topLeftPocketLeftDp - sizeDp - 6f).coerceAtLeast(minLeftDp)
-    val leftDp = (rawCenterXDp - sizeDp * 0.5f).coerceIn(minLeftDp, maxLeftDp)
-    val maxTopDp = (topBarHeightDp - sizeDp).coerceAtLeast(0f)
-    val topDp = (shellGeom.topLeftPocketMidYDp - sizeDp * 0.5f).coerceIn(0f, maxTopDp)
+    val visibleRightDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_RIGHT_PX * shellGeom.ringScale
+    val visibleBottomDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_BOTTOM_PX * shellGeom.scaleY
+    val safeEdgePadDp = 8f
+    val maxRightClearOfDossier = (shellGeom.topLeftPocketLeftDp - 4f).coerceAtLeast(48f)
+    val desiredRightDp = maxOf(visibleRightDp + safeEdgePadDp, cutoutLeftDp + 48f, 48f)
+    val widthDp = desiredRightDp.coerceAtMost(maxRightClearOfDossier).coerceAtLeast(48f)
+    val heightDp = maxOf(visibleBottomDp + safeEdgePadDp, 48f)
+    val iconCenterXDp =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX * shellGeom.ringScale)
+        .coerceIn(22f, (widthDp - 16f).coerceAtLeast(22f))
+    val iconCenterYDp =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_CENTER_Y_PX * shellGeom.scaleY)
+        .coerceIn(22f, (heightDp - 16f).coerceAtLeast(22f))
+    val iconRadiusDp =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX * 0.36f * minOf(shellGeom.ringScale, shellGeom.scaleY))
+        .coerceIn(18f, 34f)
     return HubTopLeftHelmHitbox(
-      leftDp = leftDp,
-      topDp = topDp,
-      sizeDp = sizeDp,
+      leftDp = 0f,
+      topDp = 0f,
+      widthDp = widthDp,
+      heightDp = heightDp,
+      iconCenterXDp = iconCenterXDp,
+      iconCenterYDp = iconCenterYDp,
+      iconRadiusDp = iconRadiusDp,
     )
   }
 
@@ -10153,6 +10201,10 @@ private fun TwinStageChargedShipShowcaseCard(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
+        .semantics {
+          contentDescription = "Open Hangar"
+          role = Role.Button
+        }
         .clickable(interactionSource = shipTapInteraction, indication = null) { onClickOpenHangar() }
         .testTag("hub_charged_ship_showcase"),
     contentAlignment = Alignment.Center,
@@ -12427,9 +12479,13 @@ internal object HubPerimeterBayAnchors {
   const val SHELL_RING_APERTURE_DIAMETER_PX = 485f
   const val SHELL_RING_APERTURE_CENTER_X_PX = 1055f
   const val SHELL_RING_APERTURE_CENTER_Y_PX = 353.5f
-  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX = 82f
-  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_Y_PX = 43.092f
-  const val SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX = 68f
+  const val SHELL_TOP_LEFT_HELM_ICON_LEFT_PX = 18f
+  const val SHELL_TOP_LEFT_HELM_ICON_RIGHT_PX = 140f
+  const val SHELL_TOP_LEFT_HELM_ICON_TOP_PX = 22f
+  const val SHELL_TOP_LEFT_HELM_ICON_BOTTOM_PX = 138f
+  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX = 79f
+  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_Y_PX = 80f
+  const val SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX = 122f
   const val SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX = 285f
   const val SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX = 250f
   const val SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX = 282f
@@ -12702,6 +12758,8 @@ private fun HubFiveButtonBottomDock(
   resonanceSubtitle: String,
   accountCombatRatioText: String,
   resonanceHighlighted: Boolean,
+  hangarSubtitle: String,
+  hangarHighlighted: Boolean,
   squadronSubtitle: String,
   squadronHighlighted: Boolean,
   squadronOnline: Boolean,
@@ -12710,12 +12768,11 @@ private fun HubFiveButtonBottomDock(
   commsSubtitle: String,
   unreadCommsCount: Int,
   commsHighlighted: Boolean,
-  practiceSubtitle: String,
   onOpenResonance: () -> Unit,
+  onOpenHangar: () -> Unit,
   onOpenSquadron: () -> Unit,
   onOpenSyndicates: () -> Unit,
   onOpenComms: () -> Unit,
-  onOpenPracticeGuide: () -> Unit,
 ) {
   val safeStageH = stageHeightDp.coerceAtLeast(360.dp)
   val dockHeightDp =
@@ -12808,6 +12865,18 @@ private fun HubFiveButtonBottomDock(
           .width(bayWidthDp)
           .height(bayHeightDp),
       isTabletDeck = isTabletDeck,
+      title = "HANGAR",
+      subtitle = hangarSubtitle,
+      accent = Color(0xFF00F5D4),
+      testTag = "nexus_node_hangar_deck",
+      onClick = onOpenHangar,
+    )
+    HubBottomDockButton(
+      modifier =
+        Modifier.offset(x = bayLeftDp(2), y = bayTopYDp)
+          .width(bayWidthDp)
+          .height(bayHeightDp),
+      isTabletDeck = isTabletDeck,
       title = "SQUADRON",
       subtitle = squadronSubtitle,
       accent = Color(0xFF38BDF8),
@@ -12816,7 +12885,7 @@ private fun HubFiveButtonBottomDock(
     )
     HubBottomDockButton(
       modifier =
-        Modifier.offset(x = bayLeftDp(2), y = bayTopYDp)
+        Modifier.offset(x = bayLeftDp(3), y = bayTopYDp)
           .width(bayWidthDp)
           .height(bayHeightDp),
       isTabletDeck = isTabletDeck,
@@ -12828,7 +12897,7 @@ private fun HubFiveButtonBottomDock(
     )
     HubBottomDockButton(
       modifier =
-        Modifier.offset(x = bayLeftDp(3), y = bayTopYDp)
+        Modifier.offset(x = bayLeftDp(4), y = bayTopYDp)
           .width(bayWidthDp)
           .height(bayHeightDp),
       isTabletDeck = isTabletDeck,
@@ -12838,18 +12907,6 @@ private fun HubFiveButtonBottomDock(
       unreadBadgeCount = unreadCommsCount,
       testTag = "nexus_node_subspace_comms",
       onClick = onOpenComms,
-    )
-    HubBottomDockButton(
-      modifier =
-        Modifier.offset(x = bayLeftDp(4), y = bayTopYDp)
-          .width(bayWidthDp)
-          .height(bayHeightDp),
-      isTabletDeck = isTabletDeck,
-      title = "PRACTICE / GUIDE",
-      subtitle = practiceSubtitle,
-      accent = Color(0xFFFACC15),
-      testTag = "nexus_btn_how_to_play",
-      onClick = onOpenPracticeGuide,
     )
   }
 }

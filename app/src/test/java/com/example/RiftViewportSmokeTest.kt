@@ -422,9 +422,12 @@ class RiftViewportSmokeTest {
           "hub_charged_ship_live_canvas",
           "hub_overwatch_portal_ring",
           "nexus_overwatch_telemetry_row",
-          "hub_hangar_button_label",
           "hub_comms_unread_pill",
         ),
+    )
+    assertTrue(
+      "Standalone stage HANGAR button label (hub_hangar_button_label) must be completely removed from the Hub stage",
+      composeTestRule.onAllNodesWithTag("hub_hangar_button_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertAllTagsMutuallyNonOverlapping(HUB_MAIN_CORE_TAGS)
 
@@ -547,13 +550,24 @@ class RiftViewportSmokeTest {
     )
     val dockRowSpreadPx = (dockButtonYCenters.maxOrNull() ?: 0f) - (dockButtonYCenters.minOrNull() ?: 0f)
     assertTrue("All 5 bottom dock buttons must share one horizontal row (spread=${dockRowSpreadPx}px)", dockRowSpreadPx <= 4f)
+    // Verify strictly left-to-right 5-bay bottom dock order: RESONANCE | HANGAR | SQUADRON | SYNDICATES | SUBSPACE COMMS
+    val orderedDockCentersX =
+      HUB_BOTTOM_DOCK_TAGS.map { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        node.positionInRoot.x + node.size.width * 0.5f
+      }
+    for (idx in 0 until orderedDockCentersX.lastIndex) {
+      assertTrue(
+        "Bottom dock bay ${HUB_BOTTOM_DOCK_TAGS[idx]} (${orderedDockCentersX[idx]}px) must sit strictly left of ${HUB_BOTTOM_DOCK_TAGS[idx + 1]} (${orderedDockCentersX[idx + 1]}px)",
+        orderedDockCentersX[idx] < orderedDockCentersX[idx + 1],
+      )
+    }
     listOf(
       "RESONANCE",
+      "HANGAR",
       "SQUADRON",
       "SYNDICATES",
       "SUBSPACE COMMS",
-      "PRACTICE / GUIDE",
-      "RANGE & TUTORIAL",
       "1/5 PILOTS",
     ).forEach { dockLabel ->
       assertTrue(
@@ -561,6 +575,11 @@ class RiftViewportSmokeTest {
         composeTestRule.onAllNodesWithText(dockLabel, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
       )
     }
+    assertTrue(
+      "PRACTICE / GUIDE must be moved out of the 5-bay bottom dock into Helm Systems",
+      composeTestRule.onAllNodesWithTag("nexus_btn_how_to_play", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithText("PRACTICE / GUIDE", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
     // Verify unread comms badge sits cleanly inside both the measured inner bay box and outer SUBSPACE COMMS bay bounds (clear of bevel seams)
     val commsSlotNode =
       composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms", useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -807,7 +826,6 @@ class RiftViewportSmokeTest {
     )
 
     assertNoTagOverlap("hub_bottom_utility_dock", "hub_charged_ship_showcase")
-    assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_hangar_deck")
     assertNoTagOverlap("hub_bottom_utility_dock", "nexus_node_helm_systems")
     assertNoTagOverlap("nexus_top_callsign", "nexus_scoop_window_identifier")
     assertTrue(
@@ -1032,33 +1050,42 @@ class RiftViewportSmokeTest {
       )
     }
     run {
-      val topPlateNode =
-        composeTestRule.onAllNodesWithTag("hub_unified_top_plate_container", useUnmergedTree = true).fetchSemanticsNodes().first()
       val helmBtnNode =
         composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
       val callsignBtnNode =
         composeTestRule.onAllNodesWithTag("nexus_top_callsign", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val helmLeftDp = (helmBtnNode.positionInRoot.x - hubRootNode.positionInRoot.x) / portalDensity
+      val helmTopDp = (helmBtnNode.positionInRoot.y - hubRootNode.positionInRoot.y) / portalDensity
+      val helmRightDp = (helmBtnNode.positionInRoot.x + helmBtnNode.size.width - hubRootNode.positionInRoot.x) / portalDensity
+      val helmBottomDp = (helmBtnNode.positionInRoot.y + helmBtnNode.size.height - hubRootNode.positionInRoot.y) / portalDensity
+      val visibleGearRightDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_RIGHT_PX * shellGeom.ringScale
+      val visibleGearBottomDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_BOTTOM_PX * shellGeom.scaleY
+      val callsignLeftDp = (callsignBtnNode.positionInRoot.x - hubRootNode.positionInRoot.x) / portalDensity
       assertTrue(
-        "Top-left Helm Systems hitbox must sit cleanly inside the top bar to the left of Pilot Dossier (helmRight=${helmBtnNode.positionInRoot.x + helmBtnNode.size.width}, callsignLeft=${callsignBtnNode.positionInRoot.x})",
-        helmBtnNode.positionInRoot.y >= topPlateNode.positionInRoot.y - 2.0f * portalDensity &&
-          helmBtnNode.positionInRoot.y + helmBtnNode.size.height <= topPlateNode.positionInRoot.y + topPlateNode.size.height + 2.0f * portalDensity &&
-          helmBtnNode.positionInRoot.x + helmBtnNode.size.width <= callsignBtnNode.positionInRoot.x - 4.0f * portalDensity,
+        "Top-left Helm Systems hitbox must anchor at corner (0, 0) and cover the ENTIRE visible gear/rift button (bounds=${helmLeftDp},${helmTopDp}..${helmRightDp},${helmBottomDp}dp, visibleGearRight=${visibleGearRightDp}dp, visibleGearBottom=${visibleGearBottomDp}dp, callsignLeft=${callsignLeftDp}dp)",
+        helmLeftDp <= 1.0f &&
+          helmTopDp <= 1.0f &&
+          helmRightDp >= minOf(visibleGearRightDp, callsignLeftDp - 4.0f) - 1.0f &&
+          helmBottomDp >= visibleGearBottomDp - 1.0f &&
+          helmRightDp <= callsignLeftDp - 3.5f,
       )
       assertNoTagOverlap("nexus_node_helm_systems", "nexus_top_callsign")
       assertNoTagOverlap("nexus_node_helm_systems", "nexus_scoop_window_identifier")
       assertNoTagOverlap("nexus_node_helm_systems", "nexus_overwatch_terminal_readout")
-      // Verify pure layout helper respects left display cutouts without colliding with the Pilot Dossier bay
+      assertNoTagOverlap("nexus_node_helm_systems", "hub_charged_ship_showcase")
+      // Verify curved-phone displayCutout keeps full outer-edge coverage anchored at (0, 0), >= 48dp inside safe area, and zero Pilot Dossier overlap
       val cutoutHitbox =
         HubResponsiveStageLayout.computeTopLeftHelmHitbox(
           shellGeom = shellGeom,
           topBarHeightDp = if (isTabletStage) 70f else 65f,
           cutoutLeftDp = 28f,
         )
-      assertTrue("Cutout-adjusted Helm hitbox must stay >= 48dp wide/tall", cutoutHitbox.sizeDp >= 48f)
-      assertTrue("Cutout-adjusted Helm hitbox must stay >= cutoutLeftDp", cutoutHitbox.leftDp >= 28f)
+      assertTrue("Cutout-adjusted Helm hitbox must anchor flush at (0, 0) for curved-phone corner touches", cutoutHitbox.leftDp == 0f && cutoutHitbox.topDp == 0f)
+      assertTrue("Cutout-adjusted Helm hitbox must stay >= 48dp wide/tall", cutoutHitbox.widthDp >= 48f && cutoutHitbox.heightDp >= 48f)
       assertTrue(
-        "Cutout-adjusted Helm hitbox must stay clear of top-left Pilot Dossier bay",
-        cutoutHitbox.rightDp <= shellGeom.topLeftPocketLeftDp - 4f,
+        "Cutout-adjusted Helm hitbox must extend >= 48dp past left displayCutout while staying clear of Pilot Dossier",
+        cutoutHitbox.rightDp >= minOf(28f + 48f, shellGeom.topLeftPocketLeftDp - 4f) &&
+          cutoutHitbox.rightDp <= shellGeom.topLeftPocketLeftDp - 3.9f,
       )
     }
 
@@ -1076,10 +1103,10 @@ class RiftViewportSmokeTest {
           Triple("nexus_scoop_window_identifier", 0.500f, 0.057f),
           Triple("nexus_overwatch_terminal_readout", topRightTargetX, 0.057f),
           Triple("nexus_node_resonance", 0.116f, 0.913f),
-          Triple("nexus_top_wing", 0.301f, 0.913f),
-          Triple("nexus_top_syn", 0.500f, 0.913f),
-          Triple("nexus_node_subspace_comms", 0.699f, 0.913f),
-          Triple("nexus_btn_how_to_play", 0.884f, 0.913f),
+          Triple("nexus_node_hangar_deck", 0.301f, 0.913f),
+          Triple("nexus_top_wing", 0.500f, 0.913f),
+          Triple("nexus_top_syn", 0.699f, 0.913f),
+          Triple("nexus_node_subspace_comms", 0.884f, 0.913f),
         )
       deadCenterTargets.forEach { (tag, targetXFrac, targetYFrac) ->
         val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -1694,62 +1721,63 @@ class RiftViewportSmokeTest {
         .fetchSemanticsNodes()
         .isEmpty(),
     )
-    val hangarBtnNode =
-      composeTestRule.onAllNodesWithTag("nexus_node_hangar_deck", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val hangarLabelNode =
-      composeTestRule.onAllNodesWithTag("hub_hangar_button_label", useUnmergedTree = true).fetchSemanticsNodes().first()
-    val hangarBtnHeightDp = hangarBtnNode.size.height / portalDensity
-    val hangarBtnWidthDp = hangarBtnNode.size.width / portalDensity
-    assertTrue("HANGAR button height must be >= 48dp (was ${hangarBtnHeightDp}dp)", hangarBtnHeightDp >= 47.5f)
-    assertTrue("HANGAR button width must be >= 48dp (was ${hangarBtnWidthDp}dp)", hangarBtnWidthDp >= 47.5f)
-    assertTrue(
-      "HANGAR label height (${hangarLabelNode.size.height / portalDensity}dp) must match ship title height (${shipNameNode.size.height / portalDensity}dp)",
-      abs(hangarLabelNode.size.height - shipNameNode.size.height) <= 3f * portalDensity,
+    val hangarDockNodes =
+      composeTestRule.onAllNodesWithTag("nexus_node_hangar_deck", useUnmergedTree = true).fetchSemanticsNodes()
+    assertEquals(
+      "HANGAR button (nexus_node_hangar_deck) must exist strictly once inside the 5-bay bottom dock (never duplicated on the Hub stage)",
+      1,
+      hangarDockNodes.size,
     )
-    assertTrue(
-      "HANGAR button must display clean 'HANGAR' label",
-      composeTestRule.onAllNodesWithText("HANGAR", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
+    val hangarBtnNode = hangarDockNodes.first()
     val bottomDockNode =
       composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "HANGAR button must sit inside the 5-bay bottom dock",
+      hangarBtnNode.positionInRoot.y >= bottomDockNode.positionInRoot.y - 2f * portalDensity &&
+        hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height <= bottomDockNode.positionInRoot.y + bottomDockNode.size.height + 2f * portalDensity,
+    )
+    val chargedShipShowcaseNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_showcase", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "Charged ship showcase must expose accessible contentDescription = 'Open Hangar' and >= 48dp touch target",
+      SemanticsProperties.ContentDescription in chargedShipShowcaseNode.config &&
+        chargedShipShowcaseNode.config[SemanticsProperties.ContentDescription].any { it == "Open Hangar" } &&
+        chargedShipShowcaseNode.size.width / portalDensity >= 48f &&
+        chargedShipShowcaseNode.size.height / portalDensity >= 48f,
+    )
     if (isTabletStage) {
       assertTrue(
-        "Tablet stage must stack ship header above live 3:00 ship and HANGAR cleanly below ship inside left open viewport (with stage HELM SYSTEMS button removed)",
+        "Tablet stage must stack ship header cleanly above the larger live 3:00 tap-to-Hangar ship inside left open viewport (with standalone stage HANGAR removed)",
         composeTestRule.onAllNodesWithTag("hub_phone_middle_controls_column", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
           leftHeaderRightPx <= rootMidXPx + 2f * shipCanvasDensity &&
           leftHeaderBottomPx <= shipCanvasNode.positionInRoot.y + 2f * shipCanvasDensity &&
           shipTelemetryNode.positionInRoot.y >= shipNameNode.positionInRoot.y + shipNameNode.size.height - 2f * shipCanvasDensity &&
-          shipCanvasNode.positionInRoot.y >= shipTelemetryNode.positionInRoot.y + shipTelemetryNode.size.height - 2f * shipCanvasDensity &&
-          hangarBtnNode.positionInRoot.y >= shipCanvasNode.positionInRoot.y + shipCanvasNode.size.height - 2f * shipCanvasDensity &&
-          hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity,
+          shipCanvasNode.positionInRoot.y >= shipTelemetryNode.positionInRoot.y + shipTelemetryNode.size.height - 2f * shipCanvasDensity,
       )
       val leftStageTopGapDp = (leftFlankPanelNode.positionInRoot.y - (topPlateContainerNode.positionInRoot.y + topPlateContainerNode.size.height)) / portalDensity
       val leftStageBottomGapDp =
-        (bottomDockNode.positionInRoot.y - (hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height)) / portalDensity
+        (bottomDockNode.positionInRoot.y - (shipCanvasNode.positionInRoot.y + shipCanvasNode.size.height)) / portalDensity
       assertTrue(
-        "Tablet left-stage ship header top (${leftStageTopGapDp}dp) and HANGAR bottom (${leftStageBottomGapDp}dp) clearance must stay balanced",
-        abs(leftStageTopGapDp - leftStageBottomGapDp) <= 10f && leftStageTopGapDp >= 3.5f && leftStageBottomGapDp >= 3.5f,
+        "Tablet left-stage ship header top (${leftStageTopGapDp}dp) and charged ship bottom (${leftStageBottomGapDp}dp) clearance must stay balanced",
+        abs(leftStageTopGapDp - leftStageBottomGapDp) <= 16f && leftStageTopGapDp >= 3.5f && leftStageBottomGapDp >= 3.5f,
       )
     } else {
       val middleColNode =
         composeTestRule.onAllNodesWithTag("hub_phone_middle_controls_column", useUnmergedTree = true).fetchSemanticsNodes().first()
       val middleColCenterXPx = middleColNode.positionInRoot.x + middleColNode.size.width * 0.5f
       val shipPanelCenterXPx = leftFlankPanelNode.positionInRoot.x + leftFlankPanelNode.size.width * 0.5f
-      val hangarCenterXPx = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
       val integratedOuterRingLeftPx =
         hubRootNode.positionInRoot.x + shellGeom.ringOuterLeftDp * portalDensity
       assertTrue(
-        "Widescreen phone must align ship name and HANGAR cleanly inside the open middle channel between the larger left ship and the integrated Overwatch ring (shipRight=$shipCanvasRightPx, midLeft=${middleColNode.positionInRoot.x}, midRight=${middleColNode.positionInRoot.x + middleColNode.size.width}, outerRingLeft=$integratedOuterRingLeftPx)",
+        "Widescreen phone must align ship header cleanly inside the open middle channel between the larger left tap-to-Hangar ship and the integrated Overwatch ring (shipRight=$shipCanvasRightPx, midLeft=${middleColNode.positionInRoot.x}, midRight=${middleColNode.positionInRoot.x + middleColNode.size.width}, outerRingLeft=$integratedOuterRingLeftPx)",
         abs(shipPanelCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
-          abs(hangarCenterXPx - middleColCenterXPx) <= 4.0f * shipCanvasDensity &&
           shipCanvasRightPx <= middleColNode.positionInRoot.x + 2f * shipCanvasDensity &&
           middleColNode.positionInRoot.x + middleColNode.size.width <= integratedOuterRingLeftPx + 2f * shipCanvasDensity &&
-          middleColNode.positionInRoot.x + middleColNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity &&
-          hangarBtnNode.positionInRoot.y >= leftHeaderBottomPx - 2f * shipCanvasDensity,
+          middleColNode.positionInRoot.x + middleColNode.size.width <= portalRingNode.positionInRoot.x - 4f * shipCanvasDensity,
       )
     }
 
-    (HUB_BOTTOM_DOCK_TAGS + listOf("nexus_node_hangar_deck", "nexus_node_helm_systems", "nexus_top_callsign", "hub_left_flank_ship_panel", "nexus_scoop_window_identifier", "hub_bottom_utility_dock")).forEach { navTag ->
+    (HUB_BOTTOM_DOCK_TAGS + listOf("nexus_node_helm_systems", "nexus_top_callsign", "hub_left_flank_ship_panel", "nexus_scoop_window_identifier", "hub_bottom_utility_dock")).forEach { navTag ->
       assertNoTagOverlap("hub_charged_ship_live_canvas", navTag)
     }
     assertTrue(
@@ -1871,6 +1899,18 @@ class RiftViewportSmokeTest {
         "overwatch_ship_secondary_socket",
         "overwatch_preview_toggle_closeup",
       )
+    // 1. Tap the charged ship directly on the Hub stage -> opens Hangar -> Return to Hub -> verify bottom-dock HANGAR also opens Hangar
+    clickFirstTag("hub_charged_ship_showcase")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "nexus_scoop_window_identifier",
+        "hangar_left_roster_bay",
+        "hangar_hero_charged_ship_card",
+      ),
+    )
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+
     clickFirstTag("nexus_node_hangar_deck")
     assertAllVisibleTagsInsideRoot(
       listOf(
@@ -2212,7 +2252,7 @@ class RiftViewportSmokeTest {
       RiftHubSideBayMode.valueOf("SHARD_STORE_BAY"),
     )
 
-    // 9. Helm Systems (Controls / Audio Synth Deck / System), Patch Log, Codex tabs -> Return to Hub
+    // 9. Helm Systems (Controls / Audio Synth Deck / System), Practice / Guide, Patch Log, Codex tabs -> Return to Hub
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
@@ -2222,20 +2262,32 @@ class RiftViewportSmokeTest {
         "helm_systems_tab_1",
         "helm_systems_tab_2",
         "helm_open_changelog",
+        "helm_practice_guide_button",
         "helm_quick_settings_bar",
         "helm_quick_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ),
     )
-    listOf("helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle").forEach { toggleTag ->
+    listOf("helm_practice_guide_button", "helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle").forEach { toggleTag ->
       val toggleNode =
         composeTestRule.onAllNodesWithTag(toggleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
       val dens = toggleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
       assertTrue(
-        "Helm quick toggle '$toggleTag' must keep >= 48dp touch height (was ${toggleNode.size.height / dens}dp)",
+        "Helm action/toggle '$toggleTag' must keep >= 48dp touch height (was ${toggleNode.size.height / dens}dp)",
         toggleNode.size.height / dens >= 47.5f,
       )
     }
+    val helmPracticeNode =
+      composeTestRule.onAllNodesWithTag("helm_practice_guide_button", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "Practice / Guide button inside Helm Systems must expose contentDescription = 'Practice / Guide'",
+      SemanticsProperties.ContentDescription in helmPracticeNode.config &&
+        helmPracticeNode.config[SemanticsProperties.ContentDescription].any { it == "Practice / Guide" },
+    )
+    clickFirstTag("helm_practice_guide_button")
+    assertAllVisibleTagsInsideRoot(
+      listOf("overwatch_open_practice_rift_btn", "overwatch_open_guided_tutorial_btn"),
+    )
     assertNoBannedCopyOrEmojis()
 
     val changelogBefore = state.openChangelogCount
@@ -2368,8 +2420,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 413 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 413,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 414 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 414,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -3222,10 +3274,10 @@ class RiftViewportSmokeTest {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
         "nexus_node_resonance",
+        "nexus_node_hangar_deck",
         "nexus_top_wing",
         "nexus_top_syn",
         "nexus_node_subspace_comms",
-        "nexus_btn_how_to_play",
       )
 
     private val HUB_MAIN_CORE_TAGS =
@@ -3234,7 +3286,6 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "nexus_node_helm_systems",
         "hub_charged_ship_showcase",
-        "nexus_node_hangar_deck",
         "nexus_overwatch_terminal_readout",
       ) + HUB_BOTTOM_DOCK_TAGS
 
