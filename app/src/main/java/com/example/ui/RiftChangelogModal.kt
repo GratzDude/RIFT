@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 406
+const val CURRENT_RIFT_BUILD_VERSION = 407
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 407,
+      versionTag = "v1.0.407 // BUILD #407",
+      releaseDate = "Dec 23, 2026",
+      headline = "Circular Overwatch Cutout & Lower-Arc Seam Fix Across Phone and Tablet Viewports",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Eliminated Straight Horizontal Lower-Arc Cutout Line: Shifted the Overwatch ring and 5-bay bottom dock slice boundary down to the exact y=642 transparent gap below the ring's curved gold lower arc and Flux Capacitor assembly so the lower curve meets the bottom dock smoothly with zero flat horizontal slicing or dark rectangular seam patches.",
+          "True Circular CircleShape Overwatch Aperture Bounds: Locked the live Overwatch ring container and aperture canvas to strict 1:1 CircleShape bounds matching the 485px circular inner opening across 960x540 phones, ultrawide displays, and 8.8-inch tablets without touching any bundled drawable assets.",
+          "Preserved Full Hub Layout Parity & Guardrails: Kept real pilot callsign top-left, Convergence centered directly above the ring, Helm Systems beneath Hangar, inset Subspace Comms unread badge, Subspace Comms ring hiding, Low Graphics fallback, >= 48dp touch targets, calm non-strobing motion, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 406,
       versionTag = "v1.0.406 // BUILD #406",
       releaseDate = "Dec 23, 2026",
       headline = "Finalized v4 Cockpit Shell Commit, Zero Step Misalignment & Hub Scale Parity",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "V4 SHELL PARITY",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

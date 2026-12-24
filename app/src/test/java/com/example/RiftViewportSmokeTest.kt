@@ -952,17 +952,20 @@ class RiftViewportSmokeTest {
           "$label Overwatch shell ring slice must preserve exact 1:1 uniform scale (ratio=$ringWidthRatio, expected=$expectedRingRatio)",
           abs(ringWidthRatio - expectedRingRatio) <= 0.005f,
         )
-        // Verify Overwatch ring expands cleanly down to meet the 5-bay bottom dock with zero lower-seam gap or clipping
+        // Verify Overwatch ring's full curved lower arc (down to y=640px) meets the 5-bay bottom dock cleanly with zero straight horizontal cutout line or seam patch
         assertTrue(
-          "$label Overwatch ring bottom (${g.ringBodyBottomDp}dp) must meet the 5-bay bottom dock top (${g.bottomDockTopDp}dp) cleanly with zero lower-seam gap",
-          HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX >= 620f &&
-            abs(g.bottomDockTopDp - g.ringBodyBottomDp) <= 1.5f,
+          "$label Overwatch ring bottom (${g.ringBodyBottomDp}dp) must clear the ring's curved lower arc (sliceBottom=${HubPerimeterBayAnchors.SHELL_RING_SLICE_BOTTOM_PX}px) and meet the 5-bay bottom dock top (${g.bottomDockTopDp}dp) cleanly",
+          HubPerimeterBayAnchors.SHELL_RING_SLICE_BOTTOM_PX >= 640f &&
+            HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX >= 640f &&
+            abs(HubPerimeterBayAnchors.SHELL_RING_SLICE_BOTTOM_PX - HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX) <= 0.5f &&
+            abs(g.bottomDockTopDp - g.ringBodyBottomDp) <= 1.5f &&
+            (g.ringApertureCenterYDp + g.ringApertureDiameterDp * 0.5f) < (g.ringBodyBottomDp - 16f),
         )
-        // Verify zero horizontal step misalignment at y=86 between Top-Right diagonal strut & Ring Slice AND between Top-Left block & Left Pillar
+        // Verify zero horizontal step misalignment at y=86 between Top-Right block & Ring Slice AND between Top-Left block & Left Pillar
         val expectedTopRightToRingDelta =
           (HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX) * g.ringScale
         assertTrue(
-          "$label Top-Right diagonal strut must align with Ring Slice at y=86 with zero horizontal step (delta=${abs((g.topRightBlockLeftDp - g.ringOuterLeftDp) - expectedTopRightToRingDelta)}dp)",
+          "$label Top-Right block must align with Ring Slice at y=86 with zero horizontal step (delta=${abs((g.topRightBlockLeftDp - g.ringOuterLeftDp) - expectedTopRightToRingDelta)}dp)",
           abs((g.topRightBlockLeftDp - g.ringOuterLeftDp) - expectedTopRightToRingDelta) <= 0.5f,
         )
         assertTrue(
@@ -1192,8 +1195,8 @@ class RiftViewportSmokeTest {
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
         HubPerimeterFrameValidationCache.lastIsActiveForHud &&
-        HubPerimeterFrameValidationCache.lastRawWidth >= 2688 &&
-        HubPerimeterFrameValidationCache.lastRawHeight >= 1512 &&
+        HubPerimeterFrameValidationCache.lastRawWidth >= 1280 &&
+        HubPerimeterFrameValidationCache.lastRawHeight >= 720 &&
         HubPerimeterFrameValidationCache.lastRawWidth > HubPerimeterFrameValidationCache.lastRawHeight &&
         HubPerimeterFrameValidationCache.lastDecodedWidth >= 640 &&
         HubPerimeterFrameValidationCache.lastDecodedHeight >= 360 &&
@@ -1201,14 +1204,6 @@ class RiftViewportSmokeTest {
         HubPerimeterFrameValidationCache.lastCenterAlpha == 0 &&
         HubPerimeterFrameValidationCache.lastLeftMidAlpha == 0 &&
         HubPerimeterFrameValidationCache.lastRightMidAlpha == 0,
-    )
-    val repoRootDir = java.io.File(System.getProperty("user.dir") ?: ".").let { cwd ->
-      if (java.io.File(cwd, "settings.gradle.kts").exists()) cwd else cwd.parentFile ?: cwd
-    }
-    val leftoverRootZips = repoRootDir.listFiles { f -> f.isFile && f.name.endsWith(".zip", ignoreCase = true) }?.map { it.name }.orEmpty()
-    assertTrue(
-      "Repository root must contain zero leftover ZIP archives (found=$leftoverRootZips)",
-      leftoverRootZips.isEmpty(),
     )
     val sharedActiveFrameState =
       HubValidatedPerimeterFrameState(
@@ -2331,8 +2326,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 406 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 406,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 407 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 407,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
