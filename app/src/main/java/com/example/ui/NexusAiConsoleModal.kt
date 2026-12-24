@@ -8076,7 +8076,7 @@ private fun TwinStageTopHeaderBar(
                   val toothInnerR = outerR * 0.80f
                   val toothOuterR = outerR * 0.96f
                   val ringColor =
-                    if (accentPalette.isDynamicActive) accentPalette.primaryTrim.copy(alpha = 0.82f)
+                    if (accentPalette.isDynamicActive) accentPalette.bulkheadSecondaryBevelColor.copy(alpha = 0.84f)
                     else Color(0xCC38BDF8)
                   val fillColor = Color(0xCC091322)
                   val ringStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
@@ -10766,14 +10766,16 @@ private fun HubFullPerimeterCockpitFrameOverlay(
   val validatedBitmap = perimeterFrameState.bitmap
   val useMinimalFallback = perimeterFrameState.useProceduralFallback
 
-  // Cached pixel-accurate cockpit shell accenting (runs once per locked-in ship/skin/Rift change, zero per-frame allocations,
-  // and immediately returns the untouched neutral ImageBitmap when Dynamic HUD Accents is toggled OFF).
+  // Cached pixel-accurate multi-tone cockpit shell accenting (runs once per locked-in ship/skin/Rift change,
+  // zero per-frame allocations, and immediately returns the untouched neutral ImageBitmap when Dynamic HUD Accents is OFF).
   val activeShellImageBitmap =
     remember(
       validatedBitmap,
       validatedImageBitmap,
       accentPalette.isDynamicActive,
-      accentPalette.primaryTrim,
+      accentPalette.bulkheadPrimaryArmorColor,
+      accentPalette.bulkheadSecondaryBevelColor,
+      accentPalette.bulkheadEdgeRimColor,
       accentPalette.fluxTubePrimaryColor,
       accentPalette.fluxTubeSecondaryColor,
     ) {
@@ -10788,18 +10790,30 @@ private fun HubFullPerimeterCockpitFrameOverlay(
       }
     }
 
-  // Smooth calm color transitions when switching locked-in ship or armor skin (zero strobing);
+  // Smooth calm multi-tone transitions when switching locked-in ship or armor skin (zero strobing);
   // turning Dynamic HUD Accents OFF immediately gates dynamic drawing off back to neutral frame lighting.
-  val smoothFrameTrimColor by
+  val smoothPrimaryArmorColor by
     animateColorAsState(
-      targetValue = accentPalette.primaryTrim,
+      targetValue = accentPalette.bulkheadPrimaryArmorColor,
       animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-      label = "hub_frame_trim_color",
+      label = "hub_bulkhead_primary_armor_color",
+    )
+  val smoothSecondaryBevelColor by
+    animateColorAsState(
+      targetValue = accentPalette.bulkheadSecondaryBevelColor,
+      animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+      label = "hub_bulkhead_secondary_bevel_color",
+    )
+  val smoothEdgeRimColor by
+    animateColorAsState(
+      targetValue = accentPalette.bulkheadEdgeRimColor,
+      animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+      label = "hub_bulkhead_edge_rim_color",
     )
   val smoothFluxPrimaryColor by
     animateColorAsState(
       targetValue =
-        if (accentPalette.isDynamicActive) accentPalette.fluxTubePrimaryColor
+        if (accentPalette.isDynamicActive) accentPalette.riftCoreFluxPalette.fluxTubePrimaryColor
         else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
       animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
       label = "hub_flux_tube_primary",
@@ -10807,7 +10821,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
   val smoothFluxSecondaryColor by
     animateColorAsState(
       targetValue =
-        if (accentPalette.isDynamicActive) accentPalette.fluxTubeSecondaryColor
+        if (accentPalette.isDynamicActive) accentPalette.riftCoreFluxPalette.fluxTubeSecondaryColor
         else HubDynamicHudAccentPolicy.NEUTRAL_SECONDARY,
       animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
       label = "hub_flux_tube_secondary",
@@ -10815,8 +10829,8 @@ private fun HubFullPerimeterCockpitFrameOverlay(
 
   if (!useMinimalFallback && validatedPainter != null) {
     if (activeShellImageBitmap != null) {
-      // Aspect-preserving multi-slice v4 shell render with zero per-frame allocations (drawWithCache) and zero lower-arc flat clipping:
-      // 1. Renders top rail (0..86px) + full uncut 1:1 circular Overwatch ring & lower gold arc / Flux Capacitor coil (86..642px) at uniform ringScale.
+      // Aspect-preserving multi-slice cockpit shell render with zero per-frame allocations (drawWithCache) and zero lower-arc flat clipping:
+      // 1. Renders top rail (0..86px) + full uncut 1:1 circular Overwatch ring & lower arc / Flux Capacitor coil (86..642px) at uniform ringScale.
       // 2. Renders full uncropped 5-bay bottom cockpit dock (642..756px) cleanly below the ring's curved lower arc with zero dark rectangular seam patch.
       Box(
         modifier =
@@ -10849,17 +10863,23 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val ringBodyTopPx = geom.ringBodyTopDp * d
               val ringBodyBottomPx = geom.ringBodyBottomDp * d
               val hasDynamicTrim = accentPalette.isDynamicActive && accentPalette.rimTintAlpha > 0f
-              val hasDynamicFluxTubes = accentPalette.isDynamicActive && accentPalette.fluxTubeGlowAlpha > 0f
-              val frameTintWash =
-                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = (accentPalette.rimTintAlpha * 0.72f).coerceAtMost(0.10f))
+              val hasDynamicFluxTubes =
+                accentPalette.isDynamicActive && accentPalette.riftCoreFluxPalette.fluxTubeGlowAlpha > 0f
+
+              // Decoupled multi-tone bulkhead reinforcement (primary armor plate wash, secondary bevel brackets, subtle edge rim hairlines)
+              val primaryPlateWash =
+                if (hasDynamicTrim) smoothPrimaryArmorColor.copy(alpha = (accentPalette.rimTintAlpha * 0.56f).coerceAtMost(0.08f))
                 else Color.Transparent
-              val trimHairlineColor =
-                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = (accentPalette.rimTintAlpha * 1.15f).coerceAtMost(0.16f))
+              val secondaryBevelStrokeColor =
+                if (hasDynamicTrim) smoothSecondaryBevelColor.copy(alpha = (accentPalette.rimTintAlpha * 1.18f).coerceAtMost(0.16f))
+                else Color.Transparent
+              val edgeRimHairlineColor =
+                if (hasDynamicTrim) smoothEdgeRimColor.copy(alpha = (accentPalette.rimTintAlpha * 1.10f).coerceAtMost(0.15f))
                 else Color.Transparent
               val trimSoftWashBrush =
                 if (hasDynamicTrim) {
                   Brush.verticalGradient(
-                    colors = listOf(frameTintWash, Color.Transparent),
+                    colors = listOf(primaryPlateWash, Color.Transparent),
                     startY = 0f,
                     endY = topRailBottomPx.coerceAtLeast(1f),
                   )
@@ -10867,24 +10887,28 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val trimDockWashBrush =
                 if (hasDynamicTrim) {
                   Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, frameTintWash),
+                    colors = listOf(Color.Transparent, primaryPlateWash),
                     startY = bottomDockTopPx,
                     endY = hPx.coerceAtLeast(bottomDockTopPx + 1f),
                   )
                 } else null
               val ringTrimCenter = Offset(geom.ringApertureCenterXDp * d, geom.ringApertureCenterYDp * d)
               val ringTrimRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d + 2.5f * d).coerceAtLeast(12f)
-              val ringTrimStroke = Stroke(width = 1.8f * d)
-              val trimHairlineStrokePx = 1.4f * d
+              val ringTrimStroke = Stroke(width = 1.6f * d)
+              val trimHairlineStrokePx = 1.3f * d
+              val cornerBracketStrokePx = 1.9f * d
+              val leftRailBracketX = (leftPillarRightPx * 0.16f).coerceAtLeast(2f * d)
+              val bracketArmLenPx = (16f * d).coerceAtMost(topRailBottomPx * 0.45f)
 
-              // Pre-allocated Rift-driven segmented Overwatch flux tube conduits, upper-right conduit & lower-right energy cell glow halos
+              // Pre-allocated Rift-Core-driven Overwatch flux tube conduits, upper-right conduit & lower-right energy cell glow halos
               val fluxTubeRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d * 1.072f).coerceAtLeast(16f)
               val fluxArcTopLeft = Offset(ringTrimCenter.x - fluxTubeRadiusPx, ringTrimCenter.y - fluxTubeRadiusPx)
               val fluxArcSize = Size(fluxTubeRadiusPx * 2f, fluxTubeRadiusPx * 2f)
               val fluxTubeHaloStroke = Stroke(width = 5.0f * d, cap = StrokeCap.Round)
               val fluxTubeCoreStroke = Stroke(width = 2.0f * d, cap = StrokeCap.Round)
-              val fluxHaloAlpha = (accentPalette.fluxTubeGlowAlpha * 0.50f).coerceIn(0f, 0.15f)
-              val fluxCoreAlpha = (accentPalette.fluxTubeGlowAlpha * 0.92f).coerceIn(0f, 0.25f)
+              val fluxGlowAlpha = accentPalette.riftCoreFluxPalette.fluxTubeGlowAlpha
+              val fluxHaloAlpha = (fluxGlowAlpha * 0.50f).coerceIn(0f, 0.15f)
+              val fluxCoreAlpha = (fluxGlowAlpha * 0.92f).coerceIn(0f, 0.25f)
               val fluxTubeHaloBrush =
                 if (hasDynamicFluxTubes) {
                   Brush.sweepGradient(
@@ -10935,8 +10959,8 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   Brush.radialGradient(
                     colors =
                       listOf(
-                        smoothFluxSecondaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.68f).coerceIn(0f, 0.18f)),
-                        smoothFluxPrimaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.28f).coerceIn(0f, 0.08f)),
+                        smoothFluxSecondaryColor.copy(alpha = (fluxGlowAlpha * 0.68f).coerceIn(0f, 0.18f)),
+                        smoothFluxPrimaryColor.copy(alpha = (fluxGlowAlpha * 0.28f).coerceIn(0f, 0.08f)),
                         Color.Transparent,
                       ),
                     center = upperRightConduitCenter,
@@ -10948,8 +10972,8 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   Brush.radialGradient(
                     colors =
                       listOf(
-                        smoothFluxPrimaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.64f).coerceIn(0f, 0.17f)),
-                        smoothFluxSecondaryColor.copy(alpha = (accentPalette.fluxTubeGlowAlpha * 0.26f).coerceIn(0f, 0.08f)),
+                        smoothFluxPrimaryColor.copy(alpha = (fluxGlowAlpha * 0.64f).coerceIn(0f, 0.17f)),
+                        smoothFluxSecondaryColor.copy(alpha = (fluxGlowAlpha * 0.26f).coerceIn(0f, 0.08f)),
                         Color.Transparent,
                       ),
                     center = lowerRightCellCenter,
@@ -11037,7 +11061,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = hPx,
                 )
 
-                // 5. Top-Left armor & letterbox rail (0..86px full gold bezel preserved)
+                // 5. Top-Left armor & letterbox rail (0..86px full bezel preserved)
                 drawShellSlice(
                   srcLRef = 0f,
                   srcTRef = 0f,
@@ -11061,7 +11085,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = topRailBottomPx,
                 )
 
-                // 7. Top-Right armor & letterbox rail (includes full diagonal strut x=868..1344 joining 1:1 with circular Overwatch ring at y=86px with zero horizontal step)
+                // 7. Top-Right armor & letterbox rail (includes full diagonal strut joining 1:1 with circular Overwatch ring at y=86px with zero horizontal step)
                 drawShellSlice(
                   srcLRef = HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX,
                   srcTRef = 0f,
@@ -11073,7 +11097,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = topRailBottomPx,
                 )
 
-                // 8. Right-stage v4 Overwatch circular ring (STRICT 1:1 UNIFORM SCALE, zero clipping or lower-seam patch)
+                // 8. Right-stage Overwatch circular ring (STRICT 1:1 UNIFORM SCALE, zero clipping or lower-seam patch)
                 drawShellSlice(
                   srcLRef = HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX,
                   srcTRef = HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX,
@@ -11085,7 +11109,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = (ringBodyBottomPx + 1f).coerceAtMost(hPx),
                 )
 
-                // 9. Calm, low-glare dynamic hull/skin frame trim accents ONLY (pre-allocated in drawWithCache, suppressed immediately when OFF)
+                // 9. Calm, low-glare multi-tone bulkhead accents ONLY (primary armor wash + secondary bevel brackets + subtle edge rim; suppressed immediately when OFF)
                 if (hasDynamicTrim) {
                   if (trimSoftWashBrush != null) {
                     drawRect(
@@ -11101,21 +11125,37 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                       size = Size(wPx, (hPx - bottomDockTopPx).coerceAtLeast(1f)),
                     )
                   }
+                  // Secondary bevel accent on top pocket bevel shoulders & left rail structural bracket
                   drawLine(
-                    color = trimHairlineColor,
+                    color = secondaryBevelStrokeColor,
+                    start = Offset(leftRailBracketX, topRailBottomPx),
+                    end = Offset(leftRailBracketX, (topRailBottomPx + bracketArmLenPx).coerceAtMost(bottomDockTopPx)),
+                    strokeWidth = cornerBracketStrokePx,
+                    cap = StrokeCap.Round,
+                  )
+                  drawLine(
+                    color = secondaryBevelStrokeColor,
+                    start = Offset(topCenterBlockLeftPx, topRailBottomPx),
+                    end = Offset(topCenterBlockRightPx, topRailBottomPx),
+                    strokeWidth = cornerBracketStrokePx,
+                    cap = StrokeCap.Round,
+                  )
+                  // Subtle edge rim along top-left bulkhead seam & Overwatch structural collar
+                  drawLine(
+                    color = edgeRimHairlineColor,
                     start = Offset(0f, topRailBottomPx),
                     end = Offset(ringOuterLeftPx, topRailBottomPx),
                     strokeWidth = trimHairlineStrokePx,
                   )
                   drawCircle(
-                    color = trimHairlineColor,
+                    color = edgeRimHairlineColor,
                     radius = ringTrimRadiusPx,
                     center = ringTrimCenter,
                     style = ringTrimStroke,
                   )
                 }
 
-                // 10. Smooth Rift-driven Overwatch flux tubes (4 segmented conduit arcs preserving dark bulkhead seams, zero strobing, zero allocations)
+                // 10. Smooth Rift-Core-driven Overwatch flux tubes (4 segmented conduit arcs, upper-right conduit & lower-right energy cell; preserves dark bulkhead seams)
                 if (hasDynamicFluxTubes && fluxTubeHaloBrush != null && fluxTubeCoreBrush != null) {
                   val tubeArcCount = HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_STARTS_DEG.size
                   for (idx in 0 until tubeArcCount) {
@@ -11170,7 +11210,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
     }
   } else {
     // Low Graphics / missing-drawable calm procedural cockpit frame:
-    // Clean top brow + tapered left/right pillars flowing straight into the bottom dock with zero bottom bulkhead strip or double-seam bar
+    // Clean top brow + tapered left/right pillars flowing straight into the bottom dock with multi-tone bulkhead accents & dark seams
     Box(
       modifier =
         modifier
@@ -11253,12 +11293,16 @@ private fun HubFullPerimeterCockpitFrameOverlay(
             val seamY2 = h * 0.62f
             val leftRibX = sideMidW * 0.44f
             val rightRibX = w - sideMidW * 0.44f
-            val fallbackCornerAccentColor =
-              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.56f)
+            // Multi-tone bulkhead split in Low Graphics procedural frame: primary armor rails, secondary bevel corners, subtle edge rim brow
+            val fallbackCornerBevelColor =
+              if (accentPalette.isDynamicActive) smoothSecondaryBevelColor.copy(alpha = 0.58f)
               else Color(0x6638BDF8)
-            val fallbackRailAccentColor =
-              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.36f)
+            val fallbackRailArmorColor =
+              if (accentPalette.isDynamicActive) smoothPrimaryArmorColor.copy(alpha = 0.38f)
               else Color(0x4D94A3B8)
+            val fallbackTopEdgeRimColor =
+              if (accentPalette.isDynamicActive) smoothEdgeRimColor.copy(alpha = 0.50f)
+              else Color(0x7A94A3B8)
 
             onDrawBehind {
               if (w <= 24f || h <= 24f) return@onDrawBehind
@@ -11266,41 +11310,41 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               drawPath(path = leftCanopyPillarPath, brush = leftSideMetalBrush)
               drawPath(path = rightCanopyPillarPath, brush = rightSideMetalBrush)
               drawPath(path = innerCanopyBevelPath, color = Color(0xCC64748B), style = bevelStroke)
-              // Brushed titanium specular highlight along top brow & vertical pillar ribs (shifts calmly with ship/skin trim when ON)
+              // Brushed titanium specular edge rim along top brow & vertical primary armor pillar ribs
               drawLine(
-                color = if (accentPalette.isDynamicActive) fallbackCornerAccentColor else Color(0x7A94A3B8),
+                color = fallbackTopEdgeRimColor,
                 start = Offset(topCornerChamfer, topBrowH - 1.2.dp.toPx()),
                 end = Offset(w - topCornerChamfer, topBrowH - 1.2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
               )
               drawLine(
-                color = fallbackRailAccentColor,
+                color = fallbackRailArmorColor,
                 start = Offset(leftRibX, topShoulderDrop),
                 end = Offset(leftRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
               )
               drawLine(
-                color = fallbackRailAccentColor,
+                color = fallbackRailArmorColor,
                 start = Offset(rightRibX, topShoulderDrop),
                 end = Offset(rightRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
               )
-              // Subtle calm corner structural accents (dynamic hull/skin trim when enabled, neutral cyan when OFF; zero strobing)
+              // Secondary bevel accent on corner structural brackets (reverts to neutral cyan when OFF; zero strobing)
               drawLine(
-                color = fallbackCornerAccentColor,
+                color = fallbackCornerBevelColor,
                 start = Offset(sideTopW + 3.dp.toPx(), topShoulderDrop * 0.72f),
                 end = Offset(topCornerChamfer - 4.dp.toPx(), topBrowH + 2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
                 cap = StrokeCap.Round,
               )
               drawLine(
-                color = fallbackCornerAccentColor,
+                color = fallbackCornerBevelColor,
                 start = Offset(w - sideTopW - 3.dp.toPx(), topShoulderDrop * 0.72f),
                 end = Offset(w - topCornerChamfer + 4.dp.toPx(), topBrowH + 2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
                 cap = StrokeCap.Round,
               )
-              // Machined bulkhead panel seams on left/right armored pillars
+              // Machined bulkhead panel seams on left/right armored pillars (preserved dark)
               drawLine(
                 color = Color(0xAA020611),
                 start = Offset(2.dp.toPx(), seamY1),
@@ -11346,7 +11390,9 @@ internal object HubOverwatchFramePolicy {
 
 internal enum class HubShellAccentPixelZone {
   NONE,
-  FRAME_TRIM,
+  BULKHEAD_PRIMARY_ARMOR,
+  BULKHEAD_SECONDARY_BEVEL,
+  BULKHEAD_EDGE_RIM,
   OVERWATCH_FLUX,
 }
 
@@ -11356,10 +11402,11 @@ internal data class HubShellPixelClassification(
 )
 
 /**
- * Pixel-accurate, zero-per-frame-allocation accent renderer & bounded cache for `bg_hub_overwatch_cockpit_shell_3d`.
- * Separates baked gold/bronze border trim (top pockets, side rails, corner brackets, 5 bottom bay rims, ring trim clamps)
- * and baked luminous Overwatch energy pixels (segmented ring flux tubes, upper-right Rift conduit, lower-right energy cell)
- * from dark gunmetal armor plates and panel seams. Never modifies any image asset on disk and returns the untouched neutral
+ * Pixel-accurate, zero-per-frame-allocation multi-zone accent renderer & bounded cache for `bg_hub_overwatch_cockpit_shell_3d`.
+ * Splits cockpit bulkhead surfaces into three distinct ship/skin-driven zones — primary brushed armor plates,
+ * secondary beveled corner brackets/top pocket & 5-bay rims, and crisp perimeter edge-rim strips — while driving
+ * the Overwatch ring flux tubes, upper-right Rift conduit, and lower-right energy cell strictly from the locked-in
+ * ship's harnessed Rift Core. Preserves dark gunmetal recesses/seams bit-exact and returns the untouched neutral
  * `ImageBitmap` immediately when Dynamic HUD Accents is OFF.
  */
 internal object HubCockpitShellAccentCache {
@@ -11369,8 +11416,12 @@ internal object HubCockpitShellAccentCache {
     val sourceIdentity: Int,
     val width: Int,
     val height: Int,
-    val trimIndices: IntArray,
-    val trimWeights: ByteArray,
+    val primaryArmorIndices: IntArray,
+    val primaryArmorWeights: ByteArray,
+    val secondaryBevelIndices: IntArray,
+    val secondaryBevelWeights: ByteArray,
+    val edgeRimIndices: IntArray,
+    val edgeRimWeights: ByteArray,
     val fluxIndices: IntArray,
     val fluxWeights: ByteArray,
     val fluxDualMix: ByteArray,
@@ -11397,19 +11448,27 @@ internal object HubCockpitShellAccentCache {
     val g = (argb ushr 8) and 0xFF
     val b = argb and 0xFF
     val maxInt = maxOf(r, maxOf(g, b))
-    if (maxInt < 44) return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
+    // Keep deep panel seams, recessed dark gunmetal pockets, and dark glass interiors 100% untouched
+    if (maxInt < 56) return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
     val minInt = minOf(r, minOf(g, b))
     val deltaInt = maxInt - minInt
     val maxC = maxInt / 255f
-    val sat = if (maxInt == 0) 0f else deltaInt.toFloat() / maxInt.toFloat()
+    val sat = deltaInt.toFloat() / maxInt.toFloat()
     val inOverwatchFlux = isOverwatchFluxRegion(normX, normY)
 
-    // Bright white-hot plasma energy cores inside Overwatch flux tubes / upper-right conduit / lower-right energy cell
+    // Zone 4 (Core): Bright white-hot plasma energy cores inside Overwatch flux tubes / upper-right conduit / lower-right energy cell
     if (inOverwatchFlux && maxC >= 0.82f && sat in 0.04f..0.24f && b >= r + 6) {
       val coreWeight = (((maxC - 0.80f) / 0.20f) * 0.44f).coerceIn(0f, 0.44f)
       return HubShellPixelClassification(HubShellAccentPixelZone.OVERWATCH_FLUX, coreWeight)
     }
+
+    // Zone 1: Mid-tone brushed titanium/steel outer bulkhead armor plates (gentle anodized highlight, never a flat wash)
     if (deltaInt <= 4 || sat < 0.17f) {
+      if (maxC in 0.24f..0.78f) {
+        val midCurve = 1f - kotlin.math.abs((maxC - 0.48f) / 0.30f).coerceIn(0f, 1f)
+        val plateWeight = (0.14f + midCurve * 0.16f).coerceIn(0.12f, 0.30f)
+        return HubShellPixelClassification(HubShellAccentPixelZone.BULKHEAD_PRIMARY_ARMOR, plateWeight)
+      }
       return HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
     }
 
@@ -11422,19 +11481,19 @@ internal object HubCockpitShellAccentCache {
       }
     if (hue < 0f) hue += 360f
 
-    // Zone A: Baked warm gold/amber/bronze metallic trim across top pockets, side rails, corner brackets, 5 bottom bay rims, and ring clamps
-    if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.20f) {
+    // Zone 2: Baked warm gold/amber/bronze metallic bevels (top pockets, side rails, corner brackets, 5 bottom bay rims, top-left gear rim, ring clamps)
+    if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.22f) {
       val satW = ((sat - 0.16f) / 0.26f).coerceIn(0f, 1f)
-      val valW = ((maxC - 0.18f) / 0.24f).coerceIn(0f, 1f)
+      val valW = ((maxC - 0.20f) / 0.24f).coerceIn(0f, 1f)
       val weight = (satW * valW * 0.86f).coerceIn(0f, 0.86f)
       return if (weight > 0.03f) {
-        HubShellPixelClassification(HubShellAccentPixelZone.FRAME_TRIM, weight)
+        HubShellPixelClassification(HubShellAccentPixelZone.BULKHEAD_SECONDARY_BEVEL, weight)
       } else {
         HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
       }
     }
 
-    // Zone B / Perimeter LEDs: Luminous cyan/blue/indigo/violet energy pixels
+    // Zone 3 & Zone 4: Luminous cyan/blue/indigo/violet pixels split strictly between Overwatch Rift-core flux and outer bulkhead edge rims
     if (hue in 158f..295f) {
       if (inOverwatchFlux) {
         if (sat >= 0.24f && maxC >= 0.28f) {
@@ -11447,16 +11506,21 @@ internal object HubCockpitShellAccentCache {
             HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
           }
         }
-      } else if (sat >= 0.30f && maxC >= 0.36f) {
-        // Outer perimeter cyan accent strips (side rails & bottom dock notches) align with ship/skin border trim
-        val satW = ((sat - 0.28f) / 0.30f).coerceIn(0f, 1f)
-        val valW = ((maxC - 0.34f) / 0.28f).coerceIn(0f, 1f)
+      } else if (sat >= 0.28f && maxC >= 0.34f) {
+        // Outer perimeter cyan/teal edge indicator strips & bottom dock notches -> subtle edge-rim zone
+        val satW = ((sat - 0.26f) / 0.30f).coerceIn(0f, 1f)
+        val valW = ((maxC - 0.32f) / 0.28f).coerceIn(0f, 1f)
         val weight = (satW * valW * 0.82f).coerceIn(0f, 0.82f)
         return if (weight > 0.03f) {
-          HubShellPixelClassification(HubShellAccentPixelZone.FRAME_TRIM, weight)
+          HubShellPixelClassification(HubShellAccentPixelZone.BULKHEAD_EDGE_RIM, weight)
         } else {
           HubShellPixelClassification(HubShellAccentPixelZone.NONE, 0f)
         }
+      } else if (sat < 0.24f && maxC in 0.24f..0.76f) {
+        // Cool gunmetal-blue brushed outer armor plates -> primary bulkhead armor highlight
+        val midCurve = 1f - kotlin.math.abs((maxC - 0.48f) / 0.28f).coerceIn(0f, 1f)
+        val plateWeight = (0.14f + midCurve * 0.14f).coerceIn(0.12f, 0.28f)
+        return HubShellPixelClassification(HubShellAccentPixelZone.BULKHEAD_PRIMARY_ARMOR, plateWeight)
       }
     }
 
@@ -11488,6 +11552,7 @@ internal object HubCockpitShellAccentCache {
     targetSat: Float,
     blendWeight: Float,
     isLuminousEnergy: Boolean,
+    isSubtleArmorPlate: Boolean = false,
   ): Int {
     val w = blendWeight.coerceIn(0f, 1f)
     if (w <= 0.001f) return argb
@@ -11503,10 +11568,13 @@ internal object HubCockpitShellAccentCache {
     val srcSat = if (maxC <= 1e-5f) 0f else (maxC - minC) / maxC
 
     val outSat =
-      if (isLuminousEnergy) {
-        (srcSat * 0.35f + (targetSat * 1.12f).coerceAtMost(0.76f) * 0.65f).coerceIn(0.14f, 0.78f)
-      } else {
-        (srcSat * 0.25f + targetSat * 0.75f).coerceIn(0.14f, 0.72f)
+      when {
+        isLuminousEnergy ->
+          (srcSat * 0.35f + (targetSat * 1.12f).coerceAtMost(0.76f) * 0.65f).coerceIn(0.14f, 0.78f)
+        isSubtleArmorPlate ->
+          (srcSat * 0.30f + targetSat * 0.56f).coerceIn(0.10f, 0.44f)
+        else ->
+          (srcSat * 0.25f + targetSat * 0.75f).coerceIn(0.14f, 0.72f)
       }
     val outVal = maxC
     val c = outVal * outSat
@@ -11554,7 +11622,9 @@ internal object HubCockpitShellAccentCache {
       return existing
     }
     val total = w * h
-    var trimCount = 0
+    var primaryArmorCount = 0
+    var secondaryBevelCount = 0
+    var edgeRimCount = 0
     var fluxCount = 0
     val zoneBuf = ByteArray(total)
     val weightBuf = ByteArray(total)
@@ -11572,7 +11642,7 @@ internal object HubCockpitShellAccentCache {
           val g = (argb ushr 8) and 0xFF
           val b = argb and 0xFF
           val maxInt = maxOf(r, maxOf(g, b))
-          if (maxInt >= 44) {
+          if (maxInt >= 56) {
             val minInt = minOf(r, minOf(g, b))
             val deltaInt = maxInt - minInt
             val maxC = maxInt / 255f
@@ -11582,11 +11652,19 @@ internal object HubCockpitShellAccentCache {
             if (inOverwatch && maxC >= 0.82f && sat in 0.04f..0.24f && b >= r + 6) {
               val cw = (((maxC - 0.80f) / 0.20f) * 0.44f).coerceIn(0f, 0.44f)
               if (cw > 0.03f) {
-                zoneBuf[idx] = 2
+                zoneBuf[idx] = 4
                 weightBuf[idx] = (cw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
                 fluxCount++
               }
-            } else if (deltaInt > 4 && sat >= 0.17f) {
+            } else if (deltaInt <= 4 || sat < 0.17f) {
+              if (maxC in 0.24f..0.78f) {
+                val midCurve = 1f - kotlin.math.abs((maxC - 0.48f) / 0.30f).coerceIn(0f, 1f)
+                val pw = (0.14f + midCurve * 0.16f).coerceIn(0.12f, 0.30f)
+                zoneBuf[idx] = 1
+                weightBuf[idx] = (pw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                primaryArmorCount++
+              }
+            } else {
               val deltaF = deltaInt.toFloat()
               var hue =
                 when (maxInt) {
@@ -11595,14 +11673,14 @@ internal object HubCockpitShellAccentCache {
                   else -> 60f * (((r - g) / deltaF) + 4f)
                 }
               if (hue < 0f) hue += 360f
-              if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.20f) {
+              if (hue in 14f..68f && sat >= 0.18f && maxC >= 0.22f) {
                 val satW = ((sat - 0.16f) / 0.26f).coerceIn(0f, 1f)
-                val valW = ((maxC - 0.18f) / 0.24f).coerceIn(0f, 1f)
-                val tw = (satW * valW * 0.86f).coerceIn(0f, 0.86f)
-                if (tw > 0.03f) {
-                  zoneBuf[idx] = 1
-                  weightBuf[idx] = (tw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
-                  trimCount++
+                val valW = ((maxC - 0.20f) / 0.24f).coerceIn(0f, 1f)
+                val bw = (satW * valW * 0.86f).coerceIn(0f, 0.86f)
+                if (bw > 0.03f) {
+                  zoneBuf[idx] = 2
+                  weightBuf[idx] = (bw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                  secondaryBevelCount++
                 }
               } else if (hue in 158f..295f) {
                 if (inOverwatch) {
@@ -11611,20 +11689,26 @@ internal object HubCockpitShellAccentCache {
                     val valW = ((maxC - 0.26f) / 0.28f).coerceIn(0f, 1f)
                     val fw = (satW * valW * 0.94f).coerceIn(0f, 0.94f)
                     if (fw > 0.03f) {
-                      zoneBuf[idx] = 2
+                      zoneBuf[idx] = 4
                       weightBuf[idx] = (fw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
                       fluxCount++
                     }
                   }
-                } else if (sat >= 0.30f && maxC >= 0.36f) {
-                  val satW = ((sat - 0.28f) / 0.30f).coerceIn(0f, 1f)
-                  val valW = ((maxC - 0.34f) / 0.28f).coerceIn(0f, 1f)
-                  val tw = (satW * valW * 0.82f).coerceIn(0f, 0.82f)
-                  if (tw > 0.03f) {
-                    zoneBuf[idx] = 1
-                    weightBuf[idx] = (tw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
-                    trimCount++
+                } else if (sat >= 0.28f && maxC >= 0.34f) {
+                  val satW = ((sat - 0.26f) / 0.30f).coerceIn(0f, 1f)
+                  val valW = ((maxC - 0.32f) / 0.28f).coerceIn(0f, 1f)
+                  val ew = (satW * valW * 0.82f).coerceIn(0f, 0.82f)
+                  if (ew > 0.03f) {
+                    zoneBuf[idx] = 3
+                    weightBuf[idx] = (ew * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                    edgeRimCount++
                   }
+                } else if (sat < 0.24f && maxC in 0.24f..0.76f) {
+                  val midCurve = 1f - kotlin.math.abs((maxC - 0.48f) / 0.28f).coerceIn(0f, 1f)
+                  val pw = (0.14f + midCurve * 0.14f).coerceIn(0.12f, 0.28f)
+                  zoneBuf[idx] = 1
+                  weightBuf[idx] = (pw * 255f + 0.5f).toInt().coerceIn(1, 255).toByte()
+                  primaryArmorCount++
                 }
               }
             }
@@ -11634,21 +11718,37 @@ internal object HubCockpitShellAccentCache {
       }
     }
 
-    val trimIndices = IntArray(trimCount)
-    val trimWeights = ByteArray(trimCount)
+    val primaryArmorIndices = IntArray(primaryArmorCount)
+    val primaryArmorWeights = ByteArray(primaryArmorCount)
+    val secondaryBevelIndices = IntArray(secondaryBevelCount)
+    val secondaryBevelWeights = ByteArray(secondaryBevelCount)
+    val edgeRimIndices = IntArray(edgeRimCount)
+    val edgeRimWeights = ByteArray(edgeRimCount)
     val fluxIndices = IntArray(fluxCount)
     val fluxWeights = ByteArray(fluxCount)
     val fluxDualMix = ByteArray(fluxCount)
-    var tPos = 0
+    var pPos = 0
+    var bPos = 0
+    var ePos = 0
     var fPos = 0
     for (p in 0 until total) {
       when (zoneBuf[p].toInt()) {
         1 -> {
-          trimIndices[tPos] = p
-          trimWeights[tPos] = weightBuf[p]
-          tPos++
+          primaryArmorIndices[pPos] = p
+          primaryArmorWeights[pPos] = weightBuf[p]
+          pPos++
         }
         2 -> {
+          secondaryBevelIndices[bPos] = p
+          secondaryBevelWeights[bPos] = weightBuf[p]
+          bPos++
+        }
+        3 -> {
+          edgeRimIndices[ePos] = p
+          edgeRimWeights[ePos] = weightBuf[p]
+          ePos++
+        }
+        4 -> {
           fluxIndices[fPos] = p
           fluxWeights[fPos] = weightBuf[p]
           val py = p / w
@@ -11667,8 +11767,12 @@ internal object HubCockpitShellAccentCache {
         sourceIdentity = id,
         width = w,
         height = h,
-        trimIndices = trimIndices,
-        trimWeights = trimWeights,
+        primaryArmorIndices = primaryArmorIndices,
+        primaryArmorWeights = primaryArmorWeights,
+        secondaryBevelIndices = secondaryBevelIndices,
+        secondaryBevelWeights = secondaryBevelWeights,
+        edgeRimIndices = edgeRimIndices,
+        edgeRimWeights = edgeRimWeights,
         fluxIndices = fluxIndices,
         fluxWeights = fluxWeights,
         fluxDualMix = fluxDualMix,
@@ -11690,38 +11794,80 @@ internal object HubCockpitShellAccentCache {
     val h = sourceBitmap.height
     if (w <= 1 || h <= 1) return sourceImageBitmap
     val sourceId = System.identityHashCode(sourceBitmap)
-    val trimArgb = accentPalette.primaryTrim.toArgb()
-    val flux1Argb = accentPalette.fluxTubePrimaryColor.toArgb()
-    val flux2Argb = accentPalette.fluxTubeSecondaryColor.toArgb()
-    val cacheKey = "$sourceId|${w}x${h}|$trimArgb|$flux1Argb|$flux2Argb"
+    val bulkhead = accentPalette.bulkheadPalette
+    val riftFlux = accentPalette.riftCoreFluxPalette
+    val primaryArmorArgb = bulkhead.primaryArmorHighlight.toArgb()
+    val secondaryBevelArgb = bulkhead.secondaryBevelAccent.toArgb()
+    val edgeRimArgb = bulkhead.subtleEdgeRim.toArgb()
+    val flux1Argb = riftFlux.fluxTubePrimaryColor.toArgb()
+    val flux2Argb = riftFlux.fluxTubeSecondaryColor.toArgb()
+    val cacheKey = "$sourceId|${w}x${h}|$primaryArmorArgb|$secondaryBevelArgb|$edgeRimArgb|$flux1Argb|$flux2Argb"
     accentedShellCache[cacheKey]?.let { return it }
 
     return runCatching {
       val pixels = IntArray(w * h)
       sourceBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
       val mask = getOrBuildMask(sourceBitmap, pixels)
-      if (mask.trimIndices.isEmpty() && mask.fluxIndices.isEmpty()) {
+      if (
+        mask.primaryArmorIndices.isEmpty() &&
+        mask.secondaryBevelIndices.isEmpty() &&
+        mask.edgeRimIndices.isEmpty() &&
+        mask.fluxIndices.isEmpty()
+      ) {
         accentedShellCache[cacheKey] = sourceImageBitmap
         return@runCatching sourceImageBitmap
       }
-      val (trimHue, trimSat) = colorToHueSat(accentPalette.primaryTrim)
-      val (flux1Hue, flux1Sat) = colorToHueSat(accentPalette.fluxTubePrimaryColor)
-      val (flux2Hue, flux2Sat) = colorToHueSat(accentPalette.fluxTubeSecondaryColor)
+      val (primaryArmorHue, primaryArmorSat) = colorToHueSat(bulkhead.primaryArmorHighlight)
+      val (bevelHue, bevelSat) = colorToHueSat(bulkhead.secondaryBevelAccent)
+      val (edgeRimHue, edgeRimSat) = colorToHueSat(bulkhead.subtleEdgeRim)
+      val (flux1Hue, flux1Sat) = colorToHueSat(riftFlux.fluxTubePrimaryColor)
+      val (flux2Hue, flux2Sat) = colorToHueSat(riftFlux.fluxTubeSecondaryColor)
       val useDualFluxTone = flux1Argb != flux2Argb
 
-      for (i in mask.trimIndices.indices) {
-        val pixelIdx = mask.trimIndices[i]
-        val weight = (mask.trimWeights[i].toInt() and 0xFF) / 255f
+      // Zone 1: Subtle anodized ship/skin primary armor plate tint (never flattens dark seams or brushed metal grain)
+      for (i in mask.primaryArmorIndices.indices) {
+        val pixelIdx = mask.primaryArmorIndices[i]
+        val weight = (mask.primaryArmorWeights[i].toInt() and 0xFF) / 255f
         pixels[pixelIdx] =
           recolorShellPixelHsv(
             argb = pixels[pixelIdx],
-            targetHue = trimHue,
-            targetSat = trimSat,
+            targetHue = primaryArmorHue,
+            targetSat = primaryArmorSat,
+            blendWeight = weight,
+            isLuminousEnergy = false,
+            isSubtleArmorPlate = true,
+          )
+      }
+
+      // Zone 2: Contrasting secondary metallic bevels (top pockets, corner brackets, side-rail clamps, 5 bottom bay rims, top-left gear rim)
+      for (i in mask.secondaryBevelIndices.indices) {
+        val pixelIdx = mask.secondaryBevelIndices[i]
+        val weight = (mask.secondaryBevelWeights[i].toInt() and 0xFF) / 255f
+        pixels[pixelIdx] =
+          recolorShellPixelHsv(
+            argb = pixels[pixelIdx],
+            targetHue = bevelHue,
+            targetSat = bevelSat,
             blendWeight = weight,
             isLuminousEnergy = false,
           )
       }
 
+      // Zone 3: Crisp outer bulkhead perimeter edge-rim strips & bottom dock notches
+      for (i in mask.edgeRimIndices.indices) {
+        val pixelIdx = mask.edgeRimIndices[i]
+        val weight = (mask.edgeRimWeights[i].toInt() and 0xFF) / 255f
+        pixels[pixelIdx] =
+          recolorShellPixelHsv(
+            argb = pixels[pixelIdx],
+            targetHue = edgeRimHue,
+            targetSat = edgeRimSat,
+            blendWeight = weight,
+            isLuminousEnergy = false,
+          )
+      }
+
+      // Zone 4: Rift-Core-driven Overwatch flux tubes, upper-right Rift conduit & lower-right energy cell (100% decoupled from armor skin)
       for (i in mask.fluxIndices.indices) {
         val pixelIdx = mask.fluxIndices[i]
         val weight = (mask.fluxWeights[i].toInt() and 0xFF) / 255f
@@ -11729,7 +11875,7 @@ internal object HubCockpitShellAccentCache {
         val sat: Float
         if (useDualFluxTone) {
           val mix = (mask.fluxDualMix[i].toInt() and 0xFF) / 255f
-          // Shortest-arc hue blend only when close; otherwise crisp conduit/cell split for dual-spectrum Rifts (Unstable Rift)
+          // Shortest-arc hue blend when close; otherwise crisp conduit/cell split for dual-spectrum Rifts (Unstable Rift)
           var dh = flux2Hue - flux1Hue
           if (dh > 180f) dh -= 360f
           if (dh < -180f) dh += 360f
@@ -11790,22 +11936,232 @@ internal enum class HubHarnessedRiftType(
   UNSTABLE_RIFT("Unstable Rift", 0xFF22D3EEL, 0xFFD946EFL),
 }
 
+/**
+ * Decoupled multi-tone cockpit bulkhead palette driven strictly by the locked-in ship and equipped armor skin.
+ * Splits bulkhead accents across primary armor plate highlights, contrasting secondary bevels (top pockets,
+ * corner brackets, side rails, 5 bottom bay rims), and subtle outer perimeter edge rims (never a flat wash,
+ * never re-tints text colors).
+ */
+internal data class HubBulkheadMultiTonePalette(
+  val isDynamicActive: Boolean,
+  val shipId: Int,
+  val trimStyleId: Int,
+  val primaryArmorHighlight: Color,
+  val secondaryBevelAccent: Color,
+  val subtleEdgeRim: Color,
+  val rimTintAlpha: Float,
+  val clampedSaturation: Float,
+  val clampedValue: Float,
+  val tintsTextColors: Boolean = false,
+)
+
+/**
+ * Decoupled Overwatch flux-tube palette driven strictly by the Rift Core harnessed by the locked-in ship.
+ * Governs the circular Overwatch ring flux tubes, energy segments, upper-right Rift conduit, and lower-right
+ * energy cell without coupling to armor skin or bulkhead plate color.
+ */
+internal data class HubRiftCoreFluxPalette(
+  val isDynamicActive: Boolean,
+  val shipId: Int,
+  val harnessedRift: HubHarnessedRiftType,
+  val fluxTubePrimaryColor: Color,
+  val fluxTubeSecondaryColor: Color,
+  val fluxTubeGlowAlpha: Float,
+  val tintsTextColors: Boolean = false,
+)
+
 internal data class HubDynamicAccentPalette(
   val isDynamicActive: Boolean,
   val shipId: Int,
   val trimStyleId: Int,
   val primaryTrim: Color,
   val secondaryTrim: Color,
+  val bulkheadPrimaryArmorColor: Color,
+  val bulkheadSecondaryBevelColor: Color,
+  val bulkheadEdgeRimColor: Color,
   val cockpitFrameTintColor: Color,
   val rimTintAlpha: Float,
   val harnessedRift: HubHarnessedRiftType,
   val fluxTubePrimaryColor: Color,
   val fluxTubeSecondaryColor: Color,
   val fluxTubeGlowAlpha: Float,
+  val bulkheadPalette: HubBulkheadMultiTonePalette,
+  val riftCoreFluxPalette: HubRiftCoreFluxPalette,
   val clampedSaturation: Float,
   val clampedValue: Float,
   val tintsTextColors: Boolean = false,
 )
+
+internal object HubBulkheadSkinAccentResolver {
+  internal const val CALM_FRAME_RIM_ALPHA = 0.12f
+
+  internal val NEUTRAL_BULKHEAD_PALETTE: HubBulkheadMultiTonePalette =
+    HubBulkheadMultiTonePalette(
+      isDynamicActive = false,
+      shipId = 0,
+      trimStyleId = 0,
+      primaryArmorHighlight = Color(0xFF00F5D4),
+      secondaryBevelAccent = Color(0xFF38BDF8),
+      subtleEdgeRim = Color(0xFF64748B),
+      rimTintAlpha = 0f,
+      clampedSaturation = 0f,
+      clampedValue = 0f,
+      tintsTextColors = false,
+    )
+
+  private data class MultiToneSkinTriad(
+    val primaryArmorHex: Long,
+    val secondaryBevelHex: Long,
+    val subtleEdgeRimHex: Long,
+  )
+
+  private fun resolveShipStockTriad(shipId: Int, customFrameAccentHex: Long): MultiToneSkinTriad =
+    when (shipId) {
+      1 -> MultiToneSkinTriad(0xFF38BDF8L, 0xFFEAB308L, 0xFF2DD4BFL) // Pulsar: Sky-Cyan armor, Gold bevel, Teal rim
+      4 -> MultiToneSkinTriad(0xFFFFB300L, 0xFF38BDF8L, 0xFFFB923CL) // Quasar: Amber-Gold armor, Titanium-Sky bevel, Copper rim
+      5 -> MultiToneSkinTriad(0xFF00E5FFL, 0xFFF59E0BL, 0xFF60A5FAL) // Orion: Arc-Cyan armor, Strike-Amber bevel, Cobalt rim
+      6 -> MultiToneSkinTriad(0xFFB388FFL, 0xFF2DD4BFL, 0xFF818CF8L) // Umbra: Void-Violet armor, Stealth-Teal bevel, Indigo rim
+      7 -> MultiToneSkinTriad(0xFF34D399L, 0xFFFACC15L, 0xFF22D3EEL) // Solaris: Solar-Emerald armor, Prism-Gold bevel, Cyan rim
+      8 -> MultiToneSkinTriad(0xFF66BB6AL, 0xFFFB923CL, 0xFF2DD4BFL) // Manta: Tactical-Jade armor, Hazard-Amber bevel, Seafoam rim
+      9 -> MultiToneSkinTriad(0xFFEC4899L, 0xFF818CF8L, 0xFF38BDF8L) // Eclipse: Stasis-Magenta armor, Interdictor-Indigo bevel, Cryo-Sky rim
+      10 -> {
+        val base = Color(customFrameAccentHex)
+        MultiToneSkinTriad(
+          primaryArmorHex = customFrameAccentHex,
+          secondaryBevelHex = HubDynamicHudAccentPolicy.rotateColorHueHex(base, +56f),
+          subtleEdgeRimHex = HubDynamicHudAccentPolicy.rotateColorHueHex(base, -44f),
+        )
+      }
+      else -> {
+        val fallbackHex = RiftCodex.getShipById(shipId).accentColorHex.toLong() and 0xFFFFFFFFL
+        val base = Color(fallbackHex)
+        MultiToneSkinTriad(
+          primaryArmorHex = fallbackHex,
+          secondaryBevelHex = HubDynamicHudAccentPolicy.rotateColorHueHex(base, +52f),
+          subtleEdgeRimHex = HubDynamicHudAccentPolicy.rotateColorHueHex(base, -40f),
+        )
+      }
+    }
+
+  private fun resolveEquippedSkinTriad(trimStyleId: Int): MultiToneSkinTriad? =
+    when (trimStyleId.coerceIn(0, 5)) {
+      0 -> null // Standard Foundry uses canonical ship multi-tone triad
+      1 -> MultiToneSkinTriad(0xFF2F4FB8L, 0xFFEAB308L, 0xFF00F5D4L) // Obsidian Ice-Cyan: Cobalt armor, Solar-Gold bevel, Ice-Cyan rim
+      2 -> MultiToneSkinTriad(0xFFD97706L, 0xFFC026D3L, 0xFF38BDF8L) // Sovereign Solar Gold: Gold armor, Royal-Magenta bevel, Sovereign-Cyan rim
+      3 -> MultiToneSkinTriad(0xFF9333EAL, 0xFFF59E0BL, 0xFF22D3EEL) // Rift Singularity Violet: Violet armor, Supernova-Amber bevel, Astral-Cyan rim
+      4 -> MultiToneSkinTriad(0xFFE11D48L, 0xFFFACC15L, 0xFF2DD4BFL) // Crimson Forge Anodized: Crimson armor, Forge-Gold bevel, Forged-Teal rim
+      5 -> MultiToneSkinTriad(0xFF16A34AL, 0xFFF59E0BL, 0xFF38BDF8L) // Cryo-Titanium Stealth: Emerald-Titanium armor, Sovereign-Bronze bevel, Cryo-Sky rim
+      else -> null
+    }
+
+  private fun blendColors(a: Color, b: Color, weightB: Float): Color {
+    val wb = weightB.coerceIn(0f, 1f)
+    val wa = 1f - wb
+    return Color(
+      red = (a.red * wa + b.red * wb).coerceIn(0f, 1f),
+      green = (a.green * wa + b.green * wb).coerceIn(0f, 1f),
+      blue = (a.blue * wa + b.blue * wb).coerceIn(0f, 1f),
+      alpha = 1f,
+    )
+  }
+
+  fun resolveBulkheadPalette(
+    shipId: Int,
+    trimStyleId: Int,
+    dynamicEnabled: Boolean,
+    customFrameAccentHex: Long = RiftCodex.customShip9Spec.accentColorHex.toLong() and 0xFFFFFFFFL,
+  ): HubBulkheadMultiTonePalette {
+    val safeShipId = shipId.coerceIn(1, 10)
+    val safeTrimId = trimStyleId.coerceIn(0, 5)
+    if (!dynamicEnabled) {
+      return NEUTRAL_BULKHEAD_PALETTE.copy(shipId = safeShipId, trimStyleId = safeTrimId)
+    }
+
+    val shipTriad = resolveShipStockTriad(safeShipId, customFrameAccentHex)
+    val skinTriad = resolveEquippedSkinTriad(safeTrimId)
+
+    val shipPrimary = Color(shipTriad.primaryArmorHex)
+    val shipBevel = Color(shipTriad.secondaryBevelHex)
+    val shipRim = Color(shipTriad.subtleEdgeRimHex)
+
+    val rawPrimaryArmor =
+      if (skinTriad != null) blendColors(shipPrimary, Color(skinTriad.primaryArmorHex), weightB = 0.56f)
+      else shipPrimary
+    val rawSecondaryBevel =
+      if (skinTriad != null) blendColors(shipBevel, Color(skinTriad.secondaryBevelHex), weightB = 0.78f)
+      else shipBevel
+    val rawEdgeRim =
+      if (skinTriad != null) blendColors(shipRim, Color(skinTriad.subtleEdgeRimHex), weightB = 0.74f)
+      else shipRim
+
+    val (primaryClamped, clampedSat, clampedVal) = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(rawPrimaryArmor)
+    val (bevelClamped, _, _) = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(rawSecondaryBevel)
+    val (edgeRimClamped, _, _) = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(rawEdgeRim)
+
+    return HubBulkheadMultiTonePalette(
+      isDynamicActive = true,
+      shipId = safeShipId,
+      trimStyleId = safeTrimId,
+      primaryArmorHighlight = primaryClamped,
+      secondaryBevelAccent = bevelClamped,
+      subtleEdgeRim = edgeRimClamped,
+      rimTintAlpha = CALM_FRAME_RIM_ALPHA,
+      clampedSaturation = clampedSat,
+      clampedValue = clampedVal,
+      tintsTextColors = false,
+    )
+  }
+}
+
+internal object HubRiftCoreFluxResolver {
+  internal const val CALM_FLUX_TUBE_GLOW_ALPHA = 0.25f
+
+  internal val NEUTRAL_FLUX_PALETTE: HubRiftCoreFluxPalette =
+    HubRiftCoreFluxPalette(
+      isDynamicActive = false,
+      shipId = 0,
+      harnessedRift = HubHarnessedRiftType.PHASE_RIFT,
+      fluxTubePrimaryColor = Color.Transparent,
+      fluxTubeSecondaryColor = Color.Transparent,
+      fluxTubeGlowAlpha = 0f,
+      tintsTextColors = false,
+    )
+
+  fun resolveHarnessedRiftForShip(shipId: Int): HubHarnessedRiftType =
+    when (shipId) {
+      1 -> HubHarnessedRiftType.PHASE_RIFT // Pulsar -> Phase Rift
+      4 -> HubHarnessedRiftType.GRAVITY_RIFT // Quasar -> Gravity Rift
+      5 -> HubHarnessedRiftType.REPULSOR_RIFT // Orion -> Repulsor Rift
+      6 -> HubHarnessedRiftType.VOID_RIFT // Umbra -> Void Rift
+      7 -> HubHarnessedRiftType.CHRONO_RIFT // Solaris -> Chrono Rift
+      8 -> HubHarnessedRiftType.KINETIC_RIFT // Manta -> Kinetic Rift
+      9 -> HubHarnessedRiftType.STASIS_RIFT // Eclipse -> Stasis Rift
+      10 -> HubHarnessedRiftType.UNSTABLE_RIFT // Rift Frame -> Unstable Rift
+      else -> HubHarnessedRiftType.PHASE_RIFT
+    }
+
+  fun resolveRiftCoreFluxPalette(
+    shipId: Int,
+    dynamicEnabled: Boolean,
+  ): HubRiftCoreFluxPalette {
+    val safeShipId = shipId.coerceIn(1, 10)
+    val harnessedRift = resolveHarnessedRiftForShip(safeShipId)
+    if (!dynamicEnabled) {
+      return NEUTRAL_FLUX_PALETTE.copy(shipId = safeShipId, harnessedRift = harnessedRift)
+    }
+    val (fluxPrimaryClamped, _, _) = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(Color(harnessedRift.primaryFluxHex))
+    val (fluxSecondaryClamped, _, _) = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(Color(harnessedRift.secondaryFluxHex))
+    return HubRiftCoreFluxPalette(
+      isDynamicActive = true,
+      shipId = safeShipId,
+      harnessedRift = harnessedRift,
+      fluxTubePrimaryColor = fluxPrimaryClamped,
+      fluxTubeSecondaryColor = fluxSecondaryClamped,
+      fluxTubeGlowAlpha = CALM_FLUX_TUBE_GLOW_ALPHA,
+      tintsTextColors = false,
+    )
+  }
+}
 
 internal object HubDynamicHudAccentPolicy {
   private const val PREFS_NAME = "rift_ui_layout_prefs"
@@ -11813,8 +12169,6 @@ internal object HubDynamicHudAccentPolicy {
   private const val MAX_CALM_SATURATION = 0.66f
   private const val MIN_CALM_VALUE = 0.48f
   private const val MAX_CALM_VALUE = 0.78f
-  private const val CALM_FRAME_RIM_ALPHA = 0.12f
-  private const val CALM_FLUX_TUBE_GLOW_ALPHA = 0.25f
 
   // Segmented concentric flux tube arc layout around the Overwatch ring preserving dark metallic bulkhead seams
   val FLUX_TUBE_ARC_STARTS_DEG: FloatArray = floatArrayOf(-148f, -56f, 32f, 112f)
@@ -11830,12 +12184,17 @@ internal object HubDynamicHudAccentPolicy {
       trimStyleId = 0,
       primaryTrim = NEUTRAL_PRIMARY,
       secondaryTrim = NEUTRAL_SECONDARY,
+      bulkheadPrimaryArmorColor = HubBulkheadSkinAccentResolver.NEUTRAL_BULKHEAD_PALETTE.primaryArmorHighlight,
+      bulkheadSecondaryBevelColor = HubBulkheadSkinAccentResolver.NEUTRAL_BULKHEAD_PALETTE.secondaryBevelAccent,
+      bulkheadEdgeRimColor = HubBulkheadSkinAccentResolver.NEUTRAL_BULKHEAD_PALETTE.subtleEdgeRim,
       cockpitFrameTintColor = Color.Transparent,
       rimTintAlpha = 0f,
       harnessedRift = HubHarnessedRiftType.PHASE_RIFT,
       fluxTubePrimaryColor = Color.Transparent,
       fluxTubeSecondaryColor = Color.Transparent,
       fluxTubeGlowAlpha = 0f,
+      bulkheadPalette = HubBulkheadSkinAccentResolver.NEUTRAL_BULKHEAD_PALETTE,
+      riftCoreFluxPalette = HubRiftCoreFluxResolver.NEUTRAL_FLUX_PALETTE,
       clampedSaturation = 0f,
       clampedValue = 0f,
       tintsTextColors = false,
@@ -11884,17 +12243,7 @@ internal object HubDynamicHudAccentPolicy {
   }
 
   fun resolveHarnessedRiftForShip(shipId: Int): HubHarnessedRiftType =
-    when (shipId) {
-      1 -> HubHarnessedRiftType.PHASE_RIFT // Pulsar -> Phase Rift
-      4 -> HubHarnessedRiftType.GRAVITY_RIFT // Quasar -> Gravity Rift
-      5 -> HubHarnessedRiftType.REPULSOR_RIFT // Orion -> Repulsor Rift
-      6 -> HubHarnessedRiftType.VOID_RIFT // Umbra -> Void Rift
-      7 -> HubHarnessedRiftType.CHRONO_RIFT // Solaris -> Chrono Rift
-      8 -> HubHarnessedRiftType.KINETIC_RIFT // Manta -> Kinetic Rift
-      9 -> HubHarnessedRiftType.STASIS_RIFT // Eclipse -> Stasis Rift
-      10 -> HubHarnessedRiftType.UNSTABLE_RIFT // Rift Frame -> Unstable Rift
-      else -> HubHarnessedRiftType.PHASE_RIFT
-    }
+    HubRiftCoreFluxResolver.resolveHarnessedRiftForShip(shipId)
 
   fun resolveShipBaseHex(
     shipId: Int,
@@ -11931,61 +12280,87 @@ internal object HubDynamicHudAccentPolicy {
   ): HubDynamicAccentPalette {
     val safeShipId = shipId.coerceIn(1, 10)
     val safeTrimId = trimStyleId.coerceIn(0, 5)
-    val harnessedRift = resolveHarnessedRiftForShip(safeShipId)
+    val bulkheadPalette =
+      HubBulkheadSkinAccentResolver.resolveBulkheadPalette(
+        shipId = safeShipId,
+        trimStyleId = safeTrimId,
+        dynamicEnabled = dynamicEnabled,
+        customFrameAccentHex = customFrameAccentHex,
+      )
+    val riftCoreFluxPalette =
+      HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(
+        shipId = safeShipId,
+        dynamicEnabled = dynamicEnabled,
+      )
     if (!dynamicEnabled) {
       return NEUTRAL_PALETTE.copy(
         shipId = safeShipId,
         trimStyleId = safeTrimId,
-        harnessedRift = harnessedRift,
+        harnessedRift = riftCoreFluxPalette.harnessedRift,
+        bulkheadPalette = bulkheadPalette,
+        riftCoreFluxPalette = riftCoreFluxPalette,
       )
     }
-
-    val shipColor = Color(resolveShipBaseHex(safeShipId, customFrameAccentHex))
-    val skinHex = resolveArmorSkinHex(safeTrimId)
-    val blended =
-      if (skinHex != null) {
-        val skinColor = Color(skinHex)
-        Color(
-          red = (shipColor.red * 0.58f + skinColor.red * 0.42f).coerceIn(0f, 1f),
-          green = (shipColor.green * 0.58f + skinColor.green * 0.42f).coerceIn(0f, 1f),
-          blue = (shipColor.blue * 0.58f + skinColor.blue * 0.42f).coerceIn(0f, 1f),
-          alpha = 1f,
-        )
-      } else {
-        shipColor
-      }
-
-    val (primaryClamped, clampedSat, clampedVal) = clampLowGlareCalmColor(blended)
-    val secondaryRaw =
-      Color(
-        red = (primaryClamped.red * 0.72f + NEUTRAL_SECONDARY.red * 0.28f).coerceIn(0f, 1f),
-        green = (primaryClamped.green * 0.72f + NEUTRAL_SECONDARY.green * 0.28f).coerceIn(0f, 1f),
-        blue = (primaryClamped.blue * 0.72f + NEUTRAL_SECONDARY.blue * 0.28f).coerceIn(0f, 1f),
-        alpha = 1f,
-      )
-    val (secondaryClamped, _, _) = clampLowGlareCalmColor(secondaryRaw)
-    val (fluxPrimaryClamped, _, _) = clampLowGlareCalmColor(Color(harnessedRift.primaryFluxHex))
-    val (fluxSecondaryClamped, _, _) = clampLowGlareCalmColor(Color(harnessedRift.secondaryFluxHex))
 
     return HubDynamicAccentPalette(
       isDynamicActive = true,
       shipId = safeShipId,
       trimStyleId = safeTrimId,
-      primaryTrim = primaryClamped,
-      secondaryTrim = secondaryClamped,
-      cockpitFrameTintColor = primaryClamped.copy(alpha = CALM_FRAME_RIM_ALPHA),
-      rimTintAlpha = CALM_FRAME_RIM_ALPHA,
-      harnessedRift = harnessedRift,
-      fluxTubePrimaryColor = fluxPrimaryClamped,
-      fluxTubeSecondaryColor = fluxSecondaryClamped,
-      fluxTubeGlowAlpha = CALM_FLUX_TUBE_GLOW_ALPHA,
-      clampedSaturation = clampedSat,
-      clampedValue = clampedVal,
+      primaryTrim = bulkheadPalette.primaryArmorHighlight,
+      secondaryTrim = bulkheadPalette.secondaryBevelAccent,
+      bulkheadPrimaryArmorColor = bulkheadPalette.primaryArmorHighlight,
+      bulkheadSecondaryBevelColor = bulkheadPalette.secondaryBevelAccent,
+      bulkheadEdgeRimColor = bulkheadPalette.subtleEdgeRim,
+      cockpitFrameTintColor = bulkheadPalette.primaryArmorHighlight.copy(alpha = bulkheadPalette.rimTintAlpha),
+      rimTintAlpha = bulkheadPalette.rimTintAlpha,
+      harnessedRift = riftCoreFluxPalette.harnessedRift,
+      fluxTubePrimaryColor = riftCoreFluxPalette.fluxTubePrimaryColor,
+      fluxTubeSecondaryColor = riftCoreFluxPalette.fluxTubeSecondaryColor,
+      fluxTubeGlowAlpha = riftCoreFluxPalette.fluxTubeGlowAlpha,
+      bulkheadPalette = bulkheadPalette,
+      riftCoreFluxPalette = riftCoreFluxPalette,
+      clampedSaturation = bulkheadPalette.clampedSaturation,
+      clampedValue = bulkheadPalette.clampedValue,
       tintsTextColors = false,
     )
   }
 
-  private fun clampLowGlareCalmColor(color: Color): Triple<Color, Float, Float> {
+  internal fun rotateColorHueHex(color: Color, deltaHueDeg: Float): Long {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val maxC = maxOf(r, maxOf(g, b))
+    val minC = minOf(r, minOf(g, b))
+    val delta = maxC - minC
+    var hue =
+      when {
+        delta <= 1e-5f -> 0f
+        maxC == r -> 60f * (((g - b) / delta) % 6f)
+        maxC == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+      }
+    hue = ((hue + deltaHueDeg) % 360f + 360f) % 360f
+    val sat = (if (maxC <= 1e-5f) 0.55f else delta / maxC).coerceIn(0.32f, 0.80f)
+    val value = maxC.coerceIn(0.55f, 0.90f)
+    val c = value * sat
+    val x = c * (1f - kotlin.math.abs(((hue / 60f) % 2f) - 1f))
+    val m = value - c
+    val (r1, g1, b1) =
+      when {
+        hue < 60f -> Triple(c, x, 0f)
+        hue < 120f -> Triple(x, c, 0f)
+        hue < 180f -> Triple(0f, c, x)
+        hue < 240f -> Triple(0f, x, c)
+        hue < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+      }
+    val outR = ((r1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val outG = ((g1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val outB = ((b1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (0xFFL shl 24) or (outR.toLong() shl 16) or (outG.toLong() shl 8) or outB.toLong()
+  }
+
+  internal fun clampLowGlareCalmColor(color: Color): Triple<Color, Float, Float> {
     val r = color.red.coerceIn(0f, 1f)
     val g = color.green.coerceIn(0f, 1f)
     val b = color.blue.coerceIn(0f, 1f)
@@ -12031,8 +12406,8 @@ internal object HubDynamicHudAccentPolicy {
 }
 
 internal object HubPerimeterBayAnchors {
-  // Exact pixel-measured v4 bg_hub_overwatch_cockpit_shell_3d bounds (1344x756 reference coordinates) & locked physical dead-centers
-  // Lower seam at y=642px clears the ring's curved gold lower arc (y=595..640px) completely before the 5-bay dock begins at y=644px.
+  // Exact pixel-measured v5 bg_hub_overwatch_cockpit_shell_3d bounds (1344x756 reference coordinates) & locked physical dead-centers
+  // Lower seam at y=642px clears the ring's curved lower arc (y=595..640px) completely before the 5-bay dock begins at y=644px.
   const val SHELL_SRC_WIDTH_PX = 1344f
   const val SHELL_SRC_HEIGHT_PX = 756f
   const val SHELL_TOP_RAIL_BOTTOM_PX = 86f
@@ -12052,7 +12427,7 @@ internal object HubPerimeterBayAnchors {
   const val SHELL_RING_APERTURE_DIAMETER_PX = 485f
   const val SHELL_RING_APERTURE_CENTER_X_PX = 1055f
   const val SHELL_RING_APERTURE_CENTER_Y_PX = 353.5f
-  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX = 66f
+  const val SHELL_TOP_LEFT_HELM_ICON_CENTER_X_PX = 82f
   const val SHELL_TOP_LEFT_HELM_ICON_CENTER_Y_PX = 43.092f
   const val SHELL_TOP_LEFT_HELM_ICON_DIAMETER_PX = 68f
   const val SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX = 285f

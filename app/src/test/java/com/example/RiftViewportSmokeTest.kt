@@ -29,6 +29,7 @@ import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_BUTTON_FLASH_AND_DRAG_HIGHLIGHT_DISABLED
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.HubBulkheadSkinAccentResolver
 import com.example.ui.HubCockpitShellAccentCache
 import com.example.ui.HubDynamicHudAccentPolicy
 import com.example.ui.HubHarnessedRiftType
@@ -36,6 +37,7 @@ import com.example.ui.HubNoFlashIndication
 import com.example.ui.HubOverwatchFramePolicy
 import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
+import com.example.ui.HubRiftCoreFluxResolver
 import com.example.ui.HubShellAccentPixelZone
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -2366,8 +2368,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 412 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 412,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 413 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 413,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -2665,6 +2667,33 @@ class RiftViewportSmokeTest {
         "Flux tube primary color for ship $shipId must be non-transparent when dynamic accents are ON",
         stockPalette.fluxTubePrimaryColor == androidx.compose.ui.graphics.Color.Transparent,
       )
+      val directBulkheadStock =
+        HubBulkheadSkinAccentResolver.resolveBulkheadPalette(
+          shipId = shipId,
+          trimStyleId = 0,
+          dynamicEnabled = true,
+        )
+      val directRiftFlux =
+        HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(
+          shipId = shipId,
+          dynamicEnabled = true,
+        )
+      assertEquals("Composite bulkheadPalette must match HubBulkheadSkinAccentResolver", directBulkheadStock, stockPalette.bulkheadPalette)
+      assertEquals("Composite riftCoreFluxPalette must match HubRiftCoreFluxResolver", directRiftFlux, stockPalette.riftCoreFluxPalette)
+      assertFalse("Stock bulkhead for ship $shipId must never tint text colors", directBulkheadStock.tintsTextColors)
+      assertFalse("Rift-Core flux palette for ship $shipId must never tint text colors", directRiftFlux.tintsTextColors)
+      assertFalse(
+        "Stock bulkhead for ship $shipId must split primary armor and secondary bevel (no flat single-color wash)",
+        stockPalette.bulkheadPrimaryArmorColor == stockPalette.bulkheadSecondaryBevelColor,
+      )
+      assertFalse(
+        "Stock bulkhead for ship $shipId must split secondary bevel and edge rim (no flat single-color wash)",
+        stockPalette.bulkheadSecondaryBevelColor == stockPalette.bulkheadEdgeRimColor,
+      )
+      assertFalse(
+        "Stock bulkhead for ship $shipId must split primary armor and edge rim (no flat single-color wash)",
+        stockPalette.bulkheadPrimaryArmorColor == stockPalette.bulkheadEdgeRimColor,
+      )
       baseShipColors.add(stockPalette.primaryTrim)
       fluxTubePrimaryColors.add(stockPalette.fluxTubePrimaryColor)
 
@@ -2677,6 +2706,23 @@ class RiftViewportSmokeTest {
           )
         assertFalse("Skinned palette ($shipId, skin $skinId) must never tint text colors", skinnedPalette.tintsTextColors)
         assertEquals("Armor skin must not override ship $shipId harnessed Rift", expectedRift, skinnedPalette.harnessedRift)
+        assertEquals(
+          "Armor skin $skinId must NOT alter ship $shipId Rift-Core flux tube palette",
+          directRiftFlux,
+          skinnedPalette.riftCoreFluxPalette,
+        )
+        assertFalse(
+          "Skinned bulkhead ($shipId, skin $skinId) must maintain distinct primary armor vs secondary bevel",
+          skinnedPalette.bulkheadPrimaryArmorColor == skinnedPalette.bulkheadSecondaryBevelColor,
+        )
+        assertFalse(
+          "Skinned bulkhead ($shipId, skin $skinId) must maintain distinct secondary bevel vs edge rim",
+          skinnedPalette.bulkheadSecondaryBevelColor == skinnedPalette.bulkheadEdgeRimColor,
+        )
+        assertFalse(
+          "Skinned bulkhead ($shipId, skin $skinId) must maintain distinct primary armor vs edge rim",
+          skinnedPalette.bulkheadPrimaryArmorColor == skinnedPalette.bulkheadEdgeRimColor,
+        )
         assertTrue("Skinned palette ($shipId, skin $skinId) must stay calm", skinnedPalette.clampedSaturation <= 0.68f)
         assertTrue("Skinned palette ($shipId, skin $skinId) value must stay clamped", skinnedPalette.clampedValue in 0.46f..0.80f)
       }
@@ -2984,23 +3030,34 @@ class RiftViewportSmokeTest {
   @Test
   @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
   fun cockpitShellAccentCache_recolorsFrameTrimAndOverwatchFluxTubesWithoutTouchingSeamsOrText() {
+    val brushedArmorPlateArgb = (0xFF shl 24) or (114 shl 16) or (122 shl 8) or 132
     val goldTrimArgb = (0xFF shl 24) or (218 shl 16) or (168 shl 8) or 68
+    val perimeterEdgeCyanArgb = (0xFF shl 24) or (44 shl 16) or (196 shl 8) or 224
     val cyanFluxArgb = (0xFF shl 24) or (24 shl 16) or (210 shl 8) or 248
     val hotCoreArgb = (0xFF shl 24) or (214 shl 16) or (244 shl 8) or 252
     val darkGunmetalArgb = (0xFF shl 24) or (34 shl 16) or (42 shl 8) or 54
     val blackSeamArgb = (0xFF shl 24) or (8 shl 16) or (12 shl 8) or 18
     val transparentArgb = 0x00000000
 
-    // 1. Verify pixel classifier isolates cockpit border trim (top pockets, side rails, corner brackets, 5 bottom bay rims)
-    val topPocketTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.21f, normY = 0.05f)
-    val sideRailTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.03f, normY = 0.45f)
-    val cornerBracketTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.08f, normY = 0.14f)
-    val bottomBayTrim = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.50f, normY = 0.92f)
-    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, topPocketTrim.zone)
-    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, sideRailTrim.zone)
-    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, cornerBracketTrim.zone)
-    assertEquals(HubShellAccentPixelZone.FRAME_TRIM, bottomBayTrim.zone)
-    assertTrue("Gold border trim weight must be substantial (> 0.5)", topPocketTrim.weight > 0.5f)
+    // 1. Verify pixel classifier splits bulkhead into 3 distinct ship/skin zones (primary armor plate, secondary bevel, subtle edge rim)
+    val primaryArmorPlate = HubCockpitShellAccentCache.classifyShellAccentPixel(brushedArmorPlateArgb, normX = 0.04f, normY = 0.45f)
+    val topPocketBevel = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.21f, normY = 0.05f)
+    val sideRailBevel = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.03f, normY = 0.45f)
+    val cornerBracketBevel = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.08f, normY = 0.14f)
+    val bottomBayBevel = HubCockpitShellAccentCache.classifyShellAccentPixel(goldTrimArgb, normX = 0.50f, normY = 0.92f)
+    val outerEdgeRim = HubCockpitShellAccentCache.classifyShellAccentPixel(perimeterEdgeCyanArgb, normX = 0.15f, normY = 0.92f)
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_PRIMARY_ARMOR, primaryArmorPlate.zone)
+    assertTrue(
+      "Primary armor plate anodized highlight must stay subtle (never a flat wash, weight=${primaryArmorPlate.weight})",
+      primaryArmorPlate.weight in 0.12f..0.32f,
+    )
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_SECONDARY_BEVEL, topPocketBevel.zone)
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_SECONDARY_BEVEL, sideRailBevel.zone)
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_SECONDARY_BEVEL, cornerBracketBevel.zone)
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_SECONDARY_BEVEL, bottomBayBevel.zone)
+    assertTrue("Gold bevel weight must be substantial (> 0.5)", topPocketBevel.weight > 0.5f)
+    assertEquals(HubShellAccentPixelZone.BULKHEAD_EDGE_RIM, outerEdgeRim.zone)
+    assertTrue("Outer edge-rim strip weight must be substantial (> 0.5)", outerEdgeRim.weight > 0.5f)
 
     // 2. Verify pixel classifier isolates Overwatch ring flux tubes, upper-right Rift conduit, and lower-right energy cell
     val ringFluxTube = HubCockpitShellAccentCache.classifyShellAccentPixel(cyanFluxArgb, normX = 0.72f, normY = 0.50f)
@@ -3014,7 +3071,7 @@ class RiftViewportSmokeTest {
     assertTrue("Flux tube weight must be substantial (> 0.6)", ringFluxTube.weight > 0.6f)
     assertTrue("White-hot flux core tint must stay gentle (<= 0.45)", hotFluxCore.weight in 0.15f..0.45f)
 
-    // 3. Verify dark gunmetal plates, black panel seams, and transparent apertures stay 100% untouched
+    // 3. Verify dark gunmetal recesses, black panel seams, and transparent apertures stay 100% untouched
     assertEquals(
       HubShellAccentPixelZone.NONE,
       HubCockpitShellAccentCache.classifyShellAccentPixel(darkGunmetalArgb, normX = 0.25f, normY = 0.05f).zone,
@@ -3047,18 +3104,24 @@ class RiftViewportSmokeTest {
     val w = 32
     val h = 18
     val pixels = IntArray(w * h) { darkGunmetalArgb }
-    val topTrimX = 6; val topTrimY = 1 // normX=0.20, normY=0.08 (top pocket gold trim)
-    val bottomTrimX = 16; val bottomTrimY = 16 // normX=0.52, normY=0.92 (bottom bay gold rim)
+    val armorPlateX = 2; val armorPlateY = 8 // normX=0.08, normY=0.47 (side-rail brushed steel armor plate)
+    val topBevelX = 6; val topBevelY = 1 // normX=0.20, normY=0.08 (top pocket bevel trim)
+    val bottomBevelX = 16; val bottomBevelY = 16 // normX=0.52, normY=0.92 (5-bay bottom bevel rim)
+    val edgeRimX = 5; val edgeRimY = 16 // normX=0.17, normY=0.92 (outer bulkhead edge-rim strip)
     val ringFluxX = 22; val ringFluxY = 9 // normX=0.70, normY=0.53 (Overwatch ring flux tube)
     val upperConduitX = 29; val upperConduitY = 3 // normX=0.92, normY=0.19 (upper-right Rift conduit)
     val lowerCellX = 29; val lowerCellY = 13 // normX=0.92, normY=0.75 (lower-right energy cell)
+    val darkPocketX = 8; val darkPocketY = 1 // dark gunmetal pocket recess
     val seamX = 10; val seamY = 9 // dark metal seam
     val apertureX = 16; val apertureY = 9 // transparent window
-    pixels[topTrimY * w + topTrimX] = goldTrimArgb
-    pixels[bottomTrimY * w + bottomTrimX] = goldTrimArgb
+    pixels[armorPlateY * w + armorPlateX] = brushedArmorPlateArgb
+    pixels[topBevelY * w + topBevelX] = goldTrimArgb
+    pixels[bottomBevelY * w + bottomBevelX] = goldTrimArgb
+    pixels[edgeRimY * w + edgeRimX] = perimeterEdgeCyanArgb
     pixels[ringFluxY * w + ringFluxX] = cyanFluxArgb
     pixels[upperConduitY * w + upperConduitX] = cyanFluxArgb
     pixels[lowerCellY * w + lowerCellX] = cyanFluxArgb
+    pixels[darkPocketY * w + darkPocketX] = darkGunmetalArgb
     pixels[seamY * w + seamX] = blackSeamArgb
     pixels[apertureY * w + apertureX] = transparentArgb
 
@@ -3071,33 +3134,60 @@ class RiftViewportSmokeTest {
     assertTrue("Dynamic HUD Accents OFF must immediately return untouched neutral ImageBitmap", offResult === sourceImg)
     assertFalse("OFF palette must never tint text colors", offPalette.tintsTextColors)
 
-    // Pulsar stock vs Pulsar Crimson Forge: border trim shifts while harnessed Phase Rift flux tubes remain identical
+    // Pulsar Stock vs Pulsar Sovereign Gold (skin 2): all 3 bulkhead zones shift with multi-tone separation while Phase Rift flux tubes remain steady
     val pulsarStock = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 0, dynamicEnabled = true)
-    val pulsarCrimson = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 4, dynamicEnabled = true)
+    val pulsarSovereign = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
     val pulsarStockImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarStock)
     val pulsarStockHit = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarStock)
     assertTrue("Repeat call with identical palette must return exact cached ImageBitmap", pulsarStockHit === pulsarStockImg)
-    val pulsarCrimsonImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarCrimson)
+    val pulsarSovereignImg = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, pulsarSovereign)
 
     val stockAndroid = pulsarStockImg.asAndroidBitmap()
-    val crimsonAndroid = pulsarCrimsonImg.asAndroidBitmap()
+    val sovereignAndroid = pulsarSovereignImg.asAndroidBitmap()
     assertFalse(
-      "Equipping Crimson Forge armor skin must shift top pocket border trim color",
-      stockAndroid.getPixel(topTrimX, topTrimY) == crimsonAndroid.getPixel(topTrimX, topTrimY),
+      "Equipping Sovereign Gold armor skin must shift primary brushed armor plate tone",
+      stockAndroid.getPixel(armorPlateX, armorPlateY) == sovereignAndroid.getPixel(armorPlateX, armorPlateY),
     )
     assertFalse(
-      "Equipping Crimson Forge armor skin must shift 5-bay bottom rim border trim color",
-      stockAndroid.getPixel(bottomTrimX, bottomTrimY) == crimsonAndroid.getPixel(bottomTrimX, bottomTrimY),
+      "Equipping Sovereign Gold armor skin must shift top pocket secondary bevel color",
+      stockAndroid.getPixel(topBevelX, topBevelY) == sovereignAndroid.getPixel(topBevelX, topBevelY),
+    )
+    assertFalse(
+      "Equipping Sovereign Gold armor skin must shift 5-bay bottom rim secondary bevel color",
+      stockAndroid.getPixel(bottomBevelX, bottomBevelY) == sovereignAndroid.getPixel(bottomBevelX, bottomBevelY),
+    )
+    assertFalse(
+      "Equipping Sovereign Gold armor skin must shift outer perimeter edge-rim color",
+      stockAndroid.getPixel(edgeRimX, edgeRimY) == sovereignAndroid.getPixel(edgeRimX, edgeRimY),
+    )
+    assertFalse(
+      "Multi-tone bulkhead must keep primary armor plate distinct from secondary bevel",
+      sovereignAndroid.getPixel(armorPlateX, armorPlateY) == sovereignAndroid.getPixel(topBevelX, topBevelY),
+    )
+    assertFalse(
+      "Multi-tone bulkhead must keep secondary bevel distinct from outer edge rim",
+      sovereignAndroid.getPixel(topBevelX, topBevelY) == sovereignAndroid.getPixel(edgeRimX, edgeRimY),
     )
     assertEquals(
       "Armor skin change alone must keep harnessed Phase Rift flux tube color steady",
       stockAndroid.getPixel(ringFluxX, ringFluxY),
-      crimsonAndroid.getPixel(ringFluxX, ringFluxY),
+      sovereignAndroid.getPixel(ringFluxX, ringFluxY),
     )
-    assertEquals("Black panel seam must remain 100% untouched", blackSeamArgb, crimsonAndroid.getPixel(seamX, seamY))
-    assertEquals("Transparent aperture must remain 100% untouched", transparentArgb, crimsonAndroid.getPixel(apertureX, apertureY))
+    assertEquals(
+      "Armor skin change alone must keep upper-right Rift conduit color steady",
+      stockAndroid.getPixel(upperConduitX, upperConduitY),
+      sovereignAndroid.getPixel(upperConduitX, upperConduitY),
+    )
+    assertEquals(
+      "Armor skin change alone must keep lower-right energy cell color steady",
+      stockAndroid.getPixel(lowerCellX, lowerCellY),
+      sovereignAndroid.getPixel(lowerCellX, lowerCellY),
+    )
+    assertEquals("Dark gunmetal pocket recess must remain 100% untouched", darkGunmetalArgb, sovereignAndroid.getPixel(darkPocketX, darkPocketY))
+    assertEquals("Black panel seam must remain 100% untouched", blackSeamArgb, sovereignAndroid.getPixel(seamX, seamY))
+    assertEquals("Transparent aperture must remain 100% untouched", transparentArgb, sovereignAndroid.getPixel(apertureX, apertureY))
 
-    // Switching ship from Pulsar (Phase Rift) -> Quasar (Gravity Rift) -> Solaris (Chrono Rift) shifts Overwatch flux tubes, upper-right conduit & lower-right energy cell
+    // Switching ship from Quasar (Gravity Rift) -> Solaris (Chrono Rift) shifts Overwatch flux tubes, upper-right conduit & lower-right energy cell
     val quasarPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 4, trimStyleId = 0, dynamicEnabled = true)
     val solarisPalette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 7, trimStyleId = 0, dynamicEnabled = true)
     val quasarAndroid = HubCockpitShellAccentCache.resolveAccentedShellImageBitmap(sourceBmp, sourceImg, quasarPalette).asAndroidBitmap()

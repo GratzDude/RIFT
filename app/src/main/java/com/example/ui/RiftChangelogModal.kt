@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 412
+const val CURRENT_RIFT_BUILD_VERSION = 413
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 413,
+      versionTag = "v1.0.413 // BUILD #413",
+      releaseDate = "Dec 24, 2026",
+      headline = "Multi-Tone Bulkhead Skin Accents & Rift-Core-Driven Overwatch Flux Tubes",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Decoupled Multi-Tone Cockpit Bulkhead Accents: Split cockpit bulkhead tinting across three distinct ship-and-skin zones — subtle anodized primary armor plate highlights, contrasting secondary metallic bevels (top pockets, corner brackets, side rails, 5 bottom bay rims, and top-left Helm Systems gear rim), and crisp outer perimeter edge rims — eliminating flat single-color washes while keeping dark panel seams razor-sharp and all Hub and in-Rift text colors strictly neutral and high-contrast.",
+          "Rift-Core-Driven Overwatch Flux Tubes: Isolated the Overwatch ring flux tubes, energy segments, upper-right Rift conduit, and lower-right energy cell behind a dedicated Rift Core resolver driven strictly by your locked-in ship's harnessed Rift (Phase, Gravity, Repulsor, Void, Chrono, Kinetic, Stasis, or Unstable Rift) with calm non-strobing lighting and zero per-frame allocations.",
+          "Instant Neutral Revert & Full Hub Parity: Preserved the persisted Dynamic HUD Accents toggle in Helm Systems for immediate neutral frame/flux restoration, persisted >= 48dp Target Assist OFF toggles in both Helm Systems and in-Rift playfield settings, v5 top-left corner Helm Systems icon alignment, Low Graphics procedural fallback, Subspace Comms ring suppression, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 412,
       versionTag = "v1.0.412 // BUILD #412",
       releaseDate = "Dec 24, 2026",
       headline = "Top-Left Corner Helm Systems Hitbox & Clean Left Stage Beneath Hangar",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "V5 HELM ICON & STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
