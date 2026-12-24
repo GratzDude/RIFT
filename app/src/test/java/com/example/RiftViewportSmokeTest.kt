@@ -2420,8 +2420,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 415 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 415,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 416 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 416,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -3437,6 +3437,172 @@ class RiftViewportSmokeTest {
     } finally {
       com.example.engine.RiftSpriteBaker.setLowGraphicsModeEnabled(prevLowGfx)
     }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun phone960x540_noUpperBackdropSeamHairlineAndLeftStageShipClearsBottomDock() {
+    assertFalse(
+      "Upper-stage horizontal backdrop seam hairline must remain disabled",
+      HubOverwatchFramePolicy.DRAW_UPPER_STAGE_HORIZONTAL_SEAM_HAIRLINE,
+    )
+    assertTrue(
+      "Minimum left-stage ship bottom clearance policy must be >= 16dp",
+      HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP >= 16f,
+    )
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = NexusCoreNode.ORBITAL_HUB,
+            onSelectNode = {},
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    assertNoTagOverlap("nexus_node_helm_systems", "hub_charged_ship_showcase")
+    val shipNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_showcase", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val helmNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dockNode =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val density = shipNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val shipTopDp = shipNode.positionInRoot.y / density
+    val shipBottomDp = (shipNode.positionInRoot.y + shipNode.size.height) / density
+    val helmBottomDp = (helmNode.positionInRoot.y + helmNode.size.height) / density
+    val dockTopDp = dockNode.positionInRoot.y / density
+    val bottomClearanceDp = dockTopDp - shipBottomDp
+
+    assertTrue(
+      "Phone 960x540 charged ship must sit cleanly below top-left Helm hitbox (shipTop=${shipTopDp}dp, helmBottom=${helmBottomDp}dp)",
+      shipTopDp >= helmBottomDp + 2f,
+    )
+    assertTrue(
+      "Phone 960x540 charged ship must retain >= ${HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP}dp breathing room above bottom dock (clearance=${bottomClearanceDp}dp, shipBottom=${shipBottomDp}dp, dockTop=${dockTopDp}dp)",
+      bottomClearanceDp >= HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP,
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h600dp-land-mdpi")
+  fun tablet88Inch_noUpperBackdropSeamHairlineAndLeftStageShipClearsBottomDock() {
+    assertFalse(
+      "Upper-stage horizontal backdrop seam hairline must remain disabled on 8.8-inch tablet",
+      HubOverwatchFramePolicy.DRAW_UPPER_STAGE_HORIZONTAL_SEAM_HAIRLINE,
+    )
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 4,
+            bestShipId = 4,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = NexusCoreNode.ORBITAL_HUB,
+            onSelectNode = {},
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    assertNoTagOverlap("nexus_node_helm_systems", "hub_charged_ship_showcase")
+    val shipNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_showcase", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dockNode =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val density = shipNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    val shipBottomDp = (shipNode.positionInRoot.y + shipNode.size.height) / density
+    val dockTopDp = dockNode.positionInRoot.y / density
+    val bottomClearanceDp = dockTopDp - shipBottomDp
+
+    assertTrue(
+      "Tablet 8.8-inch charged ship must retain >= ${HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP}dp breathing room above bottom dock (clearance=${bottomClearanceDp}dp, shipBottom=${shipBottomDp}dp, dockTop=${dockTopDp}dp)",
+      bottomClearanceDp >= HubOverwatchFramePolicy.MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP,
+    )
+    assertNoBannedCopyOrEmojis()
   }
 
   companion object {

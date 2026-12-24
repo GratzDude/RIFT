@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 415
+const val CURRENT_RIFT_BUILD_VERSION = 416
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 416,
+      versionTag = "v1.0.416 // BUILD #416",
+      releaseDate = "Dec 24, 2026",
+      headline = "Clean Upper Space Backdrop & Left-Stage Charged Ship Clearance",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Zero Upper-Stage Backdrop Seam Line: Removed the horizontal trim hairline and full-width rectangular washes drawn across the open space backdrop beneath the top bays in HubFullPerimeterCockpitFrameOverlay, relying strictly on pixel-accurate 2-tone bulkhead shell tinting and opaque armor accents so the upper viewport stays completely seamless across 960x540 phones, Studio previews, and 8.8-inch tablets.",
+          "Restored Left-Stage Charged Ship Vertical Clearance: Re-balanced left-stage ship sizing and vertical safe-band centering on both widescreen phones and 8.8-inch tablets so the currently charged ship floats cleanly with generous breathing room above the 5-bay bottom dock and below the top-left Helm Systems trigger with zero edge clipping.",
+          "Preserved Full Hub & Engine Invariants: Kept the top-left full-button Helm Systems trigger, tap-ship Hangar, 5-bay dock order (RESONANCE | HANGAR | SQUADRON | SYNDICATES | SUBSPACE COMMS), Rift-Core flux tubes, live corner Rift cutout, 2-tone skin-driven bulkheads, neutral high-contrast text, persisted Dynamic HUD Accents and Target Assist toggles, Low Graphics fallback, and instant pause/stop audio silence intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 415,
       versionTag = "v1.0.415 // BUILD #415",
       releaseDate = "Dec 24, 2026",
       headline = "Rift-Core Flux Tubes, Live Corner Rift Cutout & 2-Tone Skin-Driven Bulkheads",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CORNER RIFT & 2-TONE SKIN",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

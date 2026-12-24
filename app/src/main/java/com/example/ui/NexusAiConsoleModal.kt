@@ -5428,15 +5428,23 @@ private fun OrbitalHubSpatialStage(
 
               val helmClearTopInStageDp =
                 (topLeftHelmHitbox.bottomDp - hubTopBarHeightDp.value + 4f).coerceAtLeast(6f)
+              val phoneBottomDockClearDp = 22f
               if (isWidescreenPhoneStage) {
                 // WIDESCREEN PHONE STAGE: Larger outward-shifted Tap-to-Hangar Ship (Left) | Clean Open Middle Ship Header | Integrated Overwatch Aperture (Right)
                 Box(modifier = Modifier.fillMaxSize()) {
-                  val maxShipClearHeightDp = (stageBodyMaxHeightDp.value - helmClearTopInStageDp - 4f).coerceAtLeast(192f)
+                  val maxShipClearHeightDp =
+                    (stageBodyMaxHeightDp.value - helmClearTopInStageDp - phoneBottomDockClearDp).coerceAtLeast(192f)
                   val phoneShipSizeDp = minOf(phoneStageMetrics.shipSizeDp, maxShipClearHeightDp)
-                  val maxShipTopY = (stageBodyMaxHeightDp.value - phoneShipSizeDp).coerceAtLeast(helmClearTopInStageDp)
+                  val maxShipTopY =
+                    (stageBodyMaxHeightDp.value - phoneShipSizeDp - phoneBottomDockClearDp)
+                      .coerceAtLeast(helmClearTopInStageDp)
+                  val availableVerticalSpanDp =
+                    (stageBodyMaxHeightDp.value - helmClearTopInStageDp - phoneBottomDockClearDp)
+                      .coerceAtLeast(phoneShipSizeDp)
+                  val centeredInSafeBandY =
+                    helmClearTopInStageDp + (availableVerticalSpanDp - phoneShipSizeDp) * 0.5f
                   val shipTopY =
-                    ((stageBodyMaxHeightDp.value - phoneShipSizeDp) * 0.5f)
-                      .coerceIn(helmClearTopInStageDp.coerceAtMost(maxShipTopY), maxShipTopY)
+                    centeredInSafeBandY.coerceIn(helmClearTopInStageDp.coerceAtMost(maxShipTopY), maxShipTopY)
                   Box(
                     modifier =
                       Modifier.offset(
@@ -5511,14 +5519,14 @@ private fun OrbitalHubSpatialStage(
                     ) - 20f)
                       .coerceAtLeast(360f)
                       .dp
-                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 88.dp).coerceIn(272.dp, 332.dp)
+                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 104.dp).coerceIn(220.dp, 316.dp)
 
                   Column(
                     modifier =
                       Modifier.offset(x = leftViewportStartDp)
                         .width(leftViewportWidthDp)
                         .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 18.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -9094,7 +9102,7 @@ internal object HubResponsiveStageLayout {
     val leftLaneLeft = edgePadDp
     val leftLaneRight = (middleColLeft - gapDp).coerceAtLeast(leftLaneLeft + 180f)
     val leftLaneW = (leftLaneRight - leftLaneLeft).coerceAtLeast(180f)
-    val shipSize = minOf(leftLaneW - 10f, safeH - 10f).coerceIn(216f, 336f)
+    val shipSize = minOf(leftLaneW - 14f, safeH - 36f).coerceIn(216f, 308f)
     val leftLaneCenterX = leftLaneLeft + leftLaneW * 0.5f
     val centeredShipLeft = leftLaneCenterX - shipSize * 0.5f
     val desiredOutwardShift =
@@ -9123,7 +9131,7 @@ internal object HubResponsiveStageLayout {
   ): HubTabletShipMetrics {
     val safeColW = columnWidthDp.coerceAtLeast(200f)
     val safeSlotH = slotHeightDp.coerceAtLeast(180f)
-    val shipSize = minOf(safeColW - 24f, safeSlotH).coerceIn(200f, 344f)
+    val shipSize = minOf(safeColW - 24f, safeSlotH - 14f).coerceIn(200f, 304f)
     val availableSlack = ((safeColW - shipSize) * 0.5f - 8f).coerceAtLeast(0f)
     val desiredShift =
       (8f + (shipSize - 240f).coerceAtLeast(0f) * 0.06f + (screenAspect - 1.50f).coerceAtLeast(0f) * 10f)
@@ -10982,36 +10990,17 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                 val hasDynamicFluxTubes =
                   accentPalette.isDynamicActive && accentPalette.riftCoreFluxPalette.fluxTubeGlowAlpha > 0f
 
-                // Decoupled 2-tone dominant skin bulkhead reinforcement (primary armor plate wash, high-contrast secondary bevel brackets, edge rim hairlines)
-                val primaryPlateWash =
-                  if (hasDynamicTrim) smoothPrimaryArmorColor.copy(alpha = (accentPalette.rimTintAlpha * 0.56f).coerceAtMost(0.08f))
-                  else Color.Transparent
+                // Opaque-frame-only 2-tone bulkhead reinforcement (pixel-accurate top-bay & bottom-dock tinting is handled
+                // directly on the opaque cockpit shell bitmap by HubCockpitShellAccentCache, leaving open space backdrop seam-free)
                 val secondaryBevelStrokeColor =
                   if (hasDynamicTrim) smoothSecondaryBevelColor.copy(alpha = (accentPalette.rimTintAlpha * 1.18f).coerceAtMost(0.16f))
                   else Color.Transparent
                 val edgeRimHairlineColor =
                   if (hasDynamicTrim) smoothEdgeRimColor.copy(alpha = (accentPalette.rimTintAlpha * 1.10f).coerceAtMost(0.15f))
                   else Color.Transparent
-                val trimSoftWashBrush =
-                  if (hasDynamicTrim) {
-                    Brush.verticalGradient(
-                      colors = listOf(primaryPlateWash, Color.Transparent),
-                      startY = 0f,
-                      endY = topRailBottomPx.coerceAtLeast(1f),
-                    )
-                  } else null
-                val trimDockWashBrush =
-                  if (hasDynamicTrim) {
-                    Brush.verticalGradient(
-                      colors = listOf(Color.Transparent, primaryPlateWash),
-                      startY = bottomDockTopPx,
-                      endY = hPx.coerceAtLeast(bottomDockTopPx + 1f),
-                    )
-                  } else null
                 val ringTrimCenter = Offset(geom.ringApertureCenterXDp * d, geom.ringApertureCenterYDp * d)
                 val ringTrimRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d + 2.5f * d).coerceAtLeast(12f)
                 val ringTrimStroke = Stroke(width = 1.6f * d)
-                val trimHairlineStrokePx = 1.3f * d
                 val cornerBracketStrokePx = 1.9f * d
                 val leftRailBracketX = (leftPillarRightPx * 0.16f).coerceAtLeast(2f * d)
                 val bracketArmLenPx = (16f * d).coerceAtMost(topRailBottomPx * 0.45f)
@@ -11250,41 +11239,15 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                     dstBPx = (ringBodyBottomPx + 1f).coerceAtMost(hPx),
                   )
 
-                  // 9. Calm, low-glare 2-tone skin bulkhead accents ONLY (primary armor wash + contrasting secondary bevel brackets + edge rim; suppressed immediately when OFF)
+                  // 9. Calm, low-glare 2-tone skin bulkhead accents strictly on opaque armor structures (left pillar bevel + circular Overwatch collar;
+                  // zero horizontal hairlines or rectangular washes across the open upper space backdrop beneath the top bays; suppressed immediately when OFF)
                   if (hasDynamicTrim) {
-                    if (trimSoftWashBrush != null) {
-                      drawRect(
-                        brush = trimSoftWashBrush,
-                        topLeft = Offset.Zero,
-                        size = Size(wPx, topRailBottomPx),
-                      )
-                    }
-                    if (trimDockWashBrush != null) {
-                      drawRect(
-                        brush = trimDockWashBrush,
-                        topLeft = Offset(0f, bottomDockTopPx),
-                        size = Size(wPx, (hPx - bottomDockTopPx).coerceAtLeast(1f)),
-                      )
-                    }
                     drawLine(
                       color = secondaryBevelStrokeColor,
                       start = Offset(leftRailBracketX, topRailBottomPx),
                       end = Offset(leftRailBracketX, (topRailBottomPx + bracketArmLenPx).coerceAtMost(bottomDockTopPx)),
                       strokeWidth = cornerBracketStrokePx,
                       cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                      color = secondaryBevelStrokeColor,
-                      start = Offset(topCenterBlockLeftPx, topRailBottomPx),
-                      end = Offset(topCenterBlockRightPx, topRailBottomPx),
-                      strokeWidth = cornerBracketStrokePx,
-                      cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                      color = edgeRimHairlineColor,
-                      start = Offset(0f, topRailBottomPx),
-                      end = Offset(ringOuterLeftPx, topRailBottomPx),
-                      strokeWidth = trimHairlineStrokePx,
                     )
                     drawCircle(
                       color = edgeRimHairlineColor,
@@ -11612,6 +11575,9 @@ private fun HubFullPerimeterCockpitFrameOverlay(
 }
 
 internal object HubOverwatchFramePolicy {
+  const val DRAW_UPPER_STAGE_HORIZONTAL_SEAM_HAIRLINE: Boolean = false
+  const val MIN_LEFT_STAGE_SHIP_BOTTOM_CLEARANCE_DP: Float = 16f
+
   fun shouldShowIntegratedPerimeterFrame(activeNode: NexusCoreNode): Boolean =
     activeNode != NexusCoreNode.SUBSPACE_COMMS
 
