@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 405
+const val CURRENT_RIFT_BUILD_VERSION = 406
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 406,
+      versionTag = "v1.0.406 // BUILD #406",
+      releaseDate = "Dec 23, 2026",
+      headline = "Finalized v4 Cockpit Shell Commit, Zero Step Misalignment & Hub Scale Parity",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "v4 Full-Resolution Cockpit Shell & Clean Repository Root: Deployed the updated 2688x1512 transparent-center v4 bg_hub_overwatch_cockpit_shell_3d WebP asset into drawable-nodpi with lossless alpha and removed the leftover v3 root ZIP archive.",
+          "Zero Horizontal Step Misalignment & Expanded v4 Ring Aperture: Re-indexed the top-rail slice bridges and left armor pillar to match the v4 diagonal strut and sleeker 483px circular Overwatch aperture at uniform 1:1 scale, eliminating top-left and top-right step seams across 960x540 phones, ultrawide displays, and 8.8-inch tablets.",
+          "Hub Scale Parity & Hardened Guardrails: Kept the circular Overwatch ring expanding cleanly down to the 5-bay dock with zero lower-seam patches, all 8 controls centered at >= 48dp touch targets, real pilot callsign top-left, Convergence above the ring, Helm Systems beneath Hangar, Subspace Comms ring hiding, Low Graphics fallback, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 405,
       versionTag = "v1.0.405 // BUILD #405",
       releaseDate = "Dec 23, 2026",
       headline = "Expanded 1:1 Tablet Overwatch Ring, Removed Lower-Seam Patch & Tightened Left Stage",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "TABLET RING EXPANSION",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

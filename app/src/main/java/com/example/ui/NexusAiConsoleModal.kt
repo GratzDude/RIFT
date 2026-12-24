@@ -8558,7 +8558,8 @@ internal object HubResponsiveStageLayout {
     val topRailBottomDp = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX * scaleY
     val bottomDockTopDp = HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX * scaleY
     val bottomRailTopDp = bottomDockTopDp
-    val leftPillarRightDp = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * minOf(scaleY, safeW / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX)
+    // Match left canopy pillar horizontal scale exactly to Top-Left block (ringScale) for zero horizontal step at y=86 across tablets and phones
+    val leftPillarRightDp = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * ringScale
 
     // Right-stage Overwatch ring + Unstable Rift node (strict 1:1 uniform scale, expanding down to the 5-bay dock with zero lower-seam gap)
     val ringOuterRightDp = safeW
@@ -10030,8 +10031,8 @@ private fun HubFullPerimeterCockpitFrameOverlay(
 
   if (!useMinimalFallback && validatedPainter != null) {
     if (validatedImageBitmap != null) {
-      // Aspect-preserving multi-slice v3 shell render with zero per-frame allocations (drawWithCache) and zero stray background clipping:
-      // 1. Renders top rail (0..86px) + 1:1 circular Overwatch ring & top-right Unstable Rift node (86..622px) at uniform ringScale with zero seam.
+      // Aspect-preserving multi-slice v4 shell render with zero per-frame allocations (drawWithCache) and zero step/seam clipping:
+      // 1. Renders top rail (0..86px) + 1:1 circular Overwatch ring (86..622px) at uniform ringScale with 0px horizontal step across top-left and top-right joints.
       // 2. Renders full uncropped 5-bay bottom cockpit dock (622..756px) edge-to-edge so every gold corner and dark-glass bay stays intact.
       Box(
         modifier =
@@ -10168,7 +10169,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = topRailBottomPx,
                 )
 
-                // 7. Top-Right armor & letterbox rail (joins 1:1 with circular Overwatch ring + Unstable Rift node at y=86px)
+                // 7. Top-Right armor & letterbox rail (includes full diagonal strut x=868..1344 joining 1:1 with circular Overwatch ring at y=86px with zero horizontal step)
                 drawShellSlice(
                   srcLRef = HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX,
                   srcTRef = 0f,
@@ -10180,7 +10181,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = topRailBottomPx,
                 )
 
-                // 8. Right-stage Overwatch circular ring + top-right Unstable Rift node (STRICT 1:1 UNIFORM SCALE, zero clipping)
+                // 8. Right-stage v4 Overwatch circular ring (STRICT 1:1 UNIFORM SCALE, zero clipping or lower-seam patch)
                 drawShellSlice(
                   srcLRef = HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX,
                   srcTRef = HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX,
@@ -10375,7 +10376,7 @@ internal object HubOverwatchFramePolicy {
 }
 
 internal object HubPerimeterBayAnchors {
-  // Exact pixel-measured 1344x756 v3 bg_hub_overwatch_cockpit_shell_3d bounds & locked physical dead-centers
+  // Exact pixel-measured v4 bg_hub_overwatch_cockpit_shell_3d bounds (native 2688x1512 mapped in 1344x756 reference units) & locked physical dead-centers
   const val SHELL_SRC_WIDTH_PX = 1344f
   const val SHELL_SRC_HEIGHT_PX = 756f
   const val SHELL_TOP_RAIL_BOTTOM_PX = 86f
@@ -10383,42 +10384,42 @@ internal object HubPerimeterBayAnchors {
   const val SHELL_RING_SLICE_BOTTOM_PX = 622f
   const val SHELL_BOTTOM_RAIL_TOP_PX = 622f
   const val SHELL_BOTTOM_DOCK_START_Y_PX = 622f
-  const val SHELL_LEFT_PILLAR_WIDTH_PX = 64f
-  const val SHELL_TOP_LEFT_BLOCK_END_PX = 452f
-  const val SHELL_TOP_CENTER_BLOCK_START_PX = 494f
-  const val SHELL_TOP_CENTER_BLOCK_END_PX = 850f
-  const val SHELL_TOP_RIGHT_BLOCK_START_PX = 892f
+  const val SHELL_LEFT_PILLAR_WIDTH_PX = 176f
+  const val SHELL_TOP_LEFT_BLOCK_END_PX = 444f
+  const val SHELL_TOP_CENTER_BLOCK_START_PX = 504f
+  const val SHELL_TOP_CENTER_BLOCK_END_PX = 840f
+  const val SHELL_TOP_RIGHT_BLOCK_START_PX = 868f
   const val SHELL_RING_SLICE_START_X_PX = 768f
   const val SHELL_RING_SLICE_WIDTH_PX = 576f
   const val SHELL_RING_SLICE_HEIGHT_PX = 536f
   const val SHELL_RING_CLEAN_OUTER_RADIUS_PX = 282.5f
-  const val SHELL_RING_APERTURE_DIAMETER_PX = 460f
-  const val SHELL_RING_APERTURE_CENTER_X_PX = 1054.5f
+  const val SHELL_RING_APERTURE_DIAMETER_PX = 483f
+  const val SHELL_RING_APERTURE_CENTER_X_PX = 1055f
   const val SHELL_RING_APERTURE_CENTER_Y_PX = 351f
   const val SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX = 285f
-  const val SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX = 250f
-  const val SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX = 282f
-  const val SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX = 251f
+  const val SHELL_TOP_LEFT_LETTERBOX_WIDTH_PX = 249f
+  const val SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX = 280f
+  const val SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX = 248f
   const val SHELL_TOP_LETTERBOX_MID_Y_PX = 43.092f
 
-  const val TOP_LEFT_START_X_FRAC = 165f / 1344f
-  const val TOP_LEFT_WIDTH_FRAC = 250f / 1344f
+  const val TOP_LEFT_START_X_FRAC = 166f / 1344f
+  const val TOP_LEFT_WIDTH_FRAC = 249f / 1344f
   const val TOP_LEFT_MID_X_FRAC = 0.212f
-  const val TOP_CENTER_START_X_FRAC = 531f / 1344f
-  const val TOP_CENTER_WIDTH_FRAC = 282f / 1344f
+  const val TOP_CENTER_START_X_FRAC = 532f / 1344f
+  const val TOP_CENTER_WIDTH_FRAC = 280f / 1344f
   const val TOP_CENTER_MID_X_FRAC = 0.500f
-  const val TOP_RIGHT_START_X_FRAC = 928f / 1344f
-  const val TOP_RIGHT_WIDTH_FRAC = 251f / 1344f
+  const val TOP_RIGHT_START_X_FRAC = 930f / 1344f
+  const val TOP_RIGHT_WIDTH_FRAC = 248f / 1344f
   const val TOP_RIGHT_MID_X_FRAC = 0.788f
   const val TOP_SIDE_MID_Y_FRAC = 0.057f
   const val TOP_CENTER_MID_Y_FRAC = 0.057f
 
-  // Exact pixel-measured 1344x756 v3 integrated right-side Overwatch circular ring aperture
-  // Inner transparent circle: x = 825..1284 (460px), y = 122..580 (459px), center = (1054.5, 351), outer left rim = 772px
-  const val INTEGRATED_OVERWATCH_CENTER_X_FRAC = 1054.5f / 1344f
+  // Exact pixel-measured v4 integrated right-side Overwatch circular ring aperture (normalized to 1344x756)
+  // Inner transparent circle: x = 813.5..1296.5 (483.5px), y = 110..592 (482.5px), center = (1055, 351), outer left rim = 771.5px
+  const val INTEGRATED_OVERWATCH_CENTER_X_FRAC = 1055f / 1344f
   const val INTEGRATED_OVERWATCH_CENTER_Y_FRAC = 351f / 756f
-  const val INTEGRATED_OVERWATCH_INNER_WIDTH_FRAC = 460f / 1344f
-  const val INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC = 459f / 756f
+  const val INTEGRATED_OVERWATCH_INNER_WIDTH_FRAC = 483f / 1344f
+  const val INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC = 482.5f / 756f
   const val INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC = 768f / 1344f
 
   // Exact locked dead-centers for the 5 bottom dock bays: (156, 404, 672, 940, 1188) at y=690 on 1344x756

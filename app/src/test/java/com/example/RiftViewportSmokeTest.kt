@@ -958,6 +958,17 @@ class RiftViewportSmokeTest {
           HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX >= 620f &&
             abs(g.bottomDockTopDp - g.ringBodyBottomDp) <= 1.5f,
         )
+        // Verify zero horizontal step misalignment at y=86 between Top-Right diagonal strut & Ring Slice AND between Top-Left block & Left Pillar
+        val expectedTopRightToRingDelta =
+          (HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_START_X_PX) * g.ringScale
+        assertTrue(
+          "$label Top-Right diagonal strut must align with Ring Slice at y=86 with zero horizontal step (delta=${abs((g.topRightBlockLeftDp - g.ringOuterLeftDp) - expectedTopRightToRingDelta)}dp)",
+          abs((g.topRightBlockLeftDp - g.ringOuterLeftDp) - expectedTopRightToRingDelta) <= 0.5f,
+        )
+        assertTrue(
+          "$label Left Pillar must match Top-Left horizontal ringScale at y=86 with zero horizontal step (actual=${g.leftPillarRightDp}dp, expected=${HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * g.ringScale}dp)",
+          abs(g.leftPillarRightDp - HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * g.ringScale) <= 0.5f,
+        )
         // Verify compact floating top pockets scale from CONVERGENCE reference with >= 48dp touch targets and zero top/bottom clipping
         val floating =
           HubResponsiveStageLayout.computeFloatingTopPocketsLayout(
@@ -1181,15 +1192,23 @@ class RiftViewportSmokeTest {
         perimeterStatus.startsWith("DECODED_VALID_PERIMETER_FRAME") &&
         HubPerimeterFrameValidationCache.lastDecodedRawBitmapNonNull &&
         HubPerimeterFrameValidationCache.lastIsActiveForHud &&
-        HubPerimeterFrameValidationCache.lastRawWidth >= 1280 &&
-        HubPerimeterFrameValidationCache.lastRawHeight >= 720 &&
+        HubPerimeterFrameValidationCache.lastRawWidth >= 2688 &&
+        HubPerimeterFrameValidationCache.lastRawHeight >= 1512 &&
         HubPerimeterFrameValidationCache.lastRawWidth > HubPerimeterFrameValidationCache.lastRawHeight &&
         HubPerimeterFrameValidationCache.lastDecodedWidth >= 640 &&
         HubPerimeterFrameValidationCache.lastDecodedHeight >= 360 &&
-        HubPerimeterFrameValidationCache.lastSampleSize >= 1 &&
-        HubPerimeterFrameValidationCache.lastCenterAlpha in 0..95 &&
-        HubPerimeterFrameValidationCache.lastLeftMidAlpha in 0..95 &&
-        HubPerimeterFrameValidationCache.lastRightMidAlpha in 0..95,
+        HubPerimeterFrameValidationCache.lastSampleSize == 1 &&
+        HubPerimeterFrameValidationCache.lastCenterAlpha == 0 &&
+        HubPerimeterFrameValidationCache.lastLeftMidAlpha == 0 &&
+        HubPerimeterFrameValidationCache.lastRightMidAlpha == 0,
+    )
+    val repoRootDir = java.io.File(System.getProperty("user.dir") ?: ".").let { cwd ->
+      if (java.io.File(cwd, "settings.gradle.kts").exists()) cwd else cwd.parentFile ?: cwd
+    }
+    val leftoverRootZips = repoRootDir.listFiles { f -> f.isFile && f.name.endsWith(".zip", ignoreCase = true) }?.map { it.name }.orEmpty()
+    assertTrue(
+      "Repository root must contain zero leftover ZIP archives (found=$leftoverRootZips)",
+      leftoverRootZips.isEmpty(),
     )
     val sharedActiveFrameState =
       HubValidatedPerimeterFrameState(
@@ -2312,8 +2331,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 405 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 405,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 406 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 406,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
