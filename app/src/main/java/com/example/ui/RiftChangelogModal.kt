@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 407
+const val CURRENT_RIFT_BUILD_VERSION = 408
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 408,
+      versionTag = "v1.0.408 // BUILD #408",
+      releaseDate = "Dec 23, 2026",
+      headline = "Target Assist Toggles (Helm + In-Rift) & Calm Dynamic Hull/Skin HUD Accents",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Persisted Target Assist Toggles in Helm Systems & In-Rift Settings: Surfaced clean >= 48dp Target Assist ON/OFF toggles directly in Helm Systems and the in-Rift playfield settings menu backed by shared persistence so pilots can disable or re-enable Target Assist instantly from the Hub or mid-match.",
+          "Calm Dynamic Hull/Skin HUD Accents & Instant Neutral Fallback Toggle: Added an 8-ship and armor-skin palette mapper with a low-glare saturation/luminance clamp and zero strobing that softly tints Hub cockpit trim to match your locked-in hull and equipped skin, paired with a persisted HUD Accents toggle in Helm Systems to return immediately to the neutral frame look.",
+          "Preserved Full Hub & Arena Parity: Kept real pilot callsign top-left, Convergence centered above the circular Overwatch ring, Helm Systems directly under Hangar, Subspace Comms ring hiding, Low Graphics fallback, 960x540 framing, zero per-frame Canvas allocations, canonical RIFT copy, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 407,
       versionTag = "v1.0.407 // BUILD #407",
       releaseDate = "Dec 23, 2026",
       headline = "Circular Overwatch Cutout & Lower-Arc Seam Fix Across Phone and Tablet Viewports",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "CIRCULAR CUTOUT FIX",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Eliminated Straight Horizontal Lower-Arc Cutout Line: Shifted the Overwatch ring and 5-bay bottom dock slice boundary down to the exact y=642 transparent gap below the ring's curved gold lower arc and Flux Capacitor assembly so the lower curve meets the bottom dock smoothly with zero flat horizontal slicing or dark rectangular seam patches.",

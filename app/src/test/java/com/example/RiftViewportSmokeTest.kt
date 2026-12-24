@@ -29,6 +29,7 @@ import com.example.engine.RiftSoundSynthesizer
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_BUTTON_FLASH_AND_DRAG_HIGHLIGHT_DISABLED
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
+import com.example.ui.HubDynamicHudAccentPolicy
 import com.example.ui.HubNoFlashIndication
 import com.example.ui.HubOverwatchFramePolicy
 import com.example.ui.HubPerimeterBayAnchors
@@ -77,16 +78,20 @@ class RiftViewportSmokeTest {
 
   @Before
   fun setUp() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     RiftSoundSynthesizer.notifyAppForegroundState(false)
-    RiftCalibrationState.resetAll(context = null, engine = null)
+    RiftCalibrationState.resetAll(context = ctx, engine = null)
+    HubDynamicHudAccentPolicy.resetForTests(ctx)
   }
 
   @After
   fun tearDown() {
+    val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     RiftSoundSynthesizer.notifyAppForegroundState(false)
     RiftSoundSynthesizer.activeInstance?.release()
     RiftSoundSynthesizer.activeInstance = null
-    RiftCalibrationState.resetAll(context = null, engine = null)
+    RiftCalibrationState.resetAll(context = ctx, engine = null)
+    HubDynamicHudAccentPolicy.resetForTests(ctx)
   }
 
   private fun settleUi() {
@@ -2192,8 +2197,20 @@ class RiftViewportSmokeTest {
         "helm_systems_tab_1",
         "helm_systems_tab_2",
         "helm_open_changelog",
+        "helm_quick_settings_bar",
+        "helm_quick_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
       ),
     )
+    listOf("helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle").forEach { toggleTag ->
+      val toggleNode =
+        composeTestRule.onAllNodesWithTag(toggleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = toggleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "Helm quick toggle '$toggleTag' must keep >= 48dp touch height (was ${toggleNode.size.height / dens}dp)",
+        toggleNode.size.height / dens >= 47.5f,
+      )
+    }
     assertNoBannedCopyOrEmojis()
 
     val changelogBefore = state.openChangelogCount
@@ -2326,8 +2343,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 407 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 407,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 408 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 408,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -2542,6 +2559,188 @@ class RiftViewportSmokeTest {
       composeTestRule.mainClock.autoAdvance = true
       sfx.release()
     }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun targetAssistAndDynamicHudAccents_persistedAcrossHelmInRiftAnd8Ships() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    // 1. Verify calm low-glare 8-ship + 6-skin dynamic HUD accent mapping & neutral fallback when OFF
+    val canonical8ShipIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    val baseShipColors = mutableSetOf<androidx.compose.ui.graphics.Color>()
+    canonical8ShipIds.forEach { shipId ->
+      val stockPalette =
+        HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+          shipId = shipId,
+          trimStyleId = 0,
+          dynamicEnabled = true,
+        )
+      assertTrue("Dynamic palette for ship $shipId must be active", stockPalette.isDynamicActive)
+      assertTrue(
+        "Dynamic rim tint alpha for ship $shipId must stay calm & low-glare (<= 0.16f, was ${stockPalette.rimTintAlpha})",
+        stockPalette.rimTintAlpha in 0.08f..0.16f,
+      )
+      assertTrue(
+        "Dynamic saturation clamp for ship $shipId must prevent neon glare (was ${stockPalette.clampedSaturation})",
+        stockPalette.clampedSaturation in 0.18f..0.68f,
+      )
+      assertTrue(
+        "Dynamic luminance clamp for ship $shipId must stay calm & legible (was ${stockPalette.clampedValue})",
+        stockPalette.clampedValue in 0.46f..0.80f,
+      )
+      baseShipColors.add(stockPalette.primaryTrim)
+
+      for (skinId in 1..5) {
+        val skinnedPalette =
+          HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+            shipId = shipId,
+            trimStyleId = skinId,
+            dynamicEnabled = true,
+          )
+        assertTrue("Skinned palette ($shipId, skin $skinId) must stay calm", skinnedPalette.clampedSaturation <= 0.68f)
+        assertTrue("Skinned palette ($shipId, skin $skinId) value must stay clamped", skinnedPalette.clampedValue in 0.46f..0.80f)
+      }
+
+      val neutralPalette =
+        HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+          shipId = shipId,
+          trimStyleId = 4,
+          dynamicEnabled = false,
+        )
+      assertFalse("Dynamic accents OFF must deactivate dynamic trim", neutralPalette.isDynamicActive)
+      assertEquals("Dynamic accents OFF must zero out frame rim tint alpha", 0f, neutralPalette.rimTintAlpha, 0.0001f)
+      assertEquals("Dynamic accents OFF must restore neutral primary trim", HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY, neutralPalette.primaryTrim)
+      assertEquals("Dynamic accents OFF must restore neutral secondary trim", HubDynamicHudAccentPolicy.NEUTRAL_SECONDARY, neutralPalette.secondaryTrim)
+    }
+    assertTrue("Canonical 8-ship palette must produce distinct ship accent colors (found ${baseShipColors.size})", baseShipColors.size >= 6)
+    val pulsarStock = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 0, dynamicEnabled = true)
+    val pulsarCrimson = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 4, dynamicEnabled = true)
+    assertFalse(
+      "Equipping Crimson Forge armor skin must softly shift dynamic trim relative to Standard Foundry",
+      pulsarStock.primaryTrim == pulsarCrimson.primaryTrim,
+    )
+
+    // 2. Mount Rift Hub -> Helm Systems (out-of-match & in-Rift) and verify persisted Target Assist & Dynamic HUD Accents toggles (>= 48dp)
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var isInMatchState by mutableStateOf(false)
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 4,
+            bestShipId = 4,
+            riftShards = 999L,
+            unreadCommsCount = 0,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = isInMatchState,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = { activeNode = NexusCoreNode.ORBITAL_HUB },
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // Navigate from Hub into Helm Systems (HELM_CODEX_BAY)
+    clickFirstTag("nexus_node_helm_systems")
+
+    // Helm Systems (out of match): verify >= 48dp Target Assist & Dynamic HUD Accents toggles + persistence
+    assertAllVisibleTagsInsideRoot(
+      listOf("helm_quick_settings_bar", "helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle"),
+    )
+    assertNoBannedCopyOrEmojis()
+    assertTrue("Target Assist must default ON", RiftCalibrationState.targetAssistEnabled)
+    assertTrue("Dynamic HUD Accents must default ON", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+
+    clickFirstTag("helm_quick_target_assist_toggle")
+    assertFalse("Clicking Helm Target Assist toggle must disable Target Assist", RiftCalibrationState.targetAssistEnabled)
+    // Verify SharedPreferences cold-start reload persistence for Target Assist
+    RiftCalibrationState.targetAssistEnabled = true
+    RiftCalibrationState.loadFromPrefs(context)
+    assertFalse("Target Assist OFF must persist across SharedPreferences reload", RiftCalibrationState.targetAssistEnabled)
+
+    clickFirstTag("helm_dynamic_hud_accents_toggle")
+    assertFalse("Clicking Helm HUD Accents toggle must turn dynamic accents OFF", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+    HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled = true
+    assertFalse(
+      "Dynamic HUD Accents OFF must persist across SharedPreferences cold-start reload",
+      HubDynamicHudAccentPolicy.syncFromPrefs(context),
+    )
+
+    // Switch to in-Rift playfield settings menu (isInMatch = true) and verify in-Rift Target Assist toggle (>= 48dp)
+    isInMatchState = true
+    settleUi()
+    assertAllVisibleTagsInsideRoot(
+      listOf("in_rift_playfield_settings_bar", "in_rift_target_assist_toggle", "helm_dynamic_hud_accents_toggle"),
+    )
+    val inRiftToggleNode =
+      composeTestRule.onAllNodesWithTag("in_rift_target_assist_toggle", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val inRiftDens = inRiftToggleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "In-Rift Target Assist toggle height must be >= 48dp (was ${inRiftToggleNode.size.height / inRiftDens}dp)",
+      inRiftToggleNode.size.height / inRiftDens >= 47.5f,
+    )
+    assertNoBannedCopyOrEmojis()
+
+    clickFirstTag("in_rift_target_assist_toggle")
+    assertTrue("Clicking in-Rift Target Assist toggle must re-enable Target Assist", RiftCalibrationState.targetAssistEnabled)
+    RiftCalibrationState.targetAssistEnabled = false
+    RiftCalibrationState.loadFromPrefs(context)
+    assertTrue("In-Rift Target Assist ON must persist across SharedPreferences reload", RiftCalibrationState.targetAssistEnabled)
+
+    clickFirstTag("helm_dynamic_hud_accents_toggle")
+    assertTrue("Dynamic HUD Accents must toggle cleanly back ON", HubDynamicHudAccentPolicy.syncFromPrefs(context))
+
+    // Also verify in-Rift glass terminal header Target Assist toggle when opened directly on NexusCoreNode.HELM_SYSTEMS
+    activeNode = NexusCoreNode.HELM_SYSTEMS
+    settleUi()
+    assertAllVisibleTagsInsideRoot(listOf("in_rift_header_target_assist_toggle"))
+    val headerToggleNode =
+      composeTestRule.onAllNodesWithTag("in_rift_header_target_assist_toggle", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val headerDens = headerToggleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "In-Rift header Target Assist toggle height must be >= 48dp (was ${headerToggleNode.size.height / headerDens}dp)",
+      headerToggleNode.size.height / headerDens >= 47.5f,
+    )
+    clickFirstTag("in_rift_header_target_assist_toggle")
+    assertFalse("Clicking in-Rift header Target Assist toggle must persist OFF", RiftCalibrationState.targetAssistEnabled)
+    clickFirstTag("in_rift_header_target_assist_toggle")
+    assertTrue("Clicking in-Rift header Target Assist toggle again must persist ON", RiftCalibrationState.targetAssistEnabled)
   }
 
   @Test

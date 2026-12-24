@@ -2694,6 +2694,30 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
     val perimeterFrameState = rememberHubValidatedPerimeterFrameState()
     val showIntegratedPerimeterFrame =
       perimeterFrameState.shouldShowFrame(params.activeNode)
+    remember(uiState.context) {
+      HubDynamicHudAccentPolicy.ensureLoaded(uiState.context)
+      true
+    }
+    val rootDynamicShipId = gateDeployShipId.coerceIn(1, 10)
+    val rootDynamicTrimId =
+      remember(rootDynamicShipId, params.currentUserId, HubDynamicHudAccentPolicy.paletteRevision) {
+        uiState.localPrefs
+          .getEquippedShipCosmeticId("HULL_TRIM", rootDynamicShipId, params.currentUserId.ifBlank { null })
+          .coerceIn(0, 5)
+      }
+    val rootHubAccentPalette =
+      remember(
+        rootDynamicShipId,
+        rootDynamicTrimId,
+        HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+        RiftCodex.customShip9Spec.accentColorHex,
+      ) {
+        HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+          shipId = rootDynamicShipId,
+          trimStyleId = rootDynamicTrimId,
+          dynamicEnabled = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+        )
+      }
 
     if (showIntegratedPerimeterFrame) {
       // FULL-BLEED INTEGRATED OVERWATCH PERIMETER FRAME: Single root-validated state rendered edge-to-edge across all 4 edges
@@ -2702,6 +2726,7 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       // immediately visible above the space backdrop and cleanly below interactive controls (zIndex 0.5f < 1f).
       HubFullPerimeterCockpitFrameOverlay(
         perimeterFrameState = perimeterFrameState,
+        accentPalette = rootHubAccentPalette,
         modifier =
           Modifier.fillMaxSize()
             .zIndex(0.5f),
@@ -4533,6 +4558,7 @@ private fun OrbitalHubSpatialStage(
         }
         syncEquippedCosmeticsNow()
         hangarCosmeticRefreshNonce++
+        HubDynamicHudAccentPolicy.notifyPaletteChanged()
       }
     }
     var selectedActiveRiftsMode by remember { mutableStateOf(activeRankedMode) }
@@ -4885,6 +4911,19 @@ private fun OrbitalHubSpatialStage(
               currentUserId.ifBlank { null },
             )
           }
+        val hubAccentPalette =
+          remember(
+            hangarIndicatedShipId,
+            equippedChargedTrim,
+            HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+            RiftCodex.customShip9Spec.accentColorHex,
+          ) {
+            HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+              shipId = hangarIndicatedShipId,
+              trimStyleId = equippedChargedTrim,
+              dynamicEnabled = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled,
+            )
+          }
         val countdownText = remember(liveRemainingSec) { formatOverwatchTimerMmSs(liveRemainingSec) }
         val humanCount = activeOverwatchInstance.pilotCount.coerceAtLeast(0)
         val modeHeaderLine =
@@ -4974,6 +5013,7 @@ private fun OrbitalHubSpatialStage(
               isTabletDeck = isTabletDeck,
               stageHeightDp = safeH,
               hasActiveHudBorder = hasActiveIntegratedOverwatchFrame,
+              accentPalette = hubAccentPalette,
               onClickCallsign = onClickCallsign,
               onClickShards = onClickShards,
               onClickRiftHubHome = {
@@ -5166,7 +5206,7 @@ private fun OrbitalHubSpatialStage(
                       .minimumInteractiveComponentSize()
                       .height(48.dp)
                       .cockpitReticleSurface(
-                        accent = if (hasChargedShip) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                        accent = if (hasChargedShip) hubAccentPalette.primaryTrim else hubAccentPalette.secondaryTrim,
                         isSelected = true,
                         drawCornerTicks = true,
                         featherAlpha = 0.76f,
@@ -5202,7 +5242,7 @@ private fun OrbitalHubSpatialStage(
                       .minimumInteractiveComponentSize()
                       .height(48.dp)
                       .cockpitReticleSurface(
-                        accent = Color(0xFF38BDF8),
+                        accent = hubAccentPalette.secondaryTrim,
                         isSelected = false,
                         drawCornerTicks = true,
                         featherAlpha = 0.72f,
@@ -5232,7 +5272,7 @@ private fun OrbitalHubSpatialStage(
                   )
                   Text(
                     text = "AUDIO & CODEX",
-                    color = Color(0xFF00F5D4),
+                    color = hubAccentPalette.primaryTrim,
                     fontSize = helmStageSubSp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
@@ -5628,6 +5668,7 @@ private fun OrbitalHubSpatialStage(
             isTabletDeck = isTabletDeck,
             stageHeightDp = safeH,
             useMinimalFallback = !hasActiveIntegratedOverwatchFrame,
+            accentPalette = hubAccentPalette,
             resonanceSubtitle =
               if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
               else formattedLiveResonance,
@@ -6320,60 +6361,177 @@ private fun OrbitalHubSpatialStage(
               )
             }
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
-              HelmLeftSystemsBay(
-                isTabletDeck = isTabletDeck,
-                headerHeight = bayHeaderHeight,
-                wingStackGap = wingStackGap,
-                sfxEnabled = sfxEnabled,
-                musicEnabled = musicEnabled,
-                musicBpm = musicBpm,
-                musicVolume = musicVolume,
-                sfxVolume = sfxVolume,
-                cameraZoom = cameraZoom,
-                playfieldTextScale = playfieldTextScale,
-                onToggleSfx = onToggleSfx,
-                onToggleMusic = onToggleMusic,
-                onChangeMusicBpm = onChangeMusicBpm,
-                onChangeMusicVolume = onChangeMusicVolume,
-                onChangeSfxVolume = onChangeSfxVolume,
-                onChangeCameraZoom = onChangeCameraZoom,
-                onChangePlayfieldTextScale = onChangePlayfieldTextScale,
-                onOpenChangelogModal = onOpenChangelogModal,
-                onOpenAudioSynthForge = onOpenAudioSynthForge,
-                onOpenStarForge = onOpenShipwrightStudio,
-                onStartTutorial = triggerHubGuidedTourOrFlight,
-                isNetworkOnline = isNetworkOnline,
-                isGoogleAuthenticated = isGoogleAuthenticated,
-                cloudSyncHealth = cloudSyncHealth,
-                updateStatusLabel = updateStatusLabel,
-                hasUpdateAvailable = hasUpdateAvailable,
-                onCheckOrApplyUpdate = onCheckOrApplyUpdate,
-                onOpenSwitchAccountPrompt = {
-                  onChangeOverwatchPrompt(
-                    OverwatchCircularPrompt.ActionConfirm(
-                      kicker = "PILOT ACCOUNT",
-                      title = "SWITCH ACCOUNT?",
-                      subtitle = "Signs out of your current pilot session and opens the Rift sign-in screen.",
-                      confirmLabel = "SWITCH",
-                      accentHex = 0xFFFACC15L,
-                      onConfirm = onSwitchAccount,
-                    )
+              val targetAssistActive = RiftCalibrationState.targetAssistEnabled
+              val dynamicAccentsActive = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled
+              val helmQuickEquippedTrim =
+                remember(hangarIndicatedShipId, currentUserId, hangarCosmeticRefreshNonce) {
+                  localPrefs
+                    .getEquippedShipCosmeticId("HULL_TRIM", hangarIndicatedShipId, currentUserId.ifBlank { null })
+                    .coerceIn(0, 5)
+                }
+              val helmQuickPalette =
+                remember(
+                  hangarIndicatedShipId,
+                  helmQuickEquippedTrim,
+                  dynamicAccentsActive,
+                  RiftCodex.customShip9Spec.accentColorHex,
+                ) {
+                  HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+                    shipId = hangarIndicatedShipId,
+                    trimStyleId = helmQuickEquippedTrim,
+                    dynamicEnabled = dynamicAccentsActive,
                   )
-                },
-                onBackToHub = {
-                  onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                  onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
-                },
-                onEnterHudDragArenaMode = onEnterHudDragArenaMode,
-                onOpenSliderWorkbench = { wb ->
-                  onChangeOverwatchPrompt(wb)
-                },
-                onDismissSliderWorkbench = {
-                  if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
-                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                }
+              Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                  HelmLeftSystemsBay(
+                    isTabletDeck = isTabletDeck,
+                    headerHeight = bayHeaderHeight,
+                    wingStackGap = wingStackGap,
+                    sfxEnabled = sfxEnabled,
+                    musicEnabled = musicEnabled,
+                    musicBpm = musicBpm,
+                    musicVolume = musicVolume,
+                    sfxVolume = sfxVolume,
+                    cameraZoom = cameraZoom,
+                    playfieldTextScale = playfieldTextScale,
+                    onToggleSfx = onToggleSfx,
+                    onToggleMusic = onToggleMusic,
+                    onChangeMusicBpm = onChangeMusicBpm,
+                    onChangeMusicVolume = onChangeMusicVolume,
+                    onChangeSfxVolume = onChangeSfxVolume,
+                    onChangeCameraZoom = onChangeCameraZoom,
+                    onChangePlayfieldTextScale = onChangePlayfieldTextScale,
+                    onOpenChangelogModal = onOpenChangelogModal,
+                    onOpenAudioSynthForge = onOpenAudioSynthForge,
+                    onOpenStarForge = onOpenShipwrightStudio,
+                    onStartTutorial = triggerHubGuidedTourOrFlight,
+                    isNetworkOnline = isNetworkOnline,
+                    isGoogleAuthenticated = isGoogleAuthenticated,
+                    cloudSyncHealth = cloudSyncHealth,
+                    updateStatusLabel = updateStatusLabel,
+                    hasUpdateAvailable = hasUpdateAvailable,
+                    onCheckOrApplyUpdate = onCheckOrApplyUpdate,
+                    onOpenSwitchAccountPrompt = {
+                      onChangeOverwatchPrompt(
+                        OverwatchCircularPrompt.ActionConfirm(
+                          kicker = "PILOT ACCOUNT",
+                          title = "SWITCH ACCOUNT?",
+                          subtitle = "Signs out of your current pilot session and opens the Rift sign-in screen.",
+                          confirmLabel = "SWITCH",
+                          accentHex = 0xFFFACC15L,
+                          onConfirm = onSwitchAccount,
+                        )
+                      )
+                    },
+                    onBackToHub = {
+                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                      onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
+                    },
+                    onEnterHudDragArenaMode = onEnterHudDragArenaMode,
+                    onOpenSliderWorkbench = { wb ->
+                      onChangeOverwatchPrompt(wb)
+                    },
+                    onDismissSliderWorkbench = {
+                      if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
+                        onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                      }
+                    },
+                  )
+                }
+
+                // Clean >= 48dp quick-toggle bar surfaced in both Helm Systems and the in-Rift playfield settings menu
+                Row(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .height(48.dp)
+                      .testTag(if (isInMatch) "in_rift_playfield_settings_bar" else "helm_quick_settings_bar"),
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  val targetAssistAccent =
+                    if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
+                  Column(
+                    modifier =
+                      Modifier.weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (targetAssistActive) Color(0xD90A1C2E) else Color(0xD90B121F))
+                        .border(1.1.dp, targetAssistAccent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .clickable {
+                          RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .testTag(if (isInMatch) "in_rift_target_assist_toggle" else "helm_quick_target_assist_toggle"),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                    Text(
+                      text = "TARGET ASSIST",
+                      color = Color(0xFFE2E8F0),
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = if (targetAssistActive) "ON" else "OFF",
+                      color = if (targetAssistActive) targetAssistAccent else Color(0xFF94A3B8),
+                      fontSize = 9.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                    )
                   }
-                },
-              )
+
+                  val dynamicAccentBorder =
+                    if (dynamicAccentsActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
+                  Column(
+                    modifier =
+                      Modifier.weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (dynamicAccentsActive) Color(0xD90A1C2E) else Color(0xD90B121F))
+                        .border(1.1.dp, dynamicAccentBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .clickable {
+                          HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .testTag("helm_dynamic_hud_accents_toggle"),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                    Text(
+                      text = "HUD ACCENTS",
+                      color = Color(0xFFE2E8F0),
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = if (dynamicAccentsActive) "DYNAMIC ON" else "NEUTRAL OFF",
+                      color = if (dynamicAccentsActive) dynamicAccentBorder else Color(0xFF94A3B8),
+                      fontSize = 9.0.sp,
+                      fontWeight = FontWeight.Black,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+              }
             }
             RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> {
               OverwatchInspectLeftInfoBay(
@@ -7879,6 +8037,7 @@ private fun TwinStageTopHeaderBar(
   isTabletDeck: Boolean,
   stageHeightDp: Dp = if (isTabletDeck) 600.dp else 540.dp,
   hasActiveHudBorder: Boolean,
+  accentPalette: HubDynamicAccentPalette = HubDynamicHudAccentPolicy.NEUTRAL_PALETTE,
   onClickCallsign: () -> Unit,
   onClickShards: () -> Unit,
   onClickRiftHubHome: () -> Unit,
@@ -7989,8 +8148,8 @@ private fun TwinStageTopHeaderBar(
                   } else {
                     Modifier.chamferedSciFiPodSurface(
                       isRightSide = false,
-                      primaryBorder = Color(0xFF38BDF8),
-                      secondaryBorder = Color(0xFF00F5D4),
+                      primaryBorder = accentPalette.secondaryTrim,
+                      secondaryBorder = accentPalette.primaryTrim,
                     )
                   }
                 )
@@ -8040,7 +8199,7 @@ private fun TwinStageTopHeaderBar(
               )
               Text(
                 text = "PILOT DOSSIER",
-                color = Color(0xFF7DD3FC),
+                color = if (accentPalette.isDynamicActive) accentPalette.secondaryTrim else Color(0xFF7DD3FC),
                 fontSize = measuredDossierSubSp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace,
@@ -8151,8 +8310,8 @@ private fun TwinStageTopHeaderBar(
                 } else {
                   Modifier.chamferedSciFiPodSurface(
                     isRightSide = false,
-                    primaryBorder = Color(0xFF38BDF8),
-                    secondaryBorder = Color(0xFF00F5D4),
+                    primaryBorder = accentPalette.secondaryTrim,
+                    secondaryBorder = accentPalette.primaryTrim,
                   )
                 }
               )
@@ -8207,7 +8366,7 @@ private fun TwinStageTopHeaderBar(
             )
             Text(
               text = "PILOT DOSSIER",
-              color = Color(0xFF7DD3FC),
+              color = if (accentPalette.isDynamicActive) accentPalette.secondaryTrim else Color(0xFF7DD3FC),
               fontSize = measuredDossierSubSp,
               fontWeight = FontWeight.ExtraBold,
               fontFamily = FontFamily.Monospace,
@@ -8277,7 +8436,7 @@ private fun TwinStageTopHeaderBar(
           )
           Text(
             text = headerStatusText,
-            color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
+            color = if (isNetworkOnline) accentPalette.primaryTrim else Color(0xFFFACC15),
             fontSize = riftHubVersionSp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
@@ -8305,8 +8464,8 @@ private fun TwinStageTopHeaderBar(
               } else {
                 Modifier.chamferedSciFiPodSurface(
                   isRightSide = true,
-                  primaryBorder = if (isRiftIntelOpen) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                  secondaryBorder = Color(0xFF00F5D4),
+                  primaryBorder = if (isRiftIntelOpen) accentPalette.primaryTrim else accentPalette.secondaryTrim,
+                  secondaryBorder = accentPalette.primaryTrim,
                 )
               }
             )
@@ -10024,6 +10183,7 @@ private fun rememberHubValidatedPerimeterFrameState(): HubValidatedPerimeterFram
 @Composable
 private fun HubFullPerimeterCockpitFrameOverlay(
   perimeterFrameState: HubValidatedPerimeterFrameState,
+  accentPalette: HubDynamicAccentPalette = HubDynamicHudAccentPolicy.NEUTRAL_PALETTE,
   modifier: Modifier = Modifier,
 ) {
   val validatedPainter = perimeterFrameState.painter
@@ -10065,6 +10225,30 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val ringOuterLeftPx = geom.ringOuterLeftDp * d
               val ringBodyTopPx = geom.ringBodyTopDp * d
               val ringBodyBottomPx = geom.ringBodyBottomDp * d
+              val hasDynamicTrim = accentPalette.isDynamicActive && accentPalette.rimTintAlpha > 0f
+              val trimHairlineColor =
+                if (hasDynamicTrim) accentPalette.primaryTrim.copy(alpha = (accentPalette.rimTintAlpha * 1.15f).coerceAtMost(0.16f))
+                else Color.Transparent
+              val trimSoftWashBrush =
+                if (hasDynamicTrim) {
+                  Brush.verticalGradient(
+                    colors = listOf(accentPalette.cockpitFrameTintColor, Color.Transparent),
+                    startY = 0f,
+                    endY = topRailBottomPx.coerceAtLeast(1f),
+                  )
+                } else null
+              val trimDockWashBrush =
+                if (hasDynamicTrim) {
+                  Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, accentPalette.cockpitFrameTintColor),
+                    startY = bottomDockTopPx,
+                    endY = hPx.coerceAtLeast(bottomDockTopPx + 1f),
+                  )
+                } else null
+              val ringTrimCenter = Offset(geom.ringApertureCenterXDp * d, geom.ringApertureCenterYDp * d)
+              val ringTrimRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d + 2.5f * d).coerceAtLeast(12f)
+              val ringTrimStroke = Stroke(width = 2.0f * d)
+              val trimHairlineStrokePx = 1.4f * d
 
               onDrawBehind {
                 if (wPx <= 24f || hPx <= 24f) return@onDrawBehind
@@ -10193,6 +10377,36 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstRPx = wPx,
                   dstBPx = (ringBodyBottomPx + 1f).coerceAtMost(hPx),
                 )
+
+                // 9. Calm, low-glare dynamic hull/skin trim tint (pre-allocated in drawWithCache, zero strobing, suppressed completely when toggled OFF)
+                if (hasDynamicTrim) {
+                  if (trimSoftWashBrush != null) {
+                    drawRect(
+                      brush = trimSoftWashBrush,
+                      topLeft = Offset.Zero,
+                      size = Size(wPx, topRailBottomPx),
+                    )
+                  }
+                  if (trimDockWashBrush != null) {
+                    drawRect(
+                      brush = trimDockWashBrush,
+                      topLeft = Offset(0f, bottomDockTopPx),
+                      size = Size(wPx, (hPx - bottomDockTopPx).coerceAtLeast(1f)),
+                    )
+                  }
+                  drawLine(
+                    color = trimHairlineColor,
+                    start = Offset(0f, topRailBottomPx),
+                    end = Offset(ringOuterLeftPx, topRailBottomPx),
+                    strokeWidth = trimHairlineStrokePx,
+                  )
+                  drawCircle(
+                    color = trimHairlineColor,
+                    radius = ringTrimRadiusPx,
+                    center = ringTrimCenter,
+                    style = ringTrimStroke,
+                  )
+                }
               }
             }
             .testTag("hub_cockpit_perimeter_frame"),
@@ -10291,6 +10505,9 @@ private fun HubFullPerimeterCockpitFrameOverlay(
             val seamY2 = h * 0.62f
             val leftRibX = sideMidW * 0.44f
             val rightRibX = w - sideMidW * 0.44f
+            val fallbackCornerAccentColor =
+              if (accentPalette.isDynamicActive) accentPalette.primaryTrim.copy(alpha = 0.42f)
+              else Color(0x6638BDF8)
 
             onDrawBehind {
               if (w <= 24f || h <= 24f) return@onDrawBehind
@@ -10317,16 +10534,16 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                 end = Offset(rightRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
               )
-              // Subtle calm cyan corner structural accents (seizure-safe static)
+              // Subtle calm corner structural accents (dynamic hull/skin tint when enabled, neutral cyan when OFF; zero strobing)
               drawLine(
-                color = Color(0x6638BDF8),
+                color = fallbackCornerAccentColor,
                 start = Offset(sideTopW + 3.dp.toPx(), topShoulderDrop * 0.72f),
                 end = Offset(topCornerChamfer - 4.dp.toPx(), topBrowH + 2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
                 cap = StrokeCap.Round,
               )
               drawLine(
-                color = Color(0x6638BDF8),
+                color = fallbackCornerAccentColor,
                 start = Offset(w - sideTopW - 3.dp.toPx(), topShoulderDrop * 0.72f),
                 end = Offset(w - topCornerChamfer + 4.dp.toPx(), topBrowH + 2.dp.toPx()),
                 strokeWidth = highlightStrokePx,
@@ -10374,6 +10591,206 @@ internal object HubOverwatchFramePolicy {
     hasValidatedPerimeterPainter: Boolean,
   ): Boolean =
     shouldShowIntegratedPerimeterFrame(activeNode) && !lowGraphics && hasValidatedPerimeterPainter
+}
+
+internal data class HubDynamicAccentPalette(
+  val isDynamicActive: Boolean,
+  val shipId: Int,
+  val trimStyleId: Int,
+  val primaryTrim: Color,
+  val secondaryTrim: Color,
+  val cockpitFrameTintColor: Color,
+  val rimTintAlpha: Float,
+  val clampedSaturation: Float,
+  val clampedValue: Float,
+)
+
+internal object HubDynamicHudAccentPolicy {
+  private const val PREFS_NAME = "rift_ui_layout_prefs"
+  private const val KEY_DYNAMIC_HUD_ACCENTS_ENABLED = "dynamic_hud_accents_enabled"
+  private const val MAX_CALM_SATURATION = 0.66f
+  private const val MIN_CALM_VALUE = 0.48f
+  private const val MAX_CALM_VALUE = 0.78f
+  private const val CALM_FRAME_RIM_ALPHA = 0.12f
+
+  val NEUTRAL_PRIMARY: Color = Color(0xFF00F5D4)
+  val NEUTRAL_SECONDARY: Color = Color(0xFF38BDF8)
+
+  val NEUTRAL_PALETTE: HubDynamicAccentPalette =
+    HubDynamicAccentPalette(
+      isDynamicActive = false,
+      shipId = 0,
+      trimStyleId = 0,
+      primaryTrim = NEUTRAL_PRIMARY,
+      secondaryTrim = NEUTRAL_SECONDARY,
+      cockpitFrameTintColor = Color.Transparent,
+      rimTintAlpha = 0f,
+      clampedSaturation = 0f,
+      clampedValue = 0f,
+    )
+
+  var dynamicHudAccentsEnabled by mutableStateOf(true)
+  var paletteRevision by mutableIntStateOf(0)
+  private var loadedOnceFromPrefs: Boolean = false
+
+  fun ensureLoaded(context: Context): Boolean {
+    if (!loadedOnceFromPrefs) {
+      syncFromPrefs(context)
+    }
+    return dynamicHudAccentsEnabled
+  }
+
+  fun syncFromPrefs(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val stored = prefs.getBoolean(KEY_DYNAMIC_HUD_ACCENTS_ENABLED, true)
+    dynamicHudAccentsEnabled = stored
+    loadedOnceFromPrefs = true
+    return stored
+  }
+
+  fun setEnabled(enabled: Boolean, context: Context? = null) {
+    dynamicHudAccentsEnabled = enabled
+    loadedOnceFromPrefs = true
+    context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      ?.edit()
+      ?.putBoolean(KEY_DYNAMIC_HUD_ACCENTS_ENABLED, enabled)
+      ?.apply()
+  }
+
+  fun resetForTests(context: Context? = null) {
+    dynamicHudAccentsEnabled = true
+    paletteRevision = 0
+    loadedOnceFromPrefs = false
+    context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      ?.edit()
+      ?.remove(KEY_DYNAMIC_HUD_ACCENTS_ENABLED)
+      ?.apply()
+  }
+
+  fun notifyPaletteChanged() {
+    paletteRevision++
+  }
+
+  fun resolveShipBaseHex(
+    shipId: Int,
+    customFrameAccentHex: Long = RiftCodex.customShip9Spec.accentColorHex.toLong() and 0xFFFFFFFFL,
+  ): Long =
+    when (shipId) {
+      1 -> 0xFF38BDF8L // Pulsar
+      4 -> 0xFFFFB300L // Quasar
+      5 -> 0xFF00E5FFL // Orion
+      6 -> 0xFFB388FFL // Umbra
+      7 -> 0xFF34D399L // Solaris
+      8 -> 0xFF66BB6AL // Manta
+      9 -> 0xFFEC4899L // Eclipse
+      10 -> customFrameAccentHex // Rift Frame
+      else -> RiftCodex.getShipById(shipId).accentColorHex.toLong() and 0xFFFFFFFFL
+    }
+
+  fun resolveArmorSkinHex(trimStyleId: Int): Long? =
+    when (trimStyleId.coerceIn(0, 5)) {
+      0 -> null // Standard Foundry uses pure ship palette
+      1 -> 0xFF00F5D4L // Obsidian Ice-Cyan
+      2 -> 0xFFFACC15L // Sovereign Solar Gold
+      3 -> 0xFFA855F7L // Rift Singularity Violet
+      4 -> 0xFFEF4444L // Crimson Forge Anodized
+      5 -> 0xFF38BDF8L // Cryo-Titanium Stealth
+      else -> null
+    }
+
+  fun resolveHubAccentPalette(
+    shipId: Int,
+    trimStyleId: Int,
+    dynamicEnabled: Boolean = dynamicHudAccentsEnabled,
+    customFrameAccentHex: Long = RiftCodex.customShip9Spec.accentColorHex.toLong() and 0xFFFFFFFFL,
+  ): HubDynamicAccentPalette {
+    val safeShipId = shipId.coerceIn(1, 10)
+    val safeTrimId = trimStyleId.coerceIn(0, 5)
+    if (!dynamicEnabled) {
+      return NEUTRAL_PALETTE.copy(shipId = safeShipId, trimStyleId = safeTrimId)
+    }
+
+    val shipColor = Color(resolveShipBaseHex(safeShipId, customFrameAccentHex))
+    val skinHex = resolveArmorSkinHex(safeTrimId)
+    val blended =
+      if (skinHex != null) {
+        val skinColor = Color(skinHex)
+        Color(
+          red = (shipColor.red * 0.58f + skinColor.red * 0.42f).coerceIn(0f, 1f),
+          green = (shipColor.green * 0.58f + skinColor.green * 0.42f).coerceIn(0f, 1f),
+          blue = (shipColor.blue * 0.58f + skinColor.blue * 0.42f).coerceIn(0f, 1f),
+          alpha = 1f,
+        )
+      } else {
+        shipColor
+      }
+
+    val (primaryClamped, clampedSat, clampedVal) = clampLowGlareCalmColor(blended)
+    val secondaryRaw =
+      Color(
+        red = (primaryClamped.red * 0.72f + NEUTRAL_SECONDARY.red * 0.28f).coerceIn(0f, 1f),
+        green = (primaryClamped.green * 0.72f + NEUTRAL_SECONDARY.green * 0.28f).coerceIn(0f, 1f),
+        blue = (primaryClamped.blue * 0.72f + NEUTRAL_SECONDARY.blue * 0.28f).coerceIn(0f, 1f),
+        alpha = 1f,
+      )
+    val (secondaryClamped, _, _) = clampLowGlareCalmColor(secondaryRaw)
+
+    return HubDynamicAccentPalette(
+      isDynamicActive = true,
+      shipId = safeShipId,
+      trimStyleId = safeTrimId,
+      primaryTrim = primaryClamped,
+      secondaryTrim = secondaryClamped,
+      cockpitFrameTintColor = primaryClamped.copy(alpha = CALM_FRAME_RIM_ALPHA),
+      rimTintAlpha = CALM_FRAME_RIM_ALPHA,
+      clampedSaturation = clampedSat,
+      clampedValue = clampedVal,
+    )
+  }
+
+  private fun clampLowGlareCalmColor(color: Color): Triple<Color, Float, Float> {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val maxC = maxOf(r, g, b)
+    val minC = minOf(r, g, b)
+    val delta = maxC - minC
+
+    val hue =
+      when {
+        delta <= 1e-5f -> 0f
+        maxC == r -> 60f * (((g - b) / delta) % 6f)
+        maxC == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+      }.let { if (it < 0f) it + 360f else it }
+
+    val sat = if (maxC <= 1e-5f) 0f else delta / maxC
+    val clampedSat = sat.coerceIn(0.18f, MAX_CALM_SATURATION)
+    val clampedVal = maxC.coerceIn(MIN_CALM_VALUE, MAX_CALM_VALUE)
+
+    val c = clampedVal * clampedSat
+    val x = c * (1f - kotlin.math.abs(((hue / 60f) % 2f) - 1f))
+    val m = clampedVal - c
+    val (r1, g1, b1) =
+      when {
+        hue < 60f -> Triple(c, x, 0f)
+        hue < 120f -> Triple(x, c, 0f)
+        hue < 180f -> Triple(0f, c, x)
+        hue < 240f -> Triple(0f, x, c)
+        hue < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+      }
+    return Triple(
+      Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f,
+      ),
+      clampedSat,
+      clampedVal,
+    )
+  }
 }
 
 internal object HubPerimeterBayAnchors {
@@ -10667,6 +11084,7 @@ private fun HubFiveButtonBottomDock(
   isTabletDeck: Boolean,
   stageHeightDp: Dp = if (isTabletDeck) 600.dp else 540.dp,
   useMinimalFallback: Boolean,
+  accentPalette: HubDynamicAccentPalette = HubDynamicHudAccentPolicy.NEUTRAL_PALETTE,
   resonanceSubtitle: String,
   accountCombatRatioText: String,
   resonanceHighlighted: Boolean,
@@ -10778,7 +11196,7 @@ private fun HubFiveButtonBottomDock(
       isTabletDeck = isTabletDeck,
       title = "SQUADRON",
       subtitle = squadronSubtitle,
-      accent = Color(0xFF38BDF8),
+      accent = accentPalette.secondaryTrim,
       testTag = "nexus_top_wing",
       onClick = onOpenSquadron,
     )
@@ -10802,7 +11220,7 @@ private fun HubFiveButtonBottomDock(
       isTabletDeck = isTabletDeck,
       title = "SUBSPACE COMMS",
       subtitle = commsSubtitle,
-      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
+      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else accentPalette.primaryTrim,
       unreadBadgeCount = unreadCommsCount,
       testTag = "nexus_node_subspace_comms",
       onClick = onOpenComms,
@@ -19527,6 +19945,40 @@ private fun GlassTerminalTopHeader(
         }
       }
       if (isInMatch) {
+        val headerCtx = LocalContext.current
+        val headerTargetAssistOn = RiftCalibrationState.targetAssistEnabled
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .clickable {
+                RiftCalibrationState.setTargetAssistEnabled(!headerTargetAssistOn, headerCtx)
+              }
+              .padding(vertical = 6.dp)
+              .testTag("in_rift_header_target_assist_toggle"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier.clip(RoundedCornerShape(7.dp))
+                .background(if (headerTargetAssistOn) Color(0xFF0C2B3D) else Color(0xFF131D2D))
+                .border(
+                  1.1.dp,
+                  if (headerTargetAssistOn) Color(0xFF00F5D4) else Color(0xFF64748B),
+                  RoundedCornerShape(7.dp),
+                )
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (headerTargetAssistOn) "ASSIST: ON" else "ASSIST: OFF",
+              color = if (headerTargetAssistOn) Color(0xFFECFEFF) else Color(0xFFCBD5E1),
+              fontSize = 8.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+            )
+          }
+        }
         Box(
           modifier =
             Modifier.minimumInteractiveComponentSize()
