@@ -30,11 +30,15 @@ import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_BUTTON_FLASH_AND_DRAG_HIGHLIGHT_DISABLED
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
 import com.example.ui.HubDynamicHudAccentPolicy
+import com.example.ui.HubHarnessedRiftType
 import com.example.ui.HubNoFlashIndication
 import com.example.ui.HubOverwatchFramePolicy
 import com.example.ui.HubPerimeterBayAnchors
 import com.example.ui.HubPerimeterFrameValidationCache
+import androidx.compose.ui.graphics.FilterQuality
 import com.example.ui.HubResponsiveStageLayout
+import com.example.ui.HubStageShipArtworkCache
+import com.example.ui.HubStageShipArtworkPolicy
 import com.example.ui.HubStageShipTiltRig
 import com.example.ui.HubStageShipTiltState
 import com.example.ui.HubValidatedPerimeterFrameState
@@ -82,6 +86,7 @@ class RiftViewportSmokeTest {
     RiftSoundSynthesizer.notifyAppForegroundState(false)
     RiftCalibrationState.resetAll(context = ctx, engine = null)
     HubDynamicHudAccentPolicy.resetForTests(ctx)
+    HubStageShipArtworkCache.clearForTests()
   }
 
   @After
@@ -92,6 +97,7 @@ class RiftViewportSmokeTest {
     RiftSoundSynthesizer.activeInstance = null
     RiftCalibrationState.resetAll(context = ctx, engine = null)
     HubDynamicHudAccentPolicy.resetForTests(ctx)
+    HubStageShipArtworkCache.clearForTests()
   }
 
   private fun settleUi() {
@@ -2343,8 +2349,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 408 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 408,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 410 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 410,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
@@ -2566,10 +2572,49 @@ class RiftViewportSmokeTest {
   fun targetAssistAndDynamicHudAccents_persistedAcrossHelmInRiftAnd8Ships() {
     val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    // 1. Verify calm low-glare 8-ship + 6-skin dynamic HUD accent mapping & neutral fallback when OFF
-    val canonical8ShipIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    // 1. Verify frame/Overwatch-only dynamic 8-ship + 6-skin accent mapping (never text colors),
+    //    smooth Rift-driven Overwatch flux tube colors across all 8 Rifts, preserved dark seams, and neutral fallback when OFF
+    val expectedRiftsByShipId =
+      linkedMapOf(
+        1 to HubHarnessedRiftType.PHASE_RIFT,
+        4 to HubHarnessedRiftType.GRAVITY_RIFT,
+        5 to HubHarnessedRiftType.REPULSOR_RIFT,
+        6 to HubHarnessedRiftType.VOID_RIFT,
+        7 to HubHarnessedRiftType.CHRONO_RIFT,
+        8 to HubHarnessedRiftType.KINETIC_RIFT,
+        9 to HubHarnessedRiftType.STASIS_RIFT,
+        10 to HubHarnessedRiftType.UNSTABLE_RIFT,
+      )
+    val expectedRiftDisplayNames =
+      setOf(
+        "Phase Rift",
+        "Gravity Rift",
+        "Repulsor Rift",
+        "Void Rift",
+        "Chrono Rift",
+        "Kinetic Rift",
+        "Stasis Rift",
+        "Unstable Rift",
+      )
+    assertEquals(
+      "All 8 canonical harnessed Rift display names must be present",
+      expectedRiftDisplayNames,
+      expectedRiftsByShipId.values.map { it.displayName }.toSet(),
+    )
+    assertEquals(
+      "Segmented Overwatch flux tube arc arrays must match length and preserve dark metallic seam gaps (< 300deg total sweep)",
+      HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_STARTS_DEG.size,
+      HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_SWEEPS_DEG.size,
+    )
+    val totalFluxArcSweepDeg = HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_SWEEPS_DEG.sum()
+    assertTrue(
+      "Overwatch flux tube segments must leave dark metallic bulkhead seam gaps between arcs (totalSweep=$totalFluxArcSweepDeg)",
+      HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_STARTS_DEG.size >= 4 && totalFluxArcSweepDeg in 180f..295f,
+    )
+
     val baseShipColors = mutableSetOf<androidx.compose.ui.graphics.Color>()
-    canonical8ShipIds.forEach { shipId ->
+    val fluxTubePrimaryColors = mutableSetOf<androidx.compose.ui.graphics.Color>()
+    expectedRiftsByShipId.forEach { (shipId, expectedRift) ->
       val stockPalette =
         HubDynamicHudAccentPolicy.resolveHubAccentPalette(
           shipId = shipId,
@@ -2577,9 +2622,15 @@ class RiftViewportSmokeTest {
           dynamicEnabled = true,
         )
       assertTrue("Dynamic palette for ship $shipId must be active", stockPalette.isDynamicActive)
+      assertFalse("Dynamic HUD accents must NEVER tint text colors (frame/Overwatch trim only)", stockPalette.tintsTextColors)
+      assertEquals("Ship $shipId must harness ${expectedRift.displayName}", expectedRift, stockPalette.harnessedRift)
       assertTrue(
         "Dynamic rim tint alpha for ship $shipId must stay calm & low-glare (<= 0.16f, was ${stockPalette.rimTintAlpha})",
         stockPalette.rimTintAlpha in 0.08f..0.16f,
+      )
+      assertTrue(
+        "Rift-driven flux tube glow alpha for ship $shipId must stay calm & non-strobing (was ${stockPalette.fluxTubeGlowAlpha})",
+        stockPalette.fluxTubeGlowAlpha in 0.16f..0.28f,
       )
       assertTrue(
         "Dynamic saturation clamp for ship $shipId must prevent neon glare (was ${stockPalette.clampedSaturation})",
@@ -2589,7 +2640,12 @@ class RiftViewportSmokeTest {
         "Dynamic luminance clamp for ship $shipId must stay calm & legible (was ${stockPalette.clampedValue})",
         stockPalette.clampedValue in 0.46f..0.80f,
       )
+      assertFalse(
+        "Flux tube primary color for ship $shipId must be non-transparent when dynamic accents are ON",
+        stockPalette.fluxTubePrimaryColor == androidx.compose.ui.graphics.Color.Transparent,
+      )
       baseShipColors.add(stockPalette.primaryTrim)
+      fluxTubePrimaryColors.add(stockPalette.fluxTubePrimaryColor)
 
       for (skinId in 1..5) {
         val skinnedPalette =
@@ -2598,6 +2654,8 @@ class RiftViewportSmokeTest {
             trimStyleId = skinId,
             dynamicEnabled = true,
           )
+        assertFalse("Skinned palette ($shipId, skin $skinId) must never tint text colors", skinnedPalette.tintsTextColors)
+        assertEquals("Armor skin must not override ship $shipId harnessed Rift", expectedRift, skinnedPalette.harnessedRift)
         assertTrue("Skinned palette ($shipId, skin $skinId) must stay calm", skinnedPalette.clampedSaturation <= 0.68f)
         assertTrue("Skinned palette ($shipId, skin $skinId) value must stay clamped", skinnedPalette.clampedValue in 0.46f..0.80f)
       }
@@ -2609,16 +2667,26 @@ class RiftViewportSmokeTest {
           dynamicEnabled = false,
         )
       assertFalse("Dynamic accents OFF must deactivate dynamic trim", neutralPalette.isDynamicActive)
+      assertFalse("Neutral fallback must never tint text colors", neutralPalette.tintsTextColors)
       assertEquals("Dynamic accents OFF must zero out frame rim tint alpha", 0f, neutralPalette.rimTintAlpha, 0.0001f)
+      assertEquals("Dynamic accents OFF must zero out Overwatch flux tube glow alpha", 0f, neutralPalette.fluxTubeGlowAlpha, 0.0001f)
+      assertEquals("Dynamic accents OFF must clear frame tint wash", androidx.compose.ui.graphics.Color.Transparent, neutralPalette.cockpitFrameTintColor)
+      assertEquals("Dynamic accents OFF must clear flux tube primary tint", androidx.compose.ui.graphics.Color.Transparent, neutralPalette.fluxTubePrimaryColor)
       assertEquals("Dynamic accents OFF must restore neutral primary trim", HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY, neutralPalette.primaryTrim)
       assertEquals("Dynamic accents OFF must restore neutral secondary trim", HubDynamicHudAccentPolicy.NEUTRAL_SECONDARY, neutralPalette.secondaryTrim)
     }
     assertTrue("Canonical 8-ship palette must produce distinct ship accent colors (found ${baseShipColors.size})", baseShipColors.size >= 6)
+    assertEquals("All 8 harnessed Rifts must map to 8 distinct flux tube primary tints", 8, fluxTubePrimaryColors.size)
     val pulsarStock = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 0, dynamicEnabled = true)
     val pulsarCrimson = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 1, trimStyleId = 4, dynamicEnabled = true)
     assertFalse(
-      "Equipping Crimson Forge armor skin must softly shift dynamic trim relative to Standard Foundry",
+      "Equipping Crimson Forge armor skin must softly shift dynamic frame trim relative to Standard Foundry",
       pulsarStock.primaryTrim == pulsarCrimson.primaryTrim,
+    )
+    assertEquals(
+      "Equipping an armor skin must preserve the ship's harnessed Rift flux tube tint",
+      pulsarStock.fluxTubePrimaryColor,
+      pulsarCrimson.fluxTubePrimaryColor,
     )
 
     // 2. Mount Rift Hub -> Helm Systems (out-of-match & in-Rift) and verify persisted Target Assist & Dynamic HUD Accents toggles (>= 48dp)
@@ -2682,6 +2750,12 @@ class RiftViewportSmokeTest {
     // Helm Systems (out of match): verify >= 48dp Target Assist & Dynamic HUD Accents toggles + persistence
     assertAllVisibleTagsInsideRoot(
       listOf("helm_quick_settings_bar", "helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle"),
+    )
+    assertTrue(
+      "Helm Systems must display explicit DYNAMIC HUD ACCENTS toggle label",
+      composeTestRule.onAllNodesWithText("DYNAMIC HUD ACCENTS", substring = false, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isNotEmpty(),
     )
     assertNoBannedCopyOrEmojis()
     assertTrue("Target Assist must default ON", RiftCalibrationState.targetAssistEnabled)
@@ -2771,6 +2845,119 @@ class RiftViewportSmokeTest {
       sfx.release()
       RiftSoundSynthesizer.activeInstance = null
     }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun hubStageShipArtwork_highQualityScalingDeGrainAnd8ShipParity() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    // 1. Verify high-quality Hub ship scaling/filtering policy guards
+    assertTrue("Hub ship stage must decode full un-downsampled drawable-nodpi assets", HubStageShipArtworkPolicy.USE_FULL_UNDOWNSAMPLED_DECODE)
+    assertFalse("Grainy 4.55x Sobel PBR normal-map shader must stay bypassed on Hub stage", HubStageShipArtworkPolicy.USE_PBR_SOBEL_NORMAL_OVERLAY)
+    assertFalse("Pixelated 1.016x silhouette outline fringe must stay removed on Hub stage", HubStageShipArtworkPolicy.USE_PIXELATED_OUTLINE_FRINGE)
+    assertTrue("Edge-preserving interior de-grain must be active", HubStageShipArtworkPolicy.ENABLE_EDGE_PRESERVING_DEGRAIN)
+    assertTrue("Mitchell-Netravali bicubic supersampling must be active", HubStageShipArtworkPolicy.ENABLE_MITCHELL_BICUBIC_UPSCALE)
+    assertEquals("Hub ship stage must use FilterQuality.High", FilterQuality.High, HubStageShipArtworkPolicy.STAGE_FILTER_QUALITY)
+
+    // 2. Verify target-dimension scaling never downscales high-res sources and cleanly upscales 256px -> 512px
+    assertEquals(512 to 512, HubStageShipArtworkPolicy.computeStageTargetDimensions(256, 256))
+    assertEquals(512 to 512, HubStageShipArtworkPolicy.computeStageTargetDimensions(512, 512))
+    assertEquals(1024 to 1024, HubStageShipArtworkPolicy.computeStageTargetDimensions(1024, 1024))
+
+    // 3. Verify Mitchell-Netravali kernel partition of unity and zero support outside radius 2
+    listOf(0.0f, 0.25f, 0.5f, 0.75f).forEach { frac ->
+      val sum =
+        HubStageShipArtworkPolicy.mitchellNetravaliWeight(-1f - frac) +
+          HubStageShipArtworkPolicy.mitchellNetravaliWeight(-frac) +
+          HubStageShipArtworkPolicy.mitchellNetravaliWeight(1f - frac) +
+          HubStageShipArtworkPolicy.mitchellNetravaliWeight(2f - frac)
+      assertEquals("Mitchell-Netravali 4-tap weights must sum to 1.0 at frac=$frac", 1.0f, sum, 0.0005f)
+    }
+    assertEquals(0f, HubStageShipArtworkPolicy.mitchellNetravaliWeight(2.0f), 0.0001f)
+    assertEquals(0f, HubStageShipArtworkPolicy.mitchellNetravaliWeight(2.5f), 0.0001f)
+
+    // 4. Verify edge-preserving de-grain reduces micro-speckling on flat metallic plates while keeping dark seams & alpha crisp
+    val testDim = 16
+    val noisyPixels = IntArray(testDim * testDim)
+    for (y in 0 until testDim) {
+      for (x in 0 until testDim) {
+        val idx = y * testDim + x
+        if (x < 2 || x >= testDim - 2 || y < 2 || y >= testDim - 2) {
+          noisyPixels[idx] = 0x00000000 // transparent exterior
+        } else if (x == 8) {
+          noisyPixels[idx] = (0xFF shl 24) or (22 shl 16) or (26 shl 8) or 34 // crisp dark armor panel seam
+        } else {
+          // Metallic plate with alternating +/- 8 micro-grain speckle
+          val grain = if (((x + y) and 1) == 0) 8 else -8
+          val v = (140 + grain).coerceIn(0, 255)
+          noisyPixels[idx] = (0xFF shl 24) or (v shl 16) or (v shl 8) or (v + 10)
+        }
+      }
+    }
+    val deGrained = HubStageShipArtworkCache.applyEdgePreservingDeGrain(noisyPixels, testDim, testDim)
+    val rawCenterDelta =
+      abs(((noisyPixels[6 * testDim + 5] ushr 16) and 0xFF) - ((noisyPixels[6 * testDim + 6] ushr 16) and 0xFF))
+    val smoothCenterDelta =
+      abs(((deGrained[6 * testDim + 5] ushr 16) and 0xFF) - ((deGrained[6 * testDim + 6] ushr 16) and 0xFF))
+    assertTrue(
+      "Edge-preserving de-grain must smooth low-amplitude plate micro-speckling (rawDelta=$rawCenterDelta, smoothDelta=$smoothCenterDelta)",
+      smoothCenterDelta < rawCenterDelta,
+    )
+    val seamRedAfter = (deGrained[6 * testDim + 8] ushr 16) and 0xFF
+    assertTrue("Edge-preserving de-grain must keep high-contrast dark armor seams crisp (seamR=$seamRedAfter)", seamRedAfter <= 30)
+    assertEquals("Transparent exterior must remain untouched", 0x00000000, deGrained[0])
+
+    // 5. Verify premultiplied Mitchell-Netravali 2x upscale produces smooth anti-aliased edge with zero dark fringe
+    val upscaled = HubStageShipArtworkCache.upscaleMitchellBicubicPremultiplied(deGrained, testDim, testDim, testDim * 2, testDim * 2)
+    assertEquals(testDim * 2 * testDim * 2, upscaled.size)
+    val upscaledInterior = upscaled[12 * (testDim * 2) + 10]
+    assertTrue("Upscaled interior armor pixel must stay opaque (alpha=${(upscaledInterior ushr 24) and 0xFF})", ((upscaledInterior ushr 24) and 0xFF) >= 250)
+    assertEquals("Upscaled exterior corner must remain cleanly transparent", 0x00000000, upscaled[0])
+
+    // 6. Verify all 8 canonical ships resolve cleanly via HubStageShipArtworkCache (cached O(1), skins supported, Low Graphics bypasses cleanly)
+    val canonicalShipIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    canonicalShipIds.forEach { shipId ->
+      val entry =
+        HubStageShipArtworkCache.resolveStageArtwork(
+          context = context,
+          shipId = shipId,
+          trimStyleOverride = 0,
+          lowGraphics = false,
+        )
+      assertTrue("Canonical ship id=$shipId must resolve a valid Hub stage artwork entry", entry != null)
+      val resolved = entry!!
+      assertFalse("Resolved stage bitmap for ship id=$shipId must not be recycled", resolved.stageBitmap.isRecycled)
+      assertTrue(
+        "Resolved stage ImageBitmap for ship id=$shipId must be >= 512px (was ${resolved.stageImageBitmap.width}x${resolved.stageImageBitmap.height})",
+        resolved.stageImageBitmap.width >= HubStageShipArtworkPolicy.MIN_STAGE_SUPERSAMPLE_PX &&
+          resolved.stageImageBitmap.height >= HubStageShipArtworkPolicy.MIN_STAGE_SUPERSAMPLE_PX,
+      )
+      val cachedHit =
+        HubStageShipArtworkCache.resolveStageArtwork(
+          context = context,
+          shipId = shipId,
+          trimStyleOverride = 0,
+          lowGraphics = false,
+        )
+      assertTrue("Second resolveStageArtwork call for ship id=$shipId must return exact cached instance (zero reallocation)", cachedHit === resolved)
+    }
+    val skinnedEntry =
+      HubStageShipArtworkCache.resolveStageArtwork(
+        context = context,
+        shipId = 1,
+        trimStyleOverride = 4,
+        lowGraphics = false,
+      )
+    assertTrue("Skinned Hub ship artwork must resolve cleanly with trimStyle=4", skinnedEntry != null && skinnedEntry.trimStyle == 4)
+    val lowGfxEntry =
+      HubStageShipArtworkCache.resolveStageArtwork(
+        context = context,
+        shipId = 1,
+        trimStyleOverride = 0,
+        lowGraphics = true,
+      )
+    assertTrue("Low Graphics mode must bypass high-res authored stage cache cleanly for procedural fallback", lowGfxEntry == null)
   }
 
   companion object {

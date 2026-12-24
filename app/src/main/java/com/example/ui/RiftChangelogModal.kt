@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 408
+const val CURRENT_RIFT_BUILD_VERSION = 410
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,12 +62,40 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 410,
+      versionTag = "v1.0.410 // BUILD #410",
+      releaseDate = "Dec 24, 2026",
+      headline = "Crisp Hub Ship Art Scaling, Edge-Preserving De-Grain & High-Quality Filtering",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full Un-Downsampled Hub Ship Decode & De-Grain Polish: Upgraded the Rift Hub left-stage ship renderer to decode full un-downsampled drawable-nodpi hull art for all 8 ships (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, and Rift Frame) with cached interior edge-preserving de-grain and premultiplied-alpha Mitchell-Netravali bicubic supersampling so armor plates render smoothly without grain or jaggy edges across phones, Studio previews, and 8.8-inch tablets.",
+          "Removed Grainy Normal-Map Micro-Speckling & Pixelated Edge Fringe: Bypassed the high-frequency Sobel normal-map relight shader and 1.016x silhouette edge overlay on the Hub stage while compositing the foremost armor hull and soft cast shadow with FilterQuality.High, mipmaps, and zero per-frame Canvas allocations above the calm recessed swirling Rift Core.",
+          "Preserved Full Hub & Cockpit Parity: Kept real pilot callsign top-left, Convergence centered above the 1:1 circular Overwatch ring, Helm Systems directly under Hangar, frame-only dynamic accents with Rift-driven flux tubes, persisted Target Assist and Dynamic HUD Accents toggles, Subspace Comms ring hiding, Low Graphics fallback, and instant pause/stop audio silence without modifying any image assets.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 409,
+      versionTag = "v1.0.409 // BUILD #409",
+      releaseDate = "Dec 24, 2026",
+      headline = "Frame-Only Dynamic Hull/Skin Trim, Rift-Driven Overwatch Flux Tubes & Target Assist Toggles",
+      badgeLabel = "RIFT FLUX TUBES & TRIM",
+      accentColorHex = "#38BDF8",
+      highlights =
+        listOf(
+          "Frame & Overwatch-Only Dynamic Trim (Neutral Text Locked): Restricted dynamic ship-and-skin accent tinting strictly to cockpit frame and Overwatch trim accents while locking all Rift Hub, header, Helm, and 5-bay bottom dock text colors to crisp neutral high-contrast tones.",
+          "Smooth Rift-Driven Overwatch Flux Tubes: Added calm, non-strobing segmented flux tube energy arcs around the Overwatch ring that transition smoothly to match the Rift harnessed by your locked-in hull (Phase Rift, Gravity Rift, Repulsor Rift, Void Rift, Chrono Rift, Kinetic Rift, Stasis Rift, or Unstable Rift) with dark metallic seams preserved and zero per-frame Canvas allocations.",
+          "Persisted Dynamic HUD Accents & Target Assist Toggles: Kept >= 48dp persisted Target Assist ON/OFF toggles in both Helm Systems and the live in-Rift playfield settings menu alongside a persisted Dynamic HUD Accents toggle in Helm Systems that disables both dynamic frame tinting and Rift-driven flux tubes immediately back to neutral cockpit lighting.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 408,
       versionTag = "v1.0.408 // BUILD #408",
       releaseDate = "Dec 23, 2026",
       headline = "Target Assist Toggles (Helm + In-Rift) & Calm Dynamic Hull/Skin HUD Accents",
-      badgeLabel = "LATEST RELEASE",
-      accentColorHex = "#00F5D4",
+      badgeLabel = "HUD ACCENTS & TARGET ASSIST",
+      accentColorHex = "#38BDF8",
       highlights =
         listOf(
           "Persisted Target Assist Toggles in Helm Systems & In-Rift Settings: Surfaced clean >= 48dp Target Assist ON/OFF toggles directly in Helm Systems and the in-Rift playfield settings menu backed by shared persistence so pilots can disable or re-enable Target Assist instantly from the Hub or mid-match.",

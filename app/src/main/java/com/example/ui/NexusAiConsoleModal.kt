@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -102,10 +103,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
@@ -174,6 +178,7 @@ import com.example.data.SyndicateWarRecord
 import com.example.data.UgcModeration
 import com.example.data.formatSurvivalDurationSec
 import com.example.data.snapCustomFivePercentScale
+import com.example.engine.AuthoredCoreSocket
 import com.example.engine.CosmeticCatalogItem
 import com.example.engine.CustomGameConfig
 import com.example.engine.CustomShipLoadoutSlot
@@ -5272,7 +5277,7 @@ private fun OrbitalHubSpatialStage(
                   )
                   Text(
                     text = "AUDIO & CODEX",
-                    color = hubAccentPalette.primaryTrim,
+                    color = Color(0xFF00F5D4),
                     fontSize = helmStageSubSp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
@@ -5531,7 +5536,6 @@ private fun OrbitalHubSpatialStage(
                     TwinStageChargedShipShowcaseCard(
                       modifier = Modifier.fillMaxSize(),
                       shipId = hangarIndicatedShipId,
-                      shipAccentColor = Color(indicatedShipSpec.accentColorHex),
                       trimStyleOverride = equippedChargedTrim,
                       maxShipSizeDp = phoneStageMetrics.shipSizeDp.dp,
                       onClickOpenHangar = openHangarForChargedHull,
@@ -5633,7 +5637,6 @@ private fun OrbitalHubSpatialStage(
                           Modifier.offset(x = (-tabletShipMetrics.outwardShiftDp).dp)
                             .size(tabletShipMetrics.shipSizeDp.dp),
                         shipId = hangarIndicatedShipId,
-                        shipAccentColor = Color(indicatedShipSpec.accentColorHex),
                         trimStyleOverride = equippedChargedTrim,
                         maxShipSizeDp = tabletShipMetrics.shipSizeDp.dp,
                         onClickOpenHangar = openHangarForChargedHull,
@@ -5668,7 +5671,6 @@ private fun OrbitalHubSpatialStage(
             isTabletDeck = isTabletDeck,
             stageHeightDp = safeH,
             useMinimalFallback = !hasActiveIntegratedOverwatchFrame,
-            accentPalette = hubAccentPalette,
             resonanceSubtitle =
               if (claimableDirectives > 0) "$formattedLiveResonance (+$claimableDirectives)"
               else formattedLiveResonance,
@@ -6452,7 +6454,7 @@ private fun OrbitalHubSpatialStage(
                   horizontalArrangement = Arrangement.spacedBy(5.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  val targetAssistAccent =
+                  val targetAssistBorder =
                     if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
                   Column(
                     modifier =
@@ -6461,7 +6463,7 @@ private fun OrbitalHubSpatialStage(
                         .height(48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (targetAssistActive) Color(0xD90A1C2E) else Color(0xD90B121F))
-                        .border(1.1.dp, targetAssistAccent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .border(1.1.dp, targetAssistBorder.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
                         .clickable {
                           RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
                         }
@@ -6482,7 +6484,7 @@ private fun OrbitalHubSpatialStage(
                     )
                     Text(
                       text = if (targetAssistActive) "ON" else "OFF",
-                      color = if (targetAssistActive) targetAssistAccent else Color(0xFF94A3B8),
+                      color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
                       fontSize = 9.4.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
@@ -6504,15 +6506,15 @@ private fun OrbitalHubSpatialStage(
                         .clickable {
                           HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
                         }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
                         .testTag("helm_dynamic_hud_accents_toggle"),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                   ) {
                     Text(
-                      text = "HUD ACCENTS",
+                      text = "DYNAMIC HUD ACCENTS",
                       color = Color(0xFFE2E8F0),
-                      fontSize = 8.4.sp,
+                      fontSize = 7.6.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -6520,9 +6522,9 @@ private fun OrbitalHubSpatialStage(
                       overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                      text = if (dynamicAccentsActive) "DYNAMIC ON" else "NEUTRAL OFF",
-                      color = if (dynamicAccentsActive) dynamicAccentBorder else Color(0xFF94A3B8),
-                      fontSize = 9.0.sp,
+                      text = if (dynamicAccentsActive) "ON" else "OFF",
+                      color = if (dynamicAccentsActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                      fontSize = 9.2.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
@@ -8199,7 +8201,7 @@ private fun TwinStageTopHeaderBar(
               )
               Text(
                 text = "PILOT DOSSIER",
-                color = if (accentPalette.isDynamicActive) accentPalette.secondaryTrim else Color(0xFF7DD3FC),
+                color = Color(0xFF7DD3FC),
                 fontSize = measuredDossierSubSp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace,
@@ -8366,7 +8368,7 @@ private fun TwinStageTopHeaderBar(
             )
             Text(
               text = "PILOT DOSSIER",
-              color = if (accentPalette.isDynamicActive) accentPalette.secondaryTrim else Color(0xFF7DD3FC),
+              color = Color(0xFF7DD3FC),
               fontSize = measuredDossierSubSp,
               fontWeight = FontWeight.ExtraBold,
               fontFamily = FontFamily.Monospace,
@@ -8436,7 +8438,7 @@ private fun TwinStageTopHeaderBar(
           )
           Text(
             text = headerStatusText,
-            color = if (isNetworkOnline) accentPalette.primaryTrim else Color(0xFFFACC15),
+            color = if (isNetworkOnline) Color(0xFF00F5D4) else Color(0xFFFACC15),
             fontSize = riftHubVersionSp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
@@ -9276,11 +9278,543 @@ internal class HubStageShipTiltState {
   }
 }
 
+internal object HubStageShipArtworkPolicy {
+  const val USE_FULL_UNDOWNSAMPLED_DECODE: Boolean = true
+  const val USE_PBR_SOBEL_NORMAL_OVERLAY: Boolean = false
+  const val USE_PIXELATED_OUTLINE_FRINGE: Boolean = false
+  const val ENABLE_EDGE_PRESERVING_DEGRAIN: Boolean = true
+  const val ENABLE_MITCHELL_BICUBIC_UPSCALE: Boolean = true
+  const val MIN_STAGE_SUPERSAMPLE_PX: Int = 512
+  const val MAX_STAGE_DECODE_PX: Int = 2048
+  const val DEGRAIN_COLOR_SIGMA: Float = 16.0f
+  val STAGE_FILTER_QUALITY: FilterQuality = FilterQuality.High
+
+  internal val QUASAR_FALLBACK_CORE_SOCKET: AuthoredCoreSocket = AuthoredCoreSocket(0.369f, 0.502f, 0.092f)
+  internal val QUASAR_RAW_CORE_SOCKET: AuthoredCoreSocket = AuthoredCoreSocket(0.399f, 0.402f, 0.088f)
+
+  /**
+   * Mitchell-Netravali (`B = 1/3, C = 1/3`) cubic reconstruction kernel: minimizes diagonal
+   * stair-stepping while avoiding dark/bright edge ringing halos around metallic seams.
+   */
+  internal fun mitchellNetravaliWeight(distance: Float): Float {
+    val t = abs(distance)
+    return when {
+      t < 1f -> ((21f * t - 36f) * t * t + 16f) / 18f
+      t < 2f -> (((-7f * t + 36f) * t - 60f) * t + 32f) / 18f
+      else -> 0f
+    }
+  }
+
+  /**
+   * Computes crisp Hub stage target dimensions from decoded native source dimensions.
+   * Never downscales native high-resolution drawables (`>= MIN_STAGE_SUPERSAMPLE_PX`), and
+   * smoothly upscales compact sources (`< 512px`) to `512px` preserving exact aspect ratio.
+   */
+  internal fun computeStageTargetDimensions(srcWidth: Int, srcHeight: Int): Pair<Int, Int> {
+    val w = srcWidth.coerceAtLeast(1)
+    val h = srcHeight.coerceAtLeast(1)
+    val maxDim = maxOf(w, h)
+    if (!ENABLE_MITCHELL_BICUBIC_UPSCALE || maxDim < 32 || maxDim >= MIN_STAGE_SUPERSAMPLE_PX) {
+      return w to h
+    }
+    val scale = MIN_STAGE_SUPERSAMPLE_PX.toFloat() / maxDim.toFloat()
+    val dstW = (w * scale).roundToInt().coerceIn(w, MAX_STAGE_DECODE_PX)
+    val dstH = (h * scale).roundToInt().coerceIn(h, MAX_STAGE_DECODE_PX)
+    return dstW to dstH
+  }
+}
+
+internal data class HubStageShipArtworkEntry(
+  val shipId: Int,
+  val trimStyle: Int,
+  val sourceWidth: Int,
+  val sourceHeight: Int,
+  val stageBitmap: android.graphics.Bitmap,
+  val stageImageBitmap: ImageBitmap,
+  val coreSocket: AuthoredCoreSocket,
+  val deGrained: Boolean,
+  val bicubicUpscaled: Boolean,
+)
+
+internal object HubStageShipArtworkCache {
+  private val cacheLock = Any()
+  private val entries = LinkedHashMap<Long, HubStageShipArtworkEntry>(16, 0.75f, true)
+  private var cachedSpriteRev: Int = -1
+  private var cachedArtSet: Int = -1
+  private const val MAX_CACHE_ENTRIES: Int = 24
+
+  internal fun clearForTests() {
+    synchronized(cacheLock) {
+      entries.clear()
+      cachedSpriteRev = -1
+      cachedArtSet = -1
+    }
+  }
+
+  private fun decodeFullResDrawable(
+    context: Context,
+    candidateNames: List<String>,
+  ): android.graphics.Bitmap? {
+    var resolvedResId = 0
+    for (name in candidateNames) {
+      if (name.isEmpty()) continue
+      val resId =
+        try {
+          context.resources.getIdentifier(name, "drawable", context.packageName)
+        } catch (_: Throwable) {
+          0
+        }
+      if (resId != 0) {
+        resolvedResId = resId
+        break
+      }
+    }
+    if (resolvedResId == 0) return null
+    val decodeOpts =
+      BitmapFactory.Options().apply {
+        inScaled = false
+        inSampleSize = 1
+        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        inMutable = false
+      }
+    val raw =
+      runCatching {
+        BitmapFactory.decodeResource(context.resources, resolvedResId, decodeOpts)
+          ?: context.resources.openRawResource(resolvedResId).use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+          }
+      }.getOrNull() ?: return null
+    if (raw.width <= 0 || raw.height <= 0) {
+      raw.recycle()
+      return null
+    }
+    val argb =
+      if (raw.config == android.graphics.Bitmap.Config.ARGB_8888) {
+        raw
+      } else {
+        val copied = raw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        if (copied != null) {
+          raw.recycle()
+          copied
+        } else {
+          raw
+        }
+      }
+    return argb
+  }
+
+  /**
+   * Gentle 3x3 edge-preserving bilateral de-grain pass applied strictly inside opaque interior
+   * armor pixels (`alpha >= 224` with opaque neighborhood) to smooth micro-speckling and WebP
+   * compression grain while preserving dark panel seams, specular highlights, and crisp edges.
+   */
+  internal fun applyEdgePreservingDeGrain(
+    pixels: IntArray,
+    w: Int,
+    h: Int,
+    colorSigma: Float = HubStageShipArtworkPolicy.DEGRAIN_COLOR_SIGMA,
+  ): IntArray {
+    if (w < 4 || h < 4 || pixels.size < w * h) return pixels.copyOf()
+    val out = pixels.copyOf()
+    val invTwoSigmaSq = 1f / (2f * colorSigma.coerceAtLeast(4f) * colorSigma.coerceAtLeast(4f))
+    val spatialWeights =
+      floatArrayOf(
+        0.50f, 0.78f, 0.50f,
+        0.78f, 1.00f, 0.78f,
+        0.50f, 0.78f, 0.50f,
+      )
+    for (y in 1 until h - 1) {
+      val rowOff = y * w
+      for (x in 1 until w - 1) {
+        val centerIdx = rowOff + x
+        val cPx = pixels[centerIdx]
+        val cA = (cPx ushr 24) and 0xFF
+        if (cA < 224) continue
+        val cR = (cPx ushr 16) and 0xFF
+        val cG = (cPx ushr 8) and 0xFF
+        val cB = cPx and 0xFF
+
+        // Skip perimeter/socket-edge pixels so silhouette & core-socket cutouts stay razor-sharp
+        var allNeighborsOpaque = true
+        var wSum = 0f
+        var rSum = 0f
+        var gSum = 0f
+        var bSum = 0f
+        var kIdx = 0
+        for (dy in -1..1) {
+          val nRow = (y + dy) * w
+          for (dx in -1..1) {
+            val nPx = pixels[nRow + x + dx]
+            val nA = (nPx ushr 24) and 0xFF
+            if (nA < 200) {
+              allNeighborsOpaque = false
+              break
+            }
+            val nR = (nPx ushr 16) and 0xFF
+            val nG = (nPx ushr 8) and 0xFF
+            val nB = nPx and 0xFF
+            val dR = (nR - cR).toFloat()
+            val dG = (nG - cG).toFloat()
+            val dB = (nB - cB).toFloat()
+            val colorDistSq = dR * dR + dG * dG + dB * dB
+            val weight = spatialWeights[kIdx] * exp(-colorDistSq * invTwoSigmaSq)
+            wSum += weight
+            rSum += nR * weight
+            gSum += nG * weight
+            bSum += nB * weight
+            kIdx++
+          }
+          if (!allNeighborsOpaque) break
+        }
+        if (allNeighborsOpaque && wSum > 0.001f) {
+          val outR = (rSum / wSum + 0.5f).toInt().coerceIn(0, 255)
+          val outG = (gSum / wSum + 0.5f).toInt().coerceIn(0, 255)
+          val outB = (bSum / wSum + 0.5f).toInt().coerceIn(0, 255)
+          out[centerIdx] = (cA shl 24) or (outR shl 16) or (outG shl 8) or outB
+        }
+      }
+    }
+    return out
+  }
+
+  /**
+   * Separable 2-pass premultiplied-alpha Mitchell-Netravali (`B = 1/3, C = 1/3`) bicubic scaler.
+   * Produces smooth anti-aliased diagonal contours with zero dark alpha fringe and zero ringing.
+   */
+  internal fun upscaleMitchellBicubicPremultiplied(
+    srcPixels: IntArray,
+    srcW: Int,
+    srcH: Int,
+    dstW: Int,
+    dstH: Int,
+  ): IntArray {
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return IntArray(0)
+    if (srcW == dstW && srcH == dstH) return srcPixels.copyOf()
+
+    val maxSrcX = srcW - 1
+    val maxSrcY = srcH - 1
+    val xIdxTable = IntArray(dstW * 4)
+    val xWeightTable = FloatArray(dstW * 4)
+    val xScale = srcW.toFloat() / dstW.toFloat()
+    for (dx in 0 until dstW) {
+      val srcPos = (dx + 0.5f) * xScale - 0.5f
+      val base = kotlin.math.floor(srcPos.toDouble()).toInt()
+      val frac = srcPos - base.toFloat()
+      val tOff = dx * 4
+      var wSum = 0f
+      for (k in 0..3) {
+        val sx = (base - 1 + k).coerceIn(0, maxSrcX)
+        val w = HubStageShipArtworkPolicy.mitchellNetravaliWeight((k - 1).toFloat() - frac)
+        xIdxTable[tOff + k] = sx
+        xWeightTable[tOff + k] = w
+        wSum += w
+      }
+      if (wSum > 0.0001f) {
+        val inv = 1f / wSum
+        for (k in 0..3) xWeightTable[tOff + k] *= inv
+      }
+    }
+
+    val yIdxTable = IntArray(dstH * 4)
+    val yWeightTable = FloatArray(dstH * 4)
+    val yScale = srcH.toFloat() / dstH.toFloat()
+    for (dy in 0 until dstH) {
+      val srcPos = (dy + 0.5f) * yScale - 0.5f
+      val base = kotlin.math.floor(srcPos.toDouble()).toInt()
+      val frac = srcPos - base.toFloat()
+      val tOff = dy * 4
+      var wSum = 0f
+      for (k in 0..3) {
+        val sy = (base - 1 + k).coerceIn(0, maxSrcY)
+        val w = HubStageShipArtworkPolicy.mitchellNetravaliWeight((k - 1).toFloat() - frac)
+        yIdxTable[tOff + k] = sy
+        yWeightTable[tOff + k] = w
+        wSum += w
+      }
+      if (wSum > 0.0001f) {
+        val inv = 1f / wSum
+        for (k in 0..3) yWeightTable[tOff + k] *= inv
+      }
+    }
+
+    // Horizontal pass into premultiplied float RGBA buffer (srcH x dstW)
+    val tmpSize = srcH * dstW
+    val tmpA = FloatArray(tmpSize)
+    val tmpR = FloatArray(tmpSize)
+    val tmpG = FloatArray(tmpSize)
+    val tmpB = FloatArray(tmpSize)
+    val inv255 = 1f / 255f
+
+    for (sy in 0 until srcH) {
+      val srcRow = sy * srcW
+      val tmpRow = sy * dstW
+      for (dx in 0 until dstW) {
+        val tOff = dx * 4
+        var accA = 0f
+        var accR = 0f
+        var accG = 0f
+        var accB = 0f
+        for (k in 0..3) {
+          val px = srcPixels[srcRow + xIdxTable[tOff + k]]
+          val a = ((px ushr 24) and 0xFF).toFloat()
+          if (a <= 0f) continue
+          val w = xWeightTable[tOff + k]
+          val aNorm = a * inv255
+          accA += a * w
+          accR += ((px ushr 16) and 0xFF) * aNorm * w
+          accG += ((px ushr 8) and 0xFF) * aNorm * w
+          accB += (px and 0xFF) * aNorm * w
+        }
+        val clampedA = accA.coerceIn(0f, 255f)
+        val idx = tmpRow + dx
+        tmpA[idx] = clampedA
+        tmpR[idx] = accR.coerceIn(0f, clampedA)
+        tmpG[idx] = accG.coerceIn(0f, clampedA)
+        tmpB[idx] = accB.coerceIn(0f, clampedA)
+      }
+    }
+
+    // Vertical pass -> un-premultiplied ARGB_8888 output (dstH x dstW)
+    val dstPixels = IntArray(dstW * dstH)
+    for (dy in 0 until dstH) {
+      val tOff = dy * 4
+      val y0 = yIdxTable[tOff] * dstW
+      val y1 = yIdxTable[tOff + 1] * dstW
+      val y2 = yIdxTable[tOff + 2] * dstW
+      val y3 = yIdxTable[tOff + 3] * dstW
+      val wy0 = yWeightTable[tOff]
+      val wy1 = yWeightTable[tOff + 1]
+      val wy2 = yWeightTable[tOff + 2]
+      val wy3 = yWeightTable[tOff + 3]
+      val dstRow = dy * dstW
+      for (dx in 0 until dstW) {
+        val i0 = y0 + dx
+        val i1 = y1 + dx
+        val i2 = y2 + dx
+        val i3 = y3 + dx
+        val outAf = (tmpA[i0] * wy0 + tmpA[i1] * wy1 + tmpA[i2] * wy2 + tmpA[i3] * wy3).coerceIn(0f, 255f)
+        val outA = (outAf + 0.5f).toInt().coerceIn(0, 255)
+        if (outA < 4) continue
+        val pr = (tmpR[i0] * wy0 + tmpR[i1] * wy1 + tmpR[i2] * wy2 + tmpR[i3] * wy3).coerceIn(0f, outAf)
+        val pg = (tmpG[i0] * wy0 + tmpG[i1] * wy1 + tmpG[i2] * wy2 + tmpG[i3] * wy3).coerceIn(0f, outAf)
+        val pb = (tmpB[i0] * wy0 + tmpB[i1] * wy1 + tmpB[i2] * wy2 + tmpB[i3] * wy3).coerceIn(0f, outAf)
+        val invA = 255f / outAf.coerceAtLeast(1f)
+        val outR = (pr * invA + 0.5f).toInt().coerceIn(0, 255)
+        val outG = (pg * invA + 0.5f).toInt().coerceIn(0, 255)
+        val outB = (pb * invA + 0.5f).toInt().coerceIn(0, 255)
+        dstPixels[dstRow + dx] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
+      }
+    }
+    return dstPixels
+  }
+
+  internal fun resolveStageArtwork(
+    context: Context,
+    shipId: Int,
+    trimStyleOverride: Int,
+    lowGraphics: Boolean,
+  ): HubStageShipArtworkEntry? {
+    if (lowGraphics) return null
+    val normalizedShip = if (shipId == 10 || shipId > 9) 10 else shipId.coerceIn(1, 9)
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    val spriteRev = RiftSpriteBaker.spriteVisualRevision
+    val artSet = RiftSpriteBaker.activeShipArtSet
+    val customSalt = if (normalizedShip == 10) (RiftSpriteBaker.customShip9Version and 0xFFF) else 0
+    val cacheKey =
+      (customSalt.toLong() shl 20) or (normalizedShip.toLong() shl 8) or effectiveTrim.toLong()
+
+    synchronized(cacheLock) {
+      if (cachedSpriteRev != spriteRev || cachedArtSet != artSet) {
+        entries.clear()
+        cachedSpriteRev = spriteRev
+        cachedArtSet = artSet
+      }
+      entries[cacheKey]?.let { existing ->
+        if (!existing.stageBitmap.isRecycled) return existing
+        entries.remove(cacheKey)
+      }
+    }
+
+    val rawDecoded =
+      decodeFullResDrawable(context, RiftSpriteBaker.canonicalShipDrawableCandidates(normalizedShip))
+        ?: return null
+    val rawUnaligned =
+      when (normalizedShip) {
+        7 -> {
+          val rawScore = RiftSpriteBaker.modularPatchworkScore(rawDecoded)
+          if (rawScore > 0.50f) {
+            val tripodCandidate =
+              decodeFullResDrawable(context, RiftSpriteBaker.canonicalShipDrawableCandidates(10))
+            if (
+              tripodCandidate != null &&
+                RiftSpriteBaker.hasOpaqueShipPixels(tripodCandidate) &&
+                RiftSpriteBaker.modularPatchworkScore(tripodCandidate) < rawScore - 0.12f
+            ) {
+              rawDecoded.recycle()
+              tripodCandidate
+            } else {
+              tripodCandidate?.recycle()
+              rawDecoded
+            }
+          } else {
+            rawDecoded
+          }
+        }
+        10 -> {
+          val rawScore = RiftSpriteBaker.modularPatchworkScore(rawDecoded)
+          if (RiftSpriteBaker.hasOpaqueShipPixels(rawDecoded) && rawScore <= 0.50f) {
+            val patchworkCandidate =
+              decodeFullResDrawable(context, RiftSpriteBaker.canonicalShipDrawableCandidates(7))
+            if (
+              patchworkCandidate != null &&
+                RiftSpriteBaker.hasOpaqueShipPixels(patchworkCandidate) &&
+                RiftSpriteBaker.modularPatchworkScore(patchworkCandidate) > rawScore + 0.12f
+            ) {
+              rawDecoded.recycle()
+              patchworkCandidate
+            } else {
+              patchworkCandidate?.recycle()
+              rawDecoded
+            }
+          } else {
+            rawDecoded
+          }
+        }
+        else -> rawDecoded
+      }
+
+    val srcW = rawUnaligned.width
+    val srcH = rawUnaligned.height
+    val rawBase: android.graphics.Bitmap
+    val activeSocket: AuthoredCoreSocket
+    if (normalizedShip == 4) {
+      val detectedRawQuasarSocket =
+        RiftSpriteBaker.detectCoreSocketFromArmorBitmap(
+          rawUnaligned,
+          HubStageShipArtworkPolicy.QUASAR_RAW_CORE_SOCKET,
+        )
+      val (centeredQuasar, centeredQuasarSocket) =
+        RiftSpriteBaker.centerShipBitmapOnHullSilhouette(
+          source = rawUnaligned,
+          rawSocket = detectedRawQuasarSocket,
+          fallbackSocket = HubStageShipArtworkPolicy.QUASAR_FALLBACK_CORE_SOCKET,
+        )
+      if (centeredQuasar !== rawUnaligned) rawUnaligned.recycle()
+      rawBase = centeredQuasar
+      activeSocket = centeredQuasarSocket
+    } else {
+      val cleanW = rawUnaligned.width
+      val cleanH = rawUnaligned.height
+      if (cleanW >= 16 && cleanH >= 16) {
+        val cleanPx = IntArray(cleanW * cleanH)
+        rawUnaligned.getPixels(cleanPx, 0, cleanW, 0, 0, cleanW, cleanH)
+        if (RiftSpriteBaker.stripStrayPerimeterSpecks(cleanPx, cleanW, cleanH)) {
+          val cleaned =
+            android.graphics.Bitmap.createBitmap(cleanW, cleanH, android.graphics.Bitmap.Config.ARGB_8888)
+          cleaned.setPixels(cleanPx, 0, cleanW, 0, 0, cleanW, cleanH)
+          rawUnaligned.recycle()
+          rawBase = cleaned
+        } else {
+          rawBase = rawUnaligned
+        }
+      } else {
+        rawBase = rawUnaligned
+      }
+      val fallbackSocket = RiftSpriteBaker.getAuthoredShipCoreSocket(normalizedShip)
+      val detected = RiftSpriteBaker.detectCoreSocketFromArmorBitmap(rawBase, fallbackSocket)
+      activeSocket =
+        if (detected === fallbackSocket) {
+          fallbackSocket
+        } else {
+          AuthoredCoreSocket(
+            centerXFrac = detected.centerXFrac.coerceIn(0.30f, 0.70f),
+            centerYFrac = detected.centerYFrac.coerceIn(0.30f, 0.70f),
+            radiusFrac = detected.radiusFrac.coerceIn(0.075f, 0.165f),
+          )
+        }
+    }
+
+    val skinned =
+      if (effectiveTrim in 1..5) {
+        RiftSpriteBaker.applyAuthoredShipSkinColorLayer(rawBase, effectiveTrim, activeSocket)
+      } else {
+        rawBase
+      }
+    if (skinned !== rawBase) rawBase.recycle()
+
+    val skinW = skinned.width
+    val skinH = skinned.height
+    val (targetW, targetH) = HubStageShipArtworkPolicy.computeStageTargetDimensions(skinW, skinH)
+    val shouldDeGrain =
+      HubStageShipArtworkPolicy.ENABLE_EDGE_PRESERVING_DEGRAIN &&
+        skinW in 64..512 &&
+        skinH in 64..512
+    val shouldUpscale = targetW > skinW || targetH > skinH
+
+    val polishedBitmap =
+      if (shouldDeGrain || shouldUpscale) {
+        val srcPixels = IntArray(skinW * skinH)
+        skinned.getPixels(srcPixels, 0, skinW, 0, 0, skinW, skinH)
+        val deGrainedPixels =
+          if (shouldDeGrain) {
+            applyEdgePreservingDeGrain(srcPixels, skinW, skinH)
+          } else {
+            srcPixels
+          }
+        val finalPixels =
+          if (shouldUpscale) {
+            upscaleMitchellBicubicPremultiplied(deGrainedPixels, skinW, skinH, targetW, targetH)
+          } else {
+            deGrainedPixels
+          }
+        val outBmp =
+          android.graphics.Bitmap.createBitmap(targetW, targetH, android.graphics.Bitmap.Config.ARGB_8888)
+        outBmp.setPixels(finalPixels, 0, targetW, 0, 0, targetW, targetH)
+        skinned.recycle()
+        outBmp
+      } else {
+        skinned
+      }
+
+    runCatching { polishedBitmap.setHasMipMap(true) }
+    val entry =
+      HubStageShipArtworkEntry(
+        shipId = normalizedShip,
+        trimStyle = effectiveTrim,
+        sourceWidth = srcW,
+        sourceHeight = srcH,
+        stageBitmap = polishedBitmap,
+        stageImageBitmap = polishedBitmap.asImageBitmap(),
+        coreSocket = activeSocket,
+        deGrained = shouldDeGrain,
+        bicubicUpscaled = shouldUpscale,
+      )
+
+    synchronized(cacheLock) {
+      if (cachedSpriteRev == spriteRev && cachedArtSet == artSet) {
+        entries[cacheKey]?.let { existing ->
+          if (!existing.stageBitmap.isRecycled) {
+            if (entry.stageBitmap !== existing.stageBitmap) entry.stageBitmap.recycle()
+            return existing
+          }
+        }
+        if (entries.size >= MAX_CACHE_ENTRIES) {
+          val eldestKey = entries.keys.firstOrNull()
+          if (eldestKey != null) {
+            entries.remove(eldestKey)
+          }
+        }
+        entries[cacheKey] = entry
+      }
+      return entry
+    }
+  }
+}
+
 @Composable
 private fun HubUpscaledChargedShipVisual(
   modifier: Modifier = Modifier,
   shipId: Int,
-  shipAccentColor: Color,
   trimStyleOverride: Int,
   tiltState: HubStageShipTiltState = remember { HubStageShipTiltState() },
 ) {
@@ -9334,42 +9868,45 @@ private fun HubUpscaledChargedShipVisual(
   val visualRev = RiftVisualForgeState.visualRevision
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
-  val shipRawBmp =
-    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev) {
-      RiftSpriteBaker.getShipSprite(
-        shipId = clampedId,
-        isAllied = true,
-        isHitFlashing = false,
-        trimStyleOverride = effectiveTrim,
-      )
-    }
   val isAuthoredActive =
     remember(clampedId, lowGraphics, spriteRev, artSet) {
       RiftPlayfieldEntityRenderer.isAuthoredShipSpriteActive(clampedId, lowGraphics)
     }
-  val armorBmp =
-    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, lowGraphics, isAuthoredActive) {
+  // Full un-downsampled drawable-nodpi decode + cached interior de-grain & Mitchell-Netravali bicubic polish
+  // (bypasses 256px cap, grainy 4.55x Sobel normal-map shader, and pixelated 1.016x outline fringe)
+  val stageArtwork =
+    remember(context, clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, lowGraphics, isAuthoredActive) {
       if (!lowGraphics && isAuthoredActive) {
-        RiftSpriteBaker.getAuthoredShipLayer1BaseBitmap(clampedId, effectiveTrim)
-      } else {
-        null
-      }
-    }
-  val authoredBundle =
-    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, lowGraphics, armorBmp) {
-      if (!lowGraphics && armorBmp != null) {
-        RiftSpriteBaker.getShipRelightBundle(
+        HubStageShipArtworkCache.resolveStageArtwork(
+          context = context,
           shipId = clampedId,
-          isAllied = true,
           trimStyleOverride = effectiveTrim,
+          lowGraphics = false,
         )
       } else {
         null
       }
     }
-  val coreSocket =
-    remember(clampedId, spriteRev, artSet, customRev) {
-      RiftSpriteBaker.getAuthoredShipCoreSocket(clampedId)
+  val stageSrcSize =
+    remember(stageArtwork) {
+      if (stageArtwork != null) {
+        IntSize(stageArtwork.stageImageBitmap.width, stageArtwork.stageImageBitmap.height)
+      } else {
+        IntSize.Zero
+      }
+    }
+  val shipRawBmp =
+    remember(clampedId, spriteRev, artSet, customRev, effectiveTrim, visualRev, stageArtwork, lowGraphics) {
+      if (lowGraphics || stageArtwork == null) {
+        RiftSpriteBaker.getShipSprite(
+          shipId = clampedId,
+          isAllied = true,
+          isHitFlashing = false,
+          trimStyleOverride = effectiveTrim,
+        )
+      } else {
+        null
+      }
     }
   val footprintScale =
     remember(clampedId, lowGraphics) {
@@ -9380,27 +9917,26 @@ private fun HubUpscaledChargedShipVisual(
       }
     }
 
-  // Pre-allocated native draw state (zero per-frame heap allocations; zero circular stage/pad drawn beneath hull)
+  // Pre-allocated Compose & native draw state (zero per-frame heap allocations; zero circular stage/pad drawn beneath hull)
   val layerOffsets = remember { FloatArray(6) }
   val rigCamera = remember { android.graphics.Camera() }
   val rigTiltMatrix = remember { android.graphics.Matrix() }
   val rigShadowMatrix = remember { android.graphics.Matrix() }
-  val rigOutlineMatrix = remember { android.graphics.Matrix() }
   val rigCoreMatrix = remember { android.graphics.Matrix() }
   val rigArmorMatrix = remember { android.graphics.Matrix() }
-  val rigShadowPaint =
+  val stageArmorPaint =
     remember {
-      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(150, 2, 6, 16), android.graphics.PorterDuff.Mode.SRC_IN)
+      Paint().apply {
+        isAntiAlias = true
+        filterQuality = HubStageShipArtworkPolicy.STAGE_FILTER_QUALITY
       }
     }
-  val rigOutlinePaint =
-    remember(shipAccentColor) {
-      val rimR = (shipAccentColor.red * 104f + 22f).toInt().coerceIn(0, 255)
-      val rimG = (shipAccentColor.green * 118f + 28f).toInt().coerceIn(0, 255)
-      val rimB = (shipAccentColor.blue * 136f + 38f).toInt().coerceIn(0, 255)
-      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.argb(182, rimR, rimG, rimB), android.graphics.PorterDuff.Mode.SRC_IN)
+  val stageShadowPaint =
+    remember {
+      Paint().apply {
+        isAntiAlias = true
+        filterQuality = HubStageShipArtworkPolicy.STAGE_FILTER_QUALITY
+        colorFilter = ColorFilter.tint(Color(0xFF020610), BlendMode.SrcIn)
       }
     }
 
@@ -9456,9 +9992,9 @@ private fun HubUpscaledChargedShipVisual(
       val effectiveHeadingDeg = baseHeadingDeg + tiltState.spinDeg
       val effectiveHeadingRad = effectiveHeadingDeg * PI.toFloat() / 180f
 
-      if (!lowGraphics && armorBmp != null && authoredBundle != null) {
-        val baseW = armorBmp.width.toFloat()
-        val baseH = armorBmp.height.toFloat()
+      if (!lowGraphics && stageArtwork != null && !stageArtwork.stageBitmap.isRecycled) {
+        val baseW = stageArtwork.stageImageBitmap.width.toFloat()
+        val baseH = stageArtwork.stageImageBitmap.height.toFloat()
         val halfBmp = baseW * 0.5f
         if (halfBmp <= 0f) return@Canvas
         val effectiveDrawSize = drawSz * footprintScale
@@ -9475,39 +10011,40 @@ private fun HubUpscaledChargedShipVisual(
         rigCamera.getMatrix(rigTiltMatrix)
         rigCamera.restore()
 
-        val outlineDx = layerOffsets[0]
-        val outlineDy = layerOffsets[1]
+        val rearDepthDx = layerOffsets[0] * 0.45f
+        val rearDepthDy = layerOffsets[1] * 0.45f
         val coreDx = layerOffsets[2]
         val coreDy = layerOffsets[3]
         val armorDx = layerOffsets[4]
         val armorDy = layerOffsets[5]
+        val coreSocket = stageArtwork.coreSocket
 
         drawIntoCanvas { canvas ->
           val native = canvas.nativeCanvas
 
-          // Subtle silhouette-only shadow (no circular pad/disc beneath the hull — floats cleanly over nebula/stars)
-          val castShadowDx = 5f * scaleFactor + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor
-          val castShadowDy = 9f * scaleFactor + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor
+          // LAYER 1 — Smooth anti-aliased cast shadow silhouette (FilterQuality.High, zero circular disc or pixelated 1.016x outline fringe)
+          val castShadowDx = 5f * scaleFactor + effTiltX * HubStageShipTiltRig.SHADOW_OFFSET_X_BASE_PX * scaleFactor + rearDepthDx
+          val castShadowDy = 9f * scaleFactor + effTiltY * HubStageShipTiltRig.SHADOW_OFFSET_Y_BASE_PX * scaleFactor + rearDepthDy
           rigShadowMatrix.reset()
           rigShadowMatrix.postTranslate(-halfBmp, -halfBmp)
-          rigShadowMatrix.postScale(drawScale * 0.95f, drawScale * 0.91f)
+          rigShadowMatrix.postScale(drawScale * 0.96f, drawScale * 0.92f)
           rigShadowMatrix.postRotate(effectiveHeadingDeg)
           rigShadowMatrix.postConcat(rigTiltMatrix)
           rigShadowMatrix.postTranslate(center.x + castShadowDx, center.y + castShadowDy)
-          rigShadowPaint.alpha = (108f - tiltMag * 20f).toInt().coerceIn(72, 124)
-          native.drawBitmap(armorBmp, rigShadowMatrix, rigShadowPaint)
+          stageShadowPaint.alpha = (0.40f - tiltMag * 0.08f).coerceIn(0.26f, 0.44f)
+          canvas.save()
+          native.concat(rigShadowMatrix)
+          canvas.drawImageRect(
+            image = stageArtwork.stageImageBitmap,
+            srcOffset = IntOffset.Zero,
+            srcSize = stageSrcSize,
+            dstOffset = IntOffset.Zero,
+            dstSize = stageSrcSize,
+            paint = stageShadowPaint,
+          )
+          canvas.restore()
 
-          // LAYER 1 — Subtle rear outline/bevel depth layer (weighted opposite tilt for crisp 3D hull thickness)
-          rigOutlineMatrix.reset()
-          rigOutlineMatrix.postTranslate(-halfBmp, -halfBmp)
-          rigOutlineMatrix.postScale(drawScale * 1.016f, drawScale * 1.016f)
-          rigOutlineMatrix.postRotate(effectiveHeadingDeg)
-          rigOutlineMatrix.postConcat(rigTiltMatrix)
-          rigOutlineMatrix.postTranslate(center.x + outlineDx, center.y + outlineDy)
-          rigOutlinePaint.alpha = (92f + tiltMag * 76f).toInt().coerceIn(84, 172)
-          native.drawBitmap(armorBmp, rigOutlineMatrix, rigOutlinePaint)
-
-          // LAYER 2 — Recessed swirling Rift Core inside the open circular core socket (calm smooth swirl)
+          // LAYER 2 — Recessed swirling Rift Core inside the open circular core socket (calm smooth swirl, zero allocations)
           rigCoreMatrix.reset()
           rigCoreMatrix.postTranslate(-halfBmp, -halfBmp)
           rigCoreMatrix.postScale(drawScale, drawScale)
@@ -9529,26 +10066,26 @@ private fun HubUpscaledChargedShipVisual(
           )
           native.restore()
 
-          // LAYER 3 — Foremost calm normal-mapped armor hull plate (zero harsh glare or flashing)
+          // LAYER 3 — Foremost crisp de-grained armor hull plate (FilterQuality.High + mipmaps, zero Sobel noise or over-sharpening)
           rigArmorMatrix.reset()
           rigArmorMatrix.postTranslate(-halfBmp, -halfBmp)
           rigArmorMatrix.postScale(drawScale, drawScale)
           rigArmorMatrix.postRotate(effectiveHeadingDeg)
           rigArmorMatrix.postConcat(rigTiltMatrix)
           rigArmorMatrix.postTranslate(center.x + armorDx, center.y + armorDy)
-          native.save()
+          canvas.save()
           native.concat(rigArmorMatrix)
-          RiftSpriteBaker.drawNormalMappedBitmapLocal(
-            canvas = native,
-            bundle = authoredBundle,
-            paintAlpha = 255,
-            rimDepth = 1.0f,
-            light1Intensity = 0.22f + tiltMag * 0.05f,
-            light2Intensity = 0.14f,
+          canvas.drawImageRect(
+            image = stageArtwork.stageImageBitmap,
+            srcOffset = IntOffset.Zero,
+            srcSize = stageSrcSize,
+            dstOffset = IntOffset.Zero,
+            dstSize = stageSrcSize,
+            paint = stageArmorPaint,
           )
-          native.restore()
+          canvas.restore()
         }
-      } else {
+      } else if (shipRawBmp != null) {
         drawIntoCanvas { canvas ->
           RiftPlayfieldEntityRenderer.drawShipWithShadow(
             canvas = canvas.nativeCanvas,
@@ -9577,7 +10114,6 @@ private fun HubUpscaledChargedShipVisual(
 private fun TwinStageChargedShipShowcaseCard(
   modifier: Modifier = Modifier,
   shipId: Int,
-  shipAccentColor: Color,
   trimStyleOverride: Int,
   maxShipSizeDp: Dp = 344.dp,
   onClickOpenHangar: () -> Unit,
@@ -9596,7 +10132,6 @@ private fun TwinStageChargedShipShowcaseCard(
     HubUpscaledChargedShipVisual(
       modifier = Modifier.size(shipVisualSizeDp),
       shipId = shipId,
-      shipAccentColor = shipAccentColor,
       trimStyleOverride = trimStyleOverride,
     )
   }
@@ -10190,6 +10725,31 @@ private fun HubFullPerimeterCockpitFrameOverlay(
   val validatedImageBitmap = perimeterFrameState.imageBitmap
   val useMinimalFallback = perimeterFrameState.useProceduralFallback
 
+  // Smooth calm color transitions when switching locked-in ship or armor skin (zero strobing);
+  // turning Dynamic HUD Accents OFF immediately gates dynamic drawing off back to neutral frame lighting.
+  val smoothFrameTrimColor by
+    animateColorAsState(
+      targetValue = accentPalette.primaryTrim,
+      animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+      label = "hub_frame_trim_color",
+    )
+  val smoothFluxPrimaryColor by
+    animateColorAsState(
+      targetValue =
+        if (accentPalette.isDynamicActive) accentPalette.fluxTubePrimaryColor
+        else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
+      animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+      label = "hub_flux_tube_primary",
+    )
+  val smoothFluxSecondaryColor by
+    animateColorAsState(
+      targetValue =
+        if (accentPalette.isDynamicActive) accentPalette.fluxTubeSecondaryColor
+        else HubDynamicHudAccentPolicy.NEUTRAL_SECONDARY,
+      animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+      label = "hub_flux_tube_secondary",
+    )
+
   if (!useMinimalFallback && validatedPainter != null) {
     if (validatedImageBitmap != null) {
       // Aspect-preserving multi-slice v4 shell render with zero per-frame allocations (drawWithCache) and zero lower-arc flat clipping:
@@ -10226,13 +10786,17 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val ringBodyTopPx = geom.ringBodyTopDp * d
               val ringBodyBottomPx = geom.ringBodyBottomDp * d
               val hasDynamicTrim = accentPalette.isDynamicActive && accentPalette.rimTintAlpha > 0f
+              val hasDynamicFluxTubes = accentPalette.isDynamicActive && accentPalette.fluxTubeGlowAlpha > 0f
+              val frameTintWash =
+                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = accentPalette.rimTintAlpha.coerceAtMost(0.14f))
+                else Color.Transparent
               val trimHairlineColor =
-                if (hasDynamicTrim) accentPalette.primaryTrim.copy(alpha = (accentPalette.rimTintAlpha * 1.15f).coerceAtMost(0.16f))
+                if (hasDynamicTrim) smoothFrameTrimColor.copy(alpha = (accentPalette.rimTintAlpha * 1.15f).coerceAtMost(0.16f))
                 else Color.Transparent
               val trimSoftWashBrush =
                 if (hasDynamicTrim) {
                   Brush.verticalGradient(
-                    colors = listOf(accentPalette.cockpitFrameTintColor, Color.Transparent),
+                    colors = listOf(frameTintWash, Color.Transparent),
                     startY = 0f,
                     endY = topRailBottomPx.coerceAtLeast(1f),
                   )
@@ -10240,15 +10804,48 @@ private fun HubFullPerimeterCockpitFrameOverlay(
               val trimDockWashBrush =
                 if (hasDynamicTrim) {
                   Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, accentPalette.cockpitFrameTintColor),
+                    colors = listOf(Color.Transparent, frameTintWash),
                     startY = bottomDockTopPx,
                     endY = hPx.coerceAtLeast(bottomDockTopPx + 1f),
                   )
                 } else null
               val ringTrimCenter = Offset(geom.ringApertureCenterXDp * d, geom.ringApertureCenterYDp * d)
               val ringTrimRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d + 2.5f * d).coerceAtLeast(12f)
-              val ringTrimStroke = Stroke(width = 2.0f * d)
+              val ringTrimStroke = Stroke(width = 1.8f * d)
               val trimHairlineStrokePx = 1.4f * d
+
+              // Pre-allocated Rift-driven segmented Overwatch flux tube conduits (preserving dark metallic seams between arcs)
+              val fluxTubeRadiusPx = (geom.ringApertureDiameterDp * 0.5f * d * 1.072f).coerceAtLeast(16f)
+              val fluxArcTopLeft = Offset(ringTrimCenter.x - fluxTubeRadiusPx, ringTrimCenter.y - fluxTubeRadiusPx)
+              val fluxArcSize = Size(fluxTubeRadiusPx * 2f, fluxTubeRadiusPx * 2f)
+              val fluxTubeHaloStroke = Stroke(width = 5.2f * d, cap = StrokeCap.Round)
+              val fluxTubeCoreStroke = Stroke(width = 2.1f * d, cap = StrokeCap.Round)
+              val fluxHaloAlpha = (accentPalette.fluxTubeGlowAlpha * 0.52f).coerceIn(0f, 0.16f)
+              val fluxCoreAlpha = accentPalette.fluxTubeGlowAlpha.coerceIn(0f, 0.28f)
+              val fluxTubeHaloBrush =
+                if (hasDynamicFluxTubes) {
+                  Brush.sweepGradient(
+                    colors =
+                      listOf(
+                        smoothFluxPrimaryColor.copy(alpha = fluxHaloAlpha),
+                        smoothFluxSecondaryColor.copy(alpha = fluxHaloAlpha),
+                        smoothFluxPrimaryColor.copy(alpha = fluxHaloAlpha),
+                      ),
+                    center = ringTrimCenter,
+                  )
+                } else null
+              val fluxTubeCoreBrush =
+                if (hasDynamicFluxTubes) {
+                  Brush.sweepGradient(
+                    colors =
+                      listOf(
+                        smoothFluxPrimaryColor.copy(alpha = fluxCoreAlpha),
+                        smoothFluxSecondaryColor.copy(alpha = fluxCoreAlpha),
+                        smoothFluxPrimaryColor.copy(alpha = fluxCoreAlpha),
+                      ),
+                    center = ringTrimCenter,
+                  )
+                } else null
 
               onDrawBehind {
                 if (wPx <= 24f || hPx <= 24f) return@onDrawBehind
@@ -10378,7 +10975,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = (ringBodyBottomPx + 1f).coerceAtMost(hPx),
                 )
 
-                // 9. Calm, low-glare dynamic hull/skin trim tint (pre-allocated in drawWithCache, zero strobing, suppressed completely when toggled OFF)
+                // 9. Calm, low-glare dynamic hull/skin frame trim accents ONLY (pre-allocated in drawWithCache, suppressed immediately when OFF)
                 if (hasDynamicTrim) {
                   if (trimSoftWashBrush != null) {
                     drawRect(
@@ -10406,6 +11003,33 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                     center = ringTrimCenter,
                     style = ringTrimStroke,
                   )
+                }
+
+                // 10. Smooth Rift-driven Overwatch flux tubes (4 segmented conduit arcs preserving dark bulkhead seams, zero strobing, zero allocations)
+                if (hasDynamicFluxTubes && fluxTubeHaloBrush != null && fluxTubeCoreBrush != null) {
+                  val tubeArcCount = HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_STARTS_DEG.size
+                  for (idx in 0 until tubeArcCount) {
+                    val startDeg = HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_STARTS_DEG[idx]
+                    val sweepDeg = HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_SWEEPS_DEG[idx]
+                    drawArc(
+                      brush = fluxTubeHaloBrush,
+                      startAngle = startDeg,
+                      sweepAngle = sweepDeg,
+                      useCenter = false,
+                      topLeft = fluxArcTopLeft,
+                      size = fluxArcSize,
+                      style = fluxTubeHaloStroke,
+                    )
+                    drawArc(
+                      brush = fluxTubeCoreBrush,
+                      startAngle = startDeg,
+                      sweepAngle = sweepDeg,
+                      useCenter = false,
+                      topLeft = fluxArcTopLeft,
+                      size = fluxArcSize,
+                      style = fluxTubeCoreStroke,
+                    )
+                  }
                 }
               }
             }
@@ -10506,7 +11130,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
             val leftRibX = sideMidW * 0.44f
             val rightRibX = w - sideMidW * 0.44f
             val fallbackCornerAccentColor =
-              if (accentPalette.isDynamicActive) accentPalette.primaryTrim.copy(alpha = 0.42f)
+              if (accentPalette.isDynamicActive) smoothFrameTrimColor.copy(alpha = 0.42f)
               else Color(0x6638BDF8)
 
             onDrawBehind {
@@ -10534,7 +11158,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                 end = Offset(rightRibX, bottomDockClearY),
                 strokeWidth = highlightStrokePx,
               )
-              // Subtle calm corner structural accents (dynamic hull/skin tint when enabled, neutral cyan when OFF; zero strobing)
+              // Subtle calm corner structural accents (dynamic hull/skin trim when enabled, neutral cyan when OFF; zero strobing)
               drawLine(
                 color = fallbackCornerAccentColor,
                 start = Offset(sideTopW + 3.dp.toPx(), topShoulderDrop * 0.72f),
@@ -10593,6 +11217,21 @@ internal object HubOverwatchFramePolicy {
     shouldShowIntegratedPerimeterFrame(activeNode) && !lowGraphics && hasValidatedPerimeterPainter
 }
 
+internal enum class HubHarnessedRiftType(
+  val displayName: String,
+  val primaryFluxHex: Long,
+  val secondaryFluxHex: Long,
+) {
+  PHASE_RIFT("Phase Rift", 0xFF00E5FFL, 0xFF2DD4BFL),
+  GRAVITY_RIFT("Gravity Rift", 0xFFA855F7L, 0xFF7C3AEDL),
+  REPULSOR_RIFT("Repulsor Rift", 0xFF38BDF8L, 0xFF7DD3FCL),
+  VOID_RIFT("Void Rift", 0xFF818CF8L, 0xFF6366F1L),
+  CHRONO_RIFT("Chrono Rift", 0xFFF59E0BL, 0xFFFBBF24L),
+  KINETIC_RIFT("Kinetic Rift", 0xFF34D399L, 0xFF10B981L),
+  STASIS_RIFT("Stasis Rift", 0xFFEC4899L, 0xFFF472B6L),
+  UNSTABLE_RIFT("Unstable Rift", 0xFF22D3EEL, 0xFFD946EFL),
+}
+
 internal data class HubDynamicAccentPalette(
   val isDynamicActive: Boolean,
   val shipId: Int,
@@ -10601,8 +11240,13 @@ internal data class HubDynamicAccentPalette(
   val secondaryTrim: Color,
   val cockpitFrameTintColor: Color,
   val rimTintAlpha: Float,
+  val harnessedRift: HubHarnessedRiftType,
+  val fluxTubePrimaryColor: Color,
+  val fluxTubeSecondaryColor: Color,
+  val fluxTubeGlowAlpha: Float,
   val clampedSaturation: Float,
   val clampedValue: Float,
+  val tintsTextColors: Boolean = false,
 )
 
 internal object HubDynamicHudAccentPolicy {
@@ -10612,6 +11256,11 @@ internal object HubDynamicHudAccentPolicy {
   private const val MIN_CALM_VALUE = 0.48f
   private const val MAX_CALM_VALUE = 0.78f
   private const val CALM_FRAME_RIM_ALPHA = 0.12f
+  private const val CALM_FLUX_TUBE_GLOW_ALPHA = 0.25f
+
+  // Segmented concentric flux tube arc layout around the Overwatch ring preserving dark metallic bulkhead seams
+  val FLUX_TUBE_ARC_STARTS_DEG: FloatArray = floatArrayOf(-148f, -56f, 32f, 112f)
+  val FLUX_TUBE_ARC_SWEEPS_DEG: FloatArray = floatArrayOf(62f, 72f, 54f, 72f)
 
   val NEUTRAL_PRIMARY: Color = Color(0xFF00F5D4)
   val NEUTRAL_SECONDARY: Color = Color(0xFF38BDF8)
@@ -10625,8 +11274,13 @@ internal object HubDynamicHudAccentPolicy {
       secondaryTrim = NEUTRAL_SECONDARY,
       cockpitFrameTintColor = Color.Transparent,
       rimTintAlpha = 0f,
+      harnessedRift = HubHarnessedRiftType.PHASE_RIFT,
+      fluxTubePrimaryColor = Color.Transparent,
+      fluxTubeSecondaryColor = Color.Transparent,
+      fluxTubeGlowAlpha = 0f,
       clampedSaturation = 0f,
       clampedValue = 0f,
+      tintsTextColors = false,
     )
 
   var dynamicHudAccentsEnabled by mutableStateOf(true)
@@ -10671,6 +11325,19 @@ internal object HubDynamicHudAccentPolicy {
     paletteRevision++
   }
 
+  fun resolveHarnessedRiftForShip(shipId: Int): HubHarnessedRiftType =
+    when (shipId) {
+      1 -> HubHarnessedRiftType.PHASE_RIFT // Pulsar -> Phase Rift
+      4 -> HubHarnessedRiftType.GRAVITY_RIFT // Quasar -> Gravity Rift
+      5 -> HubHarnessedRiftType.REPULSOR_RIFT // Orion -> Repulsor Rift
+      6 -> HubHarnessedRiftType.VOID_RIFT // Umbra -> Void Rift
+      7 -> HubHarnessedRiftType.CHRONO_RIFT // Solaris -> Chrono Rift
+      8 -> HubHarnessedRiftType.KINETIC_RIFT // Manta -> Kinetic Rift
+      9 -> HubHarnessedRiftType.STASIS_RIFT // Eclipse -> Stasis Rift
+      10 -> HubHarnessedRiftType.UNSTABLE_RIFT // Rift Frame -> Unstable Rift
+      else -> HubHarnessedRiftType.PHASE_RIFT
+    }
+
   fun resolveShipBaseHex(
     shipId: Int,
     customFrameAccentHex: Long = RiftCodex.customShip9Spec.accentColorHex.toLong() and 0xFFFFFFFFL,
@@ -10706,8 +11373,13 @@ internal object HubDynamicHudAccentPolicy {
   ): HubDynamicAccentPalette {
     val safeShipId = shipId.coerceIn(1, 10)
     val safeTrimId = trimStyleId.coerceIn(0, 5)
+    val harnessedRift = resolveHarnessedRiftForShip(safeShipId)
     if (!dynamicEnabled) {
-      return NEUTRAL_PALETTE.copy(shipId = safeShipId, trimStyleId = safeTrimId)
+      return NEUTRAL_PALETTE.copy(
+        shipId = safeShipId,
+        trimStyleId = safeTrimId,
+        harnessedRift = harnessedRift,
+      )
     }
 
     val shipColor = Color(resolveShipBaseHex(safeShipId, customFrameAccentHex))
@@ -10734,6 +11406,8 @@ internal object HubDynamicHudAccentPolicy {
         alpha = 1f,
       )
     val (secondaryClamped, _, _) = clampLowGlareCalmColor(secondaryRaw)
+    val (fluxPrimaryClamped, _, _) = clampLowGlareCalmColor(Color(harnessedRift.primaryFluxHex))
+    val (fluxSecondaryClamped, _, _) = clampLowGlareCalmColor(Color(harnessedRift.secondaryFluxHex))
 
     return HubDynamicAccentPalette(
       isDynamicActive = true,
@@ -10743,8 +11417,13 @@ internal object HubDynamicHudAccentPolicy {
       secondaryTrim = secondaryClamped,
       cockpitFrameTintColor = primaryClamped.copy(alpha = CALM_FRAME_RIM_ALPHA),
       rimTintAlpha = CALM_FRAME_RIM_ALPHA,
+      harnessedRift = harnessedRift,
+      fluxTubePrimaryColor = fluxPrimaryClamped,
+      fluxTubeSecondaryColor = fluxSecondaryClamped,
+      fluxTubeGlowAlpha = CALM_FLUX_TUBE_GLOW_ALPHA,
       clampedSaturation = clampedSat,
       clampedValue = clampedVal,
+      tintsTextColors = false,
     )
   }
 
@@ -11084,7 +11763,6 @@ private fun HubFiveButtonBottomDock(
   isTabletDeck: Boolean,
   stageHeightDp: Dp = if (isTabletDeck) 600.dp else 540.dp,
   useMinimalFallback: Boolean,
-  accentPalette: HubDynamicAccentPalette = HubDynamicHudAccentPolicy.NEUTRAL_PALETTE,
   resonanceSubtitle: String,
   accountCombatRatioText: String,
   resonanceHighlighted: Boolean,
@@ -11196,7 +11874,7 @@ private fun HubFiveButtonBottomDock(
       isTabletDeck = isTabletDeck,
       title = "SQUADRON",
       subtitle = squadronSubtitle,
-      accent = accentPalette.secondaryTrim,
+      accent = Color(0xFF38BDF8),
       testTag = "nexus_top_wing",
       onClick = onOpenSquadron,
     )
@@ -11220,7 +11898,7 @@ private fun HubFiveButtonBottomDock(
       isTabletDeck = isTabletDeck,
       title = "SUBSPACE COMMS",
       subtitle = commsSubtitle,
-      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else accentPalette.primaryTrim,
+      accent = if (unreadCommsCount > 0) Color(0xFFFB7185) else Color(0xFF00F5D4),
       unreadBadgeCount = unreadCommsCount,
       testTag = "nexus_node_subspace_comms",
       onClick = onOpenComms,
