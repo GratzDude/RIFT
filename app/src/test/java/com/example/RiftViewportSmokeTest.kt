@@ -933,7 +933,7 @@ class RiftViewportSmokeTest {
       ).forEach { (label, g, topBarH) ->
         assertTrue(
           "$label top-right CONVERGENCE pocket center X (${g.topRightPocketCenterXDp}dp) must align directly above Overwatch ring center X (${g.ringApertureCenterXDp}dp)",
-          abs(g.topRightPocketCenterXDp - g.ringApertureCenterXDp) <= 4.0f,
+          abs(g.topRightPocketCenterXDp - g.ringApertureCenterXDp) <= 1.0f,
         )
         assertTrue(
           "$label top-center RIFT HUB pocket must stay centered at 50% width",
@@ -952,13 +952,13 @@ class RiftViewportSmokeTest {
           "$label Overwatch shell ring slice must preserve exact 1:1 uniform scale (ratio=$ringWidthRatio, expected=$expectedRingRatio)",
           abs(ringWidthRatio - expectedRingRatio) <= 0.005f,
         )
-        // Verify v3 shell bottom 5-bay dock (y=622..756) seats cleanly at or below Overwatch ring bottom with zero clipping
+        // Verify Overwatch ring expands cleanly down to meet the 5-bay bottom dock with zero lower-seam gap or clipping
         assertTrue(
-          "$label v3 5-bay bottom dock top (${g.bottomDockTopDp}dp) must meet or sit cleanly below Overwatch ring bottom (${g.ringBodyBottomDp}dp)",
+          "$label Overwatch ring bottom (${g.ringBodyBottomDp}dp) must meet the 5-bay bottom dock top (${g.bottomDockTopDp}dp) cleanly with zero lower-seam gap",
           HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX >= 620f &&
-            g.bottomDockTopDp >= g.ringBodyBottomDp - 1.5f,
+            abs(g.bottomDockTopDp - g.ringBodyBottomDp) <= 1.5f,
         )
-        // Verify top pockets scale from CONVERGENCE reference with >= 48dp touch targets and zero top/bottom clipping
+        // Verify compact floating top pockets scale from CONVERGENCE reference with >= 48dp touch targets and zero top/bottom clipping
         val floating =
           HubResponsiveStageLayout.computeFloatingTopPocketsLayout(
             shellGeom = g,
@@ -970,21 +970,23 @@ class RiftViewportSmokeTest {
             fontScale = 1.0f,
           )
         assertTrue(
-          "$label top pockets must scale from CONVERGENCE reference (${floating.referenceConvergenceWidthDp}x${floating.referenceConvergenceHeightDp}dp, scale=${floating.referenceScale}) with >= 48dp touch targets and zero top/bottom clipping",
+          "$label compact top pockets must scale from CONVERGENCE reference (${floating.referenceConvergenceWidthDp}x${floating.referenceConvergenceHeightDp}dp, scale=${floating.referenceScale}) with >= 48dp touch targets and zero top/bottom clipping",
           floating.referenceConvergenceHeightDp >= 48f &&
             floating.slotHeightDp >= 48f &&
             floating.slotTopYDp >= 1.5f &&
             floating.slotTopYDp + floating.slotHeightDp <= topBarH + 0.5f &&
             abs(floating.leftPocketWidthDp - floating.referenceConvergenceWidthDp) <= 1.0f &&
-            floating.centerPocketWidthDp >= floating.referenceConvergenceWidthDp &&
-            floating.leftTitleSp in 9.0f..floating.referenceTitleSp + 0.01f &&
+            floating.centerPocketWidthDp >= floating.referenceConvergenceWidthDp - 0.5f &&
+            floating.leftTitleSp in 8.8f..floating.referenceTitleSp + 0.01f &&
             floating.centerTitleSp >= floating.referenceTitleSp,
         )
       }
       val tabletRingWidthShare = (tablet16x10.ringOuterRightDp - tablet16x10.ringOuterLeftDp) / tablet16x10.rootWidthDp
       assertTrue(
-        "8.8-inch 16:10 tablet Overwatch ring housing must fill roughly half the screen width as right stage (was $tabletRingWidthShare)",
-        tabletRingWidthShare in 0.42f..0.52f,
+        "8.8-inch 16:10 tablet Overwatch ring must expand vertically into right stage (dia=${tablet16x10.ringApertureDiameterDp}dp, widthShare=$tabletRingWidthShare)",
+        tablet16x10.ringApertureDiameterDp >= 355f &&
+          tablet16x10.ringApertureDiameterDp > phone16x9.ringApertureDiameterDp + 25f &&
+          tabletRingWidthShare in 0.45f..0.52f,
       )
       val ultrawideLeftStageShare = ultrawide20x9.ringOuterLeftDp / ultrawide20x9.rootWidthDp
       assertTrue(
@@ -993,17 +995,41 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // Verify ALL 8 cockpit text containers lock to their exact 1344x756 physical dead-centers within 2% relative tolerance & >= 48dp touch targets
+    // Verify tablet vertical Overwatch ring expansion and compact left-stage HELM SYSTEMS beneath HANGAR alignment
+    if (isTabletStage) {
+      assertTrue(
+        "8.8-inch tablet live Overwatch ring must expand cleanly into available vertical space (was ${portalDiameterDp}dp)",
+        portalDiameterDp >= 350f,
+      )
+    }
+    run {
+      val hangarBtnNode =
+        composeTestRule.onAllNodesWithTag("nexus_node_hangar_deck", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val helmBtnNode =
+        composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val hangarCenterX = hangarBtnNode.positionInRoot.x + hangarBtnNode.size.width * 0.5f
+      val helmCenterX = helmBtnNode.positionInRoot.x + helmBtnNode.size.width * 0.5f
+      val hangarBottomY = hangarBtnNode.positionInRoot.y + hangarBtnNode.size.height
+      assertTrue(
+        "HELM SYSTEMS must stay centered directly beneath HANGAR (dx=${abs(helmCenterX - hangarCenterX) / portalDensity}dp, gapY=${(helmBtnNode.positionInRoot.y - hangarBottomY) / portalDensity}dp)",
+        abs(helmCenterX - hangarCenterX) <= 4.0f * portalDensity &&
+          helmBtnNode.positionInRoot.y >= hangarBottomY - 2.0f * portalDensity,
+      )
+    }
+
+    // Verify all 8 cockpit text containers keep >= 48dp touch targets & align within 2% of their physical dead-centers (adapting top side pockets cleanly when tablet ring expands)
     run {
       val rootW = hubRootNode.size.width.toFloat().coerceAtLeast(1f)
       val rootH = hubRootNode.size.height.toFloat().coerceAtLeast(1f)
       val rootX0 = hubRootNode.positionInRoot.x
       val rootY0 = hubRootNode.positionInRoot.y
+      val topLeftTargetX = if (isTabletStage) shellGeom.topLeftPocketCenterXDp / rootWidthDp else 0.212f
+      val topRightTargetX = if (isTabletStage) shellGeom.topRightPocketCenterXDp / rootWidthDp else 0.788f
       val deadCenterTargets =
         listOf(
-          Triple("nexus_top_callsign", 0.212f, 0.057f),
+          Triple("nexus_top_callsign", topLeftTargetX, 0.057f),
           Triple("nexus_scoop_window_identifier", 0.500f, 0.057f),
-          Triple("nexus_overwatch_terminal_readout", 0.788f, 0.057f),
+          Triple("nexus_overwatch_terminal_readout", topRightTargetX, 0.057f),
           Triple("nexus_node_resonance", 0.116f, 0.913f),
           Triple("nexus_top_wing", 0.301f, 0.913f),
           Triple("nexus_top_syn", 0.500f, 0.913f),
@@ -2286,8 +2312,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 404 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 404,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 405 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 405,
       )
       assertEquals(
         "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",

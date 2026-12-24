@@ -5545,16 +5545,20 @@ private fun OrbitalHubSpatialStage(
                       ?: ((stageBodyMaxHeightDp.value - fallbackPortalDia) * 0.5f).coerceAtLeast(8f)
                   val leftViewportStartDp = 16.dp
                   val leftViewportWidthDp =
-                    ((integratedOverwatchMetrics?.outerRingLeftDp ?: (stageBodyMaxWidthDp.value * 0.50f)) - 24f)
+                    (minOf(
+                      integratedOverwatchMetrics?.outerRingLeftDp ?: (stageBodyMaxWidthDp.value * 0.50f),
+                      stageBodyMaxWidthDp.value * 0.50f,
+                    ) - 20f)
                       .coerceAtLeast(360f)
                       .dp
+                  val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 168.dp).coerceIn(244.dp, 280.dp)
 
                   Column(
                     modifier =
                       Modifier.offset(x = leftViewportStartDp)
                         .width(leftViewportWidthDp)
                         .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                         .then(
                           if (hubTutorialStep in listOf(2, 3, 4, 6)) {
                             Modifier.cockpitReticleSurface(
@@ -5566,11 +5570,13 @@ private fun OrbitalHubSpatialStage(
                           } else Modifier
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                   ) {
                     renderShipNameAndResonanceHeader()
                     BoxWithConstraints(
-                      modifier = Modifier.weight(1f).fillMaxWidth(),
+                      modifier =
+                        Modifier.fillMaxWidth()
+                          .height(tabletShipSlotHeightDp),
                       contentAlignment = Alignment.Center,
                     ) {
                       val tabletShipMetrics =
@@ -5594,7 +5600,7 @@ private fun OrbitalHubSpatialStage(
                     }
                     Column(
                       horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                      verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
                     ) {
                       renderHangarButton()
                       renderHelmSystemsButton()
@@ -8545,21 +8551,22 @@ internal object HubResponsiveStageLayout {
     val safeW = rootWidthDp.coerceAtLeast(640f)
     val safeH = rootHeightDp.coerceAtLeast(360f)
     val scaleY = safeH / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX
-    // Lock the Overwatch ring + Unstable Rift node + top rail to a strict 1:1 uniform scale so it never stretches into an oval
-    // and joins seamlessly at y=86px across 16:9 phones, 16:10 8.8-inch tablets, and 20:9 ultrawides
-    val ringScale = minOf(scaleY, safeW / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX)
+    // Expand the 1:1 circular Overwatch ring + Unstable Rift node to fill the full vertical stage height between the top rail
+    // and 5-bay dock on 8.8-inch tablets (capping cleanly at 50% width on narrower screens and anchoring flush-right on ultrawide phones)
+    val ringScale = minOf(scaleY, (safeW * 0.50f) / HubPerimeterBayAnchors.SHELL_RING_SLICE_WIDTH_PX)
     val topScale = ringScale
-    val topRailBottomDp = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX * ringScale
+    val topRailBottomDp = HubPerimeterBayAnchors.SHELL_TOP_RAIL_BOTTOM_PX * scaleY
     val bottomDockTopDp = HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX * scaleY
     val bottomRailTopDp = bottomDockTopDp
-    val leftPillarRightDp = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * topScale
+    val leftPillarRightDp = HubPerimeterBayAnchors.SHELL_LEFT_PILLAR_WIDTH_PX * minOf(scaleY, safeW / HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX)
 
-    // Right-stage Overwatch ring + Unstable Rift node (strict 1:1 uniform scale, flush-right with zero seam at top rail)
+    // Right-stage Overwatch ring + Unstable Rift node (strict 1:1 uniform scale, expanding down to the 5-bay dock with zero lower-seam gap)
     val ringOuterRightDp = safeW
     val ringOuterWidthDp = HubPerimeterBayAnchors.SHELL_RING_SLICE_WIDTH_PX * ringScale
     val ringOuterLeftDp = (safeW - ringOuterWidthDp).coerceAtLeast(safeW * 0.48f)
     val ringBodyH = HubPerimeterBayAnchors.SHELL_RING_SLICE_HEIGHT_PX * ringScale
-    val ringBodyTopDp = topRailBottomDp
+    val availableRingBandH = (bottomDockTopDp - topRailBottomDp).coerceAtLeast(ringBodyH)
+    val ringBodyTopDp = topRailBottomDp + (availableRingBandH - ringBodyH) * 0.5f
     val ringBodyBottomDp = ringBodyTopDp + ringBodyH
     val ringCleanOuterRadiusDp = HubPerimeterBayAnchors.SHELL_RING_CLEAN_OUTER_RADIUS_PX * ringScale
     val ringApertureDiameterDp = HubPerimeterBayAnchors.SHELL_RING_APERTURE_DIAMETER_PX * ringScale
@@ -8570,61 +8577,58 @@ internal object HubResponsiveStageLayout {
       ringBodyTopDp +
         (HubPerimeterBayAnchors.SHELL_RING_APERTURE_CENTER_Y_PX - HubPerimeterBayAnchors.SHELL_RING_SLICE_TOP_PX) * ringScale
 
-    // Top-rail sliced armor blocks (v3 1344x756: crisp letterboxes bridged seamlessly across phone, ultrawide, and tablet widths)
-    val topLeftBlockRightDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_BLOCK_END_PX * topScale
-    val topCenterBlockW =
-      (HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX - HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX) * topScale
-    val topCenterBlockLeftDp = safeW * 0.5f - topCenterBlockW * 0.5f
-    val topCenterBlockRightDp = safeW * 0.5f + topCenterBlockW * 0.5f
+    // Top-rail sliced armor blocks (symmetric left/right letterboxes with non-overlapping center bridge across phone, ultrawide, and tablet)
     val topRightBlockW =
       (HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX - HubPerimeterBayAnchors.SHELL_TOP_RIGHT_BLOCK_START_PX) * ringScale
-    val topRightBlockLeftDp = (safeW - topRightBlockW).coerceAtLeast(topCenterBlockRightDp)
+    val topRightBlockLeftDp = (safeW - topRightBlockW).coerceAtLeast(safeW * 0.56f)
+    val rawCenterBlockW =
+      (HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX - HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX) * topScale
+    val maxNonOverlappingCenterBlockW = ((topRightBlockLeftDp - safeW * 0.5f - 4f).coerceAtLeast(100f)) * 2f
+    val topCenterBlockW = minOf(rawCenterBlockW, maxNonOverlappingCenterBlockW)
+    val topCenterBlockLeftDp = safeW * 0.5f - topCenterBlockW * 0.5f
+    val topCenterBlockRightDp = safeW * 0.5f + topCenterBlockW * 0.5f
+    val topLeftBlockRightDp =
+      (HubPerimeterBayAnchors.SHELL_TOP_LEFT_BLOCK_END_PX * ringScale)
+        .coerceAtMost((topCenterBlockLeftDp - 4f).coerceAtLeast(160f))
 
-    // Exact 1344x756 physical dead-centers for Top-Left (21.2% W, 5.7% H), Top-Center (50.0% W, 5.7% H), and Top-Right (78.8% W, 5.7% H)
+    // Compact, unclipped top pockets: Top-Center at 50% W, Top-Right CONVERGENCE dead-centered directly above the Overwatch ring,
+    // and Top-Left Pilot Dossier mirrored symmetrically inside the top-left letterbox
     val pocketMidYDp = (safeH * HubPerimeterBayAnchors.TOP_SIDE_MID_Y_FRAC).coerceAtLeast(25f)
-    val rightPocketRefW =
-      (HubPerimeterBayAnchors.SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX * ringScale)
-        .coerceAtLeast(182f)
-        .coerceAtMost(safeW * 0.25f)
-
+    val centerDarkGlassRatio =
+      HubPerimeterBayAnchors.SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX /
+        (HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_END_PX - HubPerimeterBayAnchors.SHELL_TOP_CENTER_BLOCK_START_PX)
     val centerPocketCenterXDp = safeW * HubPerimeterBayAnchors.TOP_CENTER_MID_X_FRAC
+    val centerPocketMaxW = (safeW * 0.25f).coerceAtLeast(156f)
+    val centerPocketMinW = minOf(182f, centerPocketMaxW)
     val centerPocketW =
-      (HubPerimeterBayAnchors.SHELL_TOP_CENTER_LETTERBOX_WIDTH_PX * topScale)
-        .coerceAtLeast(198f)
-        .coerceAtMost(safeW * 0.28f)
+      (topCenterBlockW * centerDarkGlassRatio)
+        .coerceIn(centerPocketMinW, centerPocketMaxW)
     val centerPocketLeftDp = centerPocketCenterXDp - centerPocketW * 0.5f
     val centerPocketRightDp = centerPocketLeftDp + centerPocketW
 
-    val leftPocketMaxW = (centerPocketLeftDp - 22f).coerceAtLeast(160f)
-    val leftPocketW = rightPocketRefW.coerceAtMost(leftPocketMaxW)
-    val desiredLeftCenterX =
-      if (abs(ringApertureCenterXDp / safeW - HubPerimeterBayAnchors.TOP_RIGHT_MID_X_FRAC) <= 0.02f) {
-        safeW * HubPerimeterBayAnchors.TOP_LEFT_MID_X_FRAC
-      } else {
-        HubPerimeterBayAnchors.SHELL_TOP_LEFT_LETTERBOX_CENTER_X_PX * topScale
-      }
-    val leftPocketLeftDp =
-      (desiredLeftCenterX - leftPocketW * 0.5f)
-        .coerceIn(16f, (centerPocketLeftDp - leftPocketW - 6f).coerceAtLeast(16f))
-    val leftPocketCenterXDp = leftPocketLeftDp + leftPocketW * 0.5f
+    val rightPocketRefCapW = minOf((safeW * 0.22f).coerceAtLeast(140f), centerPocketW)
+    val rightPocketRefMinW = minOf(180f, rightPocketRefCapW)
+    val rightPocketRefW =
+      (HubPerimeterBayAnchors.SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX * ringScale)
+        .coerceIn(rightPocketRefMinW, rightPocketRefCapW)
 
-    // Top-right pocket (CONVERGENCE + telemetry) locks to exact 78.8% W dead-center (within 3.3dp of ring center) on 16:9/16:10
-    // and tracks directly above the circular Overwatch ring on wider 20:9 displays
-    val rightPocketMaxW = (safeW - centerPocketRightDp - 22f).coerceAtLeast(160f)
+    val rightPocketMaxW = (safeW - centerPocketRightDp - 20f).coerceAtLeast(160f)
     val rightPocketW = rightPocketRefW.coerceAtMost(rightPocketMaxW)
-    val desiredRightCenterX =
-      if (abs(ringApertureCenterXDp / safeW - HubPerimeterBayAnchors.TOP_RIGHT_MID_X_FRAC) <= 0.02f) {
-        safeW * HubPerimeterBayAnchors.TOP_RIGHT_MID_X_FRAC
-      } else {
-        ringApertureCenterXDp
-      }
     val rightPocketLeftDp =
-      (desiredRightCenterX - rightPocketW * 0.5f)
+      (ringApertureCenterXDp - rightPocketW * 0.5f)
         .coerceIn(
           centerPocketRightDp + 6f,
           (safeW - rightPocketW - 16f).coerceAtLeast(centerPocketRightDp + 6f),
         )
     val rightPocketCenterXDp = rightPocketLeftDp + rightPocketW * 0.5f
+
+    val leftPocketMaxW = (centerPocketLeftDp - 20f).coerceAtLeast(160f)
+    val leftPocketW = rightPocketW.coerceAtMost(leftPocketMaxW)
+    val desiredLeftCenterX = safeW - rightPocketCenterXDp
+    val leftPocketLeftDp =
+      (desiredLeftCenterX - leftPocketW * 0.5f)
+        .coerceIn(16f, (centerPocketLeftDp - leftPocketW - 6f).coerceAtLeast(16f))
+    val leftPocketCenterXDp = leftPocketLeftDp + leftPocketW * 0.5f
 
     return HubOverwatchShellGeometry(
       rootWidthDp = safeW,
@@ -8665,9 +8669,9 @@ internal object HubResponsiveStageLayout {
 
   /**
    * Uses the top-right CONVERGENCE pocket as the measured reference size & typography scale,
-   * driving the floating top-left Pilot Dossier pocket and top-center RIFT HUB pocket from that
-   * exact reference so all 3 floating top pockets scale consistently with zero clipping across
-   * phones, ultrawides, previews, and 8.8-inch tablets.
+   * driving the top-left Pilot Dossier pocket and top-center RIFT HUB pocket from that compact
+   * reference so all 3 top pockets stay crisp, centered, and unclipped across stretched phones,
+   * Studio previews, and 8.8-inch tablets.
    */
   fun computeFloatingTopPocketsLayout(
     shellGeom: HubOverwatchShellGeometry,
@@ -8681,36 +8685,36 @@ internal object HubResponsiveStageLayout {
     val safeFontScale = fontScale.coerceAtLeast(1.0f)
     val slotHeightDp = 48f
     val refWidthDp = shellGeom.topRightPocketWidthDp
-    val refScale = (refWidthDp / HubPerimeterBayAnchors.SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX).coerceIn(0.68f, 1.15f)
-    val refInnerW = ((refWidthDp - 26f) / safeFontScale).coerceAtLeast(64f)
+    val refScale = (refWidthDp / HubPerimeterBayAnchors.SHELL_TOP_RIGHT_LETTERBOX_WIDTH_PX).coerceIn(0.68f, 1.08f)
+    val refInnerW = ((refWidthDp - 24f) / safeFontScale).coerceAtLeast(64f)
     val referenceTitleSp =
       computeAutoFitMonospaceSp(
         text = activeRiftTitle,
         availableWidthDp = refInnerW,
-        maxByHeightSp = (18.6f * refScale).coerceIn(12.2f, 14.6f),
-        minSp = 9.0f,
-        maxSp = (18.2f * refScale).coerceIn(12.2f, 14.4f),
-        letterSpacingSp = 0.24f,
+        maxByHeightSp = (17.4f * refScale).coerceIn(11.6f, 13.8f),
+        minSp = 8.8f,
+        maxSp = (17.2f * refScale).coerceIn(11.6f, 13.8f),
+        letterSpacingSp = 0.22f,
         glyphWidthRatio = 0.68f,
       )
     val referenceSubtitleSp =
       computeAutoFitMonospaceSp(
         text = telemetrySampleText,
         availableWidthDp = (refInnerW - 14f).coerceAtLeast(56f),
-        maxByHeightSp = (13.2f * refScale).coerceIn(8.8f, 10.6f),
-        minSp = 7.6f,
-        maxSp = (13.0f * refScale).coerceIn(8.8f, 10.4f),
-        letterSpacingSp = 0.05f,
+        maxByHeightSp = (12.4f * refScale).coerceIn(8.4f, 9.8f),
+        minSp = 7.4f,
+        maxSp = (12.2f * refScale).coerceIn(8.4f, 9.8f),
+        letterSpacingSp = 0.04f,
         glyphWidthRatio = 0.65f,
       )
 
-    val leftInnerW = ((shellGeom.topLeftPocketWidthDp - 26f) / safeFontScale).coerceAtLeast(64f)
+    val leftInnerW = ((shellGeom.topLeftPocketWidthDp - 24f) / safeFontScale).coerceAtLeast(64f)
     val leftTitleSp =
       computeAutoFitMonospaceSp(
         text = pilotIdentityLabel,
         availableWidthDp = leftInnerW,
         maxByHeightSp = referenceTitleSp,
-        minSp = 9.0f,
+        minSp = 8.8f,
         maxSp = referenceTitleSp,
         letterSpacingSp = 0.14f,
         glyphWidthRatio = 0.68f,
@@ -8719,34 +8723,34 @@ internal object HubResponsiveStageLayout {
       computeAutoFitMonospaceSp(
         text = "PILOT DOSSIER",
         availableWidthDp = leftInnerW,
-        maxByHeightSp = (referenceSubtitleSp * 1.06f).coerceIn(8.4f, 11.4f),
-        minSp = 8.4f,
-        maxSp = (referenceSubtitleSp * 1.06f).coerceIn(8.4f, 11.4f),
-        letterSpacingSp = 0.12f,
+        maxByHeightSp = (referenceSubtitleSp * 1.04f).coerceIn(8.2f, 10.4f),
+        minSp = 8.2f,
+        maxSp = (referenceSubtitleSp * 1.04f).coerceIn(8.2f, 10.4f),
+        letterSpacingSp = 0.10f,
         glyphWidthRatio = 0.68f,
       )
 
-    val centerInnerW = ((shellGeom.topCenterPocketWidthDp - 26f) / safeFontScale).coerceAtLeast(88f)
-    val centerTitleCap = (referenceTitleSp * 1.14f).coerceIn(12.8f, 16.4f)
+    val centerInnerW = ((shellGeom.topCenterPocketWidthDp - 24f) / safeFontScale).coerceAtLeast(84f)
+    val centerTitleCap = (referenceTitleSp * 1.12f).coerceIn(12.2f, 15.2f)
     val centerTitleSp =
       computeAutoFitMonospaceSp(
         text = "RIFT HUB",
         availableWidthDp = centerInnerW,
         maxByHeightSp = centerTitleCap,
-        minSp = 11.0f,
+        minSp = 10.6f,
         maxSp = centerTitleCap,
-        letterSpacingSp = 0.85f,
+        letterSpacingSp = 0.75f,
         glyphWidthRatio = 0.68f,
       )
-    val centerSubCap = (referenceSubtitleSp * 1.08f).coerceIn(8.8f, 11.6f)
+    val centerSubCap = (referenceSubtitleSp * 1.06f).coerceIn(8.4f, 10.4f)
     val centerSubtitleSp =
       computeAutoFitMonospaceSp(
         text = headerStatusText,
         availableWidthDp = centerInnerW,
         maxByHeightSp = centerSubCap,
-        minSp = 8.4f,
+        minSp = 8.2f,
         maxSp = centerSubCap,
-        letterSpacingSp = 0.35f,
+        letterSpacingSp = 0.30f,
         glyphWidthRatio = 0.66f,
       )
 
@@ -10128,21 +10132,7 @@ private fun HubFullPerimeterCockpitFrameOverlay(
                   dstBPx = (bottomDockTopPx + 1f).coerceAtMost(hPx),
                 )
 
-                // 3. Slim outer-right bezel connector bridging cleanly down to the 5-bay bottom dock on taller 16:10 tablets
-                if (bottomDockTopPx > ringBodyBottomPx - 1f) {
-                  drawShellSlice(
-                    srcLRef = 1326f,
-                    srcTRef = 420f,
-                    srcRRef = HubPerimeterBayAnchors.SHELL_SRC_WIDTH_PX,
-                    srcBRef = HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX,
-                    dstLPx = (wPx - 18f * geom.ringScale * d).coerceAtLeast(ringOuterLeftPx),
-                    dstTPx = (ringBodyBottomPx - 2f).coerceAtLeast(0f),
-                    dstRPx = wPx,
-                    dstBPx = (bottomDockTopPx + 1f).coerceAtMost(hPx),
-                  )
-                }
-
-                // 4. Full uncropped edge-to-edge 5-bay bottom cockpit dock band (y=622..756px)
+                // 3. Full uncropped edge-to-edge 5-bay bottom cockpit dock band (y=622..756px; zero stray lower-seam patch beneath the Overwatch ring)
                 drawShellSlice(
                   srcLRef = 0f,
                   srcTRef = HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX,

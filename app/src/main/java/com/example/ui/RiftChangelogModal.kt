@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 404
+const val CURRENT_RIFT_BUILD_VERSION = 405
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -62,11 +62,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 405,
+      versionTag = "v1.0.405 // BUILD #405",
+      releaseDate = "Dec 23, 2026",
+      headline = "Expanded 1:1 Tablet Overwatch Ring, Removed Lower-Seam Patch & Tightened Left Stage",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Full-Height 1:1 Tablet Overwatch Ring Expansion: Expanded the circular Overwatch ring on 8.8-inch tablets to fill the full vertical right-stage span down to the 5-bay dock while staying a true 1:1 circle on both tablets and wide phones.",
+          "Removed Stray Lower-Seam Patch & Compacted Floating Top Labels: Removed the dark rectangular lower-right bezel connector beneath the Overwatch ring so the transparent cockpit shell and live starfield show cleanly, while compacting the top-left pilot pocket, top-center Rift Hub header, and top-right Convergence block dynamically above the ring.",
+          "Balanced Tablet Left-Stage Spacing & Dock Guardrails: Tightened vertical spacing between the active ship, its readout, Hangar, and Helm Systems on tablets to remove oversized gaps while preserving >= 48dp bottom dock buttons, inset Subspace Comms badge, Low Graphics fallback, and Subspace Comms ring hiding.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 404,
       versionTag = "v1.0.404 // BUILD #404",
       releaseDate = "Dec 23, 2026",
       headline = "Committed v3 Overwatch Cockpit Shell & Locked All 8 Button Dead-Centers",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "V3 COCKPIT DEAD-CENTERS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
