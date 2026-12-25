@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 427
+const val CURRENT_RIFT_BUILD_VERSION = 428
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 428,
+      versionTag = "v1.0.428 // BUILD #428",
+      releaseDate = "Dec 25, 2026",
+      headline = "Unified Full-Bleed Sub-Screen Coordinate Frame (Legacy Camera-Cutout Shift Removed)",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Removed the legacy safeDrawing window-inset shift that offset every non-main Hub screen away from the full-bleed cockpit shell on phones with display cutouts or gesture bars.",
+          "Removed legacy displayCutout text padding drift from the top header rail so Pilot Dossier, RIFT HUB / RETURN TO HUB, and the dynamic top-right Overwatch readout stay identically centered across Main Hub, Resonance, Hangar Deck, Active Rifts, Syndicates, Squadron, Pilot Dossier, and Helm Systems.",
+          "Locked all 5 bottom dock bays (RESONANCE, HANGAR, SQUADRON, SYNDICATES, SUBSPACE COMMS) and all sub-screen controls onto the exact Main Hub coordinate frame across curved/cutout phones and 8.8-inch tablets.",
+          "Preserved the full-button 48dp top-left Helm Systems corner hitbox without shifting sibling bays, kept Subspace Comms untouched, and retained every Build #427 Hangar Deck and Overwatch lens refinement.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 427,
       versionTag = "v1.0.427 // BUILD #427",
       releaseDate = "Dec 25, 2026",
       headline = "Global Button & Text Alignment Pass Across Top Rail, 5-Bay Dock & Hangar Deck",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "GLOBAL ALIGNMENT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -2707,9 +2707,8 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
       )
     }
 
-    val isHubMainFullBleed =
-      params.activeNode == NexusCoreNode.ORBITAL_HUB &&
-        uiState.sideBayMode == RiftHubSideBayMode.HUB_MAIN
+    val useFullBleedNonCommsCoordinateFrame =
+      HubUnifiedLayoutPolicy.shouldUseFullBleedCoordinateFrame(params.activeNode)
     val perimeterFrameState = rememberHubValidatedPerimeterFrameState()
     val showIntegratedPerimeterFrame =
       perimeterFrameState.shouldShowFrame(params.activeNode)
@@ -2758,10 +2757,12 @@ private fun NexusAiConsoleRootContent(params: NexusAiConsoleParams) {
         Modifier.fillMaxSize()
           .zIndex(1f)
           .then(
-            if (isHubMainFullBleed) {
-              // Keep HUB_MAIN aligned 1:1 with the full-bleed 1344x756 HUD Border bay midpoints (no asymmetric cutout drift on 5 bottom bays or centered RIFT HUB)
+            if (useFullBleedNonCommsCoordinateFrame) {
+              // Keep Main Hub and every non-Comms sub-screen aligned 1:1 with the full-bleed 1344x756 HUD cockpit shell
+              // (zero legacy displayCutout / safeDrawing drift on top header bays, 5 bottom dock bays, or sub-screen controls)
               Modifier
             } else {
+              // Subspace Comms remains untouched with full safeDrawing insets
               Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
             }
           )
@@ -8538,9 +8539,6 @@ private fun TwinStageTopHeaderBar(
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val density = LocalDensity.current
   val safeFontScale = density.fontScale.coerceAtLeast(1.0f)
-  val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
-  val cutoutLeftDp = with(density) { WindowInsets.displayCutout.getLeft(density, layoutDir).toDp() }
-  val cutoutRightDp = with(density) { WindowInsets.displayCutout.getRight(density, layoutDir).toDp() }
   val topBarHeightDp = if (isTabletDeck) 70.dp else 65.dp
   val headerStatusText =
     overrideCenterSubtitle ?: remember(isNetworkOnline) {
@@ -8603,9 +8601,6 @@ private fun TwinStageTopHeaderBar(
     val centerPocketW = floatingPockets.centerPocketWidthDp.dp
     val rightPocketX = floatingPockets.rightPocketLeftDp.dp
     val rightPocketW = floatingPockets.rightPocketWidthDp.dp
-    val rightEdgeInsetDp = (barWidthDp - (rightPocketX + rightPocketW)).coerceAtLeast(0.dp)
-    val leftTextCutoutPadDp = (cutoutLeftDp - leftPocketX).coerceAtLeast(0.dp)
-    val rightTextCutoutPadDp = (cutoutRightDp - rightEdgeInsetDp).coerceAtLeast(0.dp)
     val sideSlotTopY = floatingPockets.slotTopYDp.dp
     val centerSlotTopY = floatingPockets.slotTopYDp.dp
 
@@ -8621,8 +8616,7 @@ private fun TwinStageTopHeaderBar(
           modifier =
             Modifier.offset(x = leftPocketX, y = sideSlotTopY)
               .width(inMatchLeftW)
-              .height(slotHeightDp)
-              .padding(start = leftTextCutoutPadDp),
+              .height(slotHeightDp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
         ) {
@@ -8787,7 +8781,7 @@ private fun TwinStageTopHeaderBar(
           }
         }
       } else {
-        val leftSymPadDp = (10.dp + leftTextCutoutPadDp).coerceAtMost(24.dp)
+        val leftSymPadDp = 10.dp
         BoxWithConstraints(
           modifier =
             Modifier.offset(x = leftPocketX, y = sideSlotTopY)
@@ -8944,7 +8938,7 @@ private fun TwinStageTopHeaderBar(
       }
 
       // Top-Right Pocket: Active Rift Name / dynamic Overwatch header dead-centered at (78.8% W, 5.7% H) directly above Overwatch ring
-      val rightSymPadDp = (10.dp + rightTextCutoutPadDp).coerceAtMost(24.dp)
+      val rightSymPadDp = 10.dp
       BoxWithConstraints(
         modifier =
           Modifier.offset(x = rightPocketX, y = sideSlotTopY)
@@ -12237,6 +12231,9 @@ internal object HubUnifiedLayoutPolicy {
   const val TOP_RAIL_DEAD_CENTER_ALIGNMENT_ENABLED: Boolean = true
   const val HANGAR_COSMETICS_FLUSH_EQUIP_ROW_ENABLED: Boolean = true
   const val OVERWATCH_SHIP_TITLE_WEAPON_CHARGE_CLEARANCE_ENABLED: Boolean = true
+  const val SUB_SCREEN_LEGACY_CUTOUT_SHIFT_REMOVED: Boolean = true
+  const val NON_COMMS_SHARED_FULL_BLEED_COORDINATE_FRAME_ENABLED: Boolean = true
+  const val TOP_RAIL_CUTOUT_PADDING_DRIFT_REMOVED: Boolean = true
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -12254,6 +12251,9 @@ internal object HubUnifiedLayoutPolicy {
 
   fun isUnifiedHubLayoutActiveForNode(node: NexusCoreNode): Boolean =
     node != NexusCoreNode.SUBSPACE_COMMS
+
+  fun shouldUseFullBleedCoordinateFrame(node: NexusCoreNode): Boolean =
+    isUnifiedHubLayoutActiveForNode(node)
 
   fun isUnifiedHubLayoutActiveForBay(bay: RiftHubSideBayMode): Boolean =
     bay == RiftHubSideBayMode.HUB_MAIN || bay in UNIFIED_SUB_BAYS

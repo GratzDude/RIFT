@@ -6257,6 +6257,249 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun subScreenCutoutShiftRemovedAndSharedCoordinateFrame_build428() {
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 428 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 428,
+    )
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Build #1 must remain intact in RIFT_FULL_CHANGELOG", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #428 shared coordinate-frame and cutout-drift removal flags must be active",
+      HubUnifiedLayoutPolicy.SUB_SCREEN_LEGACY_CUTOUT_SHIFT_REMOVED &&
+        HubUnifiedLayoutPolicy.NON_COMMS_SHARED_FULL_BLEED_COORDINATE_FRAME_ENABLED &&
+        HubUnifiedLayoutPolicy.TOP_RAIL_CUTOUT_PADDING_DRIFT_REMOVED,
+    )
+    NexusCoreNode.entries.forEach { node ->
+      val expectedFullBleed = node != NexusCoreNode.SUBSPACE_COMMS
+      assertEquals(
+        "shouldUseFullBleedCoordinateFrame($node) must be $expectedFullBleed",
+        expectedFullBleed,
+        HubUnifiedLayoutPolicy.shouldUseFullBleedCoordinateFrame(node),
+      )
+    }
+    val phoneGeom = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 540f)
+    val tabletGeom = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 600f)
+    val phoneCutoutHelmBox =
+      HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+        shellGeom = phoneGeom,
+        topBarHeightDp = 65f,
+        cutoutLeftDp = 44f,
+      )
+    val tabletCutoutHelmBox =
+      HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+        shellGeom = tabletGeom,
+        topBarHeightDp = 70f,
+        cutoutLeftDp = 0f,
+      )
+    assertTrue(
+      "Top-left Helm Systems hitbox must stay >= 48dp on cutout phones and 8.8-inch tablets (phone=${phoneCutoutHelmBox.widthDp}x${phoneCutoutHelmBox.heightDp}dp, tablet=${tabletCutoutHelmBox.widthDp}x${tabletCutoutHelmBox.heightDp}dp)",
+      phoneCutoutHelmBox.widthDp >= 48f &&
+        phoneCutoutHelmBox.heightDp >= 48f &&
+        phoneCutoutHelmBox.rightDp <= phoneGeom.topLeftPocketLeftDp - 3.9f &&
+        tabletCutoutHelmBox.widthDp >= 48f &&
+        tabletCutoutHelmBox.heightDp >= 48f &&
+        tabletCutoutHelmBox.rightDp <= tabletGeom.topLeftPocketLeftDp - 3.9f,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_428",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 3,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val topBayTags =
+      listOf(
+        "nexus_top_callsign",
+        "nexus_scoop_window_identifier",
+        "nexus_overwatch_terminal_readout",
+      )
+    val topLabelTriples =
+      listOf(
+        Triple("nexus_top_callsign", "hub_top_callsign_text", "hub_top_callsign_subtitle_text"),
+        Triple("nexus_scoop_window_identifier", "hub_top_header_title_text", "hub_top_header_version_text"),
+        Triple("nexus_overwatch_terminal_readout", "hub_top_rift_name_text", "nexus_overwatch_telemetry_row"),
+      )
+
+    fun captureCenter(tag: String): Pair<Float, Float> {
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = node.positionInRoot.x + node.size.width * 0.5f
+      val cy = node.positionInRoot.y + node.size.height * 0.5f
+      return cx to cy
+    }
+
+    val mainTopCenters = topBayTags.associateWith { captureCenter(it) }
+    val mainDockCenters = HUB_BOTTOM_DOCK_TAGS.associateWith { captureCenter(it) }
+    val mainHelmCenter = captureCenter("nexus_node_helm_systems")
+
+    fun assertSharedHubCoordinateFrame(screenLabel: String) {
+      val driftTolPx = 0.5f * capturedDensity
+      val centerTolPx = 2.5f * capturedDensity
+
+      // Top-left Helm Systems hitbox stays locked & >= 48dp
+      val helmNode =
+        composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val helmDens = helmNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+      val helmCx = helmNode.positionInRoot.x + helmNode.size.width * 0.5f
+      val helmCy = helmNode.positionInRoot.y + helmNode.size.height * 0.5f
+      assertTrue(
+        "$screenLabel Helm Systems hitbox must be >= 48dp (was ${helmNode.size.width / helmDens}x${helmNode.size.height / helmDens}dp)",
+        helmNode.size.width / helmDens >= 47.5f && helmNode.size.height / helmDens >= 47.5f,
+      )
+      assertTrue(
+        "$screenLabel Helm Systems hitbox must match Main Hub center (dx=${abs(helmCx - mainHelmCenter.first) / helmDens}dp, dy=${abs(helmCy - mainHelmCenter.second) / helmDens}dp)",
+        abs(helmCx - mainHelmCenter.first) <= driftTolPx && abs(helmCy - mainHelmCenter.second) <= driftTolPx,
+      )
+
+      // All 3 top header bays match Main Hub coordinate frame identically with centered labels
+      topLabelTriples.forEach { (bayTag, titleTag, subTag) ->
+        val bayNode = composeTestRule.onAllNodesWithTag(bayTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val titleNode = composeTestRule.onAllNodesWithTag(titleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val subNode = composeTestRule.onAllNodesWithTag(subTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = bayNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+        val bayCx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val bayCy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainTopCenters.getValue(bayTag)
+        assertTrue(
+          "$screenLabel top bay '$bayTag' must match Main Hub center with zero cutout drift (dx=${abs(bayCx - base.first) / dens}dp, dy=${abs(bayCy - base.second) / dens}dp)",
+          abs(bayCx - base.first) <= driftTolPx && abs(bayCy - base.second) <= driftTolPx,
+        )
+        assertTrue(
+          "$screenLabel top bay '$bayTag' must meet >= 48dp touch height (was ${bayNode.size.height / dens}dp)",
+          bayNode.size.height / dens >= 47.5f,
+        )
+        val titleCx = titleNode.positionInRoot.x + titleNode.size.width * 0.5f
+        val subCx = subNode.positionInRoot.x + subNode.size.width * 0.5f
+        assertTrue(
+          "$screenLabel top bay '$bayTag' labels must center horizontally (titleDx=${abs(titleCx - bayCx) / dens}dp, subDx=${abs(subCx - bayCx) / dens}dp)",
+          abs(titleCx - bayCx) <= centerTolPx && abs(subCx - bayCx) <= centerTolPx,
+        )
+      }
+
+      // All 5 bottom dock bays match Main Hub coordinate frame identically with centered text & >= 48dp targets
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val titleNode = composeTestRule.onAllNodesWithTag("${dockTag}_title", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val subRowNode = composeTestRule.onAllNodesWithTag("${dockTag}_subtitle_row", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val stackNode = composeTestRule.onAllNodesWithTag("${dockTag}_content_stack", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = bayNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+        val bayCx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val bayCy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' must match Main Hub center with zero cutout drift (dx=${abs(bayCx - base.first) / dens}dp, dy=${abs(bayCy - base.second) / dens}dp)",
+          abs(bayCx - base.first) <= driftTolPx && abs(bayCy - base.second) <= driftTolPx,
+        )
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' must meet >= 48dp touch bounds (was ${bayNode.size.width / dens}x${bayNode.size.height / dens}dp)",
+          bayNode.size.width / dens >= 47.5f && bayNode.size.height / dens >= 47.5f,
+        )
+        val titleCx = titleNode.positionInRoot.x + titleNode.size.width * 0.5f
+        val subCx = subRowNode.positionInRoot.x + subRowNode.size.width * 0.5f
+        val stackCy = stackNode.positionInRoot.y + stackNode.size.height * 0.5f
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' text must sit dead-center inside bay (titleDx=${abs(titleCx - bayCx) / dens}dp, subDx=${abs(subCx - bayCx) / dens}dp, stackDy=${abs(stackCy - bayCy) / dens}dp)",
+          abs(titleCx - bayCx) <= centerTolPx &&
+            abs(subCx - bayCx) <= centerTolPx &&
+            abs(stackCy - bayCy) <= centerTolPx,
+        )
+      }
+      assertNoBannedCopyOrEmojis()
+    }
+
+    // Verify Main Hub + all 7 non-Comms sub-screens share the exact same coordinate frame
+    assertSharedHubCoordinateFrame("Main Hub")
+
+    clickFirstTag("nexus_node_resonance")
+    assertSharedHubCoordinateFrame("Resonance")
+
+    clickFirstTag("nexus_node_hangar_deck")
+    assertSharedHubCoordinateFrame("Hangar Deck")
+
+    clickFirstTag("nexus_top_wing")
+    assertSharedHubCoordinateFrame("Squadron")
+
+    clickFirstTag("nexus_top_syn")
+    assertSharedHubCoordinateFrame("Syndicates")
+
+    clickFirstTag("nexus_top_callsign")
+    assertSharedHubCoordinateFrame("Pilot Dossier")
+
+    clickFirstTag("nexus_node_helm_systems")
+    assertSharedHubCoordinateFrame("Helm Systems")
+
+    // Return to Hub via top-center RIFT HUB, then enter Active Rifts
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertSharedHubCoordinateFrame("Main Hub Return")
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertSharedHubCoordinateFrame("Active Rifts")
+
+    // Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and excluded from the non-Comms cockpit perimeter frame",
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
