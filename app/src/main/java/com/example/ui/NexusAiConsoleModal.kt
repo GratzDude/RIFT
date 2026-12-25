@@ -14998,11 +14998,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 prompt is OverwatchCircularPrompt.CompareWorkbench ||
                 prompt is OverwatchCircularPrompt.WeaponInspect ||
                 prompt is OverwatchCircularPrompt.WeaponCompare ||
-                (prompt is OverwatchCircularPrompt.InfoStageInspect &&
-                  (prompt.previewHullSkinId != null ||
-                    prompt.previewFinisherId != null ||
-                    prompt.previewWarpStyleId != null ||
-                    prompt.previewHaloStyleId != null)) -> 8.dp
+                prompt is OverwatchCircularPrompt.InfoStageInspect -> 10.dp
               else -> 16.dp
             },
         )
@@ -16004,25 +16000,34 @@ private fun OverwatchCircularGlassPromptOverlay(
         Column(
           modifier =
             Modifier.fillMaxWidth(0.86f)
-              .padding(bottom = if (hasLiveCosmeticPreview) 6.dp else 0.dp)
+              .padding(bottom = if (hasLiveCosmeticPreview) 4.dp else 0.dp)
               .testTag("overwatch_info_stage_overlay"),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement =
-            Arrangement.spacedBy(
-              if (hasLiveCosmeticPreview) (if (isTabletDeck) 2.5.dp else 1.5.dp)
-              else (if (isTabletDeck) 5.dp else 3.5.dp)
-            ),
+          verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 5.dp else 3.dp),
         ) {
-          Text(
-            text = prompt.kicker.uppercase(Locale.US),
-            color = accentCol,
-            fontSize = if (isTabletDeck) 10.0.sp else 9.5.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.7.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+          Column(
+            modifier =
+              Modifier.weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement =
+              Arrangement.spacedBy(
+                if (hasLiveCosmeticPreview) (if (isTabletDeck) 2.5.dp else 1.5.dp)
+                else (if (isTabletDeck) 4.dp else 2.5.dp)
+              ),
+          ) {
+            Text(
+              text = prompt.kicker.uppercase(Locale.US),
+              color = accentCol,
+              fontSize = if (isTabletDeck) 10.0.sp else 9.0.sp,
+              lineHeight = if (isTabletDeck) 12.sp else 11.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              letterSpacing = 0.7.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
 
           when {
             hasLiveCosmeticPreview -> {
@@ -16275,20 +16280,9 @@ private fun OverwatchCircularGlassPromptOverlay(
           } else {
             val hasBracketPills = prompt.modeBracketOptions.isNotEmpty() && prompt.onSelectModeBracket != null
             Column(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .heightIn(
-                    max =
-                      when {
-                        hasBracketPills && isTabletDeck -> 92.dp
-                        hasBracketPills -> 56.dp
-                        isTabletDeck -> 136.dp
-                        else -> 102.dp
-                      }
-                  )
-                  .verticalScroll(rememberScrollState()),
+              modifier = Modifier.fillMaxWidth(),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(3.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
               Text(
                 text = prompt.summary,
@@ -16383,6 +16377,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                 }
               }
             }
+          }
           }
 
           val hasSecondaryAction =
