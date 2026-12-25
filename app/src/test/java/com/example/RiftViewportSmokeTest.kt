@@ -5493,6 +5493,284 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun lockedHubChromeRightRingOverwatchAnd3ZoneStageAllNonCommsScreens_build425() {
+    // 1. Verify Build #425 version, changelog history, and locked-chrome / 3-zone policy flags
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 425", CURRENT_RIFT_BUILD_VERSION >= 425)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue(
+      "Build #1 origin history must remain intact in RIFT_FULL_CHANGELOG",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+    assertTrue("Global Hub chrome lock must be enabled", HubUnifiedLayoutPolicy.LOCKED_GLOBAL_HUB_CHROME_ENABLED)
+    assertTrue("Centered sub-bay circle overlay must be removed", HubUnifiedLayoutPolicy.CENTERED_SUB_BAY_CIRCLE_REMOVED)
+    assertTrue("Right-ring Overwatch 3-zone stage must be enabled", HubUnifiedLayoutPolicy.RIGHT_RING_OVERWATCH_3_ZONE_ENABLED)
+    assertTrue(
+      "Dynamic top-right Overwatch header must be enabled",
+      HubUnifiedLayoutPolicy.DYNAMIC_TOP_RIGHT_OVERWATCH_HEADER_ENABLED,
+    )
+    assertTrue(
+      "Resonance transparent quest cards on left stage must be enabled",
+      HubUnifiedLayoutPolicy.RESONANCE_TRANSPARENT_QUEST_CARDS_LEFT_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Resonance progression flowchart on middle stage must be enabled",
+      HubUnifiedLayoutPolicy.RESONANCE_PROGRESSION_FLOWCHART_MIDDLE_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain excluded from unified Hub layout",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1650",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_425",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1650,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+    val tolPx = 6f * capturedDensity
+
+    fun assertMinTouchTargets(tags: List<String>, fallbackDensity: Float) {
+      tags.forEach { tag ->
+        val nodes = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("Expected interactive node '$tag' to exist for touch-target check", nodes.isNotEmpty())
+        val node = nodes.first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(fallbackDensity.coerceAtLeast(0.5f))
+        val wDp = node.size.width / dens
+        val hDp = node.size.height / dens
+        assertTrue(
+          "Interactive control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)",
+          wDp >= 47.5f && hDp >= 47.5f,
+        )
+      }
+    }
+
+    fun readTagText(tag: String): String {
+      val nodes = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+      if (nodes.isEmpty()) return ""
+      val cfg = nodes.first().config
+      return if (SemanticsProperties.Text in cfg) {
+        cfg[SemanticsProperties.Text].joinToString(" ") { it.text }
+      } else {
+        ""
+      }
+    }
+
+    fun assertLockedHubChromeAnd3ZoneStage(screenLabel: String, expectedRightTitle: String) {
+      // Locked global Hub chrome always visible, uncovered, and >= 48dp
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "nexus_node_helm_systems",
+          "nexus_top_callsign",
+          "nexus_scoop_window_identifier",
+          "nexus_overwatch_terminal_readout",
+          "hub_overwatch_portal_ring",
+          "hub_unified_port_wing_stage",
+          "hub_unified_starboard_wing_stage",
+        ) + HUB_BOTTOM_DOCK_TAGS,
+      )
+      assertMinTouchTargets(
+        listOf(
+          "nexus_node_helm_systems",
+          "nexus_top_callsign",
+          "nexus_scoop_window_identifier",
+          "nexus_overwatch_terminal_readout",
+        ) + HUB_BOTTOM_DOCK_TAGS,
+        capturedDensity,
+      )
+
+      // Top-left pilot callsign bay must remain intact (never overwritten)
+      val callsignText = readTagText("hub_top_callsign_text")
+      assertTrue(
+        "$screenLabel must keep pilot callsign intact in top-left bay (got '$callsignText')",
+        callsignText.contains("VANGUARD_425", ignoreCase = true),
+      )
+
+      // Top-right bay title must dynamically label the active Overwatch ring content
+      val rightTitleText = readTagText("hub_top_rift_name_text")
+      assertEquals(
+        "$screenLabel top-right Overwatch bay title must match",
+        expectedRightTitle,
+        rightTitleText,
+      )
+
+      // Zero centered circular overlay: Overwatch ring sits strictly on the right, between top rail and bottom dock
+      val ringBounds =
+        composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true)
+          .fetchSemanticsNodes().first().boundsInRoot
+      val topBarBounds =
+        composeTestRule.onAllNodesWithTag("hub_unified_top_plate_container", useUnmergedTree = true)
+          .fetchSemanticsNodes().first().boundsInRoot
+      val bottomDockBounds =
+        composeTestRule.onAllNodesWithTag("nexus_node_resonance", useUnmergedTree = true)
+          .fetchSemanticsNodes().first().boundsInRoot
+      val zone1Bounds =
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true)
+          .fetchSemanticsNodes().first().boundsInRoot
+      val zone2Bounds =
+        composeTestRule.onAllNodesWithTag("hub_unified_starboard_wing_stage", useUnmergedTree = true)
+          .fetchSemanticsNodes().first().boundsInRoot
+
+      val ringCenterX = (ringBounds.left + ringBounds.right) * 0.5f
+      assertTrue(
+        "$screenLabel Overwatch ring must sit on the right side (not dead-center): centerX=$ringCenterX rootW=${rootBounds.width}",
+        ringCenterX > rootBounds.width * 0.58f,
+      )
+      assertTrue(
+        "$screenLabel Overwatch ring must stay below top header bar (ringTop=${ringBounds.top}, topBarBottom=${topBarBounds.bottom})",
+        ringBounds.top >= topBarBounds.bottom - tolPx,
+      )
+      assertTrue(
+        "$screenLabel Overwatch ring must stay above bottom 5-bay dock (ringBottom=${ringBounds.bottom}, dockTop=${bottomDockBounds.top})",
+        ringBounds.bottom <= bottomDockBounds.top + tolPx,
+      )
+      assertTrue(
+        "$screenLabel Zone 1 must stay left of Zone 2 (z1Right=${zone1Bounds.right}, z2Left=${zone2Bounds.left})",
+        zone1Bounds.right <= zone2Bounds.left + tolPx,
+      )
+      assertTrue(
+        "$screenLabel Zone 2 middle column must NEVER overlap the right-side Overwatch ring (z2Right=${zone2Bounds.right}, ringLeft=${ringBounds.left})",
+        zone2Bounds.right <= ringBounds.left + tolPx,
+      )
+      assertNoBannedCopyOrEmojis()
+    }
+
+    // 2. Resonance: 3 transparent quest cards left | connected Resonance progression flowchart middle | Leaderboards inside right Overwatch ring
+    clickFirstTag("nexus_node_resonance")
+    assertLockedHubChromeAnd3ZoneStage("Resonance", "LEADERBOARDS")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "resonance_overwatch_leaderboard_header",
+        "conduit_directive_card_0",
+        "conduit_directive_card_1",
+        "conduit_directive_card_2",
+        "resonance_progression_flowchart",
+        "overwatch_resonance_leaderboard",
+      ),
+    )
+    assertMinTouchTargets(listOf("resonance_overwatch_leaderboard_header", "conduit_open_leaderboards"), capturedDensity)
+
+    // 3. Hangar Deck: 8-ship roster left | Cosmetics middle | Live hull + 5 stat tiles + Charge inside right Overwatch ring
+    clickFirstTag("nexus_node_hangar_deck")
+    assertLockedHubChromeAnd3ZoneStage("Hangar Deck", "HANGAR DECK")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hangar_top_active_rifts_btn",
+        "hangar_left_roster_bay",
+        "rift_frame_right_cosmetics_bay",
+        "hangar_stat_btn_max_flux",
+        "hangar_stat_btn_regen",
+        "hangar_stat_btn_max_spd",
+        "hangar_stat_btn_thrust",
+        "hangar_stat_btn_turn",
+        "overwatch_ship_charge_button",
+      ),
+    )
+    assertMinTouchTargets(
+      listOf(
+        "hangar_top_active_rifts_btn",
+        "hangar_stat_btn_max_flux",
+        "hangar_stat_btn_thrust",
+        "hangar_stat_btn_turn",
+        "overwatch_ship_charge_button",
+      ),
+      capturedDensity,
+    )
+
+    // 4. Squadron: Online pilots left | 5-slot formation middle | Squadron status inside right Overwatch ring
+    clickFirstTag("nexus_top_wing")
+    assertLockedHubChromeAnd3ZoneStage("Squadron", "SQUADRON")
+    assertAllVisibleTagsInsideRoot(listOf("squadron_left_pilot_list_bay", "squadron_right_formation_bay", "overwatch_sub_bay_ring_summary"))
+
+    // 5. Syndicates: War standings left | Citadel & Roster middle | Syndicate status inside right Overwatch ring
+    clickFirstTag("nexus_top_syn")
+    assertLockedHubChromeAnd3ZoneStage("Syndicates", "SYNDICATES")
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_left_directory_bay", "syndicate_right_citadel_bay", "overwatch_sub_bay_ring_summary"))
+
+    // 6. Pilot Dossier: Identity & actions left | Career/Hulls/Telemetry middle | Pilot record inside right Overwatch ring
+    clickFirstTag("nexus_top_callsign")
+    assertLockedHubChromeAnd3ZoneStage("Pilot Dossier", "PILOT DOSSIER")
+    assertAllVisibleTagsInsideRoot(listOf("dossier_left_identity_bay", "dossier_right_career_bay", "overwatch_sub_bay_ring_summary"))
+
+    // 7. Helm Systems: Controls/Audio/System left | Tactical Codex middle | Right Overwatch ring live
+    clickFirstTag("nexus_node_helm_systems")
+    assertLockedHubChromeAnd3ZoneStage("Helm Systems", "HELM SYSTEMS")
+    assertAllVisibleTagsInsideRoot(listOf("helm_unified_dock_container", "helm_practice_guide_button"))
+
+    // 8. Active Rifts: Return to Hub via top-center RIFT HUB, then enter Active Rifts
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertLockedHubChromeAnd3ZoneStage("Active Rifts", "ACTIVE RIFTS")
+    assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_left_list", "active_rifts_open_stage_right_content"))
+
+    // 9. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and excluded from 3-zone Hub chrome wrappers",
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

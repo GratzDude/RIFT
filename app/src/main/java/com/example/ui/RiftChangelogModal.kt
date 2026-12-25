@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 424
+const val CURRENT_RIFT_BUILD_VERSION = 425
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 425,
+      versionTag = "v1.0.425 // BUILD #425",
+      releaseDate = "Dec 25, 2026",
+      headline = "Locked Hub Chrome, Real Right-Ring Overwatch & 3-Zone Stage",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Deleted the centered circular sub-bay overlay and cyan aperture hairline completely; only the real right-side Overwatch glass ring built into the cockpit shell renders across Hub and every non-Comms sub-screen.",
+          "Locked the global Hub chrome permanently across Hub, Hangar Deck, Resonance, Squadron, Syndicates, Pilot Dossier, Active Rifts, Helm Systems, Rift Frame, and Shard Store — keeping top-left Helm Systems, top-left Pilot Dossier callsign, top-center RIFT HUB, and the bottom 5-bay dock always visible and unclipped.",
+          "Dynamic top-right bay title above the right-side Overwatch ring now updates cleanly per screen (LEADERBOARDS, HANGAR DECK, SQUADRON, SYNDICATES, PILOT DOSSIER, ACTIVE RIFTS, HELM SYSTEMS, RIFT FRAME, SHARD STORE) while right-side content sits strictly clipped inside the Overwatch glass opening.",
+          "Enforced the 3-zone open-stage layout across every non-Comms screen: Zone 1 (Left Stage), Zone 2 (Middle Open Stage strictly left of the Overwatch ring tubes and corner node), and Zone 3 (Right-Side Overwatch Ring) — including Resonance transparent quest cards, connected Resonance progression flowchart, and in-ring status summaries.",
+          "Subspace Comms remains completely untouched; preserved all >= 48dp touch targets, canonical RIFT terminology, zero per-frame allocations, and Build #1..#424 history intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 424,
       versionTag = "v1.0.424 // BUILD #424",
       releaseDate = "Dec 24, 2026",
       headline = "Hangar Deck Open-Stage Redesign & Locked Overwatch Controls",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR OPEN STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
