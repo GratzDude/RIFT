@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 425
+const val CURRENT_RIFT_BUILD_VERSION = 426
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 426,
+      versionTag = "v1.0.426 // BUILD #426",
+      releaseDate = "Dec 25, 2026",
+      headline = "Flat Upright Non-Comms Typography, Centered Bottom Dock & Hangar Cleanup",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Flattened all non-Comms screens (Hub, Resonance, Hangar Deck, Active Rifts, Syndicates, Squadron, Pilot Dossier, Helm Systems, Rift Frame, and Shard Store) by removing the former +/-9.5-degree perspective wing tilt so every header, tab, button, badge, and readout renders completely upright.",
+          "Re-centered all 5 bottom dock bay anchors (Resonance, Hangar, Squadron, Syndicates, Subspace Comms) to the exact pixel centers of the cockpit shell glass bays and matched dock height, line-height, and balanced inner padding for zero horizontal or vertical offset.",
+          "Decluttered Hangar Deck across all 3 zones: removed legacy inner chord margins on the 8-ship roster and middle Cosmetics columns, widened clearance from the right-side Overwatch ring tubes and corner node, and tightened the active ship preview, weapon sockets, and 5 stat tiles inside the Overwatch lens for zero clipping or text collisions.",
+          "Subspace Comms remains completely untouched; preserved 8-ship 100-point parity, >= 48dp touch targets, neutral high-contrast text, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, zero per-frame allocations, instant pause/stop silence, and full Build #1..#425 history.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 425,
       versionTag = "v1.0.425 // BUILD #425",
       releaseDate = "Dec 25, 2026",
       headline = "Locked Hub Chrome, Real Right-Ring Overwatch & 3-Zone Stage",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "3-ZONE LOCKED CHROME",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

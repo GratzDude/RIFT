@@ -5929,16 +5929,16 @@ private fun OrbitalHubSpatialStage(
                 ?: ((stageBodyMaxHeightDp.value - rightRingDiaDp) * 0.5f).coerceAtLeast(4f)
             val rightRingOuterLimitDp =
               if (hasActiveIntegratedOverwatchFrame) {
-                (subBayIntegratedMetrics?.outerRingLeftDp ?: subBayShellGeom.ringOuterLeftDp) - 6f
+                (subBayIntegratedMetrics?.outerRingLeftDp ?: subBayShellGeom.ringOuterLeftDp) - 10f
               } else {
-                rightRingLeftDp - 8f
+                rightRingLeftDp - 10f
               }
             val openStageLeftDp = (subBayShellGeom.leftPillarRightDp + 4f).coerceIn(10f, 22f)
             val openStageRightDp =
               rightRingOuterLimitDp
                 .coerceAtLeast(openStageLeftDp + 320f)
                 .coerceAtMost(stageBodyMaxWidthDp.value - 220f)
-            val openStageGapDp = 8f
+            val openStageGapDp = 10f
             val openStageContentTotalW = (openStageRightDp - openStageLeftDp - openStageGapDp).coerceAtLeast(300f)
             val zone1WidthDp = (openStageContentTotalW * 0.50f).dp
             val zone2WidthDp = (openStageContentTotalW - openStageContentTotalW * 0.50f).dp
@@ -8186,26 +8186,9 @@ private fun HubDigitizingScanlineBox(
   isDragging: Boolean = false,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  val targetTiltDeg =
-    when {
-      isDragging -> 0f
-      isRightSide -> -9.5f
-      else -> 9.5f
-    }
-  val animatedTiltDeg by
-    animateFloatAsState(
-      targetValue = targetTiltDeg,
-      animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-      label = "cockpit_wing_tilt",
-    )
+  // Completely flat, upright 0-degree stage container (zero perspective skew, slant, or rotationY tilt)
   Box(
-    modifier =
-      modifier
-        .graphicsLayer {
-          rotationY = animatedTiltDeg
-          cameraDistance = 16f * density
-          clip = false
-        },
+    modifier = modifier,
     content = content,
   )
 }
@@ -12233,6 +12216,10 @@ internal object HubUnifiedLayoutPolicy {
   const val DYNAMIC_TOP_RIGHT_OVERWATCH_HEADER_ENABLED: Boolean = true
   const val RESONANCE_TRANSPARENT_QUEST_CARDS_LEFT_STAGE_ENABLED: Boolean = true
   const val RESONANCE_PROGRESSION_FLOWCHART_MIDDLE_STAGE_ENABLED: Boolean = true
+  const val FLAT_UPRIGHT_NON_COMMS_TEXT_ENABLED: Boolean = true
+  const val HUB_WING_PERSPECTIVE_TILT_DEG: Float = 0f
+  const val MAIN_DOCK_EXACT_BAY_CENTERING_ENABLED: Boolean = true
+  const val HANGAR_DECK_CLEAN_3_ZONE_CLEARANCE_ENABLED: Boolean = true
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -13671,13 +13658,14 @@ internal object HubPerimeterBayAnchors {
   const val INTEGRATED_OVERWATCH_INNER_HEIGHT_FRAC = 484f / 756f
   const val INTEGRATED_OVERWATCH_OUTER_LEFT_FRAC = 764f / 1344f
 
-  // Exact locked dead-centers for the 5 bottom dock bays: (156, 404, 672, 940, 1188) at y=690 on 1344x756
-  val BOTTOM_BAY_MID_X_FRACS = floatArrayOf(0.116f, 0.301f, 0.500f, 0.699f, 0.884f)
+  // Exact pixel-measured dead-centers of the 5 bottom glass bays on 1344x756 bg_hub_overwatch_cockpit_shell_3d:
+  // Glass X ranges: [55..259]=157, [312..516]=414, [570..773]=672, [827..1031]=929, [1084..1288]=1186; glass Y=[659..725] mid=692
+  val BOTTOM_BAY_MID_X_FRACS = floatArrayOf(0.1168f, 0.3080f, 0.5000f, 0.6920f, 0.8832f)
   const val BOTTOM_BAY_WIDTH_FRAC = 0.172f
-  const val BOTTOM_BAY_PITCH_FRAC = 0.1914f
+  const val BOTTOM_BAY_PITCH_FRAC = 0.1916f
   const val BOTTOM_BAY_DIVIDER_FRAC = 0.0150f
   const val BOTTOM_BAY_SIDE_ORIGIN_FRAC = 0.0215f
-  const val BOTTOM_BAY_MID_Y_FRAC = 0.913f
+  const val BOTTOM_BAY_MID_Y_FRAC = 692f / 756f
 }
 
 @Composable
@@ -13754,8 +13742,8 @@ private fun HubBottomDockButton(
         .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    val innerSideBevelDp = (maxWidth * 0.072f).coerceIn(9.dp, 16.dp)
-    val innerVerticalBevelDp = (maxHeight * 0.09f).coerceIn(4.dp, 8.dp)
+    val innerSideBevelDp = (maxWidth * 0.068f).coerceIn(8.dp, 14.dp)
+    val innerVerticalBevelDp = (maxHeight * 0.09f).coerceIn(4.5.dp, 8.dp)
     val innerWidthDp = (maxWidth - innerSideBevelDp * 2).coerceAtLeast(48.dp)
     val innerHeightDp = (maxHeight - innerVerticalBevelDp * 2).coerceAtLeast(32.dp)
 
@@ -13815,9 +13803,10 @@ private fun HubBottomDockButton(
           text = title,
           color = Color.White,
           fontSize = titleFontSizeSp,
+          lineHeight = titleFontSizeSp * 1.06f,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.25.sp,
+          letterSpacing = 0.22.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
@@ -13825,8 +13814,9 @@ private fun HubBottomDockButton(
           style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           modifier = Modifier.testTag("${testTag}_title"),
         )
-        Spacer(modifier = Modifier.height(2.5.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Row(
+          modifier = Modifier.fillMaxWidth().testTag("${testTag}_subtitle_row"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
@@ -13837,6 +13827,7 @@ private fun HubBottomDockButton(
             text = subtitle,
             color = accent,
             fontSize = subtitleFontSizeSp,
+            lineHeight = subtitleFontSizeSp * 1.06f,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -13844,13 +13835,14 @@ private fun HubBottomDockButton(
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.testTag("${testTag}_subtitle"),
+            modifier = Modifier.weight(1f, fill = false).testTag("${testTag}_subtitle"),
           )
           if (secondaryRatioText != null) {
             Text(
               text = "•",
               color = Color(0x8894A3B8),
               fontSize = subtitleFontSizeSp,
+              lineHeight = subtitleFontSizeSp * 1.06f,
               fontWeight = FontWeight.Bold,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -13861,6 +13853,7 @@ private fun HubBottomDockButton(
               text = secondaryRatioText,
               color = Color(0xFFE0F2FE),
               fontSize = subtitleFontSizeSp,
+              lineHeight = subtitleFontSizeSp * 1.06f,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               textAlign = TextAlign.Center,
@@ -13936,7 +13929,8 @@ private fun HubFiveButtonBottomDock(
   val safeStageH = stageHeightDp.coerceAtLeast(360.dp)
   val dockHeightDp =
     if (!useMinimalFallback) {
-      (safeStageH * 0.148f).coerceIn(76.dp, 94.dp)
+      (safeStageH * ((HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX - HubPerimeterBayAnchors.SHELL_BOTTOM_DOCK_START_Y_PX) / HubPerimeterBayAnchors.SHELL_SRC_HEIGHT_PX))
+        .coerceIn(76.dp, 96.dp)
     } else {
       68.dp
     }
@@ -13964,14 +13958,14 @@ private fun HubFiveButtonBottomDock(
       )
     }
 
-    // Mathematically locks all 5 bottom dock buttons to their exact 1344x756 physical dead-centers:
-    // X = (0.116, 0.301, 0.500, 0.699, 0.884), Y = 0.913 relative to full Hub root bounds
+    // Mathematically locks all 5 bottom dock buttons to their exact 1344x756 physical dark-glass dead-centers:
+    // X = (0.1168, 0.3080, 0.5000, 0.6920, 0.8832), Y = 692/756 (0.9153) relative to full Hub root bounds
     val bayWidthDp = (maxWidth * HubPerimeterBayAnchors.BOTTOM_BAY_WIDTH_FRAC).coerceAtLeast(64.dp)
     val bayHeightDp =
       if (!useMinimalFallback) {
-        (safeStageH * 0.106f).coerceIn(56.dp, 64.dp)
+        (safeStageH * 0.106f).coerceIn(54.dp, 64.dp)
       } else {
-        (dockHeightDp - 8.dp).coerceAtLeast(56.dp)
+        (dockHeightDp - 8.dp).coerceAtLeast(54.dp)
       }
     val dockTopInRootDp = safeStageH - dockHeightDp
     val targetCenterYInRootDp = safeStageH * HubPerimeterBayAnchors.BOTTOM_BAY_MID_Y_FRAC
@@ -15480,8 +15474,8 @@ private fun OverwatchCircularGlassPromptOverlay(
               }
             val shipAccent = remember(ship.accentColorHex) { Color(ship.accentColorHex) }
             val closeupCanvasSize =
-              (maxHeight * if (isTabletDeck) 0.58f else 0.56f).coerceIn(192.dp, if (isTabletDeck) 268.dp else 232.dp)
-            val closeupTopPad = if (isTabletDeck) 34.dp else if (compactCircle) 26.dp else 30.dp
+              (maxHeight * if (isTabletDeck) 0.46f else 0.44f).coerceIn(144.dp, if (isTabletDeck) 224.dp else 172.dp)
+            val closeupTopPad = if (isTabletDeck) 26.dp else if (compactCircle) 18.dp else 22.dp
             Box(
               modifier =
                 Modifier.fillMaxSize()
@@ -15712,8 +15706,8 @@ private fun OverwatchCircularGlassPromptOverlay(
 
             // 2. Tappable Primary & Secondary Weapon Sockets Row (Tap for Full Weapon Intel)
             Row(
-              modifier = Modifier.fillMaxWidth(0.88f),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.fillMaxWidth(0.84f),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Row(
@@ -15721,6 +15715,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Modifier.weight(1f)
                     .height(48.dp)
                     .minimumInteractiveComponentSize()
+                    .testTag("overwatch_ship_primary_socket")
                     .cockpitReticleSurface(
                       accent = Color(0xFF38BDF8),
                       isSelected = true,
@@ -15728,23 +15723,22 @@ private fun OverwatchCircularGlassPromptOverlay(
                       featherAlpha = 0.34f,
                     )
                     .clickable { onOpenWeaponInspect(true, priIconId, ship.id, false) }
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                    .testTag("overwatch_ship_primary_socket"),
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 Image(
                   bitmap = primaryIconBmp,
                   contentDescription = ship.primaryShortLabel,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(22.dp),
+                  modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                   Text(
                     text = "PRIMARY • ${ship.primaryPts} PTS >",
                     color = Color(0xFF38BDF8),
-                    fontSize = 8.4.sp,
-                    lineHeight = 9.5.sp,
+                    fontSize = 8.2.sp,
+                    lineHeight = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -15755,8 +15749,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = ship.primaryShortLabel.uppercase(Locale.US),
                     color = Color.White,
-                    fontSize = 9.2.sp,
-                    lineHeight = 10.5.sp,
+                    fontSize = 9.0.sp,
+                    lineHeight = 10.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -15770,6 +15764,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Modifier.weight(1f)
                     .height(48.dp)
                     .minimumInteractiveComponentSize()
+                    .testTag("overwatch_ship_secondary_socket")
                     .cockpitReticleSurface(
                       accent = Color(0xFFC084FC),
                       isSelected = true,
@@ -15777,22 +15772,22 @@ private fun OverwatchCircularGlassPromptOverlay(
                       featherAlpha = 0.34f,
                     )
                     .clickable { onOpenWeaponInspect(false, secIconId, ship.id, false) }
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                    .testTag("overwatch_ship_secondary_socket"),
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 Image(
                   bitmap = secondaryIconBmp,
                   contentDescription = ship.secondaryShortLabel,
                   contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(24.dp),
+                  modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                   Text(
                     text = "SECONDARY • ${ship.secondaryPts} PTS >",
                     color = Color(0xFFC084FC),
-                    fontSize = 8.8.sp,
+                    fontSize = 8.2.sp,
+                    lineHeight = 9.2.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -15803,7 +15798,8 @@ private fun OverwatchCircularGlassPromptOverlay(
                   Text(
                     text = ship.secondaryShortLabel.uppercase(Locale.US),
                     color = Color.White,
-                    fontSize = 9.4.sp,
+                    fontSize = 9.0.sp,
+                    lineHeight = 10.0.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -15818,9 +15814,9 @@ private fun OverwatchCircularGlassPromptOverlay(
             Column(
               modifier = Modifier.fillMaxWidth(),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(4.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-              Row(modifier = Modifier.fillMaxWidth(0.90f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(0.84f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 HangarStatTileButton(
                   modifier = Modifier.weight(1f),
                   label = "MAX FLUX",
@@ -15849,7 +15845,7 @@ private fun OverwatchCircularGlassPromptOverlay(
                   onClick = { onOpenSingleStatCompare("MAX_SPD", ship.id) },
                 )
               }
-              Row(modifier = Modifier.fillMaxWidth(0.68f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(0.62f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 HangarStatTileButton(
                   modifier = Modifier.weight(1f),
                   label = "THRUST",
@@ -18264,6 +18260,7 @@ private fun HangarStatTileButton(
       modifier
         .height(48.dp)
         .minimumInteractiveComponentSize()
+        .testTag(testTag)
         .cockpitReticleSurface(
           accent = accent,
           isSelected = true,
@@ -18271,8 +18268,7 @@ private fun HangarStatTileButton(
           featherAlpha = 0.28f,
         )
         .clickable(onClick = onClick)
-        .padding(horizontal = 4.dp, vertical = 2.dp)
-        .testTag(testTag),
+        .padding(horizontal = 4.dp, vertical = 2.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
   ) {
@@ -27536,24 +27532,24 @@ private fun HangarOpenStageLeftBay(
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxSize()
-        .padding(end = 14.dp)
+        .padding(horizontal = 2.dp)
         .testTag("hangar_left_roster_bay"),
   ) {
     val sectionGap = wingStackGap.coerceAtMost(3.dp)
     val compareHeight =
       if (isTabletDeck) {
-        (maxHeight * 0.205f).coerceIn(88.dp, 108.dp)
+        (maxHeight * 0.185f).coerceIn(78.dp, 98.dp)
       } else {
-        (maxHeight * 0.20f).coerceIn(82.dp, 100.dp)
+        (maxHeight * 0.175f).coerceIn(72.dp, 92.dp)
       }
-    val upperBudget = (maxHeight - compareHeight - sectionGap).coerceAtLeast(290.dp)
+    val upperBudget = (maxHeight - compareHeight - sectionGap).coerceAtLeast(280.dp)
     val heroGap = 2.dp
     val rowGap = 2.dp
-    val heroHeight = (upperBudget * 0.21f).coerceIn(66.dp, 92.dp)
-    val heroSpriteSize = (heroHeight - 12.dp).coerceIn(52.dp, 78.dp)
-    val tileHeight = ((upperBudget - heroHeight - heroGap - rowGap * 3 - 4.dp) / 4f).coerceIn(54.dp, 90.dp)
-    val tileSpriteSize = (tileHeight - 20.dp).coerceIn(40.dp, 64.dp)
-    val compareIconSize = if (isTabletDeck) 32.dp else 26.dp
+    val heroHeight = (upperBudget * 0.195f).coerceIn(60.dp, 84.dp)
+    val heroSpriteSize = (heroHeight - 10.dp).coerceIn(48.dp, 72.dp)
+    val tileHeight = ((upperBudget - heroHeight - heroGap - rowGap * 3 - 4.dp) / 4f).coerceIn(52.dp, 86.dp)
+    val tileSpriteSize = (tileHeight - 20.dp).coerceIn(38.dp, 60.dp)
+    val compareIconSize = if (isTabletDeck) 30.dp else 24.dp
 
     Column(
       modifier = Modifier.fillMaxSize().testTag("hangar_open_stage_left_content"),
@@ -27572,6 +27568,7 @@ private fun HangarOpenStageLeftBay(
             Modifier.fillMaxWidth()
               .height(heroHeight.coerceAtLeast(48.dp))
               .minimumInteractiveComponentSize()
+              .testTag("hangar_hero_charged_ship_card")
               .activeRiftsOpenStageRowSurface(
                 accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                 isRightSide = false,
@@ -27582,8 +27579,7 @@ private fun HangarOpenStageLeftBay(
                 contentDescription = "Inspect charged ship $heroDisplayName"
                 role = Role.Button
               }
-              .padding(horizontal = 8.dp, vertical = 5.dp)
-              .testTag("hangar_hero_charged_ship_card"),
+              .padding(horizontal = 8.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -27723,14 +27719,14 @@ private fun HangarOpenStageLeftBay(
                     Modifier.weight(1f)
                       .height(tileHeight.coerceAtLeast(48.dp))
                       .minimumInteractiveComponentSize()
+                      .testTag("hangar_bay_ship_${ship.id}")
                       .activeRiftsOpenStageChipSurface(accent = accent, isSelected = isFocusedTile || isCharged)
                       .clickable { onTapShip(ship.id) }
                       .semantics {
                         contentDescription = "Select ship $cellName"
                         role = Role.Button
                       }
-                      .padding(horizontal = 3.dp, vertical = 2.dp)
-                      .testTag("hangar_bay_ship_${ship.id}"),
+                      .padding(horizontal = 3.dp, vertical = 2.dp),
                 ) {
                   Box(
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -27915,6 +27911,7 @@ private fun HangarOpenStageLeftBay(
           Modifier.fillMaxWidth()
             .height(compareHeight.coerceAtLeast(48.dp))
             .minimumInteractiveComponentSize()
+            .testTag("hangar_compare_button")
             .activeRiftsOpenStageRowSurface(
               accent = if (hasCompareSelection) compareAccent else Color(0xFF38BDF8),
               isRightSide = false,
@@ -27925,8 +27922,7 @@ private fun HangarOpenStageLeftBay(
               contentDescription = "Compare Ships and Weapons"
               role = Role.Button
             }
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-            .testTag("hangar_compare_button"),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
       ) {
@@ -28211,7 +28207,7 @@ private fun HangarOpenStageRightCosmeticsBay(
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .padding(start = 14.dp)
+          .padding(horizontal = 2.dp)
           .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = false)
           .padding(horizontal = 8.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -28272,7 +28268,7 @@ private fun HangarOpenStageRightCosmeticsBay(
         Triple("HVT_HALO", "HALOS", "hangar_cosmetic_tab_halos"),
       )
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 14.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       tabs.forEach { (cat, label, tag) ->
@@ -28318,9 +28314,9 @@ private fun HangarOpenStageRightCosmeticsBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 14.dp)
+          .padding(horizontal = 2.dp)
           .verticalScroll(rememberScrollState())
-          .padding(bottom = 18.dp)
+          .padding(bottom = 14.dp)
           .testTag("hangar_open_stage_right_cosmetics_content"),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -28364,14 +28360,14 @@ private fun HangarOpenStageRightCosmeticsBay(
                 Modifier.fillMaxWidth()
                   .heightIn(min = 56.dp)
                   .minimumInteractiveComponentSize()
+                  .testTag("hangar_cosmetic_item_$itemSlug")
                   .activeRiftsOpenStageRowSurface(accent = rowAccent, isRightSide = true, isHighlighted = isRowHighlighted)
                   .clickable { onPreviewCosmetic(item) }
                   .semantics {
                     contentDescription = "Preview cosmetic ${item.name}"
                     role = Role.Button
                   }
-                  .padding(horizontal = 6.dp, vertical = 4.dp)
-                  .testTag("hangar_cosmetic_item_$itemSlug"),
+                  .padding(horizontal = 6.dp, vertical = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -28438,6 +28434,7 @@ private fun HangarOpenStageRightCosmeticsBay(
                   Modifier.minimumInteractiveComponentSize()
                     .widthIn(min = 52.dp)
                     .heightIn(min = 48.dp)
+                    .testTag("hangar_cosmetic_action_$itemSlug")
                     .activeRiftsOpenStageChipSurface(accent = pillAccent, isSelected = actionEnabled || equipped)
                     .clickable(enabled = actionEnabled) { onEquipOrBuyCosmetic(clampedSid, item) }
                     .semantics {
@@ -28450,8 +28447,7 @@ private fun HangarOpenStageRightCosmeticsBay(
                         }
                       role = Role.Button
                     }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .testTag("hangar_cosmetic_action_$itemSlug"),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
               ) {
