@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,7 @@ import com.example.data.LeaderboardEntry
 import com.example.data.LivePilotState
 import com.example.data.RiftBillingManager
 import com.example.data.SyndicateInfo
+import com.example.engine.CustomGameConfig
 import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftGameEngine
@@ -2421,8 +2423,8 @@ class RiftViewportSmokeTest {
         abs(scaledCapturedDensity - (1600f / 960f).coerceAtMost(1000f / 540f)) < 0.05f,
       )
       assertTrue(
-        "CURRENT_RIFT_BUILD_VERSION must be >= 417 (was $CURRENT_RIFT_BUILD_VERSION)",
-        CURRENT_RIFT_BUILD_VERSION >= 417,
+        "CURRENT_RIFT_BUILD_VERSION must be >= 424 (was $CURRENT_RIFT_BUILD_VERSION)",
+        CURRENT_RIFT_BUILD_VERSION >= 424,
       )
       assertTrue(
         "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
@@ -3862,6 +3864,1631 @@ class RiftViewportSmokeTest {
     assertTrue(
       "In-match Subspace Comms must remain excluded from unified_terminal_top_rail",
       composeTestRule.onAllNodesWithTag("unified_terminal_top_rail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun resonanceOpenStageAndLeaderboardOverwatch_preservesDataAndBulkheadInvariants() {
+    // 1. Verify Build #418 open-stage policy invariants and Build #417 separated bulkhead/flux-tube invariants
+    assertTrue(
+      "Open-stage flush-slot layout must be enabled across non-Comms screens",
+      HubUnifiedLayoutPolicy.OPEN_STAGE_FLUSH_SLOT_ENABLED,
+    )
+    assertTrue(
+      "Heavy opaque floating sub-bay card boxes must remain removed",
+      HubUnifiedLayoutPolicy.HEAVY_OPAQUE_SUB_BAY_CARD_BOXES_REMOVED,
+    )
+    assertTrue(
+      "Resonance Overwatch Leaderboards crown header must be enabled",
+      HubUnifiedLayoutPolicy.RESONANCE_OVERWATCH_LEADERBOARD_HEADER_ENABLED,
+    )
+    assertTrue(
+      "Resonance left stage open rows must be enabled",
+      HubUnifiedLayoutPolicy.RESONANCE_LEFT_STAGE_OPEN_ROWS_ENABLED,
+    )
+    assertTrue(
+      "Resonance right stage Conduit Track band must be enabled",
+      HubUnifiedLayoutPolicy.RESONANCE_RIGHT_STAGE_TRACK_BAND_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 418 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 418,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated HubBulkheadSkinAccentResolver (multi-tone split, never tints text) & HubRiftCoreFluxResolver (dark seams preserved)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve multi-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+    assertTrue(
+      "Overwatch flux-tube segments must leave dark metallic seam gaps (< 300deg total sweep)",
+      HubDynamicHudAccentPolicy.FLUX_TUBE_ARC_SWEEPS_DEG.sum() in 180f..295f,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 2. Open Resonance from locked 5-bay bottom dock
+    clickFirstTag("nexus_node_resonance")
+
+    // Verify full-bleed cockpit shell, top-left Helm trigger, center < RIFT HUB / RESONANCE + LEADERBOARDS crown above ring,
+    // open left stage (Conduit rank progress + directives + STANDINGS), open right Conduit Track band, and Leaderboard Overwatch ring
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "resonance_overwatch_leaderboard_header",
+        "hub_unified_port_wing_stage",
+        "hub_unified_starboard_wing_stage",
+        "conduit_left_directives_bay",
+        "conduit_open_leaderboards",
+        "resonance_open_stage_rank_progress",
+        "conduit_directive_card_0",
+        "conduit_rank_track_bay",
+        "resonance_open_stage_track_band",
+        "conduit_tier_drift_initiate",
+        "conduit_tier_vanguard",
+        "overwatch_resonance_leaderboard",
+        "overwatch_lb_tab_global",
+        "overwatch_lb_tab_ship",
+        "overwatch_lb_tab_syndicates",
+        "overwatch_leaderboard_close_button",
+      ),
+    )
+
+    // Verify top-left Helm Systems trigger stays cleanly separated from STANDINGS and >= 48dp
+    assertNoTagOverlap("nexus_node_helm_systems", "conduit_open_leaderboards")
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "conduit_open_leaderboards",
+      "conduit_directive_card_0",
+      "conduit_tier_drift_initiate",
+      "conduit_tier_vanguard",
+      "overwatch_lb_tab_global",
+      "overwatch_lb_tab_ship",
+      "overwatch_lb_tab_syndicates",
+      "overwatch_leaderboard_close_button",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val heightDp = node.size.height / dens
+      assertTrue("Resonance interactive control '$tag' must meet >= 48dp touch height (was ${heightDp}dp)", heightDp >= 47.5f)
+    }
+
+    // Verify LEADERBOARDS header text sits above the Overwatch leaderboard tabs
+    val lbHeaderNode =
+      composeTestRule.onAllNodesWithTag("resonance_overwatch_leaderboard_header", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .first()
+    val lbGlobalTabNode =
+      composeTestRule.onAllNodesWithTag("overwatch_lb_tab_global", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .first()
+    assertTrue(
+      "LEADERBOARDS crown header must sit above the Overwatch leaderboard tabs (headerY=${lbHeaderNode.positionInRoot.y}, tabY=${lbGlobalTabNode.positionInRoot.y})",
+      lbHeaderNode.positionInRoot.y < lbGlobalTabNode.positionInRoot.y,
+    )
+
+    // Verify Conduit Track includes canonical tiers & Frame C milestone
+    listOf("DRIFT INITIATE", "VANGUARD", "INTERCEPTOR", "PHANTOM", "RIFT COMMANDER", "APEX ARCHON", "FRAME C").forEach { label ->
+      assertTrue(
+        "Resonance open-stage Conduit Track must preserve tier/milestone '$label'",
+        composeTestRule.onAllNodesWithText(label, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+    }
+
+    // Exercise Global Top / By Ship / Syndicates tabs, Close, and Standings reopen inside the Overwatch ring
+    clickFirstTag("overwatch_lb_tab_ship")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_lb_ship_chip_1", "overwatch_leaderboard_close_button"))
+    clickFirstTag("overwatch_lb_tab_syndicates")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_resonance_leaderboard", "overwatch_leaderboard_close_button"))
+    clickFirstTag("overwatch_lb_tab_global")
+    assertTrue(
+      "Global Top leaderboard must render local pilot row",
+      composeTestRule.onAllNodesWithText("TESTPILOT", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    clickFirstTag("overwatch_leaderboard_close_button")
+    assertTrue(
+      "Closing leaderboard must dismiss overwatch_resonance_leaderboard cleanly",
+      composeTestRule.onAllNodesWithTag("overwatch_resonance_leaderboard", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    clickFirstTag("conduit_open_leaderboards")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_resonance_leaderboard", "overwatch_leaderboard_close_button"))
+    assertNoBannedCopyOrEmojis()
+
+    // 3. Verify top-left Helm trigger opens Helm Systems directly from Resonance
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "helm_unified_dock_container",
+        "helm_practice_guide_button",
+        "helm_quick_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
+      ),
+    )
+
+    // 4. Return to Hub and confirm Subspace Comms remains untouched
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "Subspace Comms must remain excluded from Resonance leaderboard crown and open-stage wrappers",
+      composeTestRule.onAllNodesWithTag("resonance_overwatch_leaderboard_header", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_starboard_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun activeRiftsOpenStage_preservesModesCustomBrowserCreateRiftAndBulkheadInvariants() {
+    // 1. Verify Build #419 Active Rifts open-stage invariants, version lockstep, BUILD #1 history, and Subspace Comms exclusion
+    assertTrue(
+      "Active Rifts open-stage redesign must be enabled",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Active Rifts boxed side-panel backgrounds must be removed",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_BOXED_SIDE_PANELS_REMOVED,
+    )
+    assertTrue(
+      "Active Rifts left stage Conduit & Ranked PvP open rows must be enabled",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_LEFT_CONDUIT_AND_RANKED_OPEN_ROWS_ENABLED,
+    )
+    assertTrue(
+      "Active Rifts right stage Custom Rifts open controls must be enabled",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_RIGHT_CUSTOM_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 419 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 419,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated 2-tone bulkhead & Rift-Core flux palette invariants (never tints text)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 4, trimStyleId = 1, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 4, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve multi-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val samplePublicRooms =
+      listOf(
+        CustomGameConfig(
+          instanceId = "custom_open_stage_1",
+          title = "VOID ARENA OPEN",
+          hostCallsign = "VANGUARD_ALPHA",
+          baseMode = RankedGameMode.SECTOR_CONVERGENCE,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 85,
+          roomCode = "ABC123",
+          privateRoom = false,
+          hostUid = "other_pilot",
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "TESTPILOT",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 320,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            publicCustomGames = samplePublicRooms,
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 2. Open Active Rifts via top-right CONVERGENCE pocket -> ACTIVE RIFTS gate
+    clickFirstTag("nexus_overwatch_terminal_readout")
+    clickFirstTag("nexus_node_convergence_gate")
+
+    // Verify full-bleed v5 cockpit shell, top-left Helm trigger, < RIFT HUB / ACTIVE RIFTS return scoop,
+    // unclipped Overwatch ring, open left wing (The Conduit + Ranked PvP Rifts), and open right wing (Custom Rifts)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "nexus_overwatch_gesture_surface",
+        "hub_unified_port_wing_stage",
+        "hub_unified_starboard_wing_stage",
+        "game_modes_left_ranked_bay",
+        "active_rifts_open_stage_left_list",
+        "active_rifts_open_conduit_btn",
+        "game_mode_card_SECTOR_CONVERGENCE",
+        "game_mode_card_FLUX_CORE",
+        "game_mode_card_RIFT_SKIRMISH",
+        "game_modes_right_custom_bay",
+        "active_rifts_open_stage_right_content",
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_join_code_input",
+        "custom_btn_join_code",
+        "custom_public_room_custom_open_stage_1",
+      ),
+    )
+
+    // Verify all canonical Ranked PvP Rifts rows and The Conduit (0/10) are present with >= 48dp touch targets
+    assertTrue(
+      "The Conduit progress counter (0/10) must be visible on open left stage",
+      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    listOf(
+      "game_mode_card_SECTOR_CONVERGENCE",
+      "game_mode_card_FLUX_CORE",
+      "game_mode_card_RIFT_SKIRMISH",
+      "game_mode_card_RIFT_CONTROL",
+      "game_mode_card_STASIS_BREACH",
+      "game_mode_card_SYNDICATE_WARS",
+      "game_mode_card_FRACTURE",
+    ).forEach { modeTag ->
+      val nodes = composeTestRule.onAllNodesWithTag(modeTag, useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("Active Rifts open left stage must render '$modeTag'", nodes.isNotEmpty())
+      val node = nodes.first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val hDp = node.size.height / dens
+      assertTrue("Active Rifts mode row '$modeTag' must meet >= 48dp touch height (was ${hDp}dp)", hDp >= 47.5f)
+    }
+
+    // Verify locked interactive controls meet >= 48dp touch target bounds
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "active_rifts_open_conduit_btn",
+      "custom_right_tab_0",
+      "custom_right_tab_1",
+      "custom_btn_join_code",
+      "custom_public_room_custom_open_stage_1",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Active Rifts control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // 3. Enter 6-char room code & verify Join button remains accessible, then switch to CREATE RIFT and back to PUBLIC BROWSER
+    composeTestRule.onAllNodesWithTag("custom_join_code_input", useUnmergedTree = true).onFirst().performTextInput("ABC123")
+    settleUi()
+    clickFirstTag("custom_btn_join_code")
+
+    clickFirstTag("custom_right_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "custom_toggle_privacy",
+        "custom_room_title_input",
+        "hub_custom_base_mode_SECTOR_CONVERGENCE",
+      ),
+    )
+    runCatching {
+      composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    assertAllVisibleTagsInsideRoot(listOf("hub_btn_quick_create_custom"))
+    val createBtnNode =
+      composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val createBtnDens = createBtnNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "CREATE RIFT launch button must meet >= 48dp height (was ${createBtnNode.size.height / createBtnDens}dp)",
+      createBtnNode.size.height / createBtnDens >= 47.5f,
+    )
+    clickFirstTag("custom_right_tab_0")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "custom_join_code_input",
+        "custom_btn_join_code",
+        "custom_public_room_custom_open_stage_1",
+      ),
+    )
+
+    // 4. Open The Conduit from left wing & return to Active Rifts via < ACTIVE RIFTS scoop
+    clickFirstTag("active_rifts_open_conduit_btn")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_right_tab_0"))
+
+    // 5. Tap top-left Helm Systems directly from Active Rifts -> opens Helm Systems cleanly
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "helm_unified_dock_container",
+        "helm_practice_guide_button",
+        "helm_quick_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
+      ),
+    )
+
+    // 6. Confirm Subspace Comms remains completely untouched
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "Subspace Comms must remain excluded from Active Rifts open-stage and perimeter frame wrappers",
+      composeTestRule.onAllNodesWithTag("game_modes_left_ranked_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("game_modes_right_custom_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun pilotDossierOpenStage_preservesIdentityControlsTabsTelemetryAndBulkheadInvariants() {
+    // 1. Verify Build #420 Pilot Dossier open-stage invariants, version lockstep, BUILD #1 history, and Subspace Comms exclusion
+    assertTrue(
+      "Pilot Dossier open-stage redesign must be enabled",
+      HubUnifiedLayoutPolicy.PILOT_DOSSIER_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Pilot Dossier boxed side-panel backgrounds must be removed",
+      HubUnifiedLayoutPolicy.PILOT_DOSSIER_BOXED_SIDE_PANELS_REMOVED,
+    )
+    assertTrue(
+      "Pilot Dossier left identity open stage must be enabled",
+      HubUnifiedLayoutPolicy.PILOT_DOSSIER_LEFT_IDENTITY_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Pilot Dossier right Career/Hulls/Telemetry open stage must be enabled",
+      HubUnifiedLayoutPolicy.PILOT_DOSSIER_RIGHT_CAREER_HULLS_TELEMETRY_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 420 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 420,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG latest build must be >= 420",
+      RIFT_FULL_CHANGELOG.first().buildNumber >= 420,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated 2-tone bulkhead & Rift-Core flux invariants (never tints text)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve 2-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "480",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_ONE",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 480,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 2. Open Pilot Dossier from the top-left callsign bay
+    clickFirstTag("nexus_top_callsign")
+
+    // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / PILOT DOSSIER return scoop,
+    // unclipped Overwatch ring, open left stage (identity, rank progress, Rename/Switch/Reset),
+    // and open right stage (Career/Hulls/Telemetry tabs + Match Record + Survival Duration + Peak Sortie)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "nexus_overwatch_gesture_surface",
+        "hub_unified_port_wing_stage",
+        "hub_unified_starboard_wing_stage",
+        "dossier_left_identity_bay",
+        "pilot_dossier_open_stage_left_content",
+        "dossier_conduit_tier_badge",
+        "dossier_rank_progress_bar",
+        "dossier_btn_rename_callsign",
+        "dossier_btn_switch_account",
+        "dossier_btn_reset_record",
+        "dossier_right_career_bay",
+        "pilot_dossier_open_stage_right_content",
+        "dossier_right_tab_0",
+        "dossier_right_tab_1",
+        "dossier_right_tab_2",
+        "dossier_career_stats_grid",
+      ),
+    )
+
+    // Verify identity & rank progress copy are preserved on open left stage
+    assertTrue(
+      "Pilot callsign must be visible on Pilot Dossier left stage",
+      composeTestRule.onAllNodesWithText("VANGUARD_ONE", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    assertTrue(
+      "Match Record stats must be visible on Pilot Dossier Career tab",
+      composeTestRule.onAllNodesWithText("MATCH RECORD", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // Scroll right stage to verify Ship Survival Duration and Peak Resonance Sortie & Executioner filters
+    runCatching {
+      composeTestRule.onAllNodesWithTag("dossier_peak_tab_pvp", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "dossier_survival_summary_card",
+        "dossier_peak_run_card",
+        "dossier_peak_tab_all",
+        "dossier_peak_tab_pvp",
+      ),
+    )
+
+    // Verify all locked Pilot Dossier controls & tabs meet >= 48dp touch bounds
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "dossier_btn_rename_callsign",
+      "dossier_btn_switch_account",
+      "dossier_btn_reset_record",
+      "dossier_right_tab_0",
+      "dossier_right_tab_1",
+      "dossier_right_tab_2",
+      "dossier_peak_tab_all",
+      "dossier_peak_tab_pvp",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Pilot Dossier control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // Toggle Peak Resonance ALL-TIME / PVP filters cleanly
+    clickFirstTag("dossier_peak_tab_pvp")
+    assertTrue(
+      "PvP Peak Resonance filter must remain active",
+      composeTestRule.onAllNodesWithText("PvP Peak Resonance", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    clickFirstTag("dossier_peak_tab_all")
+
+    // 3. Verify HULLS tab renders all 8 ships on open stage with >= 48dp rows
+    clickFirstTag("dossier_right_tab_1")
+    val perShipNodes =
+      composeTestRule.onAllNodesWithTag("dossier_per_ship_mastery", useUnmergedTree = true).fetchSemanticsNodes()
+    assertTrue("HULLS tab must render dossier_per_ship_mastery", perShipNodes.isNotEmpty())
+    listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { shipId ->
+      val rowNodes = composeTestRule.onAllNodesWithTag("dossier_ship_mastery_$shipId", useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("HULLS tab must render hull row dossier_ship_mastery_$shipId", rowNodes.isNotEmpty())
+      val node = rowNodes.first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val hDp = node.size.height / dens
+      assertTrue("HULLS row $shipId must meet >= 48dp touch height (was ${hDp}dp)", hDp >= 47.5f)
+    }
+
+    // 4. Verify TELEMETRY tab renders Survival Sheet and HTML/CSV/JSON export controls >= 48dp
+    clickFirstTag("dossier_right_tab_2")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "dossier_btn_survival_sheet",
+        "dossier_export_html",
+        "dossier_export_csv",
+        "dossier_export_json",
+      ),
+    )
+    listOf("dossier_btn_survival_sheet", "dossier_export_html", "dossier_export_csv", "dossier_export_json").forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Telemetry control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // 5. Verify Rename Callsign opens the Overwatch prompt and cancels cleanly, then return to Hub
+    clickFirstTag("dossier_btn_rename_callsign")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_callsign_rename_input", "overwatch_callsign_cancel_button"))
+    clickFirstTag("overwatch_callsign_cancel_button")
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("hub_charged_ship_showcase", "nexus_top_callsign"))
+
+    // 6. Confirm Subspace Comms remains completely untouched
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "Subspace Comms must remain excluded from Pilot Dossier open-stage and perimeter frame wrappers",
+      composeTestRule.onAllNodesWithTag("dossier_left_identity_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("dossier_right_career_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun helmSystemsOpenStage_preservesControlsAudioSystemPracticeTogglesPatchLogAndCodexInvariants() {
+    // 1. Verify Build #421 Helm Systems open-stage invariants, version lockstep, BUILD #1 history, and Subspace Comms exclusion
+    assertTrue(
+      "Helm Systems open-stage redesign must be enabled",
+      HubUnifiedLayoutPolicy.HELM_SYSTEMS_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Helm Systems boxed side-panel backgrounds must be removed",
+      HubUnifiedLayoutPolicy.HELM_SYSTEMS_BOXED_SIDE_PANELS_REMOVED,
+    )
+    assertTrue(
+      "Helm Systems left Controls/Audio/System open stage must be enabled",
+      HubUnifiedLayoutPolicy.HELM_SYSTEMS_LEFT_CONTROLS_AUDIO_SYSTEM_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Helm Systems right Tactical Codex open stage must be enabled",
+      HubUnifiedLayoutPolicy.HELM_SYSTEMS_RIGHT_TACTICAL_CODEX_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 421 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 421,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG latest build must be >= 421",
+      RIFT_FULL_CHANGELOG.first().buildNumber >= 421,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated 2-tone bulkhead & Rift-Core flux invariants (never tints text)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve 2-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val initialTargetAssist = RiftCalibrationState.targetAssistEnabled
+    val initialDynamicHudAccents = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled
+    RiftCalibrationState.setTargetAssistEnabled(true, context)
+    HubDynamicHudAccentPolicy.setEnabled(true, context)
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var changelogOpenedCount = 0
+
+    try {
+      composeTestRule.setContent {
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "INTERCEPTOR MK-I",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "480",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_ONE",
+              syndicateTag = "NOVA",
+              syndicateName = "SOLAR NOVA",
+              activeShipId = 1,
+              bestShipId = 1,
+              riftShards = 999L,
+              unreadCommsCount = 2,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              onOpenChangelogModal = { changelogOpenedCount++ },
+              liveResonance = 480,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      // 2. Open Helm Systems from top-left Helm Systems trigger
+      clickFirstTag("nexus_node_helm_systems")
+
+      // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / HELM SYSTEMS return scoop,
+      // unclipped Overwatch ring, open left Controls/Audio/System + Practice/Toggles dock, and open right Tactical Codex
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_cockpit_perimeter_frame",
+          "nexus_node_helm_systems",
+          "nexus_scoop_window_identifier",
+          "nexus_overwatch_gesture_surface",
+          "hub_unified_port_wing_stage",
+          "hub_unified_starboard_wing_stage",
+          "helm_left_systems_bay",
+          "helm_open_stage_left_content",
+          "helm_open_changelog",
+          "helm_systems_tab_0",
+          "helm_systems_tab_1",
+          "helm_systems_tab_2",
+          "helm_toggle_stick_mode",
+          "helm_toggle_swap_controls",
+          "helm_btn_reposition_hud",
+          "helm_unified_dock_container",
+          "helm_practice_guide_button",
+          "helm_quick_target_assist_toggle",
+          "helm_dynamic_hud_accents_toggle",
+          "helm_right_codex_bay",
+          "helm_open_stage_right_codex_content",
+          "helm_codex_tab_0",
+          "helm_codex_tab_1",
+          "helm_codex_tab_2",
+          "helm_codex_tab_3",
+          "codex_basics_card_0",
+        ),
+      )
+      assertTrue(
+        "Tactical Codex must expose exactly 4 tabs (BASICS, MODES, BUFFS, RIFTS)",
+        composeTestRule.onAllNodesWithTag("helm_codex_tab_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Verify all locked Helm Systems & Codex buttons, tabs, and toggles meet >= 48dp touch bounds
+      listOf(
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "helm_open_changelog",
+        "helm_systems_tab_0",
+        "helm_systems_tab_1",
+        "helm_systems_tab_2",
+        "helm_toggle_stick_mode",
+        "helm_toggle_swap_controls",
+        "helm_btn_reposition_hud",
+        "helm_practice_guide_button",
+        "helm_quick_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
+        "helm_codex_tab_0",
+        "helm_codex_tab_1",
+        "helm_codex_tab_2",
+        "helm_codex_tab_3",
+      ).forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        val wDp = node.size.width / dens
+        val hDp = node.size.height / dens
+        assertTrue("Helm Systems control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      }
+
+      // 3. Verify Patch Log button, Target Assist toggle, and Dynamic HUD Accents toggle remain live & persisted
+      clickFirstTag("helm_open_changelog")
+      assertEquals("Patch Log trigger must invoke onOpenChangelogModal", 1, changelogOpenedCount)
+
+      clickFirstTag("helm_quick_target_assist_toggle")
+      assertFalse("Target Assist toggle must persist OFF", RiftCalibrationState.targetAssistEnabled)
+      clickFirstTag("helm_quick_target_assist_toggle")
+      assertTrue("Target Assist toggle must persist ON", RiftCalibrationState.targetAssistEnabled)
+
+      clickFirstTag("helm_dynamic_hud_accents_toggle")
+      assertFalse("Dynamic HUD Accents toggle must persist OFF", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+      clickFirstTag("helm_dynamic_hud_accents_toggle")
+      assertTrue("Dynamic HUD Accents toggle must persist ON", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+
+      // 4. Verify AUDIO & SYSTEM tabs render cleanly on the open left stage
+      clickFirstTag("helm_systems_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "helm_toggle_music",
+          "helm_toggle_sfx",
+        ),
+      )
+      assertTrue(
+        "AUDIO tab must render scrollable procedural synth deck",
+        composeTestRule.onAllNodesWithTag("helm_procedural_synth_deck", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+
+      clickFirstTag("helm_systems_tab_2")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "helm_low_graphics_toggle",
+          "helm_background_brightness_slider",
+        ),
+      )
+      runCatching {
+        composeTestRule.onAllNodesWithTag("helm_start_tutorial", useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("helm_start_tutorial"))
+
+      // 5. Verify all 4 Tactical Codex tabs render cleanly on the open right stage
+      clickFirstTag("helm_codex_tab_1")
+      assertAllVisibleTagsInsideRoot(listOf("codex_modes_card_0"))
+      clickFirstTag("helm_codex_tab_2")
+      assertTrue(
+        "Tactical Codex BUFFS tab must render supply crate cards",
+        composeTestRule.onAllNodesWithTag("codex_buff_card_1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+      clickFirstTag("helm_codex_tab_3")
+      assertTrue(
+        "Tactical Codex RIFTS tab must render playfield rift cards",
+        composeTestRule.onAllNodesWithTag("codex_rift_card_plasma_rift", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+
+      // 6. Return cleanly to Rift Hub via < RIFT HUB / HELM SYSTEMS scoop
+      clickFirstTag("nexus_scoop_window_identifier")
+      assertAllVisibleTagsInsideRoot(listOf("hub_charged_ship_showcase", "nexus_top_callsign"))
+
+      // 7. Confirm Subspace Comms remains completely untouched
+      activeNode = NexusCoreNode.SUBSPACE_COMMS
+      settleUi()
+      assertTrue(
+        "Subspace Comms must remain excluded from Helm Systems open-stage and perimeter frame wrappers",
+        composeTestRule.onAllNodesWithTag("helm_left_systems_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("helm_right_codex_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftCalibrationState.setTargetAssistEnabled(initialTargetAssist, context)
+      HubDynamicHudAccentPolicy.setEnabled(initialDynamicHudAccents, context)
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun syndicatesOpenStage_preservesStandingsSearchCitadelCrestJoinInviteRosterAndBulkheadInvariants() {
+    // 1. Verify Build #422 Syndicates open-stage invariants, version lockstep, BUILD #1 history, and Subspace Comms exclusion
+    assertTrue(
+      "Syndicates open-stage redesign must be enabled",
+      HubUnifiedLayoutPolicy.SYNDICATES_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Syndicates boxed side-panel backgrounds must be removed",
+      HubUnifiedLayoutPolicy.SYNDICATES_BOXED_SIDE_PANELS_REMOVED,
+    )
+    assertTrue(
+      "Syndicates left standings and directory open stage must be enabled",
+      HubUnifiedLayoutPolicy.SYNDICATES_LEFT_STANDINGS_AND_DIRECTORY_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Syndicates right Citadel and roster open stage must be enabled",
+      HubUnifiedLayoutPolicy.SYNDICATES_RIGHT_CITADEL_AND_ROSTER_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 422 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 422,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG latest build must be >= 422",
+      RIFT_FULL_CHANGELOG.first().buildNumber >= 422,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated 2-tone bulkhead & Rift-Core flux invariants (never tints text)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve 2-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val charteredSyndicates =
+      listOf(
+        SyndicateInfo(
+          id = "syn_custom_apx",
+          ownerId = "pilot_1",
+          tag = "APX",
+          name = "APEX HORIZON",
+          motto = "Hold the Rift horizon.",
+          memberCount = 5,
+          combinedBounty = 4200L,
+          isCustom = true,
+        ),
+        SyndicateInfo(
+          id = "syn_custom_vlt",
+          ownerId = "pilot_2",
+          tag = "VLT",
+          name = "VOLT VANGUARD",
+          motto = "Strike first.",
+          memberCount = 3,
+          combinedBounty = 2150L,
+          isCustom = true,
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var invitedPilotCallsign = ""
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "480",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_ONE",
+            syndicateTag = "APX",
+            syndicateName = "APEX HORIZON",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 2,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onInviteSyndicateGuest = { target -> invitedPilotCallsign = target },
+            liveResonance = 480,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = charteredSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 2. Open Syndicates from the 5-bay bottom dock
+    clickFirstTag("nexus_top_syn")
+
+    // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / SYNDICATES return scoop,
+    // unclipped Overwatch ring, open left stage (War Standings, search bar, chartered Syndicate rows),
+    // and open right stage (Citadel header, Leave, Customize Crest, Open Join, Invite by Callsign, Member Roster)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "nexus_overwatch_gesture_surface",
+        "hub_unified_port_wing_stage",
+        "hub_unified_starboard_wing_stage",
+        "syndicate_left_directory_bay",
+        "syndicates_open_stage_left_content",
+        "syndicate_war_standings_pod",
+        "syndicate_search_input",
+        "syndicate_dir_APX",
+        "syndicate_dir_VLT",
+        "syndicate_right_citadel_bay",
+        "syndicates_open_stage_right_content",
+        "syndicate_btn_leave_header",
+        "syndicate_btn_crest_builder",
+        "syndicate_toggle_invite_only",
+        "syndicate_invite_pilot_input",
+        "syndicate_btn_send_invite",
+      ),
+    )
+
+    // Scroll right stage to verify Member Roster renders cleanly on the open outer stage
+    runCatching {
+      composeTestRule.onAllNodesWithTag("syndicate_member_VANGUARD_ONE", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_member_VANGUARD_ONE"))
+
+    // Scroll right stage back up to verify top controls touch targets & interactions
+    runCatching {
+      composeTestRule.onAllNodesWithTag("syndicate_btn_crest_builder", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+
+    // Verify all locked Syndicates buttons, inputs, toggles, and return triggers meet >= 48dp touch bounds
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "syndicate_search_input",
+      "syndicate_dir_APX",
+      "syndicate_btn_leave_header",
+      "syndicate_btn_crest_builder",
+      "syndicate_toggle_invite_only",
+      "syndicate_invite_pilot_input",
+      "syndicate_btn_send_invite",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Syndicates control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // 3. Exercise live search filter on open left stage
+    composeTestRule.onAllNodesWithTag("syndicate_search_input", useUnmergedTree = true).onFirst().performTextInput("VLT")
+    settleUi()
+    assertTrue(
+      "Search query 'VLT' must keep matching chartered Syndicate row visible",
+      composeTestRule.onAllNodesWithTag("syndicate_dir_VLT", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    assertTrue(
+      "Search query 'VLT' must filter out non-matching Syndicate rows",
+      composeTestRule.onAllNodesWithTag("syndicate_dir_APX", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    // 4. Exercise Open Join / Invite-Only toggle & Invite Pilot by Callsign
+    clickFirstTag("syndicate_toggle_invite_only")
+    assertTrue(
+      "Toggling Open Join must switch label to INVITE-ONLY",
+      composeTestRule.onAllNodesWithText("INVITE-ONLY", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    clickFirstTag("syndicate_toggle_invite_only")
+    assertTrue(
+      "Toggling Invite-Only back must restore OPEN JOIN",
+      composeTestRule.onAllNodesWithText("OPEN JOIN", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    composeTestRule.onAllNodesWithTag("syndicate_invite_pilot_input", useUnmergedTree = true).onFirst().performTextInput("NOVA_ACE")
+    settleUi()
+    clickFirstTag("syndicate_btn_send_invite")
+    assertEquals("Invite button must dispatch clean target callsign", "NOVA_ACE", invitedPilotCallsign)
+
+    // 5. Verify Customize Crest & Leave header triggers open Overwatch prompts cleanly, then return to Rift Hub
+    clickFirstTag("syndicate_btn_crest_builder")
+    assertTrue(
+      "Customize Crest trigger must open Overwatch crest customizer",
+      composeTestRule.onAllNodesWithText("CREST", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    clickFirstTag("syndicate_btn_leave_header")
+    assertTrue(
+      "Leave trigger must open Overwatch leave confirmation prompt",
+      composeTestRule.onAllNodesWithText("LEAVE [APX]?", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("hub_charged_ship_showcase", "nexus_top_callsign"))
+
+    // 6. Confirm Subspace Comms remains completely untouched
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "Subspace Comms must remain excluded from Syndicates open-stage and perimeter frame wrappers",
+      composeTestRule.onAllNodesWithTag("syndicate_left_directory_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("syndicate_right_citadel_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun squadronOpenStage_preservesLfgFiltersFriendVoiceRosterSlotsAndBulkheadInvariants() {
+    // 1. Verify Build #423 Squadron open-stage invariants, version lockstep, BUILD #1 history, and Subspace Comms exclusion
+    assertTrue(
+      "Squadron open-stage redesign must be enabled",
+      HubUnifiedLayoutPolicy.SQUADRON_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Squadron boxed side-panel backgrounds must be removed",
+      HubUnifiedLayoutPolicy.SQUADRON_BOXED_SIDE_PANELS_REMOVED,
+    )
+    assertTrue(
+      "Squadron left pilot list open stage must be enabled",
+      HubUnifiedLayoutPolicy.SQUADRON_LEFT_PILOT_LIST_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Squadron right 5-slot formation open stage must be enabled",
+      HubUnifiedLayoutPolicy.SQUADRON_RIGHT_FORMATION_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "Subspace Comms must remain explicitly excluded from layout/button-lock changes",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 423 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 423,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG latest build must be >= 423",
+      RIFT_FULL_CHANGELOG.first().buildNumber >= 423,
+    )
+    assertTrue(
+      "RIFT_FULL_CHANGELOG must preserve BUILD #1 history",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 },
+    )
+
+    // Verify separated 2-tone bulkhead & Rift-Core flux invariants (never tints text)
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve 2-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val initialVoiceEnabled = RiftCalibrationState.squadronVoiceEnabled
+    RiftCalibrationState.squadronVoiceEnabled = true
+    RiftCalibrationState.savePersistedLayout(context)
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var lfgBroadcastCount = 0
+    var addedFriendCallsign = ""
+
+    try {
+      composeTestRule.setContent {
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "INTERCEPTOR MK-I",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "480",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_ONE",
+              syndicateTag = "NOVA",
+              syndicateName = "SOLAR NOVA",
+              activeShipId = 1,
+              bestShipId = 1,
+              riftShards = 999L,
+              unreadCommsCount = 2,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              onPostStrikeWingInvite = { lfgBroadcastCount++ },
+              onAddOnlinePilotFriend = { call -> addedFriendCallsign = call },
+              liveResonance = 480,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      // 2. Open Squadron from the 5-bay bottom dock
+      clickFirstTag("nexus_top_wing")
+
+      // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / SQUADRON return scoop,
+      // unclipped Overwatch ring, open left stage (LFG Ping, filter/sort tabs, + Friend, online pilot list),
+      // and open right stage (5-Slot Formation, Roster >, pilot ship showcase, Squadron Avg, Voice toggle, Slots 1-5)
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_cockpit_perimeter_frame",
+          "nexus_node_helm_systems",
+          "nexus_scoop_window_identifier",
+          "nexus_overwatch_gesture_surface",
+          "hub_unified_port_wing_stage",
+          "hub_unified_starboard_wing_stage",
+          "squadron_left_pilot_list_bay",
+          "squadron_open_stage_left_content",
+          "squadron_btn_lfg",
+          "squadron_filter_ALL",
+          "squadron_filter_SYNDICATE",
+          "squadron_filter_FRIENDS",
+          "squadron_toggle_sort",
+          "squadron_friend_search_input",
+          "squadron_btn_add_friend",
+          "squadron_right_formation_bay",
+          "squadron_open_stage_right_content",
+          "squadron_bay_open_full_roster",
+          "squadron_playfield_ship_stage",
+          "squadron_voice_toggle",
+        ),
+      )
+
+      // Verify Slots 1-5 exist in the open right 5-Slot Formation list
+      for (slotNum in 1..5) {
+        assertTrue(
+          "5-Slot Formation must render squadron_slot_card_$slotNum",
+          composeTestRule.onAllNodesWithTag("squadron_slot_card_$slotNum", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+      }
+
+      // Verify all locked Squadron controls, inputs, filter/sort tabs, Voice toggle, Roster >, and return triggers meet >= 48dp touch bounds
+      listOf(
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "squadron_btn_lfg",
+        "squadron_filter_ALL",
+        "squadron_filter_SYNDICATE",
+        "squadron_filter_FRIENDS",
+        "squadron_toggle_sort",
+        "squadron_friend_search_input",
+        "squadron_btn_add_friend",
+        "squadron_bay_open_full_roster",
+        "squadron_voice_toggle",
+        "squadron_slot_card_1",
+      ).forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        val wDp = node.size.width / dens
+        val hDp = node.size.height / dens
+        assertTrue("Squadron control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      }
+
+      // 3. Exercise LFG Ping, filter/sort tabs, + Friend input/action, Voice toggle, and Roster >
+      clickFirstTag("squadron_btn_lfg")
+      assertEquals("LFG Ping trigger must invoke onPostStrikeWingInvite", 1, lfgBroadcastCount)
+
+      clickFirstTag("squadron_filter_SYNDICATE")
+      clickFirstTag("squadron_filter_FRIENDS")
+      clickFirstTag("squadron_filter_ALL")
+      clickFirstTag("squadron_toggle_sort")
+
+      composeTestRule.onAllNodesWithTag("squadron_friend_search_input", useUnmergedTree = true).onFirst().performTextInput("APEX_ACE")
+      settleUi()
+      clickFirstTag("squadron_btn_add_friend")
+      assertEquals("+ Friend button must dispatch clean target callsign", "APEX_ACE", addedFriendCallsign)
+
+      clickFirstTag("squadron_voice_toggle")
+      assertFalse("Voice toggle must switch squadronVoiceEnabled OFF", RiftCalibrationState.squadronVoiceEnabled)
+      clickFirstTag("squadron_voice_toggle")
+      assertTrue("Voice toggle must switch squadronVoiceEnabled back ON", RiftCalibrationState.squadronVoiceEnabled)
+
+      clickFirstTag("squadron_bay_open_full_roster")
+      assertAllVisibleTagsInsideRoot(listOf("squadron_right_formation_bay"))
+
+      // Scroll to verify open slot 2 is clickable on the open outer stage
+      runCatching {
+        composeTestRule.onAllNodesWithTag("squadron_slot_card_2", useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      clickFirstTag("squadron_slot_card_2")
+
+      // 4. Return cleanly to Rift Hub via < RIFT HUB / SQUADRON scoop
+      clickFirstTag("nexus_scoop_window_identifier")
+      assertAllVisibleTagsInsideRoot(listOf("hub_charged_ship_showcase", "nexus_top_callsign"))
+
+      // 5. Confirm Subspace Comms remains completely untouched
+      activeNode = NexusCoreNode.SUBSPACE_COMMS
+      settleUi()
+      assertTrue(
+        "Subspace Comms must remain excluded from Squadron open-stage and perimeter frame wrappers",
+        composeTestRule.onAllNodesWithTag("squadron_left_pilot_list_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("squadron_right_formation_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftCalibrationState.squadronVoiceEnabled = initialVoiceEnabled
+      RiftCalibrationState.savePersistedLayout(context)
+    }
+  }
+
+  /**
+   * Build #424 regression test: Hangar Deck Open-Stage Redesign.
+   *
+   * Verifies:
+   * - Heavy opaque floating side-panel cards on Hangar Deck are removed so the 8-ship roster
+   *   (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, Rift Frame), Compare Ships/Weapons bar,
+   *   and Inspect link sit cleanly on the open left stage, while Cosmetics (Skins, Finish, Halos,
+   *   Live Resonance & Shard counters, Equip actions) sit cleanly on the open right stage.
+   * - The live charged ship preview, Tap for Live Duel, Primary/Secondary selectors, 5 stat tiles
+   *   (Max Flux, Regen, Max Spd, Thrust, Turn), and bottom Charged button remain anchored cleanly
+   *   inside/around the Overwatch ring without clipping.
+   * - All existing buttons and return-to-Hub triggers stay locked with >= 48dp touch targets;
+   *   Subspace Comms remains completely untouched; 2-tone bulkhead accents, Rift-Core flux tubes,
+   *   neutral text invariants, and canonical RIFT terminology remain intact.
+   */
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun hangarDeckOpenStage_preserves8ShipsCompareWeaponsStatsChargedCosmeticsAndBulkheadInvariants() {
+    // 1. Policy & version invariants for Build #424
+    assertTrue("HANGAR_DECK_OPEN_STAGE_ENABLED must be true", HubUnifiedLayoutPolicy.HANGAR_DECK_OPEN_STAGE_ENABLED)
+    assertTrue("HANGAR_DECK_BOXED_SIDE_PANELS_REMOVED must be true", HubUnifiedLayoutPolicy.HANGAR_DECK_BOXED_SIDE_PANELS_REMOVED)
+    assertTrue(
+      "HANGAR_DECK_LEFT_ROSTER_AND_COMPARE_OPEN_STAGE_ENABLED must be true",
+      HubUnifiedLayoutPolicy.HANGAR_DECK_LEFT_ROSTER_AND_COMPARE_OPEN_STAGE_ENABLED,
+    )
+    assertTrue(
+      "HANGAR_DECK_RIGHT_COSMETICS_OPEN_STAGE_ENABLED must be true",
+      HubUnifiedLayoutPolicy.HANGAR_DECK_RIGHT_COSMETICS_OPEN_STAGE_ENABLED,
+    )
+    assertTrue("SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT must stay true", HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT)
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 424", CURRENT_RIFT_BUILD_VERSION >= 424)
+    assertTrue("RIFT_FULL_CHANGELOG top entry must be >= 424", RIFT_FULL_CHANGELOG.first().buildNumber >= 424)
+    assertTrue("RIFT_FULL_CHANGELOG must preserve BUILD #1 history", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+
+    // Bulkhead & Rift-Core invariants stay active and never tint text
+    val bulkheadPalette = HubBulkheadSkinAccentResolver.resolveBulkheadPalette(shipId = 1, trimStyleId = 2, dynamicEnabled = true)
+    val riftFluxPalette = HubRiftCoreFluxResolver.resolveRiftCoreFluxPalette(shipId = 1, dynamicEnabled = true)
+    assertFalse("Bulkhead palette must never tint text colors", bulkheadPalette.tintsTextColors)
+    assertFalse("Rift-Core flux palette must never tint text colors", riftFluxPalette.tintsTextColors)
+    assertFalse(
+      "Bulkhead palette must preserve 2-tone primary/secondary split",
+      bulkheadPalette.primaryArmorHighlight == bulkheadPalette.secondaryBevelAccent,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "480",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_ONE",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 480,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // 2. Open Hangar Deck from the 5-bay bottom dock
+    clickFirstTag("nexus_node_hangar_deck")
+
+    // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / HANGAR DECK return scoop,
+    // unclipped Overwatch ring with live ship preview, Primary/Secondary selectors, 5 stat tiles, Charged button,
+    // open left stage (8-ship roster + Compare Ships/Weapons bar + Inspect), and open right stage (Cosmetics)
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "nexus_scoop_window_identifier",
+        "hangar_top_active_rifts_btn",
+        "nexus_overwatch_gesture_surface",
+        "hub_unified_port_wing_stage",
+        "hub_unified_starboard_wing_stage",
+        "hangar_left_roster_bay",
+        "hangar_open_stage_left_content",
+        "hangar_hero_charged_ship_card",
+        "hangar_compare_button",
+        "overwatch_preview_toggle_closeup",
+        "overwatch_ship_primary_socket",
+        "overwatch_ship_secondary_socket",
+        "hangar_stat_btn_max_flux",
+        "hangar_stat_btn_regen",
+        "hangar_stat_btn_max_spd",
+        "hangar_stat_btn_thrust",
+        "hangar_stat_btn_turn",
+        "overwatch_ship_charge_button",
+        "rift_frame_right_cosmetics_bay",
+        "hangar_open_stage_right_cosmetics_content",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+      ),
+    )
+
+    // Verify all 8 cosmic hulls (1, 4, 5, 6, 7, 8, 9, 10) render inside the open left Hangar stage
+    listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { shipId ->
+      val tag = "hangar_bay_ship_$shipId"
+      val nodes = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("Hangar open left stage must render ship tile '$tag'", nodes.isNotEmpty())
+      val node = nodes.first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Hangar ship tile '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // Verify locked Hangar controls, Compare bar, Overwatch weapon/stat/Charged controls, Cosmetics tabs,
+    // and return triggers meet >= 48dp touch bounds
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "hangar_top_active_rifts_btn",
+      "hangar_hero_charged_ship_card",
+      "hangar_compare_button",
+      "overwatch_preview_toggle_closeup",
+      "overwatch_ship_primary_socket",
+      "overwatch_ship_secondary_socket",
+      "hangar_stat_btn_max_flux",
+      "hangar_stat_btn_regen",
+      "hangar_stat_btn_max_spd",
+      "hangar_stat_btn_thrust",
+      "hangar_stat_btn_turn",
+      "overwatch_ship_charge_button",
+      "hangar_cosmetic_tab_skins",
+      "hangar_cosmetic_tab_finish",
+      "hangar_cosmetic_tab_halos",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Hangar Deck control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // Verify Cosmetics cards and action buttons are present in the open right Cosmetics stage
+    assertTrue(
+      "Open right Cosmetics bay must render Standard Issue hull trim item",
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    assertTrue(
+      "Open right Cosmetics bay must render Standard Issue hull trim action button",
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_action_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // 3. Exercise ship selection, Charge action, Cosmetics tabs, and Compare workbench
+    runCatching {
+      composeTestRule.onAllNodesWithTag("hangar_bay_ship_8", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    clickFirstTag("hangar_bay_ship_8")
+    clickFirstTag("overwatch_ship_charge_button")
+    assertEquals("Charging selected Manta hull must update activeShipId to 8", 8, activeShipId)
+
+    clickFirstTag("hangar_cosmetic_tab_finish")
+    clickFirstTag("hangar_cosmetic_tab_halos")
+    clickFirstTag("hangar_cosmetic_tab_skins")
+
+    clickFirstTag("hangar_compare_button")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_button"))
+    // Return from Compare Workbench to Hangar Deck, then back to Rift Hub via < RIFT HUB / HANGAR DECK scoop
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_ship_charge_button", "hangar_compare_button"))
+
+    // 4. Return cleanly to Rift Hub via < RIFT HUB / HANGAR DECK scoop
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(listOf("hub_charged_ship_showcase", "nexus_top_callsign"))
+
+    // 5. Confirm Subspace Comms remains completely untouched
+    activeNode = NexusCoreNode.SUBSPACE_COMMS
+    settleUi()
+    assertTrue(
+      "Subspace Comms must remain excluded from Hangar Deck open-stage and perimeter frame wrappers",
+      composeTestRule.onAllNodesWithTag("hangar_left_roster_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("rift_frame_right_cosmetics_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()
   }

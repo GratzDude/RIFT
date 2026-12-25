@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -49,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 417
+const val CURRENT_RIFT_BUILD_VERSION = 424
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -64,11 +65,109 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 424,
+      versionTag = "v1.0.424 // BUILD #424",
+      releaseDate = "Dec 24, 2026",
+      headline = "Hangar Deck Open-Stage Redesign & Locked Overwatch Controls",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Hangar Deck Open-Stage Left Wing: Removed heavy opaque side-panel boxes and nested card chrome so the charged hull Inspect band, 8-ship cosmic roster (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, Rift Frame), and Compare Ships/Weapons bar sit cleanly on the open cockpit stage backdrop.",
+          "Open-Stage Cosmetics Right Wing: Redesigned Cosmetics (Skins, Finish, Halos), Live Resonance and Rift Shard counters, animated cosmetic previews, and Equip/Buy actions directly onto the open outer stage using zero-allocation drawWithCache rendering.",
+          "Locked Overwatch & Cockpit Invariants: Kept the live charged ship preview, Tap for Live Duel, Primary/Secondary selectors, 5 stat tiles (Max Flux, Regen, Max Spd, Thrust, Turn), bottom Charged button, < RIFT HUB / HANGAR DECK header, Active Rifts link, live top-left Helm Systems trigger, >= 48dp touch targets, neutral high-contrast text, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, instant pause/stop silence, and Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 423,
+      versionTag = "v1.0.423 // BUILD #423",
+      releaseDate = "Dec 24, 2026",
+      headline = "Squadron Open-Stage Redesign & Locked 5-Slot Formation",
+      badgeLabel = "SQUADRON OPEN STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Squadron Open-Stage Left Wing: Removed heavy opaque side-panel boxes on Squadron so LFG Ping, filter/sort tabs (All, Syndicate, Friends, Sort: Rank/Act), callsign search and + Friend input, and the live online pilot list sit cleanly over the open cockpit backdrop.",
+          "Open-Stage 5-Slot Formation Right Wing: Placed the 5-Slot Formation header, Roster > / Leave trigger, live pilot ship showcase, Squadron Avg readout, Voice On/Off toggle, and Slots 1–5 cleanly on the open outer stage without clipping the circular Overwatch ring.",
+          "Preserved Cockpit, Touch & Audio Invariants: Locked every Squadron control, input, and return trigger at >= 48dp touch bounds with neutral high-contrast text, v5 full-bleed cockpit shell, live top-left Helm Systems trigger, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, instant pause/stop silence, and Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 422,
+      versionTag = "v1.0.422 // BUILD #422",
+      releaseDate = "Dec 24, 2026",
+      headline = "Syndicates Open-Stage Redesign & Locked Citadel Controls",
+      badgeLabel = "SYNDICATES OPEN STAGE",
+      accentColorHex = "#FFD700",
+      highlights =
+        listOf(
+          "Syndicates Open-Stage Left Wing: Removed heavy opaque side-panel boxes on Syndicates so War Standings, trophy and record readout, live search bar, pending invitations, and chartered Syndicate entries sit directly over the open cockpit stage backdrop.",
+          "Open-Stage Citadel & Roster Right Wing: Placed Citadel header, Leave trigger, live Syndicate Crest preview, Customize Crest, Open Join toggle, Invite Pilot by Callsign input/action, Charter form, and Member Roster cleanly on the open outer stage without clipping the Overwatch ring.",
+          "Unified Cockpit, Touch & Audio Invariants: Standardized open-stage wing headers with guaranteed >= 48dp touch bounds across Helm Systems and Syndicates while preserving neutral high-contrast text, v5 full-bleed cockpit shell, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, 960x540 framing, instant pause/stop silence, and Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 421,
+      versionTag = "v1.0.421 // BUILD #421",
+      releaseDate = "Dec 24, 2026",
+      headline = "Helm Systems & Tactical Codex Open-Stage Redesign",
+      badgeLabel = "HELM SYSTEMS OPEN STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Helm Systems Open-Stage Left Wing: Removed heavy opaque side-panel boxes on Helm Systems so Controls, Audio (3-Track Synth Deck & Combat SFX pads), System (Graphics, Brightness, Ship Art Set, Tutorial, Cloud Sync, Update, Switch Account), deadzone/sensitivity steppers, Reposition Arena HUD, Minimap, Bottom Flux Bar, Patch Log, Practice/Guide, Target Assist toggle, and Dynamic HUD Accents toggle sit cleanly on the open cockpit backdrop.",
+          "Open-Stage Tactical Codex Wing: Redesigned the right wing into open-stage hairline-ruled rows for Basics, Modes, Buffs, and Rifts without clipping the Overwatch ring, preserving every inspect action and >= 48dp touch target.",
+          "Preserved Cockpit, Touch & Audio Invariants: Upgraded stepper rows to zero-allocation open-stage hairlines with neutral high-contrast text while keeping the v5 full-bleed cockpit shell, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, 960x540 framing, instant pause/stop audio silence, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 420,
+      versionTag = "v1.0.420 // BUILD #420",
+      releaseDate = "Dec 24, 2026",
+      headline = "Pilot Dossier Open-Stage Redesign & Locked Identity/Telemetry Controls",
+      badgeLabel = "PILOT DOSSIER OPEN STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Pilot Dossier Open-Stage Left Identity Wing: Removed heavy opaque side-panel boxes on Pilot Dossier so pilot callsign, Conduit rank tier badge, rank progress filament bar, Live/Peak/Start Resonance readout, and locked account actions (Rename Callsign, Switch Account, Reset Record) sit cleanly over the open cockpit stage backdrop alongside the live top-left Helm Systems trigger.",
+          "Open-Stage Career, Hulls & Telemetry Wing: Redesigned the right wing into open-stage hairline-ruled sections for Career (Match Record, Ship Survival Duration, Peak Resonance Sortie & Executioner with All-Time/PvP filters, Syndicate Service Record), Hulls (all 8 hulls Per-Ship Resonance & Sector Hall of Fame), and Telemetry (Survival Sheet, HTML/CSV/JSON exports, Drive telemetry) without clipping the Overwatch ring.",
+          "Preserved Cockpit, Touch & Audio Invariants: Kept every existing button, tab, and return-to-Hub trigger locked in place with >= 48dp touch targets, neutral high-contrast text, full-bleed v5 cockpit shell, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, zero per-frame allocations, instant pause/stop audio silence, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 419,
+      versionTag = "v1.0.419 // BUILD #419",
+      releaseDate = "Dec 24, 2026",
+      headline = "Active Rifts Open-Stage Redesign & Locked Custom Browser Controls",
+      badgeLabel = "ACTIVE RIFTS OPEN STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Active Rifts Open-Stage Left Wing: Removed heavy opaque side-panel boxes on Active Rifts so The Conduit (0/10) and all Ranked PvP Rifts (Convergence, Flux Core, Rift Skirmish, Rift Control, Stasis Breach, Syndicate Wars, Fracture) sit directly on the open cockpit stage backdrop with clean hairline dividers, neutral high-contrast text, and the top-left Helm Systems trigger live.",
+          "Open-Stage Custom Rifts Browser & Creator: Redesigned the right wing into flush-slot open-stage controls for Public Browser, Create Rift, 6-character Room Code entry, Join button, live custom room rows, and rule steppers while keeping every existing button, tab, route, and >= 48dp touch target locked in place around the unclipped Overwatch ring.",
+          "Preserved Full Cockpit & Audio Invariants: Kept Subspace Comms completely untouched alongside the full-bleed v5 cockpit shell, 2-tone ship/skin bulkhead accents, Rift-Core flux tubes, neutral text colors, 960x540 framing, zero per-frame allocations, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 418,
+      versionTag = "v1.0.418 // BUILD #418",
+      releaseDate = "Dec 24, 2026",
+      headline = "Resonance Open-Stage Redesign, Leaderboard Overwatch & Flush-Slot Stage Layout",
+      badgeLabel = "RESONANCE OPEN STAGE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Resonance Open-Stage Composition & Top-Left Helm Trigger: Replaced heavy opaque left/right card boxes on Resonance with open-stage flush-slot rows directly over the cockpit backdrop — placing Conduit rank progress and active Daily Directives (Brief, Claim, Reroll, Standings) on the open left stage, the full Conduit Track tier ladder and Frame milestones along the open outer right stage band, and keeping the top-left Helm Systems trigger, full-bleed cockpit shell, 2-tone ship/skin bulkheads, and Rift-Core flux tubes active.",
+          "Leaderboard Overwatch Crown Header & Ring Standings: Added a dedicated LEADERBOARDS crown indicator directly above the Overwatch ring on Resonance while keeping the locked < RIFT HUB / RESONANCE return bay, Global Top / By Ship / Syndicates tabs, pilot rows, and Close action cleanly framed with >= 48dp touch targets.",
+          "Unified Open-Stage Flush-Slot Discipline (Excluding Subspace Comms): Applied matching edge-feathered, hairline-ruled open-stage framing across Hangar, Rift Frame, Squadron, Syndicates, Active Rifts / The Conduit, Helm Systems, Pilot Dossier, Shard Store, Live Sector, in-Rift settings, and Changelog while leaving Subspace Comms completely untouched and preserving neutral high-contrast text, 5-bay dock order, and instant pause/stop audio silence.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 417,
       versionTag = "v1.0.417 // BUILD #417",
       releaseDate = "Dec 24, 2026",
       headline = "Locked Primary Button Positions & Unified Hub-Matched Screen Layouts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "UNIFIED LOCKED LAYOUT",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
@@ -5217,25 +5316,32 @@ fun RiftChangelogModal(
       modifier =
         Modifier.fillMaxSize()
           .border(
-            1.2.dp,
-            Brush.horizontalGradient(listOf(Color(0x9938BDF8), Color(0x66475569), Color(0x9900F5D4))),
+            1.dp,
+            Brush.horizontalGradient(listOf(Color(0x6638BDF8), Color(0x44475569), Color(0x6600F5D4))),
             RoundedCornerShape(12.dp),
           ),
-      color = Color(0xF2060D1A),
+      color = Color(0xDC040914),
       shape = RoundedCornerShape(12.dp),
-      tonalElevation = 8.dp,
+      tonalElevation = 4.dp,
     ) {
       Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Unified Hub-matched top rail with locked Acknowledge & Continue anchor on the right
+        // Open-stage flush-slot top rail with locked Acknowledge & Continue anchor on the right
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(9.dp))
-              .background(Brush.verticalGradient(listOf(Color(0xF00B172B), Color(0xEC060E1C))))
-              .border(1.dp, Color(0x6638BDF8), RoundedCornerShape(9.dp))
+              .drawWithCache {
+                val railScrim = Brush.verticalGradient(listOf(Color(0x52091528), Color(0x28050B16)))
+                val ruleBrush = Brush.horizontalGradient(listOf(Color(0x8838BDF8), Color(0x44475569), Color(0x8800F5D4)))
+                val ruleStroke = 1.dp.toPx()
+                onDrawBehind {
+                  drawRect(brush = railScrim)
+                  val yB = size.height - ruleStroke * 0.5f
+                  drawLine(brush = ruleBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = ruleStroke)
+                }
+              }
               .padding(horizontal = 10.dp, vertical = 6.dp)
               .testTag("changelog_top_rail"),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -5299,12 +5405,19 @@ fun RiftChangelogModal(
           }
         }
 
-        // Unified recessed filter & summary dock (locked tabs, >= 48dp touch targets)
+        // Open-stage flush-slot filter & summary dock (locked tabs, >= 48dp touch targets)
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .background(Color(0xEB071122), RoundedCornerShape(9.dp))
-              .border(1.dp, Color(0x4D475569), RoundedCornerShape(9.dp))
+              .drawWithCache {
+                val dockScrim = Brush.horizontalGradient(listOf(Color(0x36061020), Color(0x1E061020), Color.Transparent))
+                val ruleStroke = 1.dp.toPx()
+                onDrawBehind {
+                  drawRect(brush = dockScrim)
+                  val yB = size.height - ruleStroke * 0.5f
+                  drawLine(color = Color(0x40475569), start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = ruleStroke)
+                }
+              }
               .padding(horizontal = 8.dp, vertical = 4.dp)
               .testTag("changelog_filter_dock"),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -5343,15 +5456,12 @@ fun RiftChangelogModal(
           )
         }
 
-        // Unified recessed changelog stage container preserving 100% of BUILD #1..CURRENT history
+        // Open-stage changelog container preserving 100% of BUILD #1..CURRENT history
         Box(
           modifier =
             Modifier.weight(1f)
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(Color(0xE6040A15))
-              .border(1.dp, Color(0x4D334155), RoundedCornerShape(10.dp))
-              .padding(6.dp)
+              .padding(horizontal = 2.dp, vertical = 2.dp)
               .testTag("changelog_stage_container"),
         ) {
           LazyColumn(
@@ -5434,16 +5544,34 @@ private fun VersionLogCard(entry: RiftVersionLogEntry, statusBadge: String, high
   Column(
     modifier =
       Modifier.fillMaxWidth()
-        .background(
-          if (highlighted) Color(0xFF0B182C) else Color(0xFF071121),
-          RoundedCornerShape(9.dp),
-        )
-        .border(
-          if (highlighted) 1.25.dp else 1.dp,
-          if (highlighted) accentColor.copy(alpha = 0.85f) else Color(0x4D475569),
-          RoundedCornerShape(9.dp),
-        )
-        .padding(11.dp)
+        .drawWithCache {
+          val scrimBrush =
+            Brush.horizontalGradient(
+              listOf(
+                if (highlighted) Color(0x460B182C) else Color(0x2E071121),
+                if (highlighted) Color(0x28091528) else Color(0x16071121),
+                Color.Transparent,
+              ),
+            )
+          val barW = if (highlighted) 2.5.dp.toPx() else 1.5.dp.toPx()
+          val ruleStroke = 1.dp.toPx()
+          onDrawBehind {
+            drawRect(brush = scrimBrush)
+            drawRect(
+              color = if (highlighted) accentColor.copy(alpha = 0.85f) else Color(0x55475569),
+              topLeft = Offset(0f, 4.dp.toPx()),
+              size = Size(barW, (size.height - 8.dp.toPx()).coerceAtLeast(4f)),
+            )
+            val yB = size.height - ruleStroke * 0.5f
+            drawLine(
+              color = if (highlighted) accentColor.copy(alpha = 0.42f) else Color(0x33334155),
+              start = Offset(0f, yB),
+              end = Offset(size.width, yB),
+              strokeWidth = ruleStroke,
+            )
+          }
+        }
+        .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 9.dp)
         .testTag("changelog_card_build_${entry.buildNumber}"),
     verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
