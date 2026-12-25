@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 426
+const val CURRENT_RIFT_BUILD_VERSION = 427
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,27 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 427,
+      versionTag = "v1.0.427 // BUILD #427",
+      releaseDate = "Dec 25, 2026",
+      headline = "Global Button & Text Alignment Pass Across Top Rail, 5-Bay Dock & Hangar Deck",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Centered all 5 bottom dock bays (RESONANCE, HANGAR, SQUADRON, SYNDICATES, SUBSPACE COMMS) horizontally and vertically inside their recessed slots across the main Rift Hub and every non-Comms screen, keeping the Subspace Comms unread badge cleanly inset off the upper-right bay seam.",
+          "Centered all 3 top header rail bays (pilot callsign / PILOT DOSSIER, RIFT HUB / RETURN TO HUB, and the dynamic top-right Overwatch readout) with balanced symmetric padding, tight monospace line heights, and zero edge crowding or clipping.",
+          "Aligned Hangar Deck cosmetics so SKINS, FINISH, and HALOS use equal-width centered tabs and the EQUIP, ACTIVE, and BUY controls sit flush inside each cosmetic row with zero floating gap.",
+          "Refined the right-side Overwatch lens so the active ship hull clears its title and Resonance readout, PRIMARY and SECONDARY point lines fit cleanly without awkward truncation, and the CHARGE / CHARGED button sits centered inside its reticle brackets.",
+          "Preserved Subspace Comms untouched alongside the full-bleed cockpit shell, two-tone ship bulkhead accents, Rift-core flux tubes, neutral text contrast, and 48dp minimum touch targets.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 426,
       versionTag = "v1.0.426 // BUILD #426",
       releaseDate = "Dec 25, 2026",
       headline = "Flat Upright Non-Comms Typography, Centered Bottom Dock & Hangar Cleanup",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FLAT UPRIGHT & DOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

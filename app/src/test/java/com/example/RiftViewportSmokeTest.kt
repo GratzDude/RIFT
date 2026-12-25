@@ -5986,6 +5986,277 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun globalButtonAndTextAlignmentPass_build427() {
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 427", CURRENT_RIFT_BUILD_VERSION >= 427)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Build #1 must remain intact in RIFT_FULL_CHANGELOG", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #427 global alignment policy flags must all be active",
+      HubUnifiedLayoutPolicy.GLOBAL_BUTTON_TEXT_ALIGNMENT_PASS_ENABLED &&
+        HubUnifiedLayoutPolicy.TOP_RAIL_DEAD_CENTER_ALIGNMENT_ENABLED &&
+        HubUnifiedLayoutPolicy.HANGAR_COSMETICS_FLUSH_EQUIP_ROW_ENABLED &&
+        HubUnifiedLayoutPolicy.OVERWATCH_SHIP_TITLE_WEAPON_CHARGE_CLEARANCE_ENABLED,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_427",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 3,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val rootBounds = rootNode.boundsInRoot
+    val tolPx = 3f * capturedDensity
+
+    fun assertTopRailCentered(screenLabel: String) {
+      val topPairs =
+        listOf(
+          Triple("nexus_top_callsign", "hub_top_callsign_text", "hub_top_callsign_subtitle_text"),
+          Triple("nexus_scoop_window_identifier", "hub_top_header_title_text", "hub_top_header_version_text"),
+          Triple("nexus_overwatch_terminal_readout", "hub_top_rift_name_text", "nexus_overwatch_telemetry_row"),
+        )
+      topPairs.forEach { (bayTag, titleTag, subTag) ->
+        val bayNode = composeTestRule.onAllNodesWithTag(bayTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val titleNode = composeTestRule.onAllNodesWithTag(titleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val subNode = composeTestRule.onAllNodesWithTag(subTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = bayNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+        val bayBounds = bayNode.boundsInRoot
+        val titleBounds = titleNode.boundsInRoot
+        val subBounds = subNode.boundsInRoot
+        assertTrue(
+          "$screenLabel top rail bay '$bayTag' must meet >= 48dp touch height (was ${bayBounds.height / dens}dp)",
+          bayBounds.height / dens >= 47.5f,
+        )
+        val bayCenterX = (bayBounds.left + bayBounds.right) * 0.5f
+        val titleCenterX = (titleBounds.left + titleBounds.right) * 0.5f
+        val subCenterX = (subBounds.left + subBounds.right) * 0.5f
+        assertTrue(
+          "$screenLabel top rail '$titleTag' must center horizontally in '$bayTag' (delta=${abs(titleCenterX - bayCenterX) / dens}dp)",
+          abs(titleCenterX - bayCenterX) <= 2.5f * dens,
+        )
+        assertTrue(
+          "$screenLabel top rail '$subTag' must center horizontally in '$bayTag' (delta=${abs(subCenterX - bayCenterX) / dens}dp)",
+          abs(subCenterX - bayCenterX) <= 2.5f * dens,
+        )
+        assertTrue(
+          "$screenLabel top rail texts must stay unclipped inside '$bayTag' bounds",
+          titleBounds.left >= bayBounds.left - tolPx &&
+            titleBounds.right <= bayBounds.right + tolPx &&
+            subBounds.left >= bayBounds.left - tolPx &&
+            subBounds.right <= bayBounds.right + tolPx,
+        )
+      }
+    }
+
+    fun assertBottomDockCentered(screenLabel: String) {
+      val bayAnchors = HubPerimeterBayAnchors.BOTTOM_BAY_MID_X_FRACS
+      HUB_BOTTOM_DOCK_TAGS.forEachIndexed { idx, dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val titleNode = composeTestRule.onAllNodesWithTag("${dockTag}_title", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val subRowNode = composeTestRule.onAllNodesWithTag("${dockTag}_subtitle_row", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val stackNode = composeTestRule.onAllNodesWithTag("${dockTag}_content_stack", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = bayNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+        val bayCenterX = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val bayCenterY = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val expectedX = rootBounds.left + rootBounds.width * bayAnchors[idx]
+        val expectedY = rootBounds.top + rootBounds.height * HubPerimeterBayAnchors.BOTTOM_BAY_MID_Y_FRAC
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' must meet >= 48dp touch bounds (was ${bayNode.size.width / dens}x${bayNode.size.height / dens}dp)",
+          bayNode.size.width / dens >= 47.5f && bayNode.size.height / dens >= 47.5f,
+        )
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' X center delta must be <= 2.5dp (was ${abs(bayCenterX - expectedX) / dens}dp)",
+          abs(bayCenterX - expectedX) <= 2.5f * dens,
+        )
+        assertTrue(
+          "$screenLabel dock bay '$dockTag' Y center delta must be <= 2.5dp (was ${abs(bayCenterY - expectedY) / dens}dp)",
+          abs(bayCenterY - expectedY) <= 2.5f * dens,
+        )
+        val titleCenterX = titleNode.positionInRoot.x + titleNode.size.width * 0.5f
+        val subCenterX = subRowNode.positionInRoot.x + subRowNode.size.width * 0.5f
+        val stackCenterY = stackNode.positionInRoot.y + stackNode.size.height * 0.5f
+        assertTrue(
+          "$screenLabel dock title '$dockTag' must center horizontally (delta=${abs(titleCenterX - bayCenterX) / dens}dp)",
+          abs(titleCenterX - bayCenterX) <= 2.5f * dens,
+        )
+        assertTrue(
+          "$screenLabel dock subtitle '$dockTag' must center horizontally (delta=${abs(subCenterX - bayCenterX) / dens}dp)",
+          abs(subCenterX - bayCenterX) <= 2.5f * dens,
+        )
+        assertTrue(
+          "$screenLabel dock stack '$dockTag' must center vertically (delta=${abs(stackCenterY - bayCenterY) / dens}dp)",
+          abs(stackCenterY - bayCenterY) <= 2.5f * dens,
+        )
+      }
+      val commsNode = composeTestRule.onAllNodesWithTag("nexus_node_subspace_comms", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val badgeNode = composeTestRule.onAllNodesWithTag("hub_comms_unread_pill", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val commsDens = commsNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+      val topInsetDp = (badgeNode.positionInRoot.y - commsNode.positionInRoot.y) / commsDens
+      val rightInsetDp =
+        ((commsNode.positionInRoot.x + commsNode.size.width) - (badgeNode.positionInRoot.x + badgeNode.size.width)) / commsDens
+      assertTrue(
+        "$screenLabel SUBSPACE COMMS unread badge must stay cleanly inset off upper-right seam (top=${topInsetDp}dp, right=${rightInsetDp}dp)",
+        topInsetDp >= 7.5f && rightInsetDp >= 13.5f,
+      )
+      assertNoTagOverlap("nexus_node_subspace_comms_title", "hub_comms_unread_pill")
+      assertNoTagOverlap("nexus_node_subspace_comms_subtitle", "hub_comms_unread_pill")
+    }
+
+    // 1. Main screen top rail + 5-bay bottom dock centering
+    assertTopRailCentered("Main Hub")
+    assertBottomDockCentered("Main Hub")
+
+    // 2. Hangar Deck alignment: top rail, bottom dock, equal SKINS/FINISH/HALOS tabs, flush EQUIP row, Overwatch lens clearance
+    clickFirstTag("nexus_node_hangar_deck")
+    assertTopRailCentered("Hangar Deck")
+    assertBottomDockCentered("Hangar Deck")
+
+    val tabTags = listOf("hangar_cosmetic_tab_skins", "hangar_cosmetic_tab_finish", "hangar_cosmetic_tab_halos")
+    val tabBounds = tabTags.map { tag ->
+      composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    }
+    val minTabW = tabBounds.minOf { it.width }
+    val maxTabW = tabBounds.maxOf { it.width }
+    assertTrue(
+      "SKINS / FINISH / HALOS tabs must use equal-width columns (spread=${(maxTabW - minTabW) / capturedDensity}dp)",
+      (maxTabW - minTabW) <= 1.5f * capturedDensity,
+    )
+    tabBounds.forEachIndexed { i, rect ->
+      assertTrue(
+        "Hangar tab '${tabTags[i]}' must meet >= 48dp height (was ${rect.height / capturedDensity}dp)",
+        rect.height / capturedDensity >= 47.5f,
+      )
+    }
+
+    val foundryRowBounds =
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val foundryActionBounds =
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_action_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val actionRightInsetDp = (foundryRowBounds.right - foundryActionBounds.right) / capturedDensity
+    assertTrue(
+      "STANDARD FOUNDRY action button must sit tightly aligned flush-right inside row bounds with zero floating gap (rightInset=${actionRightInsetDp}dp)",
+      actionRightInsetDp in 2.0f..8.0f &&
+        foundryActionBounds.top >= foundryRowBounds.top - tolPx &&
+        foundryActionBounds.bottom <= foundryRowBounds.bottom + tolPx &&
+        foundryActionBounds.width / capturedDensity >= 47.5f &&
+        foundryActionBounds.height / capturedDensity >= 47.5f,
+    )
+
+    // 3. Overwatch lens: ship title/Resonance clears hull, SECONDARY • PTS fits cleanly, CHARGE/CHARGED centered in reticle brackets
+    val ringBounds =
+      composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val shipZoneBounds =
+      composeTestRule.onAllNodesWithTag("overwatch_closeup_ship_zone", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val shipHeaderBounds =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_title_header_row", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "Active ship preview zone must clear ship title & Resonance row (shipBottom=${shipZoneBounds.bottom}, headerTop=${shipHeaderBounds.top})",
+      shipZoneBounds.bottom <= shipHeaderBounds.top + tolPx,
+    )
+
+    val primaryKickerNode =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_primary_kicker", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val secondaryKickerNode =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_secondary_kicker", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val primaryKickerText = primaryKickerNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+    val secondaryKickerText = secondaryKickerNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+    assertTrue(
+      "Primary weapon kicker must render compact unclipped format without trailing chevron (was '$primaryKickerText')",
+      primaryKickerText.startsWith("PRIMARY • ") && primaryKickerText.endsWith("PTS") && !primaryKickerText.endsWith(">"),
+    )
+    assertTrue(
+      "Secondary weapon kicker must render compact unclipped format without trailing chevron (was '$secondaryKickerText')",
+      secondaryKickerText.startsWith("SECONDARY • ") && secondaryKickerText.endsWith("PTS") && !secondaryKickerText.endsWith(">"),
+    )
+
+    val chargeBtnBounds =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_charge_button", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val chargeTextBounds =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_charge_button_text", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val ringCenterX = (ringBounds.left + ringBounds.right) * 0.5f
+    val chargeBtnCenterX = (chargeBtnBounds.left + chargeBtnBounds.right) * 0.5f
+    val chargeBtnCenterY = (chargeBtnBounds.top + chargeBtnBounds.bottom) * 0.5f
+    val chargeTextCenterX = (chargeTextBounds.left + chargeTextBounds.right) * 0.5f
+    val chargeTextCenterY = (chargeTextBounds.top + chargeTextBounds.bottom) * 0.5f
+    assertTrue(
+      "CHARGE/CHARGED button must center horizontally inside Overwatch ring (delta=${abs(chargeBtnCenterX - ringCenterX) / capturedDensity}dp)",
+      abs(chargeBtnCenterX - ringCenterX) <= 2.5f * capturedDensity &&
+        chargeBtnBounds.width / capturedDensity >= 47.5f &&
+        chargeBtnBounds.height / capturedDensity >= 47.5f,
+    )
+    assertTrue(
+      "CHARGE/CHARGED label must center cleanly inside its reticle brackets (dx=${abs(chargeTextCenterX - chargeBtnCenterX) / capturedDensity}dp, dy=${abs(chargeTextCenterY - chargeBtnCenterY) / capturedDensity}dp)",
+      abs(chargeTextCenterX - chargeBtnCenterX) <= 2.0f * capturedDensity &&
+        abs(chargeTextCenterY - chargeBtnCenterY) <= 2.0f * capturedDensity,
+    )
+
+    // 4. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and excluded from non-Comms cockpit wrappers",
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hangar_left_roster_bay", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
