@@ -5089,12 +5089,13 @@ private fun OrbitalHubSpatialStage(
                   }
                 }
               val phoneStageMetrics =
-                remember(stageBodyMaxWidthDp, stageBodyMaxHeightDp, aspect, integratedOverwatchMetrics) {
+                remember(stageBodyMaxWidthDp, stageBodyMaxHeightDp, aspect, integratedOverwatchMetrics, hubCutoutLeftDp) {
                   HubResponsiveStageLayout.computePhoneStageMetrics(
                     stageWidthDp = stageBodyMaxWidthDp.value,
                     stageHeightDp = stageBodyMaxHeightDp.value,
                     screenAspect = aspect,
                     integratedAperture = integratedOverwatchMetrics,
+                    cutoutLeftDp = hubCutoutLeftDp.value,
                   )
                 }
               val stageControlWidthDp =
@@ -5504,13 +5505,16 @@ private fun OrbitalHubSpatialStage(
                   val tabletPortalTop =
                     integratedOverwatchMetrics?.portalTopInStageDp
                       ?: ((stageBodyMaxHeightDp.value - fallbackPortalDia) * 0.5f).coerceAtLeast(8f)
-                  val leftViewportStartDp = 16.dp
+                  val leftViewportStartDp =
+                    maxOf(22f, if (hubCutoutLeftDp.value > 0f) hubCutoutLeftDp.value + 6f else 0f)
+                      .coerceIn(22f, 40f)
+                      .dp
                   val leftViewportWidthDp =
                     (minOf(
                       integratedOverwatchMetrics?.outerRingLeftDp ?: (stageBodyMaxWidthDp.value * 0.50f),
                       stageBodyMaxWidthDp.value * 0.50f,
-                    ) - 20f)
-                      .coerceAtLeast(360f)
+                    ) - leftViewportStartDp.value - 4f)
+                      .coerceAtLeast(352f)
                       .dp
                   val tabletShipSlotHeightDp = (stageBodyMaxHeightDp - 104.dp).coerceIn(220.dp, 316.dp)
 
@@ -5934,7 +5938,11 @@ private fun OrbitalHubSpatialStage(
               } else {
                 rightRingLeftDp - 10f
               }
-            val openStageLeftDp = (subBayShellGeom.leftPillarRightDp + 4f).coerceIn(10f, 22f)
+            val openStageLeftDp =
+              HubResponsiveStageLayout.computeLeftStageCameraSafeStartDp(
+                leftPillarRightDp = subBayShellGeom.leftPillarRightDp,
+                cutoutLeftDp = subBayCutoutLeftDp.value,
+              )
             val openStageRightDp =
               rightRingOuterLimitDp
                 .coerceAtLeast(openStageLeftDp + 320f)
@@ -9147,7 +9155,7 @@ private fun SubBayDefaultOverwatchRingSummary(
           kicker = "PILOT RECORD",
           title = callsign.uppercase(Locale.US),
           primaryLine = "$conduitTierTitle • $formattedRes",
-          secondaryLine = "CAREER K/D $accountRatioText",
+          secondaryLine = "SERVICE RATIO $accountRatioText",
           accentColor = Color(0xFF00F5D4),
         )
       else -> return
@@ -9211,6 +9219,7 @@ private fun SubBayDefaultOverwatchRingSummary(
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      modifier = Modifier.testTag("overwatch_sub_bay_ring_secondary_line"),
     )
   }
 }
@@ -9645,15 +9654,37 @@ internal object HubResponsiveStageLayout {
     )
   }
 
+  /**
+   * Computes a subtle rightward safe-edge start inset (in dp) for inner left-column content across
+   * non-Comms screens so text and controls clear phone front-camera cutouts without shrinking the
+   * outer full-bleed cockpit shell or shifting the 5 centered bottom dock bays.
+   */
+  fun computeLeftStageCameraSafeStartDp(
+    leftPillarRightDp: Float,
+    cutoutLeftDp: Float = 0f,
+  ): Float {
+    val visualLeftBevelDp = (leftPillarRightDp * 0.16f).coerceIn(18f, 22f)
+    val baselineSafeStartDp = visualLeftBevelDp + 10f
+    val activeCutoutStartDp = if (cutoutLeftDp > 0f) cutoutLeftDp + 6f else 0f
+    return maxOf(baselineSafeStartDp, activeCutoutStartDp, 32f).coerceIn(32f, 46f)
+  }
+
   fun computePhoneStageMetrics(
     stageWidthDp: Float,
     stageHeightDp: Float,
     screenAspect: Float,
     integratedAperture: HubIntegratedOverwatchApertureMetrics? = null,
+    cutoutLeftDp: Float = 0f,
   ): HubPhoneStageMetrics {
     val safeW = stageWidthDp.coerceAtLeast(640f)
     val safeH = stageHeightDp.coerceAtLeast(240f)
     val edgePadDp = (safeW * 0.014f).coerceIn(10f, 16f)
+    val leftSafeEdgePadDp =
+      if (integratedAperture != null) {
+        maxOf(edgePadDp + 10f, if (cutoutLeftDp > 0f) cutoutLeftDp + 6f else 0f).coerceIn(22f, 40f)
+      } else {
+        maxOf(edgePadDp, if (cutoutLeftDp > 0f) cutoutLeftDp + 6f else 0f).coerceIn(edgePadDp, 36f)
+      }
     val gapDp = (safeW * 0.010f).coerceIn(8f, 14f)
 
     val middleColW: Float
@@ -9671,8 +9702,8 @@ internal object HubResponsiveStageLayout {
       val desiredMiddleLeft = (safeW - middleColW) * 0.5f
       middleColLeft =
         desiredMiddleLeft.coerceIn(
-          edgePadDp + 246f + gapDp,
-          (maxMiddleRight - middleColW).coerceAtLeast(edgePadDp + 220f),
+          leftSafeEdgePadDp + 240f + gapDp,
+          (maxMiddleRight - middleColW).coerceAtLeast(leftSafeEdgePadDp + 216f),
         )
     } else {
       middleColW = (safeW * 0.21f).coerceIn(176f, 208f)
@@ -9688,7 +9719,7 @@ internal object HubResponsiveStageLayout {
       portalTop = ((safeH - portalDiameter) * 0.5f).coerceAtLeast(0f)
     }
 
-    val leftLaneLeft = edgePadDp
+    val leftLaneLeft = leftSafeEdgePadDp
     val leftLaneRight = (middleColLeft - gapDp).coerceAtLeast(leftLaneLeft + 180f)
     val leftLaneW = (leftLaneRight - leftLaneLeft).coerceAtLeast(180f)
     val shipSize = minOf(leftLaneW - 14f, safeH - 36f).coerceIn(216f, 308f)
@@ -12234,6 +12265,9 @@ internal object HubUnifiedLayoutPolicy {
   const val SUB_SCREEN_LEGACY_CUTOUT_SHIFT_REMOVED: Boolean = true
   const val NON_COMMS_SHARED_FULL_BLEED_COORDINATE_FRAME_ENABLED: Boolean = true
   const val TOP_RAIL_CUTOUT_PADDING_DRIFT_REMOVED: Boolean = true
+  const val LEFT_STAGE_FRONT_CAMERA_SAFE_NUDGE_ENABLED: Boolean = true
+  const val DOSSIER_SERVICE_RATIO_CANONICAL_LABEL_ENABLED: Boolean = true
+  const val OPEN_STAGE_BACK_LABEL_LEFT_RAIL_PADDING_ENABLED: Boolean = true
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -14085,7 +14119,7 @@ private fun HubFiveButtonBottomDock(
 @Composable
 internal fun HubDigitizedReturnBar(
   heightDp: Dp,
-  @Suppress("UNUSED_PARAMETER") isRightSide: Boolean,
+  isRightSide: Boolean,
   @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
   sectionTitle: String,
   accent: Color,
@@ -14129,7 +14163,12 @@ internal fun HubDigitizedReturnBar(
             )
           }
         }
-        .padding(horizontal = 6.dp, vertical = if (hasInteractiveAction) 0.dp else 2.dp),
+        .padding(
+          start = if (isRightSide) 6.dp else 10.dp,
+          end = 6.dp,
+          top = if (hasInteractiveAction) 0.dp else 2.dp,
+          bottom = if (hasInteractiveAction) 0.dp else 2.dp,
+        ),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -25857,11 +25896,15 @@ private fun OpenStageWingHeaderBar(
 ) {
   val effectiveHeight = heightDp.coerceAtLeast(48.dp)
   val hudShadow = remember { Shadow(color = Color(0xD8020617), offset = Offset(0f, 1f), blurRadius = 4f) }
+  val normalizedTagSlug =
+    remember(sectionTitle) {
+      sectionTitle.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    }
   Row(
     modifier =
       Modifier.fillMaxWidth()
         .heightIn(min = effectiveHeight)
-        .padding(start = if (isRightSide) 18.dp else 0.dp, end = if (isRightSide) 0.dp else 18.dp)
+        .padding(start = if (isRightSide) 14.dp else 10.dp, end = if (isRightSide) 4.dp else 10.dp)
         .drawWithCache {
           val lineStrokePx = 1.dp.toPx()
           val lineBrush =
@@ -25890,7 +25933,7 @@ private fun OpenStageWingHeaderBar(
             )
           }
         }
-        .padding(horizontal = 4.dp),
+        .padding(start = if (isRightSide) 4.dp else 6.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
@@ -25906,12 +25949,13 @@ private fun OpenStageWingHeaderBar(
                   contentDescription = "Return to Rift Hub from $sectionTitle"
                   role = Role.Button
                 }
+                .testTag("open_stage_back_label_$normalizedTagSlug")
             } else {
               Modifier
             }
           ),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       if (onBackToHub != null) {
         Text(
@@ -25921,6 +25965,7 @@ private fun OpenStageWingHeaderBar(
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           style = TextStyle(shadow = hudShadow),
+          modifier = Modifier.testTag("open_stage_back_chevron_$normalizedTagSlug"),
         )
       }
       Text(
@@ -26043,7 +26088,7 @@ private fun SyndicatesOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(end = 2.dp)
+          .padding(start = 8.dp, end = 4.dp)
           .verticalScroll(rememberScrollState())
           .testTag("syndicates_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -26395,7 +26440,7 @@ private fun SyndicatesOpenStageRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 2.dp)
+          .padding(start = 6.dp, end = 4.dp)
           .verticalScroll(rememberScrollState())
           .testTag("syndicates_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -26955,7 +27000,7 @@ private fun SquadronOpenStageLeftBay(
 
     // Open-stage Filter & Sort strip: ALL | SYNDICATE | FRIENDS | SORT
     Row(
-      modifier = Modifier.fillMaxWidth().height(48.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp).height(48.dp),
       horizontalArrangement = Arrangement.spacedBy(3.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -27023,7 +27068,7 @@ private fun SquadronOpenStageLeftBay(
 
     // Open-stage Add Friend by Callsign + Quick Search Bar
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -27118,7 +27163,7 @@ private fun SquadronOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(end = 2.dp)
+          .padding(start = 8.dp, end = 4.dp)
           .verticalScroll(rememberScrollState())
           .testTag("squadron_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -27293,7 +27338,7 @@ private fun SquadronOpenStageRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 2.dp)
+          .padding(start = 6.dp, end = 4.dp)
           .verticalScroll(rememberScrollState())
           .testTag("squadron_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),

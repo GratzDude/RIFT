@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 428
+const val CURRENT_RIFT_BUILD_VERSION = 429
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 429,
+      versionTag = "v1.0.429 // BUILD #429",
+      releaseDate = "Dec 26, 2026",
+      headline = "Front-Camera Left Safe Nudge, Dossier Service Ratio & Back-Label Padding Polish",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Added a subtle rightward front-camera safe-edge nudge to inner left-column content across Rift Hub, Hangar Deck, Resonance, Active Rifts, Syndicates, Squadron, Pilot Dossier, and Helm Systems so text and controls clear phone camera cutouts without shrinking the outer full-bleed cockpit shell or shifting the 5 centered bottom dock bays.",
+          "Updated Pilot Dossier's right-side Overwatch ring readout to canonical SERVICE RATIO phrasing while preserving the live numeric record and removing literal K/D wording.",
+          "Added crisp horizontal start padding to < SYNDICATES, < SQUADRON, and matching open-stage back labels plus light 3-zone column alignment polish so no glyph crowds the left vertical border rail.",
+          "Kept Subspace Comms untouched and preserved the locked cockpit chrome, 5-bay bottom dock order, 48dp touch targets, two-tone hull accents, and Build #428 full-bleed coordinate lock.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 428,
       versionTag = "v1.0.428 // BUILD #428",
       releaseDate = "Dec 25, 2026",
       headline = "Unified Full-Bleed Sub-Screen Coordinate Frame (Legacy Camera-Cutout Shift Removed)",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "COORDINATE LOCK",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

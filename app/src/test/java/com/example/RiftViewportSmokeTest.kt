@@ -6500,6 +6500,272 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun frontCameraLeftSafeNudgeDossierRatioAndBackLabelPadding_build429() {
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 429 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 429,
+    )
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Build #1 must remain intact in RIFT_FULL_CHANGELOG", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #429 front-camera safe nudge, Dossier SERVICE RATIO, and back-label padding flags must be active",
+      HubUnifiedLayoutPolicy.LEFT_STAGE_FRONT_CAMERA_SAFE_NUDGE_ENABLED &&
+        HubUnifiedLayoutPolicy.DOSSIER_SERVICE_RATIO_CANONICAL_LABEL_ENABLED &&
+        HubUnifiedLayoutPolicy.OPEN_STAGE_BACK_LABEL_LEFT_RAIL_PADDING_ENABLED,
+    )
+
+    // 1. Pure layout helper checks for baseline phones & front-camera cutout phones
+    val phoneShell = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 540f)
+    val baselineSafeLeft =
+      HubResponsiveStageLayout.computeLeftStageCameraSafeStartDp(
+        leftPillarRightDp = phoneShell.leftPillarRightDp,
+        cutoutLeftDp = 0f,
+      )
+    val cutoutSafeLeft =
+      HubResponsiveStageLayout.computeLeftStageCameraSafeStartDp(
+        leftPillarRightDp = phoneShell.leftPillarRightDp,
+        cutoutLeftDp = 34f,
+      )
+    assertTrue(
+      "Baseline left-stage safe start must apply a subtle rightward nudge around 32dp (was ${baselineSafeLeft}dp)",
+      baselineSafeLeft in 30f..34f,
+    )
+    assertTrue(
+      "Front-camera cutout left-stage safe start must clear 34dp cutout + breathing room cleanly (was ${cutoutSafeLeft}dp)",
+      cutoutSafeLeft in 38f..46f,
+    )
+    val integratedAperture =
+      HubResponsiveStageLayout.computeIntegratedOverwatchApertureMetrics(
+        rootWidthDp = 960f,
+        rootHeightDp = 540f,
+        topBarHeightDp = 65f,
+        stageBodyHeightDp = 406f,
+      )
+    val cutoutHubMetrics =
+      HubResponsiveStageLayout.computePhoneStageMetrics(
+        stageWidthDp = 960f,
+        stageHeightDp = 406f,
+        screenAspect = 1.78f,
+        integratedAperture = integratedAperture,
+        cutoutLeftDp = 34f,
+      )
+    assertTrue(
+      "Main Hub left stage ship must clear a 34dp left camera cutout (shipLeft=${cutoutHubMetrics.shipLeftDp}dp)",
+      cutoutHubMetrics.shipLeftDp >= 38f,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_429",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 3,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootNode = composeTestRule.onRoot().fetchSemanticsNode()
+    val rootBounds = rootNode.boundsInRoot
+
+    fun captureCenter(tag: String): Pair<Float, Float> {
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      return (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+    }
+
+    val mainDockCenters = HUB_BOTTOM_DOCK_TAGS.associateWith { captureCenter(it) }
+
+    fun assertOuterShellFullBleedAndDockLocked(screenLabel: String) {
+      val driftTolPx = 0.5f * capturedDensity
+      val frameNode =
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertTrue(
+        "$screenLabel outer cockpit shell must remain full-bleed at (0, 0) without shrinking",
+        abs(frameNode.boundsInRoot.left - rootBounds.left) <= 1.5f * capturedDensity &&
+          abs(frameNode.boundsInRoot.top - rootBounds.top) <= 1.5f * capturedDensity &&
+          abs(frameNode.boundsInRoot.width - rootBounds.width) <= 2f * capturedDensity,
+      )
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = bayNode.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "$screenLabel bottom dock bay '$dockTag' must remain unshifted (dx=${abs(cx - base.first) / dens}dp, dy=${abs(cy - base.second) / dens}dp)",
+          abs(cx - base.first) <= driftTolPx && abs(cy - base.second) <= driftTolPx,
+        )
+        assertTrue(
+          "$screenLabel bottom dock bay '$dockTag' must stay >= 48dp touch bounds",
+          bayNode.size.width / dens >= 47.5f && bayNode.size.height / dens >= 47.5f,
+        )
+      }
+      assertNoBannedCopyOrEmojis()
+    }
+
+    fun assertSubScreenLeftSafeNudge(screenLabel: String) {
+      assertOuterShellFullBleedAndDockLocked(screenLabel)
+      val portWing =
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = portWing.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+      val leftOffsetDp = (portWing.boundsInRoot.left - rootBounds.left) / dens
+      assertTrue(
+        "$screenLabel inner left column must apply front-camera safe rightward nudge >= 27.5dp (was ${leftOffsetDp}dp)",
+        leftOffsetDp >= 27.5f,
+      )
+    }
+
+    // 2. Main Hub: left ship clears front-camera zone while outer cockpit shell & 5-bay dock remain locked
+    assertOuterShellFullBleedAndDockLocked("Main Hub")
+    val hubShipNode =
+      composeTestRule.onAllNodesWithTag("hub_charged_ship_showcase", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val hubShipLeftDp = (hubShipNode.boundsInRoot.left - rootBounds.left) / capturedDensity
+    assertTrue(
+      "Main Hub left stage ship must clear left front-camera safe edge >= 22dp (was ${hubShipLeftDp}dp)",
+      hubShipLeftDp >= 22f,
+    )
+
+    // 3. Resonance & Hangar Deck: left safe nudge + locked chrome/dock
+    clickFirstTag("nexus_node_resonance")
+    assertSubScreenLeftSafeNudge("Resonance")
+
+    clickFirstTag("nexus_node_hangar_deck")
+    assertSubScreenLeftSafeNudge("Hangar Deck")
+
+    // 4. Squadron: left safe nudge + < SQUADRON back-label clean breathing room off left border rail
+    clickFirstTag("nexus_top_wing")
+    assertSubScreenLeftSafeNudge("Squadron")
+    run {
+      val portWing =
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val backLabel =
+        composeTestRule.onAllNodesWithTag("open_stage_back_label_squadron", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val backChevron =
+        composeTestRule.onAllNodesWithTag("open_stage_back_chevron_squadron", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = portWing.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+      val chevronPadDp = (backChevron.boundsInRoot.left - portWing.boundsInRoot.left) / dens
+      assertTrue(
+        "< SQUADRON chevron must have clean horizontal breathing room >= 14dp off the left border rail (was ${chevronPadDp}dp)",
+        chevronPadDp >= 14f,
+      )
+      assertTrue(
+        "< SQUADRON back-label button must meet >= 48dp touch height (was ${backLabel.size.height / dens}dp)",
+        backLabel.size.height / dens >= 47.5f,
+      )
+    }
+
+    // 5. Syndicates: left safe nudge + < SYNDICATES back-label clean breathing room off left border rail
+    clickFirstTag("nexus_top_syn")
+    assertSubScreenLeftSafeNudge("Syndicates")
+    run {
+      val portWing =
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val backLabel =
+        composeTestRule.onAllNodesWithTag("open_stage_back_label_syndicates", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val backChevron =
+        composeTestRule.onAllNodesWithTag("open_stage_back_chevron_syndicates", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = portWing.layoutInfo.density.density.coerceAtLeast(capturedDensity.coerceAtLeast(0.5f))
+      val chevronPadDp = (backChevron.boundsInRoot.left - portWing.boundsInRoot.left) / dens
+      assertTrue(
+        "< SYNDICATES chevron must have clean horizontal breathing room >= 14dp off the left border rail (was ${chevronPadDp}dp)",
+        chevronPadDp >= 14f,
+      )
+      assertTrue(
+        "< SYNDICATES back-label button must meet >= 48dp touch height (was ${backLabel.size.height / dens}dp)",
+        backLabel.size.height / dens >= 47.5f,
+      )
+    }
+
+    // 6. Pilot Dossier: left safe nudge + canonical SERVICE RATIO wording + ZERO literal "K/D" labels anywhere
+    clickFirstTag("nexus_top_callsign")
+    assertSubScreenLeftSafeNudge("Pilot Dossier")
+    run {
+      val secondaryNode =
+        composeTestRule
+          .onAllNodesWithTag("overwatch_sub_bay_ring_secondary_line", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+      val secondaryText = secondaryNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+      assertTrue(
+        "Pilot Dossier Overwatch ring must use canonical SERVICE RATIO wording with live numeric ratio (was '$secondaryText')",
+        secondaryText.startsWith("SERVICE RATIO ") && secondaryText.contains("/"),
+      )
+      assertTrue(
+        "Pilot Dossier must display ZERO literal 'K/D' labels anywhere",
+        composeTestRule.onAllNodesWithText("K/D", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+    }
+
+    // 7. Helm Systems & Active Rifts: left safe nudge + locked chrome/dock
+    clickFirstTag("nexus_node_helm_systems")
+    assertSubScreenLeftSafeNudge("Helm Systems")
+
+    clickFirstTag("nexus_scoop_window_identifier")
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertSubScreenLeftSafeNudge("Active Rifts")
+
+    // 8. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and excluded from non-Comms cockpit wrappers",
+      composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
