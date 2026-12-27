@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 import java.time.Duration
 
 plugins {
@@ -17,8 +18,8 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 434
-    versionName = "1.0.434"
+    versionCode = 435
+    versionName = "1.0.435"
 
     val telemetryWebhookUrl = (System.getenv("RIFT_TELEMETRY_WEBHOOK_URL") ?: "").trim().replace("\"", "\\\"")
     val telemetryToken = (System.getenv("RIFT_TELEMETRY_TOKEN") ?: "").trim().replace("\"", "\\\"")
@@ -96,21 +97,46 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+val robolectricSdkCoordinate = "org.robolectric:android-all-instrumented:16-robolectric-13921718-i7"
+val robolectricSdkJarName = "android-all-instrumented-16-robolectric-13921718-i7.jar"
+val robolectricSdkJars by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+  isTransitive = false
+}
+val robolectricStagedSdkDir = layout.buildDirectory.dir("robolectric-sdk-jars")
+val stageRobolectricSdkJars by tasks.registering(Sync::class) {
+  from(robolectricSdkJars)
+  into(robolectricStagedSdkDir)
+}
+
 tasks.withType<Test> {
   maxHeapSize = "1536m"
   jvmArgs("-XX:MaxMetaspaceSize=384m")
   failFast = true
   timeout.set(Duration.ofMinutes(4))
   exclude("**/ExampleRobolectricTest*")
+  val userHome = System.getProperty("user.home")
+  val gradleCacheRobolectricDir =
+    File("$userHome/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+      .takeIf { it.isDirectory }
+      ?.listFiles()
+      ?.firstOrNull { it.isDirectory && File(it, robolectricSdkJarName).isFile }
   val localRobolectricDir =
     listOfNotNull(
-      System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")?.takeIf { it.isNotBlank() }?.let(::file),
-      file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
-      file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
-    ).firstOrNull { it.isDirectory }
+      System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
+      File("$userHome/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+      File("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+      gradleCacheRobolectricDir,
+    ).firstOrNull { dir -> dir.isDirectory && File(dir, robolectricSdkJarName).isFile }
   if (localRobolectricDir != null) {
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", localRobolectricDir.absolutePath)
+  } else {
+    dependsOn(stageRobolectricSdkJars)
+    val stagedSdkDirPath = robolectricStagedSdkDir.get().asFile.absolutePath
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", stagedSdkDirPath)
   }
   testLogging {
     events("passed", "failed", "skipped")
@@ -171,6 +197,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  robolectricSdkJars(robolectricSdkCoordinate)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

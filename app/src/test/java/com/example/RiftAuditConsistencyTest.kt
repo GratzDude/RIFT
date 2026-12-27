@@ -13343,6 +13343,96 @@ class RiftAuditConsistencyTest {
       kotlin.math.abs(pilot.vx) > 10f,
     )
   }
+
+  @Test
+  fun build435_offlineRobolectricGuard_andVersionLockstep() {
+    // 1. Dynamic version lockstep & cumulative changelog preservation (BUILD #1..#435)
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_CODE,
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+    )
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 435",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION >= 435,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.${com.example.ui.CURRENT_RIFT_BUILD_VERSION}",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      com.example.ui.CURRENT_RIFT_BUILD_VERSION,
+      com.example.ui.RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry badgeLabel must be LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "All older changelog entries must be demoted from LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertNotEquals(
+      "Build #434 badgeLabel must be demoted from LATEST RELEASE",
+      "LATEST RELEASE",
+      com.example.ui.RIFT_FULL_CHANGELOG.first { it.buildNumber == 434 }.badgeLabel,
+    )
+    assertTrue("Changelog must preserve Build #1", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("Changelog must preserve Build #434", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 434 })
+    assertTrue("Changelog must preserve Build #435", com.example.ui.RIFT_FULL_CHANGELOG.any { it.buildNumber == 435 })
+
+    // 2. Deterministic offline Robolectric guard: zero live HTTP/Maven artifact fetches during test execution
+    assertEquals(
+      "Robolectric must run with robolectric.offline=true so tests never perform external HTTP/Maven fetches",
+      "true",
+      System.getProperty("robolectric.offline"),
+    )
+    val dependencyDirPath = System.getProperty("robolectric.dependency.dir").orEmpty()
+    assertTrue(
+      "robolectric.dependency.dir must point to a local directory containing the SDK 36 jar",
+      dependencyDirPath.isNotBlank(),
+    )
+    val dependencyDir = java.io.File(dependencyDirPath)
+    assertTrue("Local Robolectric dependency dir must exist: $dependencyDirPath", dependencyDir.isDirectory)
+    val sdkJar = java.io.File(dependencyDir, "android-all-instrumented-16-robolectric-13921718-i7.jar")
+    assertTrue("Pre-cached/staged SDK 36 jar must exist locally: ${sdkJar.absolutePath}", sdkJar.isFile && sdkJar.length() > 0L)
+
+    // 3. Offline telemetry upload short-circuit guard (zero live sockets when unconfigured)
+    val offlineDiag =
+      runBlocking {
+        com.example.data.RiftTelemetryUploader.uploadSessionToGoogleDriveDetailed(
+          uid = "pilot_435_offline",
+          payloadJson = "{}",
+          webhookUrl = "",
+          token = "",
+        )
+      }
+    assertFalse("Blank telemetry webhook URL must short-circuit offline with ok=false", offlineDiag.ok)
+
+    // 4. Preserve Active Rifts 3-tab, Skirmish 1v1-5v5, and Subspace Comms exclusion invariants
+    assertEquals(
+      "Active Rifts 3-tab bar must remain MODES | THE CONDUIT | CUSTOM RIFTS",
+      listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS"),
+      com.example.ui.resolveSubScreenTabLabels(com.example.ui.RiftHubSideBayMode.GAME_MODES_BAY),
+    )
+    assertEquals(
+      "Skirmish bracket options must remain [1, 2, 3, 5]",
+      listOf(1, 2, 3, 5),
+      com.example.ui.SKIRMISH_BRACKET_OPTIONS,
+    )
+    assertEquals(
+      "RIFT_SKIRMISH display title must remain Skirmish",
+      "Skirmish",
+      com.example.ui.activeRiftsModeDisplayTitle(RankedGameMode.RIFT_SKIRMISH),
+    )
+    assertTrue(
+      "Subspace Comms must remain excluded from unified Hub layout changes",
+      com.example.ui.HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+  }
 }
 
 

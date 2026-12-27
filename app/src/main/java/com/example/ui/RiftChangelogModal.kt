@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 434
+const val CURRENT_RIFT_BUILD_VERSION = 435
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 435,
+      versionTag = "v1.0.435 // BUILD #435",
+      releaseDate = "Dec 27, 2026",
+      headline = "Deterministic Offline Test Execution Without Runtime Maven Fetches",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Hardened unit test execution so Robolectric always runs in offline mode against pre-cached or Gradle-staged local SDK jars, eliminating flaky runtime HTTP and Maven artifact fetches inside RiftAuditConsistencyTest.",
+          "Added a dedicated offline-execution and version-lockstep guard test in RiftAuditConsistencyTest verifying offline Robolectric configuration, zero external network dependencies, and cumulative changelog preservation from Build #1 onward.",
+          "Preserved all Active Rifts 3-tab, Skirmish 1v1-5v5, Hangar, Resonance, Squadron, Syndicates, Pilot Dossier, Helm Systems, and untouched Subspace Comms wins.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 434,
       versionTag = "v1.0.434 // BUILD #434",
       releaseDate = "Dec 27, 2026",
       headline = "Active Rifts 3-Tab Layout with Dedicated Conduit Tab, Skirmish 1v1-5v5, and Cleaner Mode Intel",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ACTIVE RIFTS 3-TAB",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
