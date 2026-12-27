@@ -102,6 +102,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -5949,21 +5950,32 @@ private fun OrbitalHubSpatialStage(
                 .coerceAtLeast(openStageLeftDp + 320f)
                 .coerceAtMost(stageBodyMaxWidthDp.value - 220f)
             val fullLeftStageWidthDp = (openStageRightDp - openStageLeftDp).coerceAtLeast(320f).dp
-            val leftZoneTopClearDp =
-              (subBayTopLeftHelmHitbox.bottomDp - subBayTopBarHeightDp.value + 2f).coerceIn(0f, 40f).dp
+            val stageVerticalMargins =
+              remember(subBayShellGeom, subBayTopBarHeightDp, stageBodyMaxHeightDp, subBayTopLeftHelmHitbox) {
+                HubResponsiveStageLayout.computeBalancedTwoTabStageVerticalMarginsDp(
+                  shellGeom = subBayShellGeom,
+                  topBarHeightDp = subBayTopBarHeightDp.value,
+                  stageBodyHeightDp = stageBodyMaxHeightDp.value,
+                  helmHitboxBottomDp = subBayTopLeftHelmHitbox.bottomDp,
+                )
+              }
             var activeSubScreenTab by remember(sideBayMode) { mutableIntStateOf(0) }
             val (tab0Label, tab1Label) = remember(sideBayMode) { resolveSubScreenTwoTabLabels(sideBayMode) }
             val subScreenTabAccent =
               if (subBayAccentPalette.isDynamicActive) subBayAccentPalette.bulkheadSecondaryBevelColor else Color(0xFF00F5D4)
 
-            // FULL-WIDTH LEFT STAGE + 2-TAB BAR (Shows ONE tab at a time across full width between camera-safe edge and Overwatch ring)
+            // FULL-WIDTH LEFT STAGE + 2-TAB BAR (Balanced vertical centering + strict clip bounds between top rail and bottom 5-bay dock)
             HubDigitizingScanlineBox(
               modifier =
                 Modifier.offset(x = openStageLeftDp.dp)
                   .zIndex(1f)
-                  .padding(top = leftZoneTopClearDp, bottom = 4.dp)
+                  .padding(
+                    top = stageVerticalMargins.topPaddingInStageDp.dp,
+                    bottom = stageVerticalMargins.bottomPaddingInStageDp.dp,
+                  )
                   .width(fullLeftStageWidthDp)
                   .fillMaxHeight()
+                  .clipToBounds()
                   .drawWithCache {
                     val railStrokePx = 1.dp.toPx()
                     val railBrush =
@@ -6027,6 +6039,7 @@ private fun OrbitalHubSpatialStage(
                   modifier =
                     Modifier.weight(1f)
                       .fillMaxWidth()
+                      .clipToBounds()
                       .testTag("sub_screen_active_tab_stage"),
                 ) {
                   if (activeSubScreenTab == 0) {
@@ -6040,7 +6053,7 @@ private fun OrbitalHubSpatialStage(
                             fadeOut(tween(160, easing = FastOutSlowInEasing)) +
                               scaleOut(targetScale = 0.96f, animationSpec = tween(160, easing = FastOutSlowInEasing))
                           )
-                          .using(SizeTransform(clip = false))
+                          .using(SizeTransform(clip = true))
                       },
                       label = "port_wing_digitize",
                     ) { mode ->
@@ -6947,7 +6960,7 @@ private fun OrbitalHubSpatialStage(
                             fadeOut(tween(160, easing = FastOutSlowInEasing)) +
                               scaleOut(targetScale = 0.96f, animationSpec = tween(160, easing = FastOutSlowInEasing))
                           )
-                          .using(SizeTransform(clip = false))
+                          .using(SizeTransform(clip = true))
                       },
                       label = "starboard_wing_digitize",
                     ) { mode ->
@@ -9670,6 +9683,54 @@ internal object HubResponsiveStageLayout {
     return maxOf(baselineSafeStartDp, activeCutoutStartDp, 52f).coerceIn(52f, 72f)
   }
 
+  internal data class HubBalancedStageVerticalMargins(
+    val topPaddingInStageDp: Float,
+    val bottomPaddingInStageDp: Float,
+    val visualTopGapFromTopRailDp: Float,
+    val visualBottomGapFromBottomDockDp: Float,
+  )
+
+  /**
+   * Computes balanced top and bottom padding (in dp) for the shared 2-tab stage across all 7
+   * non-Comms screens so content sits slightly higher with even breathing room between the top
+   * HUD border and bottom 5-bay dock, preventing any card or scrollable list from spilling onto
+   * the cockpit border or dock bezel on phones and tablets.
+   */
+  fun computeBalancedTwoTabStageVerticalMarginsDp(
+    shellGeom: HubOverwatchShellGeometry,
+    topBarHeightDp: Float,
+    stageBodyHeightDp: Float,
+    @Suppress("UNUSED_PARAMETER") helmHitboxBottomDp: Float = 0f,
+  ): HubBalancedStageVerticalMargins {
+    val stageTopInRoot = topBarHeightDp
+    val stageBottomInRoot = topBarHeightDp + stageBodyHeightDp
+    val visualTopBorder = shellGeom.topRailBottomDp
+    val visualBottomBorder = minOf(shellGeom.bottomDockTopDp, stageBottomInRoot)
+    val openWindowHeight = (visualBottomBorder - visualTopBorder).coerceAtLeast(200f)
+
+    val visibleGearBottomDp = HubPerimeterBayAnchors.SHELL_TOP_LEFT_HELM_ICON_BOTTOM_PX * shellGeom.scaleY
+    val targetBottomVisualGapDp = (openWindowHeight * 0.048f).coerceIn(16f, 26f)
+    val targetTopVisualGapDp = (openWindowHeight * 0.046f).coerceIn(14f, 24f)
+    val maxTopVisualGapDp = targetBottomVisualGapDp + 4f
+    val desiredTopInRoot =
+      maxOf(
+        visualTopBorder + targetTopVisualGapDp,
+        (visibleGearBottomDp - 6f).coerceAtMost(visualTopBorder + maxTopVisualGapDp),
+      ).coerceAtMost(visualTopBorder + maxTopVisualGapDp)
+    val desiredBottomInRoot = visualBottomBorder - targetBottomVisualGapDp
+
+    val topPaddingInStage = (desiredTopInRoot - stageTopInRoot).coerceIn(8f, 64f)
+    val bottomPaddingInStage = (stageBottomInRoot - desiredBottomInRoot).coerceIn(16f, 72f)
+    val actualTopInRoot = stageTopInRoot + topPaddingInStage
+    val actualBottomInRoot = stageBottomInRoot - bottomPaddingInStage
+    return HubBalancedStageVerticalMargins(
+      topPaddingInStageDp = topPaddingInStage,
+      bottomPaddingInStageDp = bottomPaddingInStage,
+      visualTopGapFromTopRailDp = (actualTopInRoot - visualTopBorder).coerceAtLeast(0f),
+      visualBottomGapFromBottomDockDp = (visualBottomBorder - actualBottomInRoot).coerceAtLeast(0f),
+    )
+  }
+
   fun computePhoneStageMetrics(
     stageWidthDp: Float,
     stageHeightDp: Float,
@@ -12275,6 +12336,9 @@ internal object HubUnifiedLayoutPolicy {
   const val CAMERA_SAFE_INWARD_LEFT_INSET_ENABLED: Boolean = true
   const val TIGHTENED_FULL_SPAN_TWO_TAB_STAGE_ENABLED: Boolean = true
   const val MIN_CAMERA_SAFE_LEFT_INSET_DP: Float = 52f
+  const val BALANCED_VERTICAL_STAGE_CENTERING_ENABLED: Boolean = true
+  const val EXPLICIT_STAGE_VERTICAL_CLIP_BOUNDS_ENABLED: Boolean = true
+  const val MIN_STAGE_BOTTOM_DOCK_CLEARANCE_DP: Float = 16f
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -14127,7 +14191,7 @@ private fun HubFiveButtonBottomDock(
 internal fun HubDigitizedReturnBar(
   heightDp: Dp,
   isRightSide: Boolean,
-  @Suppress("UNUSED_PARAMETER") isTabletDeck: Boolean,
+  isTabletDeck: Boolean,
   sectionTitle: String,
   accent: Color,
   trailingLabel: String? = null,
@@ -14138,7 +14202,9 @@ internal fun HubDigitizedReturnBar(
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val hasInteractiveAction = trailingLabel != null && onTrailingClick != null
-  val resolvedHeightDp = if (hasInteractiveAction) heightDp.coerceAtLeast(48.dp) else heightDp
+  val resolvedHeightDp =
+    if (hasInteractiveAction) heightDp.coerceAtLeast(48.dp)
+    else (if (isTabletDeck) 28.dp else 24.dp).coerceAtMost(heightDp)
   Row(
     modifier =
       Modifier.fillMaxWidth()
@@ -22746,7 +22812,7 @@ private fun ActiveRiftsOpenStageLeftBay(
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("game_modes_left_ranked_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(2.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
@@ -22765,16 +22831,16 @@ private fun ActiveRiftsOpenStageLeftBay(
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("active_rifts_open_stage_left_list"),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       Row(
         modifier =
           Modifier.fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .heightIn(min = 50.dp)
+            .height(48.dp)
             .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false, isHighlighted = isConduitOpen)
             .clickable { onOpenConduit() }
-            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp)
             .testTag("active_rifts_open_conduit_btn"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -22784,48 +22850,56 @@ private fun ActiveRiftsOpenStageLeftBay(
             text = "THE CONDUIT",
             color = Color(0xFFF8FAFC),
             fontSize = if (isTabletDeck) 11.2.sp else 10.2.sp,
+            lineHeight = if (isTabletDeck) 12.6.sp else 11.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
           Text(
             text = "10 Solo PvE Missions • Floor $conduitOverallFloor/100 • 0 PvP Risk",
             color = Color(0xFFCBD5E1),
             fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+            lineHeight = if (isTabletDeck) 10.0.sp else 9.2.sp,
             fontFamily = FontFamily.SansSerif,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
         Text(
           text = "$conduitCompletedCount/10",
           color = if (conduitCompletedCount >= 10) Color(0xFF34D399) else Color(0xFF00F5D4),
           fontSize = if (isTabletDeck) 10.2.sp else 9.4.sp,
+          lineHeight = if (isTabletDeck) 11.6.sp else 10.8.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           softWrap = false,
-          style = TextStyle(shadow = hudShadow),
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
 
-      Text(
-        text = "RANKED PVP RIFTS",
-        color = Color(0xFF94A3B8),
-        fontSize = 8.4.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 8.dp, top = 3.dp, bottom = 1.dp),
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(shadow = hudShadow),
-      )
+      Box(
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 1.dp).height(14.dp),
+        contentAlignment = Alignment.CenterStart,
+      ) {
+        Text(
+          text = "RANKED PVP RIFTS",
+          color = Color(0xFF94A3B8),
+          fontSize = 8.4.sp,
+          lineHeight = 10.0.sp,
+          fontWeight = FontWeight.Bold,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.8.sp,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
 
       canonicalModes.chunked(2).forEach { modePair ->
         Row(
@@ -22882,14 +22956,14 @@ private fun ActiveRiftsOpenStageLeftBay(
               modifier =
                 Modifier.weight(1f)
                   .minimumInteractiveComponentSize()
-                  .heightIn(min = 48.dp)
+                  .height(48.dp)
                   .activeRiftsOpenStageRowSurface(accent = rowAccent, isRightSide = false, isHighlighted = isSelected)
                   .clickable {
                     onSelectRankedMode(mode)
                     overwatchInstances.firstOrNull { it.customConfig == null && it.rankedMode == mode }?.let { onSelectOverwatchKey(it.key) }
                     onInspectMode(mode, bracketForMode, canDeploy)
                   }
-                  .padding(start = 7.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+                  .padding(start = 7.dp, end = 6.dp, top = 3.dp, bottom = 3.dp)
                   .testTag("game_mode_card_${mode.name}"),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -22903,34 +22977,37 @@ private fun ActiveRiftsOpenStageLeftBay(
                   text = mode.title.uppercase(Locale.US),
                   color = Color(0xFFF8FAFC),
                   fontSize = if (isSelected) (if (isTabletDeck) 10.2.sp else 9.4.sp) else (if (isTabletDeck) 9.6.sp else 8.8.sp),
+                  lineHeight = if (isSelected) (if (isTabletDeck) 11.6.sp else 10.8.sp) else (if (isTabletDeck) 11.0.sp else 10.2.sp),
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   softWrap = false,
                   overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow),
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
                 Text(
                   text = shortDesc,
                   color = if (isSelected) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
                   fontSize = if (isTabletDeck) 8.0.sp else 7.4.sp,
+                  lineHeight = if (isTabletDeck) 9.6.sp else 8.8.sp,
                   fontFamily = FontFamily.SansSerif,
                   maxLines = 1,
                   softWrap = false,
                   overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow),
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
               }
               Text(
                 text = badgeLabel,
                 color = badgeColor,
                 fontSize = if (isTabletDeck) 8.2.sp else 7.6.sp,
+                lineHeight = if (isTabletDeck) 9.6.sp else 9.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 softWrap = false,
                 textAlign = TextAlign.End,
-                style = TextStyle(shadow = hudShadow),
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
             }
           }

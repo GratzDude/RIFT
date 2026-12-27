@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 431
+const val CURRENT_RIFT_BUILD_VERSION = 432
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 432,
+      versionTag = "v1.0.432 // BUILD #432",
+      releaseDate = "Dec 27, 2026",
+      headline = "Balanced Vertical Stage Centering and Border Clearance Across All Non-Comms Screens",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Lifted the shared 2-tab stage slightly higher with balanced top and bottom breathing room across all 7 non-Comms screens (Active Rifts, Resonance, Hangar Deck, Syndicates, Squadron, Pilot Dossier, and Helm Systems) so content sits centered cleanly between the top HUD rail and the bottom 5-bay dock.",
+          "Added strict vertical stage clipping and tablet-safe bottom dock clearance so scrollable lists and bottom-row cards like Fracture and Rift Ignition in Active Rifts never spill onto the HUD border or bottom 5-bay dock.",
+          "Trimmed non-interactive section title bars to compact height while preserving every 48dp interactive touch target, front-camera left safe inset, 2-tab full-width layout, Overwatch ring framing, 8-ship 100-point parity, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 431,
       versionTag = "v1.0.431 // BUILD #431",
       releaseDate = "Dec 27, 2026",
       headline = "Camera-Safe Left Inset and Tightened Full-Span 2-Tab Stage Across All Non-Comms Screens",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "CAMERA-SAFE STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

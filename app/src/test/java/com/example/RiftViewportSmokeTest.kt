@@ -7464,6 +7464,318 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun balancedVerticalStageCenteringAndBorderClearance_build432() {
+    // 1. Version lockstep, BUILD #1 preservation, and Build #432 vertical centering & clip policy flags
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 432 (was $CURRENT_RIFT_BUILD_VERSION)", CURRENT_RIFT_BUILD_VERSION >= 432)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("BUILD #1 changelog history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #432 balanced vertical stage centering and explicit clip bounds policy flags must be active",
+      HubUnifiedLayoutPolicy.BALANCED_VERTICAL_STAGE_CENTERING_ENABLED &&
+        HubUnifiedLayoutPolicy.EXPLICIT_STAGE_VERTICAL_CLIP_BOUNDS_ENABLED &&
+        HubUnifiedLayoutPolicy.MIN_STAGE_BOTTOM_DOCK_CLEARANCE_DP >= 16f &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    // Verify pure balanced vertical margin geometry across compact phone, standard 960x540 phone, and 8.8"/10" tablets
+    data class StageViewportCase(
+      val label: String,
+      val wDp: Float,
+      val hDp: Float,
+      val topBarDp: Float,
+      val stageBodyDp: Float,
+    )
+    listOf(
+      StageViewportCase("Compact Phone 915x412", 915f, 412f, 65f, 271f),
+      StageViewportCase("Standard Phone 960x540", 960f, 540f, 65f, 393.57f),
+      StageViewportCase("Tablet 1080x675", 1080f, 675f, 70f, 509f),
+      StageViewportCase("Large Tablet 1280x800", 1280f, 800f, 70f, 634f),
+    ).forEach { vp ->
+      val shell = HubResponsiveStageLayout.computeOverwatchShellGeometry(rootWidthDp = vp.wDp, rootHeightDp = vp.hDp)
+      val helm = HubResponsiveStageLayout.computeTopLeftHelmHitbox(shellGeom = shell, topBarHeightDp = vp.topBarDp)
+      val margins =
+        HubResponsiveStageLayout.computeBalancedTwoTabStageVerticalMarginsDp(
+          shellGeom = shell,
+          topBarHeightDp = vp.topBarDp,
+          stageBodyHeightDp = vp.stageBodyDp,
+          helmHitboxBottomDp = helm.bottomDp,
+        )
+      val actualBottomInRoot = vp.topBarDp + vp.stageBodyDp - margins.bottomPaddingInStageDp
+      assertTrue(
+        "${vp.label} must keep >= 16dp visual clearance above bottom 5-bay dock (was ${margins.visualBottomGapFromBottomDockDp}dp)",
+        margins.visualBottomGapFromBottomDockDp >= 16f &&
+          actualBottomInRoot <= shell.bottomDockTopDp - 16f + 0.5f,
+      )
+      assertTrue(
+        "${vp.label} must keep >= 14dp visual clearance below top HUD rail (was ${margins.visualTopGapFromTopRailDp}dp)",
+        margins.visualTopGapFromTopRailDp >= 14f,
+      )
+      assertTrue(
+        "${vp.label} top/bottom visual breathing room must stay balanced (top=${margins.visualTopGapFromTopRailDp}dp, bottom=${margins.visualBottomGapFromBottomDockDp}dp)",
+        abs(margins.visualTopGapFromTopRailDp - margins.visualBottomGapFromBottomDockDp) <= 10.5f,
+      )
+    }
+
+    val phoneShell = HubResponsiveStageLayout.computeOverwatchShellGeometry(rootWidthDp = 960f, rootHeightDp = 540f)
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(1)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_432",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = activeShipId,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    fun assertBalancedStageVerticalClearance(
+      screenLabel: String,
+      tab0MarkerTag: String,
+      tab1MarkerTag: String,
+      extraTab0Check: () -> Unit = {},
+      extraTab1Check: () -> Unit = {},
+    ) {
+      val dockBounds =
+        composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val stageBounds =
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val activeTabBounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_active_tab_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val tabBarBounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val tab0Bounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_tab_0", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val tab1Bounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_tab_1", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val ringBounds =
+        composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+
+      val stageTopDp = (stageBounds.top - rootBounds.top) / capturedDensity
+      val stageBottomDp = (stageBounds.bottom - rootBounds.top) / capturedDensity
+      val dockTopDp = (dockBounds.top - rootBounds.top) / capturedDensity
+      val visualTopGapDp = stageTopDp - phoneShell.topRailBottomDp
+      val bottomDockClearanceDp = dockTopDp - stageBottomDp
+      val leftInsetDp = (stageBounds.left - rootBounds.left) / capturedDensity
+      val tabBarSpanRatio = tabBarBounds.width / stageBounds.width.coerceAtLeast(1f)
+
+      assertTrue(
+        "$screenLabel stage must sit slightly higher with balanced top clearance (stageTop=${stageTopDp}dp, visualTopGap=${visualTopGapDp}dp)",
+        stageTopDp <= 94f && visualTopGapDp >= 16f,
+      )
+      assertTrue(
+        "$screenLabel stage must keep >= 16dp breathing room above bottom 5-bay dock (bottomClearance=${bottomDockClearanceDp}dp)",
+        bottomDockClearanceDp >= 16f && activeTabBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+      assertTrue(
+        "$screenLabel top and bottom vertical breathing room must stay balanced (topGap=${visualTopGapDp}dp, bottomGap=${bottomDockClearanceDp}dp)",
+        abs(visualTopGapDp - bottomDockClearanceDp) <= 8f,
+      )
+      assertTrue(
+        "$screenLabel left camera-safe inset (>= 51.5dp), 2-tab span (>= 96%), >= 48dp tabs, and Overwatch seam must remain intact",
+        leftInsetDp >= 51.5f &&
+          tabBarSpanRatio >= 0.96f &&
+          stageBounds.right <= ringBounds.left - 4f * capturedDensity &&
+          tab0Bounds.height / capturedDensity >= 47.5f &&
+          tab1Bounds.height / capturedDensity >= 47.5f,
+      )
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val bayBounds = bayNode.boundsInRoot
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "$screenLabel bottom dock bay '$dockTag' must remain unshifted and zero-overlap with 2-tab stage",
+          abs(cx - base.first) <= dockDriftTolPx &&
+            abs(cy - base.second) <= dockDriftTolPx &&
+            stageBounds.bottom <= bayBounds.top - 16f * capturedDensity,
+        )
+      }
+
+      assertAllVisibleTagsInsideRoot(listOf(tab0MarkerTag))
+      extraTab0Check()
+
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(listOf(tab1MarkerTag))
+      extraTab1Check()
+
+      clickFirstTag("sub_screen_tab_0")
+      assertNoBannedCopyOrEmojis()
+    }
+
+    // 2. Active Rifts (Primary regression fix for 1000007102.png: Fracture & Rift Ignition must never spill into bottom 5-bay dock)
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Active Rifts",
+      tab0MarkerTag = "game_modes_left_ranked_bay",
+      tab1MarkerTag = "game_modes_right_custom_bay",
+      extraTab0Check = {
+        val dockBounds =
+          composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val stageBounds =
+          composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        listOf("game_mode_card_FRACTURE", "game_mode_card_RIFT_IGNITION").forEach { modeTag ->
+          val cardNode =
+            composeTestRule.onAllNodesWithTag(modeTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          val cardBounds = cardNode.boundsInRoot
+          val clearanceDp = (dockBounds.top - cardBounds.bottom) / capturedDensity
+          assertTrue(
+            "Active Rifts '$modeTag' must sit cleanly inside clipped stage and >= 16dp above bottom 5-bay dock (clearance=${clearanceDp}dp, h=${cardBounds.height / capturedDensity}dp)",
+            cardBounds.bottom <= stageBounds.bottom + 1f &&
+              cardBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f &&
+              cardBounds.height / capturedDensity >= 47.5f,
+          )
+        }
+        // Selecting Fracture expands its bracket strip; clipped stage must still stay strictly >= 16dp above bottom dock
+        clickFirstTag("game_mode_card_FRACTURE")
+        val expandedStageBounds =
+          composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(
+          "Expanding Fracture bracket row must keep stage strictly >= 16dp clear of bottom 5-bay dock",
+          expandedStageBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+        )
+      },
+    )
+
+    // 3. Resonance
+    clickFirstTag("nexus_node_resonance")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Resonance",
+      tab0MarkerTag = "conduit_left_directives_bay",
+      tab1MarkerTag = "conduit_rank_track_bay",
+    )
+
+    // 4. Hangar Deck (verify all 8 ships stay visible & unclipped)
+    clickFirstTag("nexus_node_hangar_deck")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Hangar Deck",
+      tab0MarkerTag = "hangar_left_roster_bay",
+      tab1MarkerTag = "rift_frame_right_cosmetics_bay",
+      extraTab0Check = {
+        assertAllVisibleTagsInsideRoot(
+          listOf(
+            "hangar_bay_ship_1",
+            "hangar_bay_ship_4",
+            "hangar_bay_ship_5",
+            "hangar_bay_ship_6",
+            "hangar_bay_ship_7",
+            "hangar_bay_ship_8",
+            "hangar_bay_ship_9",
+            "hangar_bay_ship_10",
+          ),
+        )
+      },
+    )
+
+    // 5. Syndicates
+    clickFirstTag("nexus_top_syn")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Syndicates",
+      tab0MarkerTag = "syndicate_left_directory_bay",
+      tab1MarkerTag = "syndicate_right_citadel_bay",
+    )
+
+    // 6. Squadron
+    clickFirstTag("nexus_top_wing")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Squadron",
+      tab0MarkerTag = "squadron_left_pilot_list_bay",
+      tab1MarkerTag = "squadron_right_formation_bay",
+    )
+
+    // 7. Pilot Dossier (zero literal K/D)
+    clickFirstTag("nexus_top_callsign")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Pilot Dossier",
+      tab0MarkerTag = "dossier_left_identity_bay",
+      tab1MarkerTag = "dossier_right_career_bay",
+      extraTab1Check = {
+        assertTrue(
+          "Pilot Dossier must display ZERO literal 'K/D' labels",
+          composeTestRule.onAllNodesWithText("K/D", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+      },
+    )
+
+    // 8. Helm Systems
+    clickFirstTag("nexus_node_helm_systems")
+    assertBalancedStageVerticalClearance(
+      screenLabel = "Helm Systems",
+      tab0MarkerTag = "helm_left_systems_bay",
+      tab1MarkerTag = "helm_right_codex_bay",
+    )
+
+    // 9. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and exclude non-Comms cockpit chrome & 2-tab stage",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
