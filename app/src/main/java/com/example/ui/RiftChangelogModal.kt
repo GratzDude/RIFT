@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 432
+const val CURRENT_RIFT_BUILD_VERSION = 433
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 433,
+      versionTag = "v1.0.433 // BUILD #433",
+      releaseDate = "Dec 27, 2026",
+      headline = "Active Rifts Open-Stage 2-Row Grid Parity with Hangar Deck",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Redesigned the Active Rifts MODES stage to match Hangar Deck's clean open-stage rhythm with a compact Conduit summary header strip above a full-width 2-row by 4-column mode tile grid covering Convergence, Flux Core, Rift Skirmish, Rift Control, Stasis Breach, Syndicate Wars, Fracture, and Rift Ignition.",
+          "Equipped every mode tile with a centered mode emblem, single-line upright title, and compact live or locked status inside responsive open-stage tiles, paired with a compact bottom context and bracket strip so zero stacked strips or bottom-dock clipping can occur.",
+          "Preserved every mode launch, bracket and War Format control, Custom Rifts room-code workflow, front-camera left safe inset, balanced top and bottom clearance above the 5-bay dock, 48dp touch targets, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 432,
       versionTag = "v1.0.432 // BUILD #432",
       releaseDate = "Dec 27, 2026",
       headline = "Balanced Vertical Stage Centering and Border Clearance Across All Non-Comms Screens",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "VERTICAL BALANCE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

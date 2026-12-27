@@ -7776,6 +7776,265 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun activeRiftsHangarStyleTwoRowGridParity_build433() {
+    // 1. Version lockstep, BUILD #1 preservation, and Build #433 Active Rifts Hangar-grid parity flags
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 433 (was $CURRENT_RIFT_BUILD_VERSION)", CURRENT_RIFT_BUILD_VERSION >= 433)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("BUILD #1 changelog history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #433 Active Rifts Hangar-grid parity flags must be enabled and Subspace Comms excluded",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_HANGAR_GRID_PARITY_ENABLED &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TWO_ROW_TILE_GRID_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_433",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    // 2. Open Active Rifts MODES tab
+    clickFirstTag("nexus_scoop_window_identifier")
+
+    val row1Tags =
+      listOf(
+        "game_mode_card_SECTOR_CONVERGENCE",
+        "game_mode_card_FLUX_CORE",
+        "game_mode_card_RIFT_SKIRMISH",
+        "game_mode_card_RIFT_CONTROL",
+      )
+    val row2Tags =
+      listOf(
+        "game_mode_card_STASIS_BREACH",
+        "game_mode_card_SYNDICATE_WARS",
+        "game_mode_card_FRACTURE",
+        "game_mode_card_RIFT_IGNITION",
+      )
+    val allModeTags = row1Tags + row2Tags
+
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "hub_unified_port_wing_stage",
+        "sub_screen_two_tab_bar",
+        "game_modes_left_ranked_bay",
+        "active_rifts_open_conduit_btn",
+        "active_rifts_mode_grid",
+        "active_rifts_context_footer",
+      ) + allModeTags,
+    )
+
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val stageBounds =
+      composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val ringBounds =
+      composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val conduitBounds =
+      composeTestRule.onAllNodesWithTag("active_rifts_open_conduit_btn", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val footerBounds =
+      composeTestRule.onAllNodesWithTag("active_rifts_context_footer", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+
+    val leftInsetDp = (stageBounds.left - rootBounds.left) / capturedDensity
+    assertTrue(
+      "Active Rifts stage must preserve front-camera left safe inset (>= 51.5dp), Overwatch clearance, and >= 16dp bottom dock clearance",
+      leftInsetDp >= 51.5f &&
+        stageBounds.right <= ringBounds.left - 4f * capturedDensity &&
+        stageBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+    )
+    assertTrue(
+      "Compact Conduit header strip and bottom context bar must each meet >= 48dp touch height",
+      conduitBounds.height / capturedDensity >= 47.5f && footerBounds.height / capturedDensity >= 47.5f,
+    )
+    assertTrue(
+      "The Conduit compact header strip must show 0/10 progress counter",
+      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // 3. Verify true 2-row x 4-column Hangar-style grid geometry (zero tall stacked strips, zero dock clipping)
+    val row1Bounds =
+      row1Tags.map { tag ->
+        composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      }
+    val row2Bounds =
+      row2Tags.map { tag ->
+        composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      }
+
+    fun assertFourColumnRow(rowName: String, boundsList: List<androidx.compose.ui.geometry.Rect>) {
+      val firstCy = (boundsList.first().top + boundsList.first().bottom) * 0.5f
+      val firstW = boundsList.first().width
+      boundsList.forEachIndexed { idx, rect ->
+        val wDp = rect.width / capturedDensity
+        val hDp = rect.height / capturedDensity
+        val cy = (rect.top + rect.bottom) * 0.5f
+        assertTrue(
+          "$rowName tile #$idx must meet >= 48dp touch bounds and sit cleanly inside stage & >= 16dp above bottom dock (w=${wDp}dp, h=${hDp}dp)",
+          wDp >= 47.5f &&
+            hDp >= 47.5f &&
+            rect.top >= stageBounds.top - 1f &&
+            rect.bottom <= stageBounds.bottom + 1f &&
+            rect.bottom <= dockBounds.top - 16f * capturedDensity + 1f &&
+            rect.right <= ringBounds.left - 4f * capturedDensity,
+        )
+        assertTrue(
+          "$rowName tile #$idx must align horizontally on the same grid row (deltaCy=${abs(cy - firstCy) / capturedDensity}dp)",
+          abs(cy - firstCy) <= 4f * capturedDensity,
+        )
+        assertTrue(
+          "$rowName tile #$idx must have uniform grid column width (deltaW=${abs(rect.width - firstW) / capturedDensity}dp)",
+          abs(rect.width - firstW) <= 2.5f * capturedDensity,
+        )
+        if (idx > 0) {
+          assertTrue(
+            "$rowName tile #$idx must sit cleanly to the right of tile #${idx - 1}",
+            rect.left >= boundsList[idx - 1].right - 1f,
+          )
+        }
+      }
+    }
+
+    assertFourColumnRow("Active Rifts Row 1", row1Bounds)
+    assertFourColumnRow("Active Rifts Row 2", row2Bounds)
+
+    val row1Top = row1Bounds.minOf { it.top }
+    val row1Bottom = row1Bounds.maxOf { it.bottom }
+    val row2Top = row2Bounds.minOf { it.top }
+    val row2Bottom = row2Bounds.maxOf { it.bottom }
+
+    assertTrue(
+      "Compact Conduit header strip must sit above Row 1 (conduitBottom=${conduitBounds.bottom / capturedDensity}dp, row1Top=${row1Top / capturedDensity}dp)",
+      conduitBounds.bottom <= row1Top + 1f,
+    )
+    assertTrue(
+      "Row 2 must sit cleanly below Row 1 (row1Bottom=${row1Bottom / capturedDensity}dp, row2Top=${row2Top / capturedDensity}dp)",
+      row2Top >= row1Bottom - 1f,
+    )
+    assertTrue(
+      "Row 2 must sit cleanly above the bottom context footer (row2Bottom=${row2Bottom / capturedDensity}dp, footerTop=${footerBounds.top / capturedDensity}dp)",
+      row2Bottom <= footerBounds.top + 1f,
+    )
+    assertTrue(
+      "Bottom context footer must sit cleanly >= 16dp above bottom 5-bay dock",
+      footerBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+    )
+
+    // 4. Verify live interactions: Fracture bracket pills in footer, Syndicate Wars LOCKED banner in footer, Custom Rifts Tab 2, and Conduit track
+    clickFirstTag("game_mode_card_FRACTURE")
+    listOf("game_mode_bracket_FRACTURE_3", "game_mode_bracket_FRACTURE_5", "game_mode_bracket_FRACTURE_10").forEach { bracketTag ->
+      val bBounds =
+        composeTestRule.onAllNodesWithTag(bracketTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "Fracture bracket chip '$bracketTag' must meet >= 48dp touch height and clear bottom dock by >= 16dp",
+        bBounds.height / capturedDensity >= 47.5f &&
+          bBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+    }
+
+    clickFirstTag("game_mode_card_SYNDICATE_WARS")
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_wars_lock_reason_banner"))
+    assertTrue(
+      "Locked Syndicate Wars tile must display LOCKED status",
+      composeTestRule.onAllNodesWithText("LOCKED", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // Verify locked 5-bay bottom dock remains completely unshifted
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "Active Rifts bottom dock bay '$dockTag' must remain unshifted",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
+
+    // Tab 2 Custom Rifts remains intact
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_join_code_input", "custom_btn_join_code"))
+    clickFirstTag("sub_screen_tab_0")
+
+    // Clicking compact Conduit header strip opens The Conduit mission track cleanly
+    clickFirstTag("active_rifts_open_conduit_btn")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
+
+    // 5. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and exclude non-Comms cockpit chrome & 2-tab stage",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
