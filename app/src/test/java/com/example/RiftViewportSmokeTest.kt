@@ -8823,6 +8823,288 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun conduitAndCustomRiftsTranslucentCards_build438() {
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#438), and Build #438 translucent card policy invariants
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 438 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 438,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1 and BUILD #437",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 437 },
+    )
+    assertTrue(
+      "Build #438 translucent floating card policy flags must be enabled with low-alpha nebula-showing backing",
+      HubUnifiedLayoutPolicy.CONDUIT_TRANSLUCENT_FLOATING_CARDS_ENABLED &&
+        HubUnifiedLayoutPolicy.CUSTOM_RIFTS_TRANSLUCENT_FLOATING_CARDS_ENABLED &&
+        HubUnifiedLayoutPolicy.CONDUIT_DEBUG_CORNER_BRACKETS_REMOVED &&
+        HubUnifiedLayoutPolicy.TRANSLUCENT_CARD_MAX_BACKING_ALPHA <= 0.35f &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TRANSPARENT_MODE_EMBLEMS_ENABLED &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TILE_FILL_SHADING_REMOVED &&
+        HubUnifiedLayoutPolicy.CUSTOM_RIFTS_OVERWATCH_DYNAMIC_SYNC_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val samplePublicRooms =
+      listOf(
+        CustomGameConfig(
+          instanceId = "custom_438_room_1",
+          title = "FRACTURE GLASS ARENA",
+          hostCallsign = "VANGUARD_438",
+          baseMode = RankedGameMode.FRACTURE,
+          teamSizeBracket = 5,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 90,
+          roomCode = "RFT438",
+          privateRoom = false,
+          hostUid = "pilot_1",
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_438",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            publicCustomGames = samplePublicRooms,
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    fun assertDockUnshifted(stageLabel: String) {
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "Bottom 5-bay dock '$dockTag' must remain unshifted on $stageLabel",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+    }
+
+    // 2. Open Active Rifts -> verify MODES frameless 2x4 grid remains intact
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "nexus_node_helm_systems",
+        "game_mode_card_SECTOR_CONVERGENCE",
+        "game_mode_card_FRACTURE",
+      ),
+    )
+
+    // 3. Switch to Tab 2 THE CONDUIT: verify M01-M10 translucent cards, >= 16dp dock clearance,
+    //    >= 48dp touch targets, scrolling to M05, and unclipped Overwatch brief + LAUNCH MISSION >>
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "conduit_solo_track_right_bay",
+        "conduit_mission_list",
+        "conduit_mission_row_1",
+        "overwatch_conduit_mission_brief",
+        "overwatch_conduit_live_weapon_preview",
+        "overwatch_conduit_launch_btn",
+      ),
+    )
+    assertTrue(
+      "THE CONDUIT translucent cards must display 0/10 progress, 0 PVP RISK, and +10 FLOOR rewards",
+      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("0 PVP RISK", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("+10 FLOOR", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val conduitListBounds =
+      composeTestRule.onAllNodesWithTag("conduit_mission_list", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "THE CONDUIT translucent card list must stay >= 16dp above the 5-bay bottom dock",
+      conduitListBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+    )
+    listOf("conduit_mission_row_1", "conduit_mission_row_2", "conduit_mission_row_3", "conduit_mission_row_5").forEach { rowTag ->
+      runCatching {
+        composeTestRule.onAllNodesWithTag(rowTag, useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      val node = composeTestRule.onAllNodesWithTag(rowTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "Conduit translucent card '$rowTag' must meet >= 48dp touch height and stay above dock (h=${node.size.height / dens}dp)",
+        node.size.height / dens >= 47.5f &&
+          node.boundsInRoot.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+    }
+    clickFirstTag("conduit_mission_row_5")
+    val launchBtnNode =
+      composeTestRule.onAllNodesWithTag("overwatch_conduit_launch_btn", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val launchDens = launchBtnNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Overwatch LAUNCH MISSION >> button must stay >= 48dp unclipped (layout=${launchBtnNode.size.height / launchDens}dp, visible=${launchBtnNode.boundsInRoot.height / launchDens}dp)",
+      launchBtnNode.size.height / launchDens >= 47.5f &&
+        launchBtnNode.boundsInRoot.height / launchDens >= 47.5f,
+    )
+    assertTrue(
+      "Selecting M05 translucent card must sync Overwatch brief to M05/10",
+      composeTestRule.onAllNodesWithText("M05/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    assertDockUnshifted("THE CONDUIT (BUILD 438)")
+
+    // 4. Switch to Tab 3 CUSTOM RIFTS: verify translucent Public Browser, room code input, Join,
+    //    live room card + host Delete card, Create Rift cards, Overwatch sync, and dock clearance
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "game_modes_right_custom_bay",
+        "active_rifts_open_stage_right_content",
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_join_code_input",
+        "custom_btn_join_code",
+        "custom_public_room_custom_438_room_1",
+        "custom_delete_room_custom_438_room_1",
+      ),
+    )
+    val customStageBounds =
+      composeTestRule.onAllNodesWithTag("game_modes_right_custom_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "CUSTOM RIFTS translucent card stage must stay >= 16dp above the 5-bay bottom dock",
+      customStageBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+    )
+    assertTrue(
+      "CUSTOM RIFTS browser must dynamically sync right Overwatch header & room count",
+      composeTestRule.onAllNodesWithText("CUSTOM RIFTS • BROWSER", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("1 LIVE ROOM", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    listOf(
+      "custom_right_tab_0",
+      "custom_right_tab_1",
+      "custom_btn_join_code",
+      "custom_public_room_custom_438_room_1",
+      "custom_delete_room_custom_438_room_1",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "CUSTOM RIFTS translucent card control '$tag' must meet >= 48dp touch bounds (was ${node.size.width / dens}x${node.size.height / dens}dp)",
+        node.size.width / dens >= 47.5f && node.size.height / dens >= 47.5f,
+      )
+    }
+
+    clickFirstTag("custom_right_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "custom_toggle_privacy",
+        "custom_room_title_input",
+        "hub_custom_base_mode_FRACTURE",
+      ),
+    )
+    assertTrue(
+      "CREATE RIFT translucent cards must dynamically sync Overwatch intel to CUSTOM RIFTS • CREATE",
+      composeTestRule.onAllNodesWithText("CUSTOM RIFTS • CREATE", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    runCatching {
+      composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    val createBtnNode =
+      composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val createDens = createBtnNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "CREATE RIFT >> translucent action card must meet >= 48dp touch height",
+      createBtnNode.size.height / createDens >= 47.5f,
+    )
+    assertDockUnshifted("CUSTOM RIFTS (BUILD 438)")
+
+    // 5. Verify Subspace Comms remains 100% untouched & zero banned copy/emojis
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

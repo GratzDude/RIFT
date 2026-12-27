@@ -12388,6 +12388,10 @@ internal object HubUnifiedLayoutPolicy {
   const val CUSTOM_RIFTS_FLOATING_BORDERLESS_STAGE_ENABLED: Boolean = true
   const val CONDUIT_AND_CUSTOM_HEAVY_CARD_BOXES_REMOVED: Boolean = true
   const val CUSTOM_RIFTS_OVERWATCH_DYNAMIC_SYNC_ENABLED: Boolean = true
+  const val CONDUIT_TRANSLUCENT_FLOATING_CARDS_ENABLED: Boolean = true
+  const val CUSTOM_RIFTS_TRANSLUCENT_FLOATING_CARDS_ENABLED: Boolean = true
+  const val CONDUIT_DEBUG_CORNER_BRACKETS_REMOVED: Boolean = true
+  const val TRANSLUCENT_CARD_MAX_BACKING_ALPHA: Float = 0.30f
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -22968,33 +22972,63 @@ private fun Modifier.activeRiftsFloatingRowRule(
   isSelected: Boolean = false,
 ): Modifier =
   this.drawWithCache {
-    // Borderless floating open-stage row: zero filled card box, zero corner brackets —
-    // thin left accent indicator and subtle hairline bottom divider directly over the dimmed nebula.
-    val barColor = accent.copy(alpha = if (isSelected) 0.96f else 0.46f)
-    val barWidthPx = if (isSelected) 2.6.dp.toPx() else 1.5.dp.toPx()
-    val insetV = 6.dp.toPx()
-    val strokePx = if (isSelected) 1.15.dp.toPx() else 0.85.dp.toPx()
+    // Lightweight translucent floating card over the dimmed nebula: low-alpha glass backing (<= 0.30f),
+    // subtle hairline perimeter, crisp left/bottom accent lines, zero corner brackets, zero per-frame allocations.
+    val radiusPx = 8.dp.toPx()
+    val cornerRadius = CornerRadius(radiusPx, radiusPx)
+    val cardFillBrush =
+      Brush.horizontalGradient(
+        if (isSelected) {
+          listOf(Color(0x4C081B34), Color(0x34061428), Color(0x22040C1C))
+        } else {
+          listOf(Color(0x36061326), Color(0x26050F20), Color(0x1C040C1C))
+        },
+      )
+    val leftGlowBrush =
+      if (isSelected) {
+        Brush.horizontalGradient(
+          0f to accent.copy(alpha = 0.16f),
+          0.42f to accent.copy(alpha = 0.04f),
+          1f to Color.Transparent,
+        )
+      } else {
+        null
+      }
+    val borderStroke = Stroke(width = 0.85.dp.toPx())
+    val borderColor = accent.copy(alpha = if (isSelected) 0.44f else 0.18f)
+    val barColor = accent.copy(alpha = if (isSelected) 0.96f else 0.56f)
+    val barWidthPx = if (isSelected) 2.8.dp.toPx() else 1.8.dp.toPx()
+    val barInsetX = 1.5.dp.toPx()
+    val barInsetV = 6.dp.toPx()
+    val ruleStrokePx = if (isSelected) 1.35.dp.toPx() else 0.95.dp.toPx()
+    val ruleInsetX = 6.dp.toPx()
     val ruleBrush =
       Brush.horizontalGradient(
         listOf(
-          accent.copy(alpha = if (isSelected) 0.78f else 0.34f),
-          Color(0x3894A3B8),
+          accent.copy(alpha = if (isSelected) 0.84f else 0.40f),
+          Color(0x4094A3B8),
           Color.Transparent,
         ),
       )
     onDrawBehind {
-      val barH = (size.height - insetV * 2f).coerceAtLeast(6f)
+      drawRoundRect(brush = cardFillBrush, cornerRadius = cornerRadius)
+      if (leftGlowBrush != null) {
+        drawRoundRect(brush = leftGlowBrush, cornerRadius = cornerRadius)
+      }
+      drawRoundRect(color = borderColor, cornerRadius = cornerRadius, style = borderStroke)
+      val barH = (size.height - barInsetV * 2f).coerceAtLeast(6f)
       drawRect(
         color = barColor,
-        topLeft = Offset(0f, insetV),
+        topLeft = Offset(barInsetX, barInsetV),
         size = Size(barWidthPx, barH),
       )
-      val yB = size.height - strokePx * 0.5f
+      val yB = size.height - ruleStrokePx * 0.5f
+      val xR = (size.width - ruleInsetX).coerceAtLeast(ruleInsetX)
       drawLine(
         brush = ruleBrush,
-        start = Offset(0f, yB),
-        end = Offset(size.width, yB),
-        strokeWidth = strokePx,
+        start = Offset(ruleInsetX, yB),
+        end = Offset(xR, yB),
+        strokeWidth = ruleStrokePx,
       )
     }
   }
@@ -23005,14 +23039,37 @@ private fun Modifier.activeRiftsFloatingUnderlineControl(
   drawTopHairline: Boolean = false,
 ): Modifier =
   this.drawWithCache {
-    // Borderless floating control: zero rectangular box shading; crisp bottom accent rule
-    // with optional subtle top hairline directly over the nebula backdrop.
-    val bottomColor = accent.copy(alpha = if (isSelected) 0.94f else 0.38f)
+    // Lightweight translucent floating action card over the dimmed nebula: low-alpha glass fill (<= 0.30f),
+    // subtle hairline perimeter, and crisp bottom accent rule (with optional top accent hairline).
+    val radiusPx = 7.dp.toPx()
+    val cornerRadius = CornerRadius(radiusPx, radiusPx)
+    val cardFillBrush =
+      Brush.verticalGradient(
+        if (isSelected) {
+          listOf(Color(0x4A091C36), Color(0x2E051022))
+        } else {
+          listOf(Color(0x2E061326), Color(0x1E040C1C))
+        },
+      )
+    val accentWashBrush =
+      if (isSelected) {
+        Brush.verticalGradient(listOf(accent.copy(alpha = 0.13f), Color.Transparent))
+      } else {
+        null
+      }
+    val borderStroke = Stroke(width = 0.85.dp.toPx())
+    val borderColor = accent.copy(alpha = if (isSelected) 0.48f else 0.22f)
+    val bottomColor = accent.copy(alpha = if (isSelected) 0.94f else 0.44f)
     val bottomStrokePx = if (isSelected) 1.8.dp.toPx() else 1.0.dp.toPx()
-    val topColor = accent.copy(alpha = if (isSelected) 0.44f else 0.16f)
-    val topStrokePx = 0.8.dp.toPx()
-    val insetX = 3.dp.toPx()
+    val topColor = accent.copy(alpha = if (isSelected) 0.48f else 0.18f)
+    val topStrokePx = 0.85.dp.toPx()
+    val insetX = 6.dp.toPx()
     onDrawBehind {
+      drawRoundRect(brush = cardFillBrush, cornerRadius = cornerRadius)
+      if (accentWashBrush != null) {
+        drawRoundRect(brush = accentWashBrush, cornerRadius = cornerRadius)
+      }
+      drawRoundRect(color = borderColor, cornerRadius = cornerRadius, style = borderStroke)
       val xL = insetX
       val xR = (size.width - insetX).coerceAtLeast(xL)
       if (drawTopHairline) {
@@ -23026,12 +23083,21 @@ private fun Modifier.activeRiftsFloatingUnderlineControl(
 
 private fun Modifier.activeRiftsFloatingLaserInput(): Modifier =
   this.drawWithCache {
-    // Borderless floating text input over dimmed nebula: zero filled scrim box, crisp cyan-teal laser underline.
-    val laserBrush = Brush.horizontalGradient(listOf(Color(0x8038BDF8), Color(0xE000F5D4)))
-    val strokePx = 1.4.dp.toPx()
+    // Lightweight translucent glass input card over the dimmed nebula with hairline perimeter & cyan-teal bottom accent.
+    val radiusPx = 7.dp.toPx()
+    val cornerRadius = CornerRadius(radiusPx, radiusPx)
+    val cardFill = Color(0x38050E20)
+    val borderColor = Color(0x3638BDF8)
+    val borderStroke = Stroke(width = 0.85.dp.toPx())
+    val laserBrush = Brush.horizontalGradient(listOf(Color(0x8A38BDF8), Color(0xE600F5D4)))
+    val strokePx = 1.5.dp.toPx()
+    val insetX = 6.dp.toPx()
     onDrawBehind {
+      drawRoundRect(color = cardFill, cornerRadius = cornerRadius)
+      drawRoundRect(color = borderColor, cornerRadius = cornerRadius, style = borderStroke)
       val yB = size.height - strokePx * 0.5f
-      drawLine(brush = laserBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
+      val xR = (size.width - insetX).coerceAtLeast(insetX)
+      drawLine(brush = laserBrush, start = Offset(insetX, yB), end = Offset(xR, yB), strokeWidth = strokePx)
     }
   }
 
@@ -23061,19 +23127,12 @@ private fun ActiveRiftsOpenStageConduitTab(
         .testTag("conduit_solo_track_right_bay"),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Compact floating status header directly over the nebula (zero heavy return-bar box)
+    // Compact translucent status header card directly over the dimmed nebula
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .drawWithCache {
-            val strokePx = 0.9.dp.toPx()
-            val dividerBrush = Brush.horizontalGradient(listOf(Color(0x8800F5D4), Color(0x3094A3B8), Color.Transparent))
-            onDrawBehind {
-              val yB = size.height - strokePx * 0.5f
-              drawLine(brush = dividerBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
-            }
-          }
-          .padding(start = 2.dp, end = 2.dp, bottom = 4.dp),
+          .activeRiftsFloatingRowRule(accent = Color(0xFF00F5D4), isSelected = false)
+          .padding(start = 10.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       Row(
@@ -23118,14 +23177,14 @@ private fun ActiveRiftsOpenStageConduitTab(
       }
     }
 
-    // Smoothly scrolling floating borderless M01-M10 mission rows bounded cleanly above the 5-bay bottom dock
+    // Smoothly scrolling lightweight translucent M01-M10 mission cards bounded cleanly above the 5-bay bottom dock
     Column(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .testTag("conduit_mission_list"),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       missions.forEach { mission ->
         val isSelected = mission.missionNumber == selectedMissionNumber
@@ -23163,7 +23222,7 @@ private fun ActiveRiftsOpenStageConduitTab(
                 contentDescription = "$missionTag ${mission.title} (${mission.requiredShipName}, $badgeText)"
                 role = Role.Button
               }
-              .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
+              .padding(start = 10.dp, end = 9.dp, top = 5.dp, bottom = 5.dp)
               .testTag("conduit_mission_row_${mission.missionNumber}"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -23626,7 +23685,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
                 .activeRiftsFloatingLaserInput()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
             if (joinRoomCodeDraft.isEmpty()) {
@@ -23702,7 +23761,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             modifier =
               Modifier.fillMaxWidth()
                 .activeRiftsFloatingRowRule(accent = Color(0xFF38BDF8), isSelected = false)
-                .padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Text(
@@ -23748,7 +23807,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                     .heightIn(min = if (isTabletDeck) 58.dp else 52.dp)
                     .activeRiftsFloatingRowRule(accent = roomAccent, isSelected = false)
                     .clickable { onJoinCustomInstance(room.instanceId) }
-                    .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
                     .testTag("custom_public_room_${room.instanceId}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -23798,7 +23857,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 Box(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
-                      .heightIn(min = 48.dp)
+                      .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
                       .activeRiftsFloatingUnderlineControl(
                         accent = Color(0xFFFB7185),
                         isSelected = true,
@@ -23868,7 +23927,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
 
           Text(text = "ROOM NAME", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp))
           Box(
-            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().heightIn(min = 48.dp).activeRiftsFloatingLaserInput().padding(horizontal = 4.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().heightIn(min = 48.dp).activeRiftsFloatingLaserInput().padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
             if (customRoomTitleDraft.isEmpty()) {
@@ -24066,7 +24125,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 isSelected = customAllowArmadasInFfa,
               )
               .clickable { onToggleAllowArmadasInFfa(!customAllowArmadasInFfa) }
-              .padding(start = 10.dp, end = 6.dp)
+              .padding(start = 10.dp, end = 10.dp)
               .testTag("custom_toggle_allow_squadrons_ffa"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
@@ -24090,7 +24149,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 RiftViewModel.hostBroadcastCustomPhysics = next
                 layoutPrefs.edit().putBoolean("host_broadcast_custom_physics", next).apply()
               }
-              .padding(start = 10.dp, end = 6.dp)
+              .padding(start = 10.dp, end = 10.dp)
               .testTag("custom_toggle_host_broadcast_physics"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,

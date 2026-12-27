@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 437
+const val CURRENT_RIFT_BUILD_VERSION = 438
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 438,
+      versionTag = "v1.0.438 // BUILD #438",
+      releaseDate = "Dec 27, 2026",
+      headline = "Translucent Floating Cards for The Conduit and Custom Rifts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Upgraded M01-M10 missions on THE CONDUIT tab to lightweight translucent floating cards over the dimmed nebula—zero corner-bracket debug overlays and zero heavy solid fills—with crisp left and bottom accent lines, hull identity, and right-aligned floor rewards cleanly bounded above the 5-bay bottom dock.",
+          "Restyled the CUSTOM RIFTS tab (Public Browser, Create Rift, 6-character room code input, Join button, live room listings, and custom rule controls) as matching translucent cards over the dimmed nebula with clean horizontal padding and tight balance.",
+          "Preserved the frameless transparent WebP mode emblems on Active Rifts MODES, dynamic right-side Overwatch ring synchronization, unclipped LAUNCH MISSION triggers, 5-bay bottom dock alignment, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 437,
       versionTag = "v1.0.437 // BUILD #437",
       releaseDate = "Dec 27, 2026",
       headline = "Floating Borderless Open-Stage Design for The Conduit and Custom Rifts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OPEN STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
