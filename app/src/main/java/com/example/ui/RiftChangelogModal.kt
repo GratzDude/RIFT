@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 430
+const val CURRENT_RIFT_BUILD_VERSION = 431
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 431,
+      versionTag = "v1.0.431 // BUILD #431",
+      releaseDate = "Dec 27, 2026",
+      headline = "Camera-Safe Left Inset and Tightened Full-Span 2-Tab Stage Across All Non-Comms Screens",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Shifted the shared left-stage content inward from the front-camera bezel across all 7 non-Comms 2-tab sub-screens (Syndicates, Squadron, Hangar Deck, Resonance, Active Rifts, Pilot Dossier, and Helm Systems) so nothing sits behind a phone camera cutout while keeping the full-bleed cockpit shell and 5 centered bottom dock bays completely locked.",
+          "Removed dead middle gaps and legacy side-margin leftovers inside the 2-tab stage so the 2-tab switcher spans cleanly across the stage and every active view pairs left-anchored labels and items with right-aligned controls, counters, and action triggers extending smoothly to the Overwatch ring seam.",
+          "Paired Syndicates Standings search with War Standings, unified the Syndicate Citadel crest banner and Squadron Formation ship deck, tightened Pilot Dossier and Tactical Codex spacing, and kept Subspace Comms, 8-ship 100-point parity, and 48dp touch targets fully intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 430,
       versionTag = "v1.0.430 // BUILD #430",
       releaseDate = "Dec 26, 2026",
       headline = "Full-Width 2-Tab Stage Left of Overwatch Across All Non-Comms Screens",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "2-TAB STAGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

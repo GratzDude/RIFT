@@ -5935,9 +5935,9 @@ private fun OrbitalHubSpatialStage(
                 ?: ((stageBodyMaxHeightDp.value - rightRingDiaDp) * 0.5f).coerceAtLeast(4f)
             val rightRingOuterLimitDp =
               if (hasActiveIntegratedOverwatchFrame) {
-                (subBayIntegratedMetrics?.outerRingLeftDp ?: subBayShellGeom.ringOuterLeftDp) - 10f
+                (subBayIntegratedMetrics?.outerRingLeftDp ?: subBayShellGeom.ringOuterLeftDp) - 6f
               } else {
-                rightRingLeftDp - 10f
+                rightRingLeftDp - 6f
               }
             val openStageLeftDp =
               HubResponsiveStageLayout.computeLeftStageCameraSafeStartDp(
@@ -9655,18 +9655,19 @@ internal object HubResponsiveStageLayout {
   }
 
   /**
-   * Computes a subtle rightward safe-edge start inset (in dp) for inner left-column content across
-   * non-Comms screens so text and controls clear phone front-camera cutouts without shrinking the
-   * outer full-bleed cockpit shell or shifting the 5 centered bottom dock bays.
+   * Computes a camera-safe rightward start inset (in dp) for inner left-stage content across
+   * non-Comms 2-tab sub-screens so labels, tabs, and controls sit cleanly clear of phone
+   * front-camera cutouts without shrinking the outer full-bleed cockpit shell or shifting the
+   * 5 centered bottom dock bays.
    */
   fun computeLeftStageCameraSafeStartDp(
     leftPillarRightDp: Float,
     cutoutLeftDp: Float = 0f,
   ): Float {
     val visualLeftBevelDp = (leftPillarRightDp * 0.16f).coerceIn(18f, 22f)
-    val baselineSafeStartDp = visualLeftBevelDp + 10f
-    val activeCutoutStartDp = if (cutoutLeftDp > 0f) cutoutLeftDp + 6f else 0f
-    return maxOf(baselineSafeStartDp, activeCutoutStartDp, 32f).coerceIn(32f, 46f)
+    val baselineSafeStartDp = visualLeftBevelDp + 30f
+    val activeCutoutStartDp = if (cutoutLeftDp > 0f) cutoutLeftDp + 18f else 0f
+    return maxOf(baselineSafeStartDp, activeCutoutStartDp, 52f).coerceIn(52f, 72f)
   }
 
   fun computePhoneStageMetrics(
@@ -12271,6 +12272,9 @@ internal object HubUnifiedLayoutPolicy {
   const val FULL_STAGE_TWO_TAB_BAR_ENABLED: Boolean = true
   const val HANGAR_FOUR_BY_TWO_EXPANDED_SHIP_GRID_ENABLED: Boolean = true
   const val HANGAR_COSMETICS_CHARGED_SHIP_SYNC_ENABLED: Boolean = true
+  const val CAMERA_SAFE_INWARD_LEFT_INSET_ENABLED: Boolean = true
+  const val TIGHTENED_FULL_SPAN_TWO_TAB_STAGE_ENABLED: Boolean = true
+  const val MIN_CAMERA_SAFE_LEFT_INSET_DP: Float = 52f
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -22012,8 +22016,12 @@ private fun ConduitLeftDirectivesBay(
     )
 
     Column(
-      modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .padding(start = 4.dp, end = 2.dp)
+          .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       // Compact Open-Stage Rank Progress bar (2 crisp rows so all 3 daily quest cards fit 100% unclipped at 960x540)
       Column(
@@ -22147,7 +22155,7 @@ private fun ConduitLeftDirectivesBay(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Column(
+          Row(
             modifier =
               Modifier.weight(1f)
                 .minimumInteractiveComponentSize()
@@ -22159,14 +22167,14 @@ private fun ConduitLeftDirectivesBay(
                     Modifier.clickable { onInspectDirective(dir) }
                   }
                 )
-                .padding(horizontal = 2.dp, vertical = 2.dp)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("conduit_claim_slot_${dir.slotIndex}"),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
               Text(
                 text = dir.title.uppercase(Locale.US),
@@ -22179,19 +22187,13 @@ private fun ConduitLeftDirectivesBay(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.weight(1f).padding(end = 4.dp),
               )
               Text(
-                text =
-                  when {
-                    dir.claimed -> "CLAIMED"
-                    canClaim -> "CLAIM >"
-                    else -> "BRIEF >"
-                  },
-                color = if (canClaim) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                text = "PROGRESS ${dir.progressValue}/${dir.targetValue}",
+                color = Color(0xFFCBD5E1),
                 fontSize = 8.2.sp,
                 lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 softWrap = false,
@@ -22200,19 +22202,8 @@ private fun ConduitLeftDirectivesBay(
             }
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              Text(
-                text = "${dir.progressValue}/${dir.targetValue}",
-                color = Color(0xFFCBD5E1),
-                fontSize = 8.4.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
               val directiveShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
               if (directiveShardIconResId != 0) {
                 Image(
@@ -22239,6 +22230,22 @@ private fun ConduitLeftDirectivesBay(
               Text(
                 text = "+${dir.resonanceReward}",
                 color = Color(0xFFFFD700),
+                fontSize = 8.4.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+              Text(
+                text =
+                  when {
+                    dir.claimed -> "CLAIMED"
+                    canClaim -> "CLAIM >"
+                    else -> "BRIEF >"
+                  },
+                color = if (canClaim) Color(0xFF00F5D4) else Color(0xFF38BDF8),
                 fontSize = 8.4.sp,
                 lineHeight = 9.5.sp,
                 fontWeight = FontWeight.Black,
@@ -22336,6 +22343,7 @@ private fun ConduitOpenStageRankTrackBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
+          .padding(start = 4.dp, end = 2.dp)
           .testTag("resonance_progression_flowchart"),
     ) {
       Column(
@@ -22452,27 +22460,28 @@ private fun ConduitOpenStageRankTrackBay(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             ResonanceCrestIcon(sizeDp = if (isCurrent) 15.dp else 13.dp)
-            Column(
+            Text(
+              text = "${idx + 1}. ${tier.title.uppercase(Locale.US)}",
+              color = Color(0xFFF8FAFC),
+              fontSize = if (isCurrent) 9.8.sp else 9.2.sp,
+              lineHeight = 10.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               modifier = Modifier.weight(1f),
-              verticalArrangement = Arrangement.spacedBy(1.dp),
+            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = "${idx + 1}. ${tier.title.uppercase(Locale.US)}",
-                color = Color(0xFFF8FAFC),
-                fontSize = if (isCurrent) 9.8.sp else 9.0.sp,
-                lineHeight = 10.8.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
               Text(
                 text = "START ${tier.startingBounty} • MIN ${formatOverwatchResonance(tier.minResonance)}",
                 color = if (isReached) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
-                fontSize = 7.8.sp,
-                lineHeight = 9.0.sp,
+                fontSize = 8.0.sp,
+                lineHeight = 9.2.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -22480,18 +22489,18 @@ private fun ConduitOpenStageRankTrackBay(
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
+              Text(
+                text = badgeText,
+                color = if (isCurrent) Color(0xFF00F5D4) else if (isReached) Color(0xFFFACC15) else tierAccent,
+                fontSize = 8.4.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
             }
-            Text(
-              text = badgeText,
-              color = if (isCurrent) Color(0xFF00F5D4) else if (isReached) Color(0xFFFACC15) else tierAccent,
-              fontSize = 8.2.sp,
-              lineHeight = 9.5.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
           }
         }
 
@@ -22753,7 +22762,7 @@ private fun ActiveRiftsOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(end = 2.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("active_rifts_open_stage_left_list"),
       verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -23142,7 +23151,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
     )
 
     Row(
-      modifier = Modifier.fillMaxWidth().height(48.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -23183,7 +23192,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 2.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(contentScrollState)
           .testTag("active_rifts_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -23740,7 +23749,7 @@ private fun PilotDossierOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(end = 18.dp, bottom = 10.dp)
+          .padding(start = 4.dp, end = 2.dp, bottom = 6.dp)
           .verticalScroll(rememberScrollState())
           .testTag("pilot_dossier_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -23819,19 +23828,34 @@ private fun PilotDossierOpenStageLeftBay(
         }
 
         Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          ResonanceCrestIcon(sizeDp = 14.dp)
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            ResonanceCrestIcon(sizeDp = 14.dp)
+            Text(
+              text = "LIVE ${String.format(Locale.US, "%,d", liveResonance)} • PEAK ${String.format(Locale.US, "%,d", effectivePeakResonance)}",
+              color = Color(0xFFF8FAFC),
+              fontSize = 9.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow),
+            )
+          }
           Text(
-            text =
-              "LIVE ${String.format(Locale.US, "%,d", liveResonance)} • PEAK ${String.format(Locale.US, "%,d", effectivePeakResonance)} • START $startingResonance",
-            color = Color(0xFFF8FAFC),
-            fontSize = 9.4.sp,
+            text = "START $startingResonance",
+            color = Color(0xFFCBD5E1),
+            fontSize = 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             style = TextStyle(shadow = hudShadow),
           )
         }
@@ -24014,8 +24038,8 @@ private fun PilotDossierOpenStageRightBay(
     )
 
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp).height(48.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       val dossierTabs =
@@ -24056,7 +24080,7 @@ private fun PilotDossierOpenStageRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 18.dp, end = 6.dp, bottom = 10.dp)
+          .padding(start = 4.dp, end = 2.dp, bottom = 6.dp)
           .verticalScroll(rightScrollState)
           .testTag("pilot_dossier_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -24222,10 +24246,25 @@ private fun PilotDossierOpenStageRightBay(
                 "TIME SURVIVED" to activePeak.formattedDuration(),
                 "PVP / BOT ELIMS" to "${activePeak.pvpKills} / ${activePeak.botKills}",
                 "ACCURACY" to "${activePeak.accuracyPercent()}%",
-              ).forEach { (k, v) ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text(text = k, color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-                  Text(text = v, color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              ).chunked(2).forEach { pair ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(14.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  pair.forEach { (k, v) ->
+                    Row(
+                      modifier = Modifier.weight(1f),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text(text = k, color = Color(0xFF94A3B8), fontSize = 8.8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, style = TextStyle(shadow = hudShadow))
+                      Text(text = v, color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, style = TextStyle(shadow = hudShadow))
+                    }
+                  }
+                  if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                  }
                 }
               }
               val exec = activePeak.executioner
@@ -24872,8 +24911,8 @@ private fun HelmSystemsOpenStageLeftBay(
     )
 
     Row(
-      modifier = Modifier.fillMaxWidth().height(48.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       listOf("CONTROLS", "AUDIO", "SYSTEM").forEachIndexed { idx, label ->
@@ -24916,7 +24955,7 @@ private fun HelmSystemsOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(end = 2.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(tabScrollState)
           .testTag("helm_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -25740,8 +25779,8 @@ private fun HelmSystemsOpenStageRightCodexBay(
     )
 
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp).height(48.dp),
-      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       categories.forEachIndexed { idx, (label, col) ->
@@ -25781,7 +25820,7 @@ private fun HelmSystemsOpenStageRightCodexBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 18.dp, end = 4.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(codexScrollState)
           .testTag("helm_open_stage_right_codex_content"),
       verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -25952,10 +25991,10 @@ private fun SubScreenTwoTabBar(
   Row(
     modifier =
       Modifier.fillMaxWidth()
-        .padding(start = 10.dp, end = 6.dp)
+        .padding(start = 4.dp, end = 2.dp)
         .height(48.dp)
         .testTag("sub_screen_two_tab_bar"),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     tabs.forEach { (tabIdx, label) ->
@@ -26054,7 +26093,7 @@ private fun OpenStageWingHeaderBar(
     modifier =
       Modifier.fillMaxWidth()
         .heightIn(min = effectiveHeight)
-        .padding(start = if (isRightSide) 14.dp else 10.dp, end = if (isRightSide) 4.dp else 10.dp)
+        .padding(start = if (isRightSide) 4.dp else 10.dp, end = if (isRightSide) 2.dp else 4.dp)
         .drawWithCache {
           val lineStrokePx = 1.dp.toPx()
           val lineBrush =
@@ -26238,37 +26277,83 @@ private fun SyndicatesOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 8.dp, end = 4.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("syndicates_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
-      // War Standings & trophy/record open-stage readout
+      // Unified top toolbar: Search bar left-anchored paired with War Standings trophy/record right-aligned
       Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = false, isHighlighted = true)
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-            .testTag("syndicate_war_standings_pod"),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "WAR STANDINGS",
-          color = Color(0xFFF8FAFC),
-          fontSize = if (isTabletDeck) 8.4.sp else 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          style = TextStyle(shadow = hudShadow),
-        )
-        Text(
-          text = "${syndicateWarRecord.warTrophies} TROPHIES • ${syndicateWarRecord.warWins}-${syndicateWarRecord.warLosses}",
-          color = Color(0xFFE2E8F0),
-          fontSize = if (isTabletDeck) 8.2.sp else 7.6.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          style = TextStyle(shadow = hudShadow),
-        )
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .minimumInteractiveComponentSize()
+              .heightIn(min = 48.dp)
+              .activeRiftsOpenStageLaserInput()
+              .padding(horizontal = 8.dp, vertical = 8.dp),
+          contentAlignment = Alignment.CenterStart,
+        ) {
+          if (searchQuery.isEmpty()) {
+            Text(
+              text = "Search Syndicates by tag or name...",
+              color = Color(0xFFCBD5E1),
+              fontSize = 8.0.sp,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow),
+            )
+          }
+          BasicTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it.take(24) },
+            singleLine = true,
+            cursorBrush = SolidColor(Color(0xFF00F5D4)),
+            textStyle =
+              TextStyle(
+                color = Color(0xFFF8FAFC),
+                fontSize = 8.4.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                shadow = hudShadow,
+              ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("syndicate_search_input"),
+          )
+        }
+        Column(
+          modifier =
+            Modifier.heightIn(min = 48.dp)
+              .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = false, isHighlighted = true)
+              .padding(horizontal = 10.dp, vertical = 6.dp)
+              .testTag("syndicate_war_standings_pod"),
+          horizontalAlignment = Alignment.End,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          Text(
+            text = "WAR STANDINGS",
+            color = Color(0xFFF8FAFC),
+            fontSize = if (isTabletDeck) 8.2.sp else 7.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow),
+          )
+          Text(
+            text = "${syndicateWarRecord.warTrophies} TROPHIES • ${syndicateWarRecord.warWins}-${syndicateWarRecord.warLosses}",
+            color = Color(0xFFE2E8F0),
+            fontSize = if (isTabletDeck) 8.0.sp else 7.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
       }
 
       // Pending Syndicate Invites addressed to this pilot
@@ -26350,44 +26435,6 @@ private fun SyndicatesOpenStageLeftBay(
         }
       }
 
-      // Open-stage laser-underline Live Search Bar
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 48.dp)
-            .activeRiftsOpenStageLaserInput()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = Alignment.CenterStart,
-      ) {
-        if (searchQuery.isEmpty()) {
-          Text(
-            text = "Search chartered Syndicates by tag or name...",
-            color = Color(0xFFCBD5E1),
-            fontSize = 8.0.sp,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
-        BasicTextField(
-          value = searchQuery,
-          onValueChange = { searchQuery = it.take(24) },
-          singleLine = true,
-          cursorBrush = SolidColor(Color(0xFF00F5D4)),
-          textStyle =
-            TextStyle(
-              color = Color(0xFFF8FAFC),
-              fontSize = 8.4.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-              shadow = hudShadow,
-            ),
-          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("syndicate_search_input"),
-        )
-      }
-
       if (!statusMessage.isNullOrBlank()) {
         Text(
           text = statusMessage,
@@ -26455,32 +26502,51 @@ private fun SyndicatesOpenStageLeftBay(
               Text(
                 text = "[${syn.tag.uppercase(Locale.US)}] ${syn.name.uppercase(Locale.US)}",
                 color = Color(0xFFF8FAFC),
-                fontSize = if (isTabletDeck) 8.8.sp else 8.2.sp,
+                fontSize = if (isTabletDeck) 9.0.sp else 8.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = hudShadow),
               )
+              if (syn.motto.isNotBlank()) {
+                Text(
+                  text = syn.motto,
+                  color = Color(0xFF94A3B8),
+                  fontSize = if (isTabletDeck) 7.6.sp else 7.2.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  fontFamily = FontFamily.SansSerif,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow),
+                )
+              }
+            }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
               Text(
-                text = "${syn.memberCount.coerceAtLeast(1)} pilots • ${String.format(Locale.US, "%,d", syn.combinedBounty.coerceAtLeast(0L))}",
+                text = "${syn.memberCount.coerceAtLeast(1)} PILOTS • ${String.format(Locale.US, "%,d", syn.combinedBounty.coerceAtLeast(0L))}",
                 color = Color(0xFFCBD5E1),
-                fontSize = if (isTabletDeck) 7.6.sp else 7.2.sp,
+                fontSize = if (isTabletDeck) 7.8.sp else 7.4.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow),
+              )
+              Text(
+                text = if (isCurrent) "MEMBER" else "CHARTERED",
+                color = if (isCurrent) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
+                fontSize = 7.4.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
                 style = TextStyle(shadow = hudShadow),
               )
             }
-            Text(
-              text = if (isCurrent) "MEMBER" else "CHARTERED",
-              color = Color(0xFFE2E8F0),
-              fontSize = 7.0.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
           }
         }
       }
@@ -26590,7 +26656,7 @@ private fun SyndicatesOpenStageRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 6.dp, end = 4.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("syndicates_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -26598,60 +26664,56 @@ private fun SyndicatesOpenStageRightBay(
       if (isAffiliatedSyndicate) {
         val onlineDisplayCount =
           kotlin.math.max(syndicateOnlineCount, rosterMembers.count { it.isOnline }).coerceAtLeast(1)
-        Column(
+        Row(
           modifier =
             Modifier.fillMaxWidth()
               .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = true, isHighlighted = true)
-              .padding(horizontal = 8.dp, vertical = 7.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+              .padding(horizontal = 8.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Canvas(modifier = Modifier.size(if (isTabletDeck) 48.dp else 42.dp)) {
-              drawIntoCanvas { canvas ->
-                RiftSpriteBaker.drawSyndicateCrestOnCanvas(
-                  c = canvas.nativeCanvas,
-                  cx = size.width * 0.5f,
-                  cy = size.height * 0.5f,
-                  r = min(size.width, size.height) * 0.44f,
-                  recipe = activeCrestRecipe,
-                  tagText = cleanSynTag,
-                )
-              }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = "[$cleanSynTag] $syndicateName",
-                color = Color(0xFFF8FAFC),
-                fontSize = if (isTabletDeck) 9.6.sp else 8.6.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-              Text(
-                text = "$onlineDisplayCount ONLINE • ${syndicateWarRecord.warWins}W-${syndicateWarRecord.warLosses}L",
-                color = Color(0xFFCBD5E1),
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                style = TextStyle(shadow = hudShadow),
+          Canvas(modifier = Modifier.size(if (isTabletDeck) 48.dp else 42.dp)) {
+            drawIntoCanvas { canvas ->
+              RiftSpriteBaker.drawSyndicateCrestOnCanvas(
+                c = canvas.nativeCanvas,
+                cx = size.width * 0.5f,
+                cy = size.height * 0.5f,
+                r = min(size.width, size.height) * 0.44f,
+                recipe = activeCrestRecipe,
+                tagText = cleanSynTag,
               )
             }
           }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "[$cleanSynTag] $syndicateName",
+              color = Color(0xFFF8FAFC),
+              fontSize = if (isTabletDeck) 9.6.sp else 8.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow),
+            )
+            Text(
+              text = "$onlineDisplayCount ONLINE • ${syndicateWarRecord.warWins}W-${syndicateWarRecord.warLosses}L",
+              color = Color(0xFFCBD5E1),
+              fontSize = 7.6.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow),
+            )
+          }
           Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Box(
               modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .widthIn(min = 48.dp)
+                Modifier.minimumInteractiveComponentSize()
+                  .widthIn(min = 84.dp)
                   .heightIn(min = 48.dp)
                   .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
                   .clickable { onOpenCrestBuilder(cleanSynTag) }
@@ -26659,18 +26721,18 @@ private fun SyndicatesOpenStageRightBay(
                     contentDescription = "Customize Syndicate Crest"
                     role = Role.Button
                   }
-                  .padding(horizontal = 6.dp)
+                  .padding(horizontal = 8.dp)
                   .testTag("syndicate_btn_crest_builder"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = "CUSTOMIZE CREST",
                 color = Color(0xFFF8FAFC),
-                fontSize = 7.6.sp,
+                fontSize = 7.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
                 style = TextStyle(shadow = hudShadow),
               )
             }
@@ -26678,9 +26740,8 @@ private fun SyndicatesOpenStageRightBay(
             if (isLeaderOrOfficer) {
               Box(
                 modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .widthIn(min = 48.dp)
+                  Modifier.minimumInteractiveComponentSize()
+                    .widthIn(min = 76.dp)
                     .heightIn(min = 48.dp)
                     .activeRiftsOpenStageChipSurface(
                       accent = if (inviteOnly) Color(0xFFFACC15) else Color(0xFF10B981),
@@ -26696,18 +26757,18 @@ private fun SyndicatesOpenStageRightBay(
                       contentDescription = if (inviteOnly) "Syndicate Invite-Only" else "Syndicate Open Join"
                       role = Role.Button
                     }
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 8.dp)
                     .testTag("syndicate_toggle_invite_only"),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
                   text = if (inviteOnly) "INVITE-ONLY" else "OPEN JOIN",
                   color = Color(0xFFF8FAFC),
-                  fontSize = 7.6.sp,
+                  fontSize = 7.4.sp,
                   fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  softWrap = false,
                   style = TextStyle(shadow = hudShadow),
                 )
               }
@@ -26858,39 +26919,42 @@ private fun SyndicatesOpenStageRightBay(
                   .clip(CircleShape)
                   .background(if (member.isOnline) Color(0xFF10B981) else Color(0xFF475569)),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = if (member.isLocalPlayer) "${member.callsign} (YOU)" else member.callsign,
+              color = Color(0xFFF8FAFC),
+              fontSize = 8.4.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow),
+              modifier = Modifier.weight(1f),
+            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
               Text(
-                text = if (member.isLocalPlayer) "${member.callsign} (YOU)" else member.callsign,
-                color = Color(0xFFF8FAFC),
-                fontSize = 8.0.sp,
+                text = memberRoleUp,
+                color = Color(0xFFCBD5E1),
+                fontSize = 7.2.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
                 style = TextStyle(shadow = hudShadow),
               )
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-              ) {
-                Text(
-                  text = memberRoleUp,
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 7.0.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  style = TextStyle(shadow = hudShadow),
-                )
-                ResonanceCrestIcon(sizeDp = 10.dp)
-                Text(
-                  text = String.format(Locale.US, "%,d", memberRes),
-                  color = Color(0xFFE2E8F0),
-                  fontSize = 7.2.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  style = TextStyle(shadow = hudShadow),
-                )
-              }
+              ResonanceCrestIcon(sizeDp = 10.dp)
+              Text(
+                text = String.format(Locale.US, "%,d", memberRes),
+                color = Color(0xFFE2E8F0),
+                fontSize = 7.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow),
+              )
             }
             if (isLeaderOrOfficer && !member.isLocalPlayer && !memberRoleUp.contains("FOUNDER")) {
               Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -27150,8 +27214,8 @@ private fun SquadronOpenStageLeftBay(
 
     // Open-stage Filter & Sort strip: ALL | SYNDICATE | FRIENDS | SORT
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp).height(48.dp),
-      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       listOf(
@@ -27218,8 +27282,8 @@ private fun SquadronOpenStageLeftBay(
 
     // Open-stage Add Friend by Callsign + Quick Search Bar
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
@@ -27313,7 +27377,7 @@ private fun SquadronOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 8.dp, end = 4.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("squadron_open_stage_left_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -27335,79 +27399,92 @@ private fun SquadronOpenStageLeftBay(
           )
         }
       } else {
-        filteredList.forEach { pilot ->
-          val isSel = selectedPilotUid.isNotBlank() && selectedPilotUid == pilot.uid
-          val cleanPilotTag = pilot.syndicateTag.trim().uppercase(Locale.US)
-          val tagStr =
-            if (cleanPilotTag.isNotEmpty() && cleanPilotTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) {
-              "[$cleanPilotTag] "
-            } else ""
-          val shipId = (if (pilot.lockedShipId in 1..10) pilot.lockedShipId else pilot.bestShipId).coerceIn(1, 10)
-          val shipDisplayName =
-            if (shipId == 10) "Rift Frame"
-            else RiftCodex.getShipById(shipId).name.replace(Regex("^[0-9]+-"), "").trim()
+        filteredList.chunked(2).forEach { pilotPair ->
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .activeRiftsOpenStageRowSurface(
-                  accent = if (isSel || pilot.isInSquadron) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                  isRightSide = false,
-                  isHighlighted = isSel || pilot.isInSquadron,
-                )
-                .clickable { onTapPilot(pilot) }
-                .semantics {
-                  contentDescription = "Inspect pilot ${pilot.callsign}"
-                  role = Role.Button
-                }
-                .padding(horizontal = 8.dp, vertical = 5.dp)
-                .testTag("squadron_pilot_${pilot.uid}"),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Box(
-              modifier =
-                Modifier.size(7.dp)
-                  .clip(CircleShape)
-                  .background(Color(0xFF10B981)),
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-              Text(
-                text = "$tagStr${pilot.callsign}",
-                color = Color(0xFFF8FAFC),
-                fontSize = 8.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
+            pilotPair.forEach { pilot ->
+              val isSel = selectedPilotUid.isNotBlank() && selectedPilotUid == pilot.uid
+              val cleanPilotTag = pilot.syndicateTag.trim().uppercase(Locale.US)
+              val tagStr =
+                if (cleanPilotTag.isNotEmpty() && cleanPilotTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) {
+                  "[$cleanPilotTag] "
+                } else ""
+              val shipId = (if (pilot.lockedShipId in 1..10) pilot.lockedShipId else pilot.bestShipId).coerceIn(1, 10)
+              val shipDisplayName =
+                if (shipId == 10) "Rift Frame"
+                else RiftCodex.getShipById(shipId).name.replace(Regex("^[0-9]+-"), "").trim()
               Row(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .activeRiftsOpenStageRowSurface(
+                      accent = if (isSel || pilot.isInSquadron) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                      isRightSide = false,
+                      isHighlighted = isSel || pilot.isInSquadron,
+                    )
+                    .clickable { onTapPilot(pilot) }
+                    .semantics {
+                      contentDescription = "Inspect pilot ${pilot.callsign}"
+                      role = Role.Button
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .testTag("squadron_pilot_${pilot.uid}"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                ResonanceCrestIcon(sizeDp = 10.dp)
+                Box(
+                  modifier =
+                    Modifier.size(7.dp)
+                      .clip(CircleShape)
+                      .background(Color(0xFF10B981)),
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                  Text(
+                    text = "$tagStr${pilot.callsign}",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 8.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    ResonanceCrestIcon(sizeDp = 10.dp)
+                    Text(
+                      text = "${String.format(Locale.US, "%,d", pilot.resonance)} • $shipDisplayName",
+                      color = Color(0xFFCBD5E1),
+                      fontSize = 7.2.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow),
+                    )
+                  }
+                }
                 Text(
-                  text = "${String.format(Locale.US, "%,d", pilot.resonance)} • $shipDisplayName",
-                  color = Color(0xFFCBD5E1),
+                  text = if (pilot.isInSquadron) "SQUAD" else "INSPECT >",
+                  color = Color(0xFFE2E8F0),
                   fontSize = 7.2.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.Black,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  softWrap = false,
                   style = TextStyle(shadow = hudShadow),
                 )
               }
             }
-            Text(
-              text = if (pilot.isInSquadron) "SQUAD" else "INSPECT >",
-              color = Color(0xFFE2E8F0),
-              fontSize = 7.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
+            if (pilotPair.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }
@@ -27488,112 +27565,79 @@ private fun SquadronOpenStageRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 6.dp, end = 4.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .testTag("squadron_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
     ) {
-      // Open-stage Pilot & Ship showcase (zero heavy opaque pod)
-      Box(
+      // Unified horizontal Formation Hero Deck: ship showcase + pilot/avg telemetry on left paired with Voice/Leave controls on right
+      Row(
         modifier =
           Modifier.fillMaxWidth()
-            .heightIn(min = if (isTabletDeck) 144.dp else 124.dp)
+            .heightIn(min = if (isTabletDeck) 82.dp else 72.dp)
             .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = true)
             .clickable(enabled = inspectedPilot != null) {
               if (inspectedPilot != null) onInspectPilotPrompt(inspectedPilot)
             }
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("squadron_playfield_ship_stage"),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        key(targetShipId, spriteRev, customShipRev) {
+          Spinning25dShipWithOrbitingFlux(
+            shipId = targetShipId,
+            shipSpinDeg = shipSpinDeg,
+            fluxOrbitRad = fluxOrbitRad,
+            isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
+            sizeDp = if (isTabletDeck) 64.dp else 54.dp,
+          )
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = targetName,
+            color = Color(0xFFF8FAFC),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow),
+          )
+          Text(
+            text = "CHARGED // $cleanShipTitle",
+            color = Color(0xFFCBD5E1),
+            fontSize = 7.6.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow),
+          )
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
-            ResonanceCrestIcon(sizeDp = 12.dp)
+            ResonanceCrestIcon(sizeDp = 11.dp)
             Text(
-              text = String.format(Locale.US, "%,d", targetResonance),
-              color = Color(0xFFF8FAFC),
-              fontSize = 10.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
-          }
-
-          key(targetShipId, spriteRev, customShipRev) {
-            Spinning25dShipWithOrbitingFlux(
-              shipId = targetShipId,
-              shipSpinDeg = shipSpinDeg,
-              fluxOrbitRad = fluxOrbitRad,
-              isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
-              sizeDp = if (isTabletDeck) 72.dp else 58.dp,
-            )
-          }
-
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              text = targetName,
-              color = Color(0xFFF8FAFC),
-              fontSize = 9.0.sp,
+              text = "${String.format(Locale.US, "%,d", targetResonance)} • SQUADRON AVG ${String.format(Locale.US, "%,d", avgSquadResonance)}",
+              color = Color(0xFFE2E8F0),
+              fontSize = 7.8.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow),
             )
-            Text(
-              text = "CHARGED // $cleanShipTitle",
-              color = Color(0xFFCBD5E1),
-              fontSize = 7.2.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
           }
         }
-      }
 
-      // Open-stage Squadron Avg + Voice On/Off (+ Leave) readout row
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = true, isHighlighted = false)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Text(
-            text = "SQUADRON AVG",
-            color = Color(0xFFCBD5E1),
-            fontSize = 7.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            style = TextStyle(shadow = hudShadow),
-          )
-          ResonanceCrestIcon(sizeDp = 11.dp)
-          Text(
-            text = String.format(Locale.US, "%,d", avgSquadResonance),
-            color = Color(0xFFF8FAFC),
-            fontSize = 8.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
           Box(
             modifier =
               Modifier.minimumInteractiveComponentSize()
-                .widthIn(min = 58.dp)
+                .widthIn(min = 66.dp)
                 .height(48.dp)
                 .activeRiftsOpenStageChipSurface(
                   accent = if (voiceEnabled) Color(0xFF00F5D4) else Color(0xFF475569),
@@ -27609,14 +27653,14 @@ private fun SquadronOpenStageRightBay(
                   contentDescription = if (voiceEnabled) "Squadron Voice On" else "Squadron Voice Off"
                   role = Role.Button
                 }
-                .padding(horizontal = 6.dp)
+                .padding(horizontal = 8.dp)
                 .testTag("squadron_voice_toggle"),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = if (voiceEnabled) "VOICE ON" else "VOICE OFF",
               color = if (voiceEnabled) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-              fontSize = 7.2.sp,
+              fontSize = 7.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -27628,7 +27672,7 @@ private fun SquadronOpenStageRightBay(
             Box(
               modifier =
                 Modifier.minimumInteractiveComponentSize()
-                  .widthIn(min = 48.dp)
+                  .widthIn(min = 52.dp)
                   .height(48.dp)
                   .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
                   .clickable { onLeaveSquadron() }
@@ -27636,14 +27680,14 @@ private fun SquadronOpenStageRightBay(
                     contentDescription = "Leave Squadron"
                     role = Role.Button
                   }
-                  .padding(horizontal = 6.dp)
+                  .padding(horizontal = 8.dp)
                   .testTag("squadron_btn_leave"),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = "LEAVE",
                 color = Color(0xFFF8FAFC),
-                fontSize = 7.2.sp,
+                fontSize = 7.4.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -27655,137 +27699,152 @@ private fun SquadronOpenStageRightBay(
         }
       }
 
-      // Open-stage 5-Slot Formation rows (Slots 1-5)
-      for (slotIdx in 0 until 5) {
-        val member = armadaSlots.getOrNull(slotIdx)
-        val slotNum = slotIdx + 1
-        if (member != null) {
-          val cleanMTag = member.syndicateTag.trim().uppercase(Locale.US)
-          val tagStr =
-            if (cleanMTag.isNotEmpty() && cleanMTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "[$cleanMTag] "
-            else ""
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = if (isTabletDeck) 58.dp else 54.dp)
-                .activeRiftsOpenStageRowSurface(
-                  accent = if (member.isLeader) Color(0xFFFFD700) else Color(0xFF00F5D4),
-                  isRightSide = true,
-                  isHighlighted = member.isLeader,
-                )
-                .clickable { if (member.isLeader) onTapLeaderSlot() else onTapMemberSlot(member) }
-                .semantics {
-                  contentDescription = "Squadron Slot $slotNum ${member.callsign}"
-                  role = Role.Button
+      // Open-stage 5-Slot Formation 2-column grid (Slots 1-5, zero dead middle gaps)
+      (0 until 5).toList().chunked(2).forEach { slotPair ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          slotPair.forEach { slotIdx ->
+            val member = armadaSlots.getOrNull(slotIdx)
+            val slotNum = slotIdx + 1
+            if (member != null) {
+              val cleanMTag = member.syndicateTag.trim().uppercase(Locale.US)
+              val tagStr =
+                if (cleanMTag.isNotEmpty() && cleanMTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "[$cleanMTag] "
+                else ""
+              Row(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = if (isTabletDeck) 56.dp else 52.dp)
+                    .activeRiftsOpenStageRowSurface(
+                      accent = if (member.isLeader) Color(0xFFFFD700) else Color(0xFF00F5D4),
+                      isRightSide = true,
+                      isHighlighted = member.isLeader,
+                    )
+                    .clickable { if (member.isLeader) onTapLeaderSlot() else onTapMemberSlot(member) }
+                    .semantics {
+                      contentDescription = "Squadron Slot $slotNum ${member.callsign}"
+                      role = Role.Button
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .testTag("squadron_slot_card_$slotNum"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                key(member.shipId, spriteRev, customShipRev) {
+                  Spinning25dShipWithOrbitingFlux(
+                    shipId = member.shipId.coerceIn(1, 10),
+                    shipSpinDeg = shipSpinDeg,
+                    fluxOrbitRad = fluxOrbitRad,
+                    isCharged = member.isOnline,
+                    sizeDp = if (isTabletDeck) 36.dp else 30.dp,
+                  )
                 }
-                .padding(horizontal = 8.dp, vertical = 5.dp)
-                .testTag("squadron_slot_card_$slotNum"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            key(member.shipId, spriteRev, customShipRev) {
-              Spinning25dShipWithOrbitingFlux(
-                shipId = member.shipId.coerceIn(1, 10),
-                shipSpinDeg = shipSpinDeg,
-                fluxOrbitRad = fluxOrbitRad,
-                isCharged = member.isOnline,
-                sizeDp = if (isTabletDeck) 38.dp else 32.dp,
-              )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = "SLOT $slotNum • $tagStr${member.callsign}",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 8.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                  Text(
+                    text = if (member.isLeader) "Leader • Tap to rename tag" else "Wingmate • Tap to manage",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 7.0.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                }
+                Text(
+                  text = String.format(Locale.US, "%,d", member.resonance),
+                  color = Color(0xFFE2E8F0),
+                  fontSize = 7.4.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow),
+                )
+              }
+            } else {
+              Row(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = if (isTabletDeck) 54.dp else 50.dp)
+                    .activeRiftsOpenStageRowSurface(
+                      accent = Color(0xFF475569),
+                      isRightSide = true,
+                      isHighlighted = false,
+                    )
+                    .clickable { onTapOpenSlot() }
+                    .semantics {
+                      contentDescription = "Squadron Slot $slotNum Open Slot"
+                      role = Role.Button
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .testTag("squadron_slot_card_$slotNum"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Box(
+                  modifier = Modifier.size(26.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "+",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = "SLOT $slotNum • OPEN SLOT",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 8.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                  Text(
+                    text = "Tap to invite online pilot",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 7.0.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                }
+                Text(
+                  text = "OPEN",
+                  color = Color(0xFFCBD5E1),
+                  fontSize = 7.2.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow),
+                )
+              }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = "SLOT $slotNum • $tagStr${member.callsign}",
-                color = Color(0xFFF8FAFC),
-                fontSize = 8.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-              Text(
-                text = if (member.isLeader) "Squadron Leader • Tap to rename tag" else "Active Wingmate • Tap to manage",
-                color = Color(0xFFCBD5E1),
-                fontSize = 7.0.sp,
-                fontFamily = FontFamily.SansSerif,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-            Text(
-              text = String.format(Locale.US, "%,d", member.resonance),
-              color = Color(0xFFE2E8F0),
-              fontSize = 7.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
           }
-        } else {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = if (isTabletDeck) 54.dp else 50.dp)
-                .activeRiftsOpenStageRowSurface(
-                  accent = Color(0xFF475569),
-                  isRightSide = true,
-                  isHighlighted = false,
-                )
-                .clickable { onTapOpenSlot() }
-                .semantics {
-                  contentDescription = "Squadron Slot $slotNum Open Slot"
-                  role = Role.Button
-                }
-                .padding(horizontal = 8.dp, vertical = 5.dp)
-                .testTag("squadron_slot_card_$slotNum"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Box(
-              modifier = Modifier.size(28.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "+",
-                color = Color(0xFFCBD5E1),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = "SLOT $slotNum • OPEN SLOT",
-                color = Color(0xFFF8FAFC),
-                fontSize = 8.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-              Text(
-                text = "Tap to invite an online pilot",
-                color = Color(0xFFCBD5E1),
-                fontSize = 7.0.sp,
-                fontFamily = FontFamily.SansSerif,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-            Text(
-              text = "OPEN",
-              color = Color(0xFFCBD5E1),
-              fontSize = 7.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
+          if (slotPair.size == 1) {
+            Spacer(modifier = Modifier.weight(1f))
           }
         }
       }
@@ -27836,7 +27895,7 @@ private fun HangarOpenStageLeftBay(
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxSize()
-        .padding(start = 8.dp, end = 4.dp)
+        .padding(start = 4.dp, end = 2.dp)
         .testTag("hangar_left_roster_bay"),
   ) {
     val sectionGap = wingStackGap.coerceAtMost(4.dp)
@@ -27891,39 +27950,10 @@ private fun HangarOpenStageLeftBay(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-              Text(
-                text = if (heroIsCharged) "CHARGED SHIP" else "ACTIVE HULL",
-                color = Color(0xFFE2E8F0),
-                fontSize = 8.6.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.5.sp,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-              if (heroIsCharged) {
-                Text(
-                  text = "EQUIPPED • INSPECT >",
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 8.2.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f, fill = false),
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-              }
-            }
             Text(
-              text = heroDisplayName,
+              text = if (heroIsCharged) "CHARGED SHIP // $heroDisplayName" else "ACTIVE HULL // $heroDisplayName",
               color = Color(0xFFF8FAFC),
-              fontSize = 11.8.sp,
+              fontSize = 10.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
@@ -27937,10 +27967,27 @@ private fun HangarOpenStageLeftBay(
               lineHeight = 10.4.sp,
               fontWeight = FontWeight.SemiBold,
               fontFamily = FontFamily.SansSerif,
-              maxLines = 2,
+              maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
+          }
+          Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            if (heroIsCharged) {
+              Text(
+                text = "EQUIPPED • INSPECT >",
+                color = Color(0xFF00F5D4),
+                fontSize = 8.2.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            }
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -28511,48 +28558,52 @@ private fun HangarOpenStageRightCosmeticsBay(
       onTrailingClick = if (showShareBuildAction) onShareBuild else null,
     )
 
-    // Open-stage Live Resonance & Rift Shards Readout
+    // Open-stage Live Resonance & Rift Shards Readout (left-anchored Resonance, right-aligned Shards)
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .padding(horizontal = 2.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = false)
-          .padding(horizontal = 8.dp, vertical = 4.dp),
+          .padding(horizontal = 8.dp, vertical = 5.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        ResonanceCrestIcon(sizeDp = 11.dp)
-        Text(
-          text = "LIVE ${formatOverwatchResonance(liveResonance)}",
-          color = Color(0xFFF8FAFC),
-          fontSize = 9.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-        Text(
-          text = "•",
-          color = Color(0xFF94A3B8),
-          fontSize = 9.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-        )
-        RiftShardGemIcon(sizeDp = 11.dp)
-        Text(
-          text = shardText,
-          color = Color(0xFFE2E8F0),
-          fontSize = 9.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          softWrap = false,
-          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          ResonanceCrestIcon(sizeDp = 11.dp)
+          Text(
+            text = "LIVE ${formatOverwatchResonance(liveResonance)}",
+            color = Color(0xFFF8FAFC),
+            fontSize = 9.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          RiftShardGemIcon(sizeDp = 11.dp)
+          Text(
+            text = shardText,
+            color = Color(0xFFE2E8F0),
+            fontSize = 9.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
       }
       if (!statusBanner.isNullOrBlank()) {
         Text(
@@ -28576,8 +28627,8 @@ private fun HangarOpenStageRightCosmeticsBay(
         Triple("HVT_HALO", "HALOS", "hangar_cosmetic_tab_halos"),
       )
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       tabs.forEach { (cat, label, tag) ->
         val isActiveTab = selectedCategory == cat
@@ -28626,7 +28677,7 @@ private fun HangarOpenStageRightCosmeticsBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(horizontal = 2.dp)
+          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
           .padding(bottom = 14.dp)
           .testTag("hangar_open_stage_right_cosmetics_content"),
@@ -28701,7 +28752,11 @@ private fun HangarOpenStageRightCosmeticsBay(
                 )
               }
 
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
                 Text(
                   text = item.name.uppercase(Locale.US),
                   color = if (isRowHighlighted) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
@@ -28711,6 +28766,7 @@ private fun HangarOpenStageRightCosmeticsBay(
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
                 Text(
@@ -28724,12 +28780,12 @@ private fun HangarOpenStageRightCosmeticsBay(
                       else -> "STANDARD ISSUE"
                     },
                   color = Color(0xFFCBD5E1),
-                  fontSize = 8.4.sp,
+                  fontSize = 8.2.sp,
                   lineHeight = 10.0.sp,
                   fontWeight = FontWeight.Bold,
                   fontFamily = FontFamily.Monospace,
                   maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  softWrap = false,
                   style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
               }
@@ -29185,7 +29241,7 @@ internal fun HelmStepperControlRow(
         )
         Box(
           modifier =
-            Modifier.fillMaxWidth(0.72f)
+            Modifier.fillMaxWidth(0.94f)
               .height(2.5.dp)
               .drawWithCache {
                 val strokePx = 1.4.dp.toPx()
