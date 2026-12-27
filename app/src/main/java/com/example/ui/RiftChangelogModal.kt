@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 435
+const val CURRENT_RIFT_BUILD_VERSION = 436
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 436,
+      versionTag = "v1.0.436 // BUILD #436",
+      releaseDate = "Dec 27, 2026",
+      headline = "Transparent 3D Mode Emblems and Frameless Tiles on Active Rifts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Wired lossless transparent 3D WebP emblems across all 8 Active Rifts mode tiles (Convergence, Flux Core, Skirmish, Rift Control, Stasis Breach, Syndicate Wars, Fracture, and Rift Ignition) with high-quality filtering and crisp padding over the dimmed nebula backdrop.",
+          "Removed the filled rectangular background shading behind each Active Rifts mode tile so emblems and labels float directly over the nebula while preserving the multicolored top and bottom accent borders for selected and unselected modes.",
+          "Added cached emblem decoding with automatic fallback to procedural mode emblems whenever Low Graphics mode is enabled or a drawable asset is unavailable, keeping Subspace Comms, the 5-bay bottom dock, Overwatch intel, and all mode launches intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 435,
       versionTag = "v1.0.435 // BUILD #435",
       releaseDate = "Dec 27, 2026",
       headline = "Deterministic Offline Test Execution Without Runtime Maven Fetches",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "OFFLINE TESTS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

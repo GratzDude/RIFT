@@ -12335,6 +12335,9 @@ internal object HubUnifiedLayoutPolicy {
   const val ACTIVE_RIFTS_BOTTOM_SUMMARY_STRIP_REMOVED: Boolean = true
   const val SKIRMISH_RENAME_AND_1V1_TO_5V5_ENABLED: Boolean = true
   const val PARITY_COPY_RESTRICTED_TO_TUTORIAL_AND_CODEX: Boolean = true
+  const val ACTIVE_RIFTS_TRANSPARENT_MODE_EMBLEMS_ENABLED: Boolean = true
+  const val ACTIVE_RIFTS_TILE_FILL_SHADING_REMOVED: Boolean = true
+  const val ACTIVE_RIFTS_TILE_FILL_ALPHA: Float = 0f
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -16742,9 +16745,11 @@ private fun OverwatchCircularGlassPromptOverlay(
               )
             }
             prompt.modeInspectTarget != null -> {
-              RankedModeDistinctEmblem(
-                modeIndex = rankedModeEmblemIndex(prompt.modeInspectTarget),
+              ActiveRiftsModeEmblem(
+                mode = prompt.modeInspectTarget,
                 sizeDp = if (prompt.modeBracketOptions.isNotEmpty() && !isTabletDeck) 26.dp else 50.dp,
+                contentDescription = "${prompt.title} mode emblem",
+                tagPrefix = "overwatch_mode_emblem",
               )
             }
             prompt.codexModeIndex >= 0 -> {
@@ -22787,6 +22792,155 @@ private fun Modifier.activeRiftsOpenStageRowSurface(
     }
   }
 
+internal fun activeRiftsModeDrawableName(mode: RankedGameMode): String =
+  when (mode) {
+    RankedGameMode.SECTOR_CONVERGENCE -> "ic_mode_convergence_3d"
+    RankedGameMode.FLUX_CORE -> "ic_mode_flux_core_3d"
+    RankedGameMode.RIFT_SKIRMISH -> "ic_mode_skirmish_3d"
+    RankedGameMode.RIFT_CONTROL -> "ic_mode_rift_control_3d"
+    RankedGameMode.STASIS_BREACH -> "ic_mode_stasis_breach_3d"
+    RankedGameMode.SYNDICATE_WARS -> "ic_mode_syndicate_wars_3d"
+    RankedGameMode.FRACTURE -> "ic_mode_fracture_3d"
+    RankedGameMode.RIFT_IGNITION -> "ic_mode_rift_ignition_3d"
+  }
+
+internal object ActiveRiftsModeEmblemArtworkCache {
+  private val cacheLock = Any()
+  private val entries = HashMap<RankedGameMode, ImageBitmap?>(16)
+  private val loadedModes = HashSet<RankedGameMode>(16)
+
+  internal fun clearForTests() {
+    synchronized(cacheLock) {
+      entries.clear()
+      loadedModes.clear()
+    }
+  }
+
+  internal fun resolveEmblemBitmap(
+    context: Context,
+    mode: RankedGameMode,
+  ): ImageBitmap? {
+    synchronized(cacheLock) {
+      if (mode in loadedModes) {
+        return entries[mode]
+      }
+    }
+    val resName = activeRiftsModeDrawableName(mode)
+    val resId =
+      try {
+        context.resources.getIdentifier(resName, "drawable", context.packageName)
+      } catch (_: Throwable) {
+        0
+      }
+    val decoded: ImageBitmap? =
+      if (resId == 0) {
+        null
+      } else {
+        val decodeOpts =
+          BitmapFactory.Options().apply {
+            inScaled = false
+            inSampleSize = 1
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            inMutable = false
+          }
+        val raw =
+          runCatching {
+            BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+              ?: context.resources.openRawResource(resId).use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+              }
+          }.getOrNull()
+        if (raw == null || raw.width <= 0 || raw.height <= 0) {
+          raw?.recycle()
+          null
+        } else {
+          val argb =
+            if (raw.config == android.graphics.Bitmap.Config.ARGB_8888) {
+              raw
+            } else {
+              val copied = raw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+              if (copied != null) {
+                raw.recycle()
+                copied
+              } else {
+                raw
+              }
+            }
+          argb.asImageBitmap()
+        }
+      }
+    synchronized(cacheLock) {
+      entries[mode] = decoded
+      loadedModes.add(mode)
+    }
+    return decoded
+  }
+}
+
+@Composable
+private fun ActiveRiftsModeEmblem(
+  mode: RankedGameMode,
+  sizeDp: Dp,
+  contentDescription: String,
+  modifier: Modifier = Modifier,
+  tagPrefix: String = "active_rifts_mode_emblem",
+) {
+  val context = LocalContext.current
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
+  val emblemBitmap =
+    remember(mode, lowGraphics, spriteRev, context) {
+      if (lowGraphics) null else ActiveRiftsModeEmblemArtworkCache.resolveEmblemBitmap(context, mode)
+    }
+  if (emblemBitmap != null) {
+    Image(
+      bitmap = emblemBitmap,
+      contentDescription = contentDescription,
+      contentScale = ContentScale.Fit,
+      filterQuality = FilterQuality.High,
+      modifier = modifier.size(sizeDp).testTag("${tagPrefix}_webp_${mode.name}"),
+    )
+  } else {
+    Box(
+      modifier = modifier.size(sizeDp).testTag("${tagPrefix}_fallback_${mode.name}"),
+      contentAlignment = Alignment.Center,
+    ) {
+      RankedModeDistinctEmblem(
+        modeIndex = rankedModeEmblemIndex(mode),
+        sizeDp = sizeDp,
+      )
+    }
+  }
+}
+
+private fun Modifier.activeRiftsTransparentModeTileBorder(
+  accent: Color,
+  isSelected: Boolean,
+): Modifier =
+  this.drawWithCache {
+    // Zero background box/shading (fill alpha = 0f) so emblems and labels float directly over the dimmed nebula
+    // while retaining the multicolored top/bottom accent lines and corner ticks for crisp state readability.
+    val bottomRuleColor = accent.copy(alpha = if (isSelected) 0.94f else 0.48f)
+    val topRuleColor = accent.copy(alpha = if (isSelected) 0.68f else 0.24f)
+    val sideTickColor = accent.copy(alpha = if (isSelected) 0.72f else 0.24f)
+    val bottomStrokePx = if (isSelected) 1.8.dp.toPx() else 1.1.dp.toPx()
+    val topStrokePx = if (isSelected) 1.2.dp.toPx() else 0.85.dp.toPx()
+    val insetX = 4.dp.toPx()
+    val tickLen = if (isSelected) 7.dp.toPx() else 4.dp.toPx()
+    onDrawBehind {
+      val yTop = topStrokePx * 0.5f
+      val yBot = size.height - bottomStrokePx * 0.5f
+      val xL = insetX
+      val xR = (size.width - insetX).coerceAtLeast(xL)
+      drawLine(color = topRuleColor, start = Offset(xL, yTop), end = Offset(xR, yTop), strokeWidth = topStrokePx)
+      drawLine(color = bottomRuleColor, start = Offset(xL, yBot), end = Offset(xR, yBot), strokeWidth = bottomStrokePx)
+      drawLine(color = sideTickColor, start = Offset(xL, yTop), end = Offset(xL, yTop + tickLen), strokeWidth = topStrokePx)
+      drawLine(color = sideTickColor, start = Offset(xR, yTop), end = Offset(xR, yTop + tickLen), strokeWidth = topStrokePx)
+      drawLine(color = sideTickColor, start = Offset(xL, yBot - tickLen), end = Offset(xL, yBot), strokeWidth = topStrokePx)
+      drawLine(color = sideTickColor, start = Offset(xR, yBot - tickLen), end = Offset(xR, yBot), strokeWidth = topStrokePx)
+    }
+  }
+
 private fun Modifier.activeRiftsOpenStageChipSurface(
   accent: Color,
   isSelected: Boolean,
@@ -22900,7 +23054,7 @@ private fun ActiveRiftsOpenStageLeftBay(
     val rowGap = 6.dp
     val colGap = 6.dp
     val tileHeight = ((maxHeight - rowGap) / 2f).coerceIn(84.dp, 180.dp)
-    val tileEmblemSize = (tileHeight * 0.44f).coerceIn(36.dp, 64.dp)
+    val tileEmblemSize = (tileHeight * 0.50f).coerceIn(42.dp, 72.dp)
 
     // Pure Full-Stage 2x4 Ranked PvP Mode Tile Grid (The Conduit promoted to Tab 2; mode detail/brackets live in right Overwatch ring)
     Column(
@@ -22939,7 +23093,7 @@ private fun ActiveRiftsOpenStageLeftBay(
                   Modifier.weight(1f)
                     .height(tileHeight.coerceAtLeast(48.dp))
                     .minimumInteractiveComponentSize()
-                    .activeRiftsOpenStageChipSurface(
+                    .activeRiftsTransparentModeTileBorder(
                       accent = tileAccent,
                       isSelected = isSelected || isLiveActive,
                     )
@@ -22956,12 +23110,13 @@ private fun ActiveRiftsOpenStageLeftBay(
                     .testTag("game_mode_card_${mode.name}"),
               ) {
                 Box(
-                  modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                  modifier = Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
                   contentAlignment = Alignment.Center,
                 ) {
-                  RankedModeDistinctEmblem(
-                    modeIndex = rankedModeEmblemIndex(mode),
+                  ActiveRiftsModeEmblem(
+                    mode = mode,
                     sizeDp = tileEmblemSize,
+                    contentDescription = "$modeDisplayTitle mode emblem",
                   )
                 }
                 Column(
@@ -23277,7 +23432,12 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                RankedModeDistinctEmblem(modeIndex = rankedModeEmblemIndex(room.baseMode), sizeDp = if (isTabletDeck) 28.dp else 24.dp)
+                ActiveRiftsModeEmblem(
+                  mode = room.baseMode,
+                  sizeDp = if (isTabletDeck) 28.dp else 24.dp,
+                  contentDescription = "${activeRiftsModeDisplayTitle(room.baseMode)} mode emblem",
+                  tagPrefix = "custom_room_mode_emblem",
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                   Text(
                     text = room.title.uppercase(Locale.US),

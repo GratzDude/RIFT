@@ -28,6 +28,8 @@ import com.example.engine.RankedGameMode
 import com.example.engine.RiftCalibrationState
 import com.example.engine.RiftGameEngine
 import com.example.engine.RiftSoundSynthesizer
+import com.example.engine.RiftSpriteBaker
+import com.example.ui.ActiveRiftsModeEmblemArtworkCache
 import com.example.ui.CURRENT_RIFT_BUILD_VERSION
 import com.example.ui.HUB_BUTTON_FLASH_AND_DRAG_HIGHLIGHT_DISABLED
 import com.example.ui.HUB_CHARGED_SHIP_HEADING_RAD
@@ -67,6 +69,7 @@ import com.example.ui.RiftHubSideBayMode
 import com.example.ui.RiftHudOverlay
 import com.example.ui.SKIRMISH_BRACKET_OPTIONS
 import com.example.ui.activeRiftsModeDisplayTitle
+import com.example.ui.activeRiftsModeDrawableName
 import com.example.ui.resolveSubScreenTabLabels
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.PI
@@ -100,6 +103,7 @@ class RiftViewportSmokeTest {
     HubDynamicHudAccentPolicy.resetForTests(ctx)
     HubStageShipArtworkCache.clearForTests()
     HubCockpitShellAccentCache.clearForTests()
+    ActiveRiftsModeEmblemArtworkCache.clearForTests()
   }
 
   @After
@@ -112,6 +116,7 @@ class RiftViewportSmokeTest {
     HubDynamicHudAccentPolicy.resetForTests(ctx)
     HubStageShipArtworkCache.clearForTests()
     HubCockpitShellAccentCache.clearForTests()
+    ActiveRiftsModeEmblemArtworkCache.clearForTests()
   }
 
   private fun settleUi() {
@@ -8300,6 +8305,255 @@ class RiftViewportSmokeTest {
         composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun activeRiftsTransparentModeEmblemsAndFramelessTiles_build436() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousLowGraphics = RiftSpriteBaker.lowGraphicsMode
+
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#436), and Build #436 policy invariants
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 436 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 436,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1 and BUILD #435",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 435 },
+    )
+    assertTrue(
+      "Build #436 transparent emblem & frameless tile policy flags must be enabled",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TRANSPARENT_MODE_EMBLEMS_ENABLED &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TILE_FILL_SHADING_REMOVED &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TILE_FILL_ALPHA == 0f,
+    )
+
+    // 2. Verify all 8 RankedGameMode entries resolve to lossless transparent drawable-nodpi WebP resources
+    val expectedDrawableNames =
+      linkedMapOf(
+        RankedGameMode.SECTOR_CONVERGENCE to "ic_mode_convergence_3d",
+        RankedGameMode.FLUX_CORE to "ic_mode_flux_core_3d",
+        RankedGameMode.RIFT_SKIRMISH to "ic_mode_skirmish_3d",
+        RankedGameMode.RIFT_CONTROL to "ic_mode_rift_control_3d",
+        RankedGameMode.STASIS_BREACH to "ic_mode_stasis_breach_3d",
+        RankedGameMode.SYNDICATE_WARS to "ic_mode_syndicate_wars_3d",
+        RankedGameMode.FRACTURE to "ic_mode_fracture_3d",
+        RankedGameMode.RIFT_IGNITION to "ic_mode_rift_ignition_3d",
+      )
+    assertEquals("All 8 ranked modes must be mapped", 8, expectedDrawableNames.size)
+    expectedDrawableNames.forEach { (mode, expectedResName) ->
+      assertEquals(
+        "Drawable name for $mode must match $expectedResName",
+        expectedResName,
+        activeRiftsModeDrawableName(mode),
+      )
+      val resId = context.resources.getIdentifier(expectedResName, "drawable", context.packageName)
+      assertTrue("Drawable resource '$expectedResName' must exist in drawable-nodpi", resId != 0)
+      val decoded = ActiveRiftsModeEmblemArtworkCache.resolveEmblemBitmap(context, mode)
+      assertTrue("Decoded ImageBitmap for $mode ($expectedResName) must be non-null", decoded != null)
+      val bmp = decoded!!.asAndroidBitmap()
+      assertTrue("Decoded WebP for $mode must have positive dimensions", bmp.width > 0 && bmp.height > 0)
+      val cornerAlpha = (bmp.getPixel(0, 0) ushr 24) and 0xFF
+      assertEquals("WebP emblem for $mode must preserve transparent corner alpha (0)", 0, cornerAlpha)
+      // Verify caching returns the exact same ImageBitmap instance on repeat lookup (zero per-frame allocations)
+      val cachedAgain = ActiveRiftsModeEmblemArtworkCache.resolveEmblemBitmap(context, mode)
+      assertTrue("ActiveRiftsModeEmblemArtworkCache must return cached instance for $mode", cachedAgain === decoded)
+    }
+
+    // 3. Render Hub -> Active Rifts on 960x540 and verify all 8 mode tiles display WebP emblems cleanly,
+    //    keep >= 48dp touch targets & >= 16dp bottom dock clearance, and fall back cleanly when Low Graphics is active
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+    val samplePilots = buildSamplePilots()
+    val sampleInstances = buildSampleOverwatchInstances()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "PULSAR",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "1820",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_436",
+              syndicateTag = "VEX",
+              syndicateName = "VEX VANGUARD",
+              activeShipId = 1,
+              bestShipId = 1,
+              riftShards = 999L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              liveResonance = 1820,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+          val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+
+      // Open Active Rifts
+      clickFirstTag("nexus_scoop_window_identifier")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
+          "sub_screen_tab_2",
+          "active_rifts_mode_grid",
+          "nexus_node_helm_systems",
+        ),
+      )
+
+      val dockBounds =
+        composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+
+      expectedDrawableNames.keys.forEach { mode ->
+        val cardTag = "game_mode_card_${mode.name}"
+        val webpEmblemTag = "active_rifts_mode_emblem_webp_${mode.name}"
+        val fallbackEmblemTag = "active_rifts_mode_emblem_fallback_${mode.name}"
+        assertAllVisibleTagsInsideRoot(listOf(cardTag, webpEmblemTag))
+        assertTrue(
+          "Normal graphics mode must render transparent WebP emblem (not fallback) for $mode",
+          composeTestRule.onAllNodesWithTag(fallbackEmblemTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        val cardBounds = composeTestRule.onAllNodesWithTag(cardTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val emblemBounds = composeTestRule.onAllNodesWithTag(webpEmblemTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(
+          "Tile '$cardTag' must stay >= 48dp, >= 80dp tall, and >= 16dp above bottom dock",
+          cardBounds.width / capturedDensity >= 47.5f &&
+            cardBounds.height / capturedDensity >= 80f &&
+            cardBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+        )
+        assertTrue(
+          "Transparent WebP emblem for $mode must fit cleanly inside its tile bounds with crisp padding",
+          emblemBounds.left >= cardBounds.left - 1f &&
+            emblemBounds.right <= cardBounds.right + 1f &&
+            emblemBounds.top >= cardBounds.top - 1f &&
+            emblemBounds.bottom <= cardBounds.bottom + 1f &&
+            emblemBounds.width / capturedDensity >= 40f,
+        )
+      }
+
+      // Clicking Skirmish shows its WebP emblem in Overwatch intel while keeping 1v1..5v5 brackets unclipped
+      clickFirstTag("game_mode_card_RIFT_SKIRMISH")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "overwatch_mode_emblem_webp_RIFT_SKIRMISH",
+          "overwatch_mode_bracket_1",
+          "overwatch_mode_bracket_2",
+          "overwatch_mode_bracket_3",
+          "overwatch_mode_bracket_5",
+        ),
+      )
+
+      // Verify 5-bay bottom dock remains unshifted on Active Rifts
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "Bottom 5-bay dock bay '$dockTag' must remain unshifted on Active Rifts",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+
+      // Verify Low Graphics fallback cleanly swaps all 8 mode tiles and Overwatch inspect to procedural fallback
+      composeTestRule.runOnUiThread {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      }
+      settleUi()
+      expectedDrawableNames.keys.forEach { mode ->
+        val fallbackEmblemTag = "active_rifts_mode_emblem_fallback_${mode.name}"
+        val webpEmblemTag = "active_rifts_mode_emblem_webp_${mode.name}"
+        assertAllVisibleTagsInsideRoot(listOf(fallbackEmblemTag))
+        assertTrue(
+          "Low Graphics mode must fall back cleanly from WebP to procedural emblem for $mode",
+          composeTestRule.onAllNodesWithTag(webpEmblemTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+      }
+      assertAllVisibleTagsInsideRoot(listOf("overwatch_mode_emblem_fallback_RIFT_SKIRMISH"))
+
+      // Restoring Normal graphics swaps all 8 mode tiles back to transparent WebP emblems cleanly
+      composeTestRule.runOnUiThread {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      }
+      settleUi()
+      expectedDrawableNames.keys.forEach { mode ->
+        assertAllVisibleTagsInsideRoot(listOf("active_rifts_mode_emblem_webp_${mode.name}"))
+      }
+
+      // Verify Subspace Comms remains untouched
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
+    }
   }
 
   companion object {
