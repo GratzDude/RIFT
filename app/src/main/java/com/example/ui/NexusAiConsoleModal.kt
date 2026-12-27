@@ -1858,7 +1858,8 @@ private class NexusConsoleUiState(
   var inputQuery by mutableStateOf("")
   var channelChatInput by mutableStateOf("")
 
-  var skirmishBracket by mutableIntStateOf(initialTeamSizeBracket.coerceIn(2, 5))
+  var skirmishBracket by
+    mutableIntStateOf(if (initialTeamSizeBracket in SKIRMISH_BRACKET_OPTIONS) initialTeamSizeBracket else 3)
   var riftControlBracket by
     mutableIntStateOf(if (initialTeamSizeBracket >= 10) 10 else if (initialTeamSizeBracket >= 5) 5 else 3)
   var syndicateWarBracket by
@@ -1881,7 +1882,7 @@ private class NexusConsoleUiState(
     customTeamBracket =
       when (mode) {
         RankedGameMode.RIFT_SKIRMISH ->
-          if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
+          if (customTeamBracket in SKIRMISH_BRACKET_OPTIONS) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
         RankedGameMode.FRACTURE,
@@ -2081,11 +2082,11 @@ private class NexusConsoleUiState(
     if (code !in unlockedPrivateCodes) {
       unlockedPrivateCodes.add(code)
     }
-    val modeShort = customBaseMode.title.uppercase(Locale.US)
+    val modeShort = activeRiftsModeDisplayTitle(customBaseMode).uppercase(Locale.US)
     val resolvedBracket =
       when (customBaseMode) {
         RankedGameMode.RIFT_SKIRMISH ->
-          if (customTeamBracket in listOf(2, 3, 4, 5)) customTeamBracket else 3
+          if (customTeamBracket in SKIRMISH_BRACKET_OPTIONS) customTeamBracket else 3
         RankedGameMode.RIFT_CONTROL,
         RankedGameMode.SYNDICATE_WARS,
         RankedGameMode.FRACTURE,
@@ -2956,7 +2957,7 @@ private fun NexusOrbitalHubStageHost(
       onSelectSquadronPilotUid = { uiState.selectedSquadronPilotUid = it },
       activeRankedMode = params.activeRankedMode,
       skirmishBracket = uiState.skirmishBracket,
-      onSelectSkirmishBracket = { uiState.skirmishBracket = it.coerceIn(2, 5) },
+      onSelectSkirmishBracket = { uiState.skirmishBracket = if (it in SKIRMISH_BRACKET_OPTIONS) it else 3 },
       riftControlBracket = uiState.riftControlBracket,
       onSelectRiftControlBracket = { uiState.riftControlBracket = it },
       syndicateWarBracket = uiState.syndicateWarBracket,
@@ -3659,7 +3660,7 @@ private fun NexusGlassTerminalDeckPanel(
                 syndicateName = syndicateName,
                 isLocalArchitect = isLocalArchitect,
                 isInMatch = isInMatch,
-                activeRankedModeTitle = activeRankedMode.title,
+                activeRankedModeTitle = activeRiftsModeDisplayTitle(activeRankedMode),
                 activeArmadaName = activeArmadaName,
                 armadaSlots = armadaSlots,
                 canAccessSyndicateServer = canAccessSyndicateServer,
@@ -3691,7 +3692,7 @@ private fun NexusGlassTerminalDeckPanel(
                 bugStatusBanner = bugStatusBanner,
                 onSubmitBug = onSubmitBug,
                 activeCustomRoomCode = engine?.currentCustomGame?.let { extractCustomRoomCode(it) },
-                activeCustomModeTitle = engine?.currentCustomGame?.baseMode?.title,
+                activeCustomModeTitle = engine?.currentCustomGame?.baseMode?.let { activeRiftsModeDisplayTitle(it) },
                 onShareRiftFrameBuild = onShareRiftFrameBuild,
                 onLoadSharedBuild = onLoadSharedBuild,
                 onAskAiAboutBuild = { prompt ->
@@ -4318,7 +4319,7 @@ private fun OrbitalHubSpatialStage(
             bestShipId = resolvedBestShipId,
             lockedShipId = hangarIndicatedShipId,
             resonance = liveResonance.coerceAtLeast(0),
-            sectorLabel = activeOverwatchInstance.modeTitle.uppercase(Locale.US),
+            sectorLabel = sanitizeOverwatchModeDisplayTitle(activeOverwatchInstance.modeTitle),
             isFriend = false,
             isInSquadron = true,
             rawLivePilot =
@@ -4930,11 +4931,7 @@ private fun OrbitalHubSpatialStage(
           }
         val countdownText = remember(liveRemainingSec) { formatOverwatchTimerMmSs(liveRemainingSec) }
         val humanCount = activeOverwatchInstance.pilotCount.coerceAtLeast(0)
-        val modeHeaderLine =
-          activeOverwatchInstance.modeTitle.trim().let { raw ->
-            if (raw.equals("Sector Convergence", ignoreCase = true)) "CONVERGENCE"
-            else raw.uppercase(Locale.US)
-          }
+        val modeHeaderLine = sanitizeOverwatchModeDisplayTitle(activeOverwatchInstance.modeTitle)
         val onlineCommsCount = maxOf(totalOnlinePilots, hubPilotsOnlineCount).coerceAtLeast(0)
         val commsStatusSubtitle =
           if (!isNetworkOnline) "OFFLINE" else "$onlineCommsCount ONLINE"
@@ -4982,7 +4979,7 @@ private fun OrbitalHubSpatialStage(
               activeOverwatchInstance.rankedMode == RankedGameMode.FRACTURE ->
                 "Destroy the enemy 25,000 HP Capacitor. Hold Center Ring for +35% Flux recharge."
               activeOverwatchInstance.rankedMode == RankedGameMode.RIFT_SKIRMISH ->
-                "Best-of-3 team combat with Ship Lock ON and Rift Station Sanctuary OFF."
+                "1v1, 2v2, 3v3, or 5v5 Best-of-3 Skirmish with Ship Lock ON and Rift Station Sanctuary OFF."
               activeOverwatchInstance.rankedMode == RankedGameMode.RIFT_CONTROL ->
                 "Capture and hold Alpha and Omega Rifts to reach 1,000 points first."
               activeOverwatchInstance.rankedMode == RankedGameMode.STASIS_BREACH ->
@@ -5789,7 +5786,9 @@ private fun OrbitalHubSpatialStage(
           RiftHubSideBayMode.HANGAR_BAY -> "hangar_top_active_rifts_btn"
           else -> null
         }
+      var activeSubScreenTab by remember(sideBayMode) { mutableIntStateOf(0) }
       val subBayReturnToHub: () -> Unit = {
+        activeSubScreenTab = 0
         isActiveRiftsConduitOpen = false
         hangarPreviewSkinId = null
         hangarPreviewFinisherId = null
@@ -5819,7 +5818,8 @@ private fun OrbitalHubSpatialStage(
             hangarPreviewHaloId = null
             onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
           }
-          sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && isActiveRiftsConduitOpen -> {
+          sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && (isActiveRiftsConduitOpen || activeSubScreenTab == 1) -> {
+            activeSubScreenTab = 0
             isActiveRiftsConduitOpen = false
             onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
           }
@@ -5959,12 +5959,11 @@ private fun OrbitalHubSpatialStage(
                   helmHitboxBottomDp = subBayTopLeftHelmHitbox.bottomDp,
                 )
               }
-            var activeSubScreenTab by remember(sideBayMode) { mutableIntStateOf(0) }
-            val (tab0Label, tab1Label) = remember(sideBayMode) { resolveSubScreenTwoTabLabels(sideBayMode) }
+            val subScreenTabLabels = remember(sideBayMode) { resolveSubScreenTabLabels(sideBayMode) }
             val subScreenTabAccent =
               if (subBayAccentPalette.isDynamicActive) subBayAccentPalette.bulkheadSecondaryBevelColor else Color(0xFF00F5D4)
 
-            // FULL-WIDTH LEFT STAGE + 2-TAB BAR (Balanced vertical centering + strict clip bounds between top rail and bottom 5-bay dock)
+            // FULL-WIDTH LEFT STAGE + TAB BAR (3-Tab Active Rifts: MODES | THE CONDUIT | CUSTOM RIFTS; 2-Tab on other sub-screens)
             HubDigitizingScanlineBox(
               modifier =
                 Modifier.offset(x = openStageLeftDp.dp)
@@ -6011,15 +6010,30 @@ private fun OrbitalHubSpatialStage(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 SubScreenTwoTabBar(
-                  tab0Label = tab0Label,
-                  tab1Label = tab1Label,
-                  selectedTab = activeSubScreenTab,
+                  tabLabels = subScreenTabLabels,
+                  selectedTab = activeSubScreenTab.coerceIn(0, (subScreenTabLabels.size - 1).coerceAtLeast(0)),
                   accent = subScreenTabAccent,
                   isTabletDeck = isTabletDeck,
                   onSelectTab = { nextTab ->
-                    if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && nextTab == 0 && isActiveRiftsConduitOpen) {
-                      isActiveRiftsConduitOpen = false
-                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                    if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY) {
+                      if (nextTab == 1) {
+                        val firstUnfinished =
+                          LocalPilotPrefs.CONDUIT_MISSIONS.firstOrNull { it.missionNumber !in conduitCompletedSet }?.missionNumber
+                            ?: 1
+                        selectedConduitMissionNumber = firstUnfinished
+                        isActiveRiftsConduitOpen = true
+                        onChangeOverwatchPrompt(
+                          OverwatchCircularPrompt.ConduitMissionBrief(
+                            missionNumber = firstUnfinished,
+                            completionNonce = conduitCompletionRefreshNonce,
+                          )
+                        )
+                      } else {
+                        if (isActiveRiftsConduitOpen || overwatchPrompt is OverwatchCircularPrompt.ConduitMissionBrief) {
+                          isActiveRiftsConduitOpen = false
+                          onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                        }
+                      }
                     }
                     if (sideBayMode == RiftHubSideBayMode.HANGAR_BAY && nextTab == 1) {
                       val cId = hangarIndicatedShipId.coerceIn(1, 10)
@@ -6301,7 +6315,7 @@ private fun OrbitalHubSpatialStage(
                   if (mode == RankedGameMode.SYNDICATE_WARS) syndicateWarsGate.isUnlocked else canDeploy
                 val bracketOptions =
                   when (mode) {
-                    RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
+                    RankedGameMode.RIFT_SKIRMISH -> SKIRMISH_BRACKET_OPTIONS
                     RankedGameMode.RIFT_CONTROL,
                     RankedGameMode.FRACTURE,
                     RankedGameMode.RIFT_IGNITION -> listOf(3, 5, 10)
@@ -6326,7 +6340,11 @@ private fun OrbitalHubSpatialStage(
                     RankedGameMode.FLUX_CORE ->
                       "Capture and hold the golden Flux Core Singularity Orb in the center of the sector to earn continuous Live Resonance while defending against rival pilots and Squadrons."
                     RankedGameMode.RIFT_SKIRMISH ->
-                      "${resolvedBracket}v${resolvedBracket} Squadron team battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
+                      if (resolvedBracket == 1) {
+                        "1v1 Best-of-3 Skirmish duel matched against the closest-Resonance rival within a strict 15-second matchmaking window."
+                      } else {
+                        "${resolvedBracket}v${resolvedBracket} Skirmish battles matched against the closest-Resonance opponent squad within a strict 15-second matchmaking window."
+                      }
                     RankedGameMode.RIFT_CONTROL ->
                       "${resolvedBracket}v${resolvedBracket} dual-ring territory control over Alpha and Omega beacons. No Sanctuary is active—rotations, Stasis Domes and Repulsor Rifts decide victory."
                     RankedGameMode.STASIS_BREACH ->
@@ -6355,7 +6373,7 @@ private fun OrbitalHubSpatialStage(
                   }
                 return OverwatchCircularPrompt.InfoStageInspect(
                   kicker = if (mode == RankedGameMode.SYNDICATE_WARS) "SYNDICATE WARFARE" else "RANKED GAME MODE",
-                  title = mode.title.uppercase(Locale.US),
+                  title = activeRiftsModeDisplayTitle(mode).uppercase(Locale.US),
                   badge =
                     when {
                       mode == RankedGameMode.SYNDICATE_WARS && !effectiveCanDeploy -> "SQUADRON LOCKED"
@@ -6367,7 +6385,7 @@ private fun OrbitalHubSpatialStage(
                   summary = modeSummary,
                   tacticalNote =
                     if (!effectiveCanDeploy) syndicateWarsGate.reason
-                    else "Tap ENTER RIFT >> below to launch immediately with 100-Point hull parity.",
+                    else "Tap ENTER RIFT >> below to deploy directly into this sector.",
                   accentHex = modeAccentHex,
                   showStationPreview =
                     mode == RankedGameMode.SECTOR_CONVERGENCE || mode == RankedGameMode.FLUX_CORE,
@@ -6415,7 +6433,8 @@ private fun OrbitalHubSpatialStage(
                       if (mode == RankedGameMode.SYNDICATE_WARS) {
                         val formatBracket =
                           when (warFormat) {
-                            RankedGameMode.RIFT_SKIRMISH -> resolvedBracket.coerceIn(2, 5)
+                            RankedGameMode.RIFT_SKIRMISH ->
+                              if (resolvedBracket in SKIRMISH_BRACKET_OPTIONS) resolvedBracket else 3
                             RankedGameMode.FRACTURE,
                             RankedGameMode.RIFT_IGNITION,
                             RankedGameMode.RIFT_CONTROL -> resolvedBracket
@@ -6431,89 +6450,31 @@ private fun OrbitalHubSpatialStage(
                 )
               }
 
-              if (isActiveRiftsConduitOpen) {
-                ConduitSoloTrackRightBay(
-                  isTabletDeck = isTabletDeck,
-                  headerHeight = bayHeaderHeight,
-                  wingStackGap = wingStackGap,
-                  missions = LocalPilotPrefs.CONDUIT_MISSIONS,
-                  completedMissionNumbers = conduitCompletedSet,
-                  selectedMissionNumber = selectedConduitMissionNumber,
-                  overallFloor = conduitOverallFloor,
-                  shipFloor = conduitShipFloor,
-                  liveResonance = liveResonance,
-                  resonancePermissionCompleted = conduitResonancePermissionCompleted,
-                  shipSpinDeg = shipSpinDeg,
-                  fluxOrbitRad = fluxOrbitRad,
-                  onSelectMission = { mission ->
-                    selectedConduitMissionNumber = mission.missionNumber
-                    onChangeOverwatchPrompt(
-                      OverwatchCircularPrompt.ConduitMissionBrief(
-                        missionNumber = mission.missionNumber,
-                        completionNonce = conduitCompletionRefreshNonce,
-                      )
-                    )
-                  },
-                  onBackToActiveRifts = {
-                    isActiveRiftsConduitOpen = false
-                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                  },
-                )
-              } else {
-                ActiveRiftsOpenStageLeftBay(
-                  isTabletDeck = isTabletDeck,
-                  headerHeight = bayHeaderHeight,
-                  headerStartClearanceDp = 0.dp,
-                  wingStackGap = wingStackGap,
-                  activeRankedMode = activeRankedMode,
-                  selectedRankedMode = selectedActiveRiftsMode,
-                  onSelectRankedMode = { mode ->
-                    isActiveRiftsConduitOpen = false
-                    selectedActiveRiftsMode = mode
-                  },
-                  skirmishBracket = skirmishBracket,
-                  onSelectSkirmishBracket = onSelectSkirmishBracket,
-                  riftControlBracket = riftControlBracket,
-                  onSelectRiftControlBracket = onSelectRiftControlBracket,
-                  syndicateWarBracket = syndicateWarBracket,
-                  onSelectSyndicateWarBracket = onSelectSyndicateWarBracket,
-                  selectedSyndicateWarFormat = selectedSyndicateWarFormat,
-                  onSelectSyndicateWarFormat = { fmt -> selectedSyndicateWarFormat = fmt },
-                  humanPilotCountByMode = humanPilotCountByMode,
-                  canQueueSyndicateWars = syndicateWarsGate.isUnlocked to syndicateWarsGate.reason,
-                  syndicateWarsGate = syndicateWarsGate,
-                  isConduitOpen = isActiveRiftsConduitOpen,
-                  conduitCompletedCount = conduitCompletedSet.size,
-                  conduitOverallFloor = conduitOverallFloor,
-                  onOpenConduit = {
-                    val firstUnfinished =
-                      LocalPilotPrefs.CONDUIT_MISSIONS.firstOrNull { it.missionNumber !in conduitCompletedSet }?.missionNumber
-                        ?: 1
-                    selectedConduitMissionNumber = firstUnfinished
-                    isActiveRiftsConduitOpen = true
-                    onChangeOverwatchPrompt(
-                      OverwatchCircularPrompt.ConduitMissionBrief(
-                        missionNumber = firstUnfinished,
-                        completionNonce = conduitCompletionRefreshNonce,
-                      )
-                    )
-                  },
-                  overwatchInstances = overwatchInstances,
-                  onSelectOverwatchKey = onSelectOverwatchKey,
-                  onBackToHub = {
-                    isActiveRiftsConduitOpen = false
-                    onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                    onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
-                  },
-                  onInspectMode = { mode, bracket, canDeploy ->
-                    isActiveRiftsConduitOpen = false
-                    selectedActiveRiftsMode = mode
-                    onChangeOverwatchPrompt(
-                      buildModeInspectPrompt(mode, bracket, canDeploy, selectedSyndicateWarFormat)
-                    )
-                  },
-                )
-              }
+              ActiveRiftsOpenStageLeftBay(
+                isTabletDeck = isTabletDeck,
+                headerStartClearanceDp = 0.dp,
+                activeRankedMode = activeRankedMode,
+                selectedRankedMode = selectedActiveRiftsMode,
+                onSelectRankedMode = { mode ->
+                  isActiveRiftsConduitOpen = false
+                  selectedActiveRiftsMode = mode
+                },
+                skirmishBracket = skirmishBracket,
+                riftControlBracket = riftControlBracket,
+                syndicateWarBracket = syndicateWarBracket,
+                humanPilotCountByMode = humanPilotCountByMode,
+                canQueueSyndicateWars = syndicateWarsGate.isUnlocked to syndicateWarsGate.reason,
+                syndicateWarsGate = syndicateWarsGate,
+                overwatchInstances = overwatchInstances,
+                onSelectOverwatchKey = onSelectOverwatchKey,
+                onInspectMode = { mode, bracket, canDeploy ->
+                  isActiveRiftsConduitOpen = false
+                  selectedActiveRiftsMode = mode
+                  onChangeOverwatchPrompt(
+                    buildModeInspectPrompt(mode, bracket, canDeploy, selectedSyndicateWarFormat)
+                  )
+                },
+              )
             }
             RiftHubSideBayMode.CONDUIT_BAY -> {
               ConduitLeftDirectivesBay(
@@ -6570,7 +6531,7 @@ private fun OrbitalHubSpatialStage(
                           else -> "${gate.shardCost} SHARDS"
                         },
                       summary =
-                        "Permanent extra 100-Point Rift Frame loadout bay that stays unlocked regardless of Live Resonance fluctuations.",
+                        "Permanent extra Rift Frame loadout bay that stays unlocked regardless of Live Resonance fluctuations.",
                       tacticalNote =
                         "Frame C, Frame D, and Frame E are earned exclusively through active Live Resonance.",
                       accentHex = if (isSelected) 0xFF00F5D4L else 0xFFC084FCL,
@@ -6949,6 +6910,35 @@ private fun OrbitalHubSpatialStage(
             }
           }
         }
+                  } else if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && activeSubScreenTab == 1) {
+                    ConduitSoloTrackRightBay(
+                      isTabletDeck = isTabletDeck,
+                      headerHeight = bayHeaderHeight,
+                      wingStackGap = wingStackGap,
+                      missions = LocalPilotPrefs.CONDUIT_MISSIONS,
+                      completedMissionNumbers = conduitCompletedSet,
+                      selectedMissionNumber = selectedConduitMissionNumber,
+                      overallFloor = conduitOverallFloor,
+                      shipFloor = conduitShipFloor,
+                      liveResonance = liveResonance,
+                      resonancePermissionCompleted = conduitResonancePermissionCompleted,
+                      shipSpinDeg = shipSpinDeg,
+                      fluxOrbitRad = fluxOrbitRad,
+                      onSelectMission = { mission ->
+                        selectedConduitMissionNumber = mission.missionNumber
+                        onChangeOverwatchPrompt(
+                          OverwatchCircularPrompt.ConduitMissionBrief(
+                            missionNumber = mission.missionNumber,
+                            completionNonce = conduitCompletionRefreshNonce,
+                          )
+                        )
+                      },
+                      onBackToActiveRifts = {
+                        activeSubScreenTab = 0
+                        isActiveRiftsConduitOpen = false
+                        onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                      },
+                    )
                   } else {
                     AnimatedContent(
                       targetState = sideBayMode,
@@ -12341,6 +12331,10 @@ internal object HubUnifiedLayoutPolicy {
   const val MIN_STAGE_BOTTOM_DOCK_CLEARANCE_DP: Float = 16f
   const val ACTIVE_RIFTS_HANGAR_GRID_PARITY_ENABLED: Boolean = true
   const val ACTIVE_RIFTS_TWO_ROW_TILE_GRID_ENABLED: Boolean = true
+  const val ACTIVE_RIFTS_THREE_TAB_CONDUIT_ENABLED: Boolean = true
+  const val ACTIVE_RIFTS_BOTTOM_SUMMARY_STRIP_REMOVED: Boolean = true
+  const val SKIRMISH_RENAME_AND_1V1_TO_5V5_ENABLED: Boolean = true
+  const val PARITY_COPY_RESTRICTED_TO_TUTORIAL_AND_CODEX: Boolean = true
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -16750,7 +16744,7 @@ private fun OverwatchCircularGlassPromptOverlay(
             prompt.modeInspectTarget != null -> {
               RankedModeDistinctEmblem(
                 modeIndex = rankedModeEmblemIndex(prompt.modeInspectTarget),
-                sizeDp = if (prompt.modeBracketOptions.isNotEmpty() && !isTabletDeck) 40.dp else 50.dp,
+                sizeDp = if (prompt.modeBracketOptions.isNotEmpty() && !isTabletDeck) 26.dp else 50.dp,
               )
             }
             prompt.codexModeIndex >= 0 -> {
@@ -16780,41 +16774,82 @@ private fun OverwatchCircularGlassPromptOverlay(
             }
           }
 
-          Text(
-            text = prompt.title,
-            color = Color.White,
-            fontSize = if (hasLiveCosmeticPreview) 11.4.sp else 13.5.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center,
-            maxLines = if (hasLiveCosmeticPreview) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
-          )
-
-          if (prompt.badge.isNotBlank()) {
+          val isCompactBracketInspect =
+            !hasLiveCosmeticPreview && prompt.modeBracketOptions.isNotEmpty() && !isTabletDeck
+          if (isCompactBracketInspect && prompt.badge.isNotBlank()) {
             Row(
-              modifier =
-                Modifier.cockpitReticleSurface(
-                  accent = accentCol,
-                  isSelected = true,
-                  drawCornerTicks = false,
-                  featherAlpha = 0.30f,
-                )
-                  .padding(horizontal = 8.dp, vertical = if (hasLiveCosmeticPreview) 1.5.dp else 2.5.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
-              if (prompt.showResonanceCrest) {
-                ResonanceCrestIcon(sizeDp = 12.dp)
-              }
               Text(
-                text = prompt.badge,
-                color = accentCol,
-                fontSize = 9.8.sp,
+                text = prompt.title,
+                color = Color.White,
+                fontSize = 12.0.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
+              Row(
+                modifier =
+                  Modifier.cockpitReticleSurface(
+                    accent = accentCol,
+                    isSelected = true,
+                    drawCornerTicks = false,
+                    featherAlpha = 0.30f,
+                  )
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+              ) {
+                Text(
+                  text = prompt.badge,
+                  color = accentCol,
+                  fontSize = 8.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                )
+              }
+            }
+          } else {
+            Text(
+              text = prompt.title,
+              color = Color.White,
+              fontSize = if (hasLiveCosmeticPreview) 11.4.sp else 13.5.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              textAlign = TextAlign.Center,
+              maxLines = if (hasLiveCosmeticPreview) 1 else 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+
+            if (prompt.badge.isNotBlank()) {
+              Row(
+                modifier =
+                  Modifier.cockpitReticleSurface(
+                    accent = accentCol,
+                    isSelected = true,
+                    drawCornerTicks = false,
+                    featherAlpha = 0.30f,
+                  )
+                    .padding(horizontal = 8.dp, vertical = if (hasLiveCosmeticPreview) 1.5.dp else 2.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                if (prompt.showResonanceCrest) {
+                  ResonanceCrestIcon(sizeDp = 12.dp)
+                }
+                Text(
+                  text = prompt.badge,
+                  color = accentCol,
+                  fontSize = 9.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                )
+              }
             }
           }
 
@@ -16862,25 +16897,49 @@ private fun OverwatchCircularGlassPromptOverlay(
             Column(
               modifier = Modifier.fillMaxWidth(),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(2.dp),
+              verticalArrangement = Arrangement.spacedBy(if (isCompactBracketInspect) 1.5.dp else 2.dp),
             ) {
               Text(
                 text = prompt.summary,
                 color = Color(0xFFE2E8F0),
-                fontSize = if (isTabletDeck) 11.0.sp else 10.4.sp,
-                lineHeight = if (isTabletDeck) 14.6.sp else 13.6.sp,
+                fontSize =
+                  when {
+                    isTabletDeck -> 11.0.sp
+                    isCompactBracketInspect -> 9.0.sp
+                    else -> 10.4.sp
+                  },
+                lineHeight =
+                  when {
+                    isTabletDeck -> 14.6.sp
+                    isCompactBracketInspect -> 11.4.sp
+                    else -> 13.6.sp
+                  },
                 fontFamily = FontFamily.SansSerif,
                 textAlign = TextAlign.Center,
+                maxLines = if (isCompactBracketInspect) 2 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
               )
-              if (prompt.tacticalNote.isNotBlank()) {
+              if (prompt.tacticalNote.isNotBlank() && (!isCompactBracketInspect || !prompt.primaryActionEnabled)) {
                 Text(
                   text = prompt.tacticalNote,
                   color = Color(0xFFCBD5E1),
-                  fontSize = if (isTabletDeck) 10.4.sp else 9.8.sp,
-                  lineHeight = if (isTabletDeck) 13.8.sp else 13.0.sp,
+                  fontSize =
+                    when {
+                      isTabletDeck -> 10.4.sp
+                      isCompactBracketInspect -> 8.6.sp
+                      else -> 9.8.sp
+                    },
+                  lineHeight =
+                    when {
+                      isTabletDeck -> 13.8.sp
+                      isCompactBracketInspect -> 10.8.sp
+                      else -> 13.0.sp
+                    },
                   fontWeight = FontWeight.SemiBold,
                   fontFamily = FontFamily.Monospace,
                   textAlign = TextAlign.Center,
+                  maxLines = if (isCompactBracketInspect) 1 else Int.MAX_VALUE,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
             }
@@ -22758,30 +22817,18 @@ private fun Modifier.activeRiftsOpenStageLaserInput(): Modifier =
 @Composable
 private fun ActiveRiftsOpenStageLeftBay(
   isTabletDeck: Boolean,
-  headerHeight: Dp,
   headerStartClearanceDp: Dp = 0.dp,
-  wingStackGap: Dp,
   activeRankedMode: RankedGameMode,
   selectedRankedMode: RankedGameMode = activeRankedMode,
   onSelectRankedMode: (RankedGameMode) -> Unit = {},
   skirmishBracket: Int,
-  onSelectSkirmishBracket: (Int) -> Unit,
   riftControlBracket: Int,
-  onSelectRiftControlBracket: (Int) -> Unit,
   syndicateWarBracket: Int,
-  onSelectSyndicateWarBracket: (Int) -> Unit,
-  selectedSyndicateWarFormat: RankedGameMode = RankedGameMode.RIFT_SKIRMISH,
-  onSelectSyndicateWarFormat: (RankedGameMode) -> Unit = {},
   humanPilotCountByMode: (RankedGameMode) -> Int,
   canQueueSyndicateWars: Pair<Boolean, String>,
   syndicateWarsGate: SyndicateWarsSquadronGateResult? = null,
-  isConduitOpen: Boolean = false,
-  conduitCompletedCount: Int = 0,
-  conduitOverallFloor: Int = 0,
-  onOpenConduit: () -> Unit = {},
   overwatchInstances: List<OverwatchRiftInstance>,
   onSelectOverwatchKey: (String) -> Unit,
-  @Suppress("UNUSED_PARAMETER") onBackToHub: () -> Unit,
   onInspectMode: (RankedGameMode, Int, Boolean) -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xD8020617), offset = Offset(0f, 1f), blurRadius = 4f) }
@@ -22811,7 +22858,6 @@ private fun ActiveRiftsOpenStageLeftBay(
     )
   }
   val effectiveSyndicateUnlocked = syndicateWarsGate?.isUnlocked ?: canQueueSyndicateWars.first
-  val effectiveSyndicateReason = syndicateWarsGate?.reason ?: canQueueSyndicateWars.second
 
   fun bracketFor(mode: RankedGameMode): Int =
     when (mode) {
@@ -22821,20 +22867,6 @@ private fun ActiveRiftsOpenStageLeftBay(
       RankedGameMode.RIFT_IGNITION -> riftControlBracket
       RankedGameMode.SYNDICATE_WARS -> syndicateWarBracket
       else -> 0
-    }
-
-  fun shortDescFor(mode: RankedGameMode, canDeploy: Boolean): String =
-    when (mode) {
-      RankedGameMode.SECTOR_CONVERGENCE -> "Open Sanctuary arena"
-      RankedGameMode.FLUX_CORE -> "Hold central Flux Core orb"
-      RankedGameMode.RIFT_SKIRMISH -> "Matched Squadron team combat"
-      RankedGameMode.RIFT_CONTROL -> "Contest Alpha and Omega rings"
-      RankedGameMode.STASIS_BREACH -> "Breach rival Stasis Vault"
-      RankedGameMode.SYNDICATE_WARS ->
-        if (canDeploy) "${syndicateWarFormatShortLabel(selectedSyndicateWarFormat)} • Syndicate War"
-        else "Locked • 2+ Same-Syndicate Squadron"
-      RankedGameMode.FRACTURE -> "Ruined ring station • Linked Phase Rifts"
-      RankedGameMode.RIFT_IGNITION -> "Best-of-5 • 90s Counter-Rotating Core Assault"
     }
 
   fun badgeFor(mode: RankedGameMode, canDeploy: Boolean, isSelected: Boolean, isLiveActive: Boolean): Pair<String, Color> {
@@ -22859,469 +22891,117 @@ private fun ActiveRiftsOpenStageLeftBay(
     return label to color
   }
 
-  val selectedMode = selectedRankedMode
-  val selectedCanDeploy = selectedMode != RankedGameMode.SYNDICATE_WARS || effectiveSyndicateUnlocked
-  val selectedAccent = modeAccentMap[selectedMode] ?: Color(0xFF00F5D4)
-  val selectedBracket = bracketFor(selectedMode)
-  val hasBracketRow =
-    !isConduitOpen &&
-      selectedCanDeploy &&
-      (selectedMode == RankedGameMode.RIFT_SKIRMISH ||
-        selectedMode == RankedGameMode.RIFT_CONTROL ||
-        selectedMode == RankedGameMode.SYNDICATE_WARS ||
-        selectedMode == RankedGameMode.FRACTURE ||
-        selectedMode == RankedGameMode.RIFT_IGNITION)
-  val showSyndicateWarFormats = !isConduitOpen && selectedMode == RankedGameMode.SYNDICATE_WARS && selectedCanDeploy
-
   BoxWithConstraints(
     modifier =
       Modifier.fillMaxSize()
-        .padding(start = 4.dp + headerStartClearanceDp, end = 2.dp)
+        .padding(start = 4.dp + headerStartClearanceDp, end = 2.dp, top = 2.dp, bottom = 2.dp)
         .testTag("game_modes_left_ranked_bay"),
   ) {
-    val sectionGap = wingStackGap.coerceAtMost(4.dp)
-    val rowGap = 4.dp
-    val footerHeight = if (isTabletDeck) 52.dp else 48.dp
-    val upperBudget = (maxHeight - footerHeight - sectionGap).coerceAtLeast(208.dp)
-    val heroHeight = (upperBudget * 0.21f).coerceIn(headerHeight.coerceAtLeast(48.dp), 58.dp)
-    val tileHeight = ((upperBudget - heroHeight - rowGap * 2f) / 2f).coerceIn(72.dp, 132.dp)
-    val tileEmblemSize = (tileHeight * 0.42f).coerceIn(30.dp, 50.dp)
-    val conduitIconSize = (heroHeight - 16.dp).coerceIn(28.dp, 38.dp)
+    val rowGap = 6.dp
+    val colGap = 6.dp
+    val tileHeight = ((maxHeight - rowGap) / 2f).coerceIn(84.dp, 180.dp)
+    val tileEmblemSize = (tileHeight * 0.44f).coerceIn(36.dp, 64.dp)
 
+    // Pure Full-Stage 2x4 Ranked PvP Mode Tile Grid (The Conduit promoted to Tab 2; mode detail/brackets live in right Overwatch ring)
     Column(
-      modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(sectionGap),
+      modifier =
+        Modifier.fillMaxSize()
+          .testTag("active_rifts_open_stage_left_list"),
+      verticalArrangement = Arrangement.spacedBy(rowGap, Alignment.CenterVertically),
     ) {
       Column(
-        modifier =
-          Modifier.weight(1f)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .testTag("active_rifts_open_stage_left_list"),
+        modifier = Modifier.fillMaxWidth().testTag("active_rifts_mode_grid"),
         verticalArrangement = Arrangement.spacedBy(rowGap),
       ) {
-        // 1. Compact Summary Header Strip (matches Hangar Deck hero header rhythm): THE CONDUIT Solo PvE Track
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .height(heroHeight.coerceAtLeast(48.dp))
-              .minimumInteractiveComponentSize()
-              .activeRiftsOpenStageRowSurface(
-                accent = if (isConduitOpen) Color(0xFFFFD700) else Color(0xFF00F5D4),
-                isRightSide = false,
-                isHighlighted = true,
-              )
-              .clickable { onOpenConduit() }
-              .semantics {
-                contentDescription = "Open The Conduit solo PvE track ($conduitCompletedCount of 10 completed)"
-                role = Role.Button
-              }
-              .padding(horizontal = 8.dp, vertical = 4.dp)
-              .testTag("active_rifts_open_conduit_btn"),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Box(
-            modifier =
-              Modifier.size(conduitIconSize)
-                .drawWithCache {
-                  val cx = size.width * 0.5f
-                  val cy = size.height * 0.5f
-                  val outerR = minOf(size.width, size.height) * 0.44f
-                  val innerR = outerR * 0.56f
-                  val coreR = outerR * 0.24f
-                  val outerStroke = Stroke(width = (outerR * 0.16f).coerceAtLeast(1.6f))
-                  val innerStroke = Stroke(width = (outerR * 0.12f).coerceAtLeast(1.2f))
-                  val ringColor = if (conduitCompletedCount >= 10) Color(0xFF34D399) else Color(0xFF00F5D4)
-                  val fillColor = ringColor.copy(alpha = 0.18f)
-                  val diamondPath =
-                    Path().apply {
-                      moveTo(cx, cy - innerR)
-                      lineTo(cx + innerR, cy)
-                      lineTo(cx, cy + innerR)
-                      lineTo(cx - innerR, cy)
-                      close()
+        modeRows.forEach { rowModes ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(colGap),
+          ) {
+            rowModes.forEach { mode ->
+              val isSelected = mode == selectedRankedMode
+              val isLiveActive = mode == activeRankedMode
+              val canDeploy = mode != RankedGameMode.SYNDICATE_WARS || effectiveSyndicateUnlocked
+              val accentCol = modeAccentMap[mode] ?: Color(0xFF00F5D4)
+              val tileAccent =
+                when {
+                  mode == RankedGameMode.SYNDICATE_WARS && !canDeploy -> Color(0xFFFB7185)
+                  isSelected -> accentCol
+                  isLiveActive -> Color(0xFFFFD700)
+                  else -> accentCol.copy(alpha = 0.78f)
+                }
+              val (badgeLabel, badgeColor) = badgeFor(mode, canDeploy, isSelected, isLiveActive)
+              val bracketForMode = bracketFor(mode)
+              val modeDisplayTitle = activeRiftsModeDisplayTitle(mode)
+
+              Box(
+                modifier =
+                  Modifier.weight(1f)
+                    .height(tileHeight.coerceAtLeast(48.dp))
+                    .minimumInteractiveComponentSize()
+                    .activeRiftsOpenStageChipSurface(
+                      accent = tileAccent,
+                      isSelected = isSelected || isLiveActive,
+                    )
+                    .clickable {
+                      onSelectRankedMode(mode)
+                      overwatchInstances.firstOrNull { it.customConfig == null && it.rankedMode == mode }?.let { onSelectOverwatchKey(it.key) }
+                      onInspectMode(mode, bracketForMode, canDeploy)
                     }
-                  onDrawBehind {
-                    drawCircle(color = fillColor, radius = outerR, center = Offset(cx, cy))
-                    drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy), style = outerStroke)
-                    drawPath(path = diamondPath, color = ringColor.copy(alpha = 0.90f), style = innerStroke)
-                    drawCircle(color = Color(0xFFF8FAFC), radius = coreR, center = Offset(cx, cy))
-                  }
-                },
-          )
-          Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(
-              text = "THE CONDUIT // SOLO PVE",
-              color = Color(0xFFF8FAFC),
-              fontSize = if (isTabletDeck) 11.0.sp else 10.2.sp,
-              lineHeight = if (isTabletDeck) 12.4.sp else 11.6.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            Text(
-              text = "10 Solo PvE Missions • Floor $conduitOverallFloor/100 • 0 PvP Risk",
-              color = Color(0xFFCBD5E1),
-              fontSize = if (isTabletDeck) 8.6.sp else 8.0.sp,
-              lineHeight = if (isTabletDeck) 10.2.sp else 9.6.sp,
-              fontWeight = FontWeight.SemiBold,
-              fontFamily = FontFamily.SansSerif,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-          }
-          Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(
-              text = if (isConduitOpen) "ACTIVE TRACK" else "OPEN TRACK >",
-              color = Color(0xFF00F5D4),
-              fontSize = 8.0.sp,
-              lineHeight = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            Text(
-              text = "$conduitCompletedCount/10",
-              color = if (conduitCompletedCount >= 10) Color(0xFF34D399) else Color(0xFFF8FAFC),
-              fontSize = if (isTabletDeck) 10.4.sp else 9.8.sp,
-              lineHeight = if (isTabletDeck) 11.8.sp else 11.0.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-          }
-        }
-
-        // 2. Hangar-Style 2-Row x 4-Column Tile Grid for All 8 Ranked PvP Modes
-        Column(
-          modifier = Modifier.fillMaxWidth().testTag("active_rifts_mode_grid"),
-          verticalArrangement = Arrangement.spacedBy(rowGap),
-        ) {
-          modeRows.forEach { rowModes ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-              rowModes.forEach { mode ->
-                val isSelected = !isConduitOpen && mode == selectedRankedMode
-                val isLiveActive = mode == activeRankedMode
-                val canDeploy = mode != RankedGameMode.SYNDICATE_WARS || effectiveSyndicateUnlocked
-                val accentCol = modeAccentMap[mode] ?: Color(0xFF00F5D4)
-                val tileAccent =
-                  when {
-                    mode == RankedGameMode.SYNDICATE_WARS && !canDeploy -> Color(0xFFFB7185)
-                    isSelected -> accentCol
-                    isLiveActive -> Color(0xFFFFD700)
-                    else -> accentCol.copy(alpha = 0.78f)
-                  }
-                val (badgeLabel, badgeColor) = badgeFor(mode, canDeploy, isSelected, isLiveActive)
-                val bracketForMode = bracketFor(mode)
-
-                Box(
-                  modifier =
-                    Modifier.weight(1f)
-                      .height(tileHeight.coerceAtLeast(48.dp))
-                      .minimumInteractiveComponentSize()
-                      .activeRiftsOpenStageChipSurface(
-                        accent = tileAccent,
-                        isSelected = isSelected || isLiveActive,
-                      )
-                      .clickable {
-                        onSelectRankedMode(mode)
-                        overwatchInstances.firstOrNull { it.customConfig == null && it.rankedMode == mode }?.let { onSelectOverwatchKey(it.key) }
-                        onInspectMode(mode, bracketForMode, canDeploy)
-                      }
-                      .semantics {
-                        contentDescription = "${mode.title} ranked mode ($badgeLabel)"
-                        role = Role.Button
-                      }
-                      .padding(horizontal = 4.dp, vertical = 4.dp)
-                      .testTag("game_mode_card_${mode.name}"),
-                ) {
-                  Box(
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    RankedModeDistinctEmblem(
-                      modeIndex = rankedModeEmblemIndex(mode),
-                      sizeDp = tileEmblemSize,
-                    )
-                  }
-                  Column(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                  ) {
-                    Text(
-                      text = mode.title.uppercase(Locale.US),
-                      color = if (isSelected || isLiveActive) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
-                      fontSize = if (isTabletDeck) 9.6.sp else 8.8.sp,
-                      lineHeight = if (isTabletDeck) 11.0.sp else 10.2.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                      textAlign = TextAlign.Center,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                    Text(
-                      text = badgeLabel,
-                      color = badgeColor,
-                      fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
-                      lineHeight = if (isTabletDeck) 9.8.sp else 9.0.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                      textAlign = TextAlign.Center,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                  }
-                }
-              }
-              if (rowModes.size < 4) {
-                repeat(4 - rowModes.size) {
-                  Spacer(modifier = Modifier.weight(1f))
-                }
-              }
-            }
-          }
-        }
-
-        // Syndicate War Format picker inside scrollable area when Syndicate Wars is unlocked & selected
-        if (showSyndicateWarFormats) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Text(
-              text = "SYNDICATE WAR FORMAT",
-              color = Color(0xFFFB7185),
-              fontSize = 8.2.sp,
-              lineHeight = 9.6.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.7.sp,
-              modifier = Modifier.padding(start = 4.dp),
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            SYNDICATE_WAR_FORMAT_OPTIONS.chunked(3).forEach { rowFormats ->
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                rowFormats.forEach { fmt ->
-                  val isFmtSelected = selectedSyndicateWarFormat == fmt
-                  Box(
-                    modifier =
-                      Modifier.weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .activeRiftsOpenStageChipSurface(
-                          accent = if (isFmtSelected) Color(0xFFFFD700) else Color(0xFFFB7185),
-                          isSelected = isFmtSelected,
-                        )
-                        .clickable {
-                          onSelectSyndicateWarFormat(fmt)
-                          onInspectMode(RankedGameMode.SYNDICATE_WARS, selectedBracket, true)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .testTag("syndicate_war_format_${fmt.name}"),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Text(
-                      text = syndicateWarFormatShortLabel(fmt),
-                      color = if (isFmtSelected) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-                      fontSize = 8.0.sp,
-                      lineHeight = 9.4.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 3. Compact Bottom Context & Bracket Bar (matches Hangar Deck's bottom Compare bar height & rhythm)
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .height(footerHeight.coerceAtLeast(48.dp))
-            .testTag("active_rifts_context_footer"),
-        contentAlignment = Alignment.Center,
-      ) {
-        when {
-          !isConduitOpen && selectedMode == RankedGameMode.SYNDICATE_WARS && !selectedCanDeploy -> {
-            Row(
-              modifier =
-                Modifier.fillMaxSize()
-                  .activeRiftsOpenStageRowSurface(accent = Color(0xFFFB7185), isRightSide = false, isHighlighted = true)
-                  .padding(horizontal = 8.dp, vertical = 4.dp)
-                  .testTag("syndicate_wars_lock_reason_banner"),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = effectiveSyndicateReason,
-                color = Color(0xFFFDA4AF),
-                fontSize = if (isTabletDeck) 9.0.sp else 8.4.sp,
-                lineHeight = if (isTabletDeck) 11.4.sp else 10.6.sp,
-                fontFamily = FontFamily.SansSerif,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier.weight(1f),
-              )
-            }
-          }
-          hasBracketRow -> {
-            val options = if (selectedMode == RankedGameMode.RIFT_SKIRMISH) listOf(2, 3, 4, 5) else listOf(3, 5, 10)
-            Row(
-              modifier = Modifier.fillMaxSize(),
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(
-                modifier = Modifier.widthIn(min = 96.dp, max = 148.dp).padding(start = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                    .semantics {
+                      contentDescription = "$modeDisplayTitle ranked mode ($badgeLabel)"
+                      role = Role.Button
+                    }
+                    .padding(horizontal = 5.dp, vertical = 7.dp)
+                    .testTag("game_mode_card_${mode.name}"),
               ) {
-                Text(
-                  text = selectedMode.title.uppercase(Locale.US),
-                  color = Color(0xFFF8FAFC),
-                  fontSize = 9.0.sp,
-                  lineHeight = 10.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                Text(
-                  text = "SQUAD BRACKET",
-                  color = Color(0xFF94A3B8),
-                  fontSize = 7.6.sp,
-                  lineHeight = 9.0.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-              }
-              options.forEach { bracketSize ->
-                val sel = selectedBracket == bracketSize
                 Box(
-                  modifier =
-                    Modifier.weight(1f)
-                      .fillMaxHeight()
-                      .minimumInteractiveComponentSize()
-                      .activeRiftsOpenStageChipSurface(accent = selectedAccent, isSelected = sel)
-                      .clickable {
-                        when (selectedMode) {
-                          RankedGameMode.RIFT_SKIRMISH -> onSelectSkirmishBracket(bracketSize)
-                          RankedGameMode.RIFT_CONTROL,
-                          RankedGameMode.FRACTURE,
-                          RankedGameMode.RIFT_IGNITION -> onSelectRiftControlBracket(bracketSize)
-                          RankedGameMode.SYNDICATE_WARS -> onSelectSyndicateWarBracket(bracketSize)
-                          else -> Unit
-                        }
-                        onInspectMode(selectedMode, bracketSize, selectedCanDeploy)
-                      }
-                      .padding(horizontal = 4.dp)
-                      .testTag("game_mode_bracket_${selectedMode.name}_$bracketSize"),
+                  modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
                   contentAlignment = Alignment.Center,
                 ) {
+                  RankedModeDistinctEmblem(
+                    modeIndex = rankedModeEmblemIndex(mode),
+                    sizeDp = tileEmblemSize,
+                  )
+                }
+                Column(
+                  modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                   Text(
-                    text = "${bracketSize}V${bracketSize}",
-                    color = if (sel) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-                    fontSize = 9.4.sp,
-                    lineHeight = 10.8.sp,
+                    text = modeDisplayTitle.uppercase(Locale.US),
+                    color = if (isSelected || isLiveActive) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
+                    fontSize = if (isTabletDeck) 10.2.sp else 9.2.sp,
+                    lineHeight = if (isTabletDeck) 11.6.sp else 10.6.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  Text(
+                    text = badgeLabel,
+                    color = badgeColor,
+                    fontSize = if (isTabletDeck) 8.8.sp else 8.2.sp,
+                    lineHeight = if (isTabletDeck) 10.2.sp else 9.4.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                   )
                 }
               }
             }
-          }
-          else -> {
-            val (selBadge, selBadgeColor) =
-              badgeFor(selectedMode, selectedCanDeploy, isSelected = true, isLiveActive = selectedMode == activeRankedMode)
-            Row(
-              modifier =
-                Modifier.fillMaxSize()
-                  .activeRiftsOpenStageRowSurface(accent = selectedAccent, isRightSide = false, isHighlighted = true)
-                  .padding(horizontal = 8.dp, vertical = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Column(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-              ) {
-                Text(
-                  text = "${selectedMode.title.uppercase(Locale.US)} // RANKED SECTOR",
-                  color = Color(0xFFF8FAFC),
-                  fontSize = 9.4.sp,
-                  lineHeight = 10.8.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                Text(
-                  text = shortDescFor(selectedMode, selectedCanDeploy),
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 8.2.sp,
-                  lineHeight = 9.6.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  fontFamily = FontFamily.SansSerif,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
+            if (rowModes.size < 4) {
+              repeat(4 - rowModes.size) {
+                Spacer(modifier = Modifier.weight(1f))
               }
-              Text(
-                text = "$selBadge • OVERWATCH",
-                color = selBadgeColor,
-                fontSize = 8.6.sp,
-                lineHeight = 10.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
             }
           }
         }
@@ -23776,7 +23456,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
 
           val bracketOptions =
             when (customBaseMode) {
-              RankedGameMode.RIFT_SKIRMISH -> listOf(2, 3, 4, 5)
+              RankedGameMode.RIFT_SKIRMISH -> SKIRMISH_BRACKET_OPTIONS
               RankedGameMode.RIFT_CONTROL,
               RankedGameMode.SYNDICATE_WARS,
               RankedGameMode.FRACTURE -> listOf(3, 5, 10)
@@ -26227,11 +25907,30 @@ private fun HelmSystemsOpenStageRightCodexBay(
   }
 }
 
+internal val SKIRMISH_BRACKET_OPTIONS: List<Int> = listOf(1, 2, 3, 5)
+
+internal fun activeRiftsModeDisplayTitle(mode: RankedGameMode): String =
+  when (mode) {
+    RankedGameMode.RIFT_SKIRMISH -> "Skirmish"
+    else -> mode.title
+  }
+
+internal fun sanitizeOverwatchModeDisplayTitle(rawTitle: String): String {
+  val trimmed = rawTitle.trim()
+  return when {
+    trimmed.equals("Sector Convergence", ignoreCase = true) -> "CONVERGENCE"
+    trimmed.equals("Rift Skirmish", ignoreCase = true) -> "SKIRMISH"
+    trimmed.contains("Rift Skirmish", ignoreCase = true) ->
+      trimmed.replace(Regex("Rift\\s+Skirmish", RegexOption.IGNORE_CASE), "Skirmish").uppercase(Locale.US)
+    else -> trimmed.uppercase(Locale.US)
+  }
+}
+
 internal fun resolveSubScreenTwoTabLabels(sideBayMode: RiftHubSideBayMode): Pair<String, String> =
   when (sideBayMode) {
     RiftHubSideBayMode.HANGAR_BAY -> "SHIPS" to "COSMETICS"
     RiftHubSideBayMode.CONDUIT_BAY -> "DIRECTIVES" to "CONDUIT TRACK"
-    RiftHubSideBayMode.GAME_MODES_BAY -> "MODES" to "CUSTOM RIFTS"
+    RiftHubSideBayMode.GAME_MODES_BAY -> "MODES" to "THE CONDUIT"
     RiftHubSideBayMode.SYNDICATE_BAY -> "STANDINGS" to "CITADEL"
     RiftHubSideBayMode.SQUADRON_BAY -> "FIND PILOTS" to "FORMATION"
     RiftHubSideBayMode.DOSSIER_BAY -> "IDENTITY" to "CAREER"
@@ -26242,17 +25941,22 @@ internal fun resolveSubScreenTwoTabLabels(sideBayMode: RiftHubSideBayMode): Pair
     RiftHubSideBayMode.HUB_MAIN -> "SHIPS" to "COSMETICS"
   }
 
+internal fun resolveSubScreenTabLabels(sideBayMode: RiftHubSideBayMode): List<String> =
+  when (sideBayMode) {
+    RiftHubSideBayMode.GAME_MODES_BAY -> listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS")
+    else -> resolveSubScreenTwoTabLabels(sideBayMode).let { (first, second) -> listOf(first, second) }
+  }
+
 @Composable
 private fun SubScreenTwoTabBar(
-  tab0Label: String,
-  tab1Label: String,
+  tabLabels: List<String>,
   selectedTab: Int,
   accent: Color,
   isTabletDeck: Boolean,
   onSelectTab: (Int) -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020617), offset = Offset(0f, 1f), blurRadius = 5f) }
-  val tabs = remember(tab0Label, tab1Label) { listOf(0 to tab0Label, 1 to tab1Label) }
+  val isThreeTab = tabLabels.size >= 3
   Row(
     modifier =
       Modifier.fillMaxWidth()
@@ -26262,7 +25966,7 @@ private fun SubScreenTwoTabBar(
     horizontalArrangement = Arrangement.spacedBy(6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    tabs.forEach { (tabIdx, label) ->
+    tabLabels.forEachIndexed { tabIdx, label ->
       val isSelected = selectedTab == tabIdx
       Box(
         modifier =
@@ -26312,18 +26016,30 @@ private fun SubScreenTwoTabBar(
               role = Role.Tab
               selected = isSelected
             }
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = if (isThreeTab) 5.dp else 8.dp)
             .testTag("sub_screen_tab_$tabIdx"),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = label,
           color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-          fontSize = if (isTabletDeck) 11.2.sp else 10.4.sp,
-          lineHeight = if (isTabletDeck) 12.6.sp else 11.8.sp,
+          fontSize =
+            when {
+              isThreeTab && isTabletDeck -> 10.6.sp
+              isThreeTab -> 9.6.sp
+              isTabletDeck -> 11.2.sp
+              else -> 10.4.sp
+            },
+          lineHeight =
+            when {
+              isThreeTab && isTabletDeck -> 12.0.sp
+              isThreeTab -> 11.0.sp
+              isTabletDeck -> 12.6.sp
+              else -> 11.8.sp
+            },
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
-          letterSpacing = 0.7.sp,
+          letterSpacing = if (isThreeTab) 0.45.sp else 0.7.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false,
@@ -29224,7 +28940,7 @@ private fun OverwatchInspectLeftInfoBay(
         verticalArrangement = Arrangement.spacedBy(5.dp),
       ) {
         Text(
-          text = activeInstance.modeTitle.uppercase(Locale.US),
+          text = sanitizeOverwatchModeDisplayTitle(activeInstance.modeTitle),
           color = Color(0xFFF8FAFC),
           fontSize = if (isTabletDeck) 10.6.sp else 9.4.sp,
           fontWeight = FontWeight.Black,

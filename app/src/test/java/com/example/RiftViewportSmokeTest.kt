@@ -65,6 +65,9 @@ import com.example.ui.RiftCalibrationDialog
 import com.example.ui.RiftChangelogModal
 import com.example.ui.RiftHubSideBayMode
 import com.example.ui.RiftHudOverlay
+import com.example.ui.SKIRMISH_BRACKET_OPTIONS
+import com.example.ui.activeRiftsModeDisplayTitle
+import com.example.ui.resolveSubScreenTabLabels
 import com.example.ui.theme.MyApplicationTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -2149,21 +2152,21 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "overwatch_mode_bracket_1",
         "overwatch_mode_bracket_2",
         "overwatch_mode_bracket_3",
-        "overwatch_mode_bracket_4",
         "overwatch_mode_bracket_5",
         "overwatch_mode_rift_in_btn",
         "overwatch_info_close_button",
       ),
     )
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("overwatch_mode_bracket_4")
+    clickFirstTag("overwatch_mode_bracket_1")
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_info_close_button")
 
-    // Switch to Tab 2 CUSTOM RIFTS then CREATE RIFT: room code bar must hide, room title input + conditional Skirmish team size chips appear
-    clickFirstTag("sub_screen_tab_1")
+    // Switch to Tab 3 CUSTOM RIFTS then CREATE RIFT: room code bar must hide, room title input + conditional Skirmish team size chips appear
+    clickFirstTag("sub_screen_tab_2")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "custom_right_tab_0",
@@ -2180,9 +2183,9 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(listOf("custom_room_title_input"))
     clickFirstTag("hub_custom_base_mode_RIFT_SKIRMISH", scrollFirst = true)
     listOf(
+      "custom_create_bracket_1",
       "custom_create_bracket_2",
       "custom_create_bracket_3",
-      "custom_create_bracket_4",
       "custom_create_bracket_5",
     ).forEach { bracketTag ->
       runCatching {
@@ -3742,7 +3745,7 @@ class RiftViewportSmokeTest {
         Triple(listOf("nexus_node_resonance"), emptyList(), listOf("conduit_rank_track_bay")),
         Triple(listOf("nexus_top_wing"), emptyList(), listOf("squadron_right_formation_bay")),
         Triple(listOf("nexus_top_syn"), emptyList(), listOf("syndicate_right_citadel_bay")),
-        Triple(listOf("nexus_overwatch_terminal_readout", "nexus_node_convergence_gate"), listOf("game_mode_card_RIFT_SKIRMISH"), listOf("custom_right_tab_0")),
+        Triple(listOf("nexus_overwatch_terminal_readout", "nexus_node_convergence_gate"), listOf("game_mode_card_RIFT_SKIRMISH"), listOf("conduit_solo_track_right_bay")),
         Triple(listOf("nexus_top_callsign"), listOf("dossier_left_identity_bay"), listOf("dossier_right_career_bay")),
         Triple(
           listOf("nexus_node_helm_systems"),
@@ -3786,6 +3789,10 @@ class RiftViewportSmokeTest {
       if (requiredTab1Tags.isNotEmpty()) {
         clickFirstTag("sub_screen_tab_1")
         assertAllVisibleTagsInsideRoot(requiredTab1Tags)
+      }
+      if (triggerSequence.last() == "nexus_node_convergence_gate") {
+        clickFirstTag("sub_screen_tab_2")
+        assertAllVisibleTagsInsideRoot(listOf("custom_right_tab_0"))
       }
       assertNoBannedCopyOrEmojis()
       // Return cleanly to Hub main via locked top-center RIFT HUB identifier
@@ -4243,7 +4250,7 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_convergence_gate")
 
     // Verify full-bleed v5 cockpit shell, top-left Helm trigger, < RIFT HUB / ACTIVE RIFTS return scoop,
-    // unclipped Overwatch ring, Tab 1 MODES (The Conduit + Ranked PvP Rifts), and Tab 2 CUSTOM RIFTS
+    // unclipped Overwatch ring, Tab 1 MODES (2x4 Ranked PvP Rifts), Tab 2 THE CONDUIT, and Tab 3 CUSTOM RIFTS
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -4254,18 +4261,13 @@ class RiftViewportSmokeTest {
         "sub_screen_two_tab_bar",
         "game_modes_left_ranked_bay",
         "active_rifts_open_stage_left_list",
-        "active_rifts_open_conduit_btn",
         "game_mode_card_SECTOR_CONVERGENCE",
         "game_mode_card_FLUX_CORE",
         "game_mode_card_RIFT_SKIRMISH",
       ),
     )
 
-    // Verify all canonical Ranked PvP Rifts rows and The Conduit (0/10) are present with >= 48dp touch targets
-    assertTrue(
-      "The Conduit progress counter (0/10) must be visible on open left stage",
-      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
+    // Verify all canonical Ranked PvP Rifts tiles meet >= 48dp touch height
     listOf(
       "game_mode_card_SECTOR_CONVERGENCE",
       "game_mode_card_FLUX_CORE",
@@ -4283,13 +4285,13 @@ class RiftViewportSmokeTest {
       assertTrue("Active Rifts mode row '$modeTag' must meet >= 48dp touch height (was ${hDp}dp)", hDp >= 47.5f)
     }
 
-    // Verify locked Tab 1 interactive controls meet >= 48dp touch target bounds
+    // Verify locked Tab 1..3 interactive controls meet >= 48dp touch target bounds
     listOf(
       "nexus_node_helm_systems",
       "nexus_scoop_window_identifier",
       "sub_screen_tab_0",
       "sub_screen_tab_1",
-      "active_rifts_open_conduit_btn",
+      "sub_screen_tab_2",
     ).forEach { tag ->
       val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
       val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -4298,8 +4300,8 @@ class RiftViewportSmokeTest {
       assertTrue("Active Rifts control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
-    // 3. Switch to Tab 2 CUSTOM RIFTS, verify controls >= 48dp, enter room code, switch to CREATE RIFT and back to PUBLIC BROWSER
-    clickFirstTag("sub_screen_tab_1")
+    // 3. Switch to Tab 3 CUSTOM RIFTS, verify controls >= 48dp, enter room code, switch to CREATE RIFT and back to PUBLIC BROWSER
+    clickFirstTag("sub_screen_tab_2")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "game_modes_right_custom_bay",
@@ -4356,12 +4358,15 @@ class RiftViewportSmokeTest {
       ),
     )
 
-    // 4. Switch back to Tab 1 MODES, open The Conduit & return to Active Rifts Modes via < ACTIVE RIFTS scoop
-    clickFirstTag("sub_screen_tab_0")
-    clickFirstTag("active_rifts_open_conduit_btn")
+    // 4. Switch to Tab 2 THE CONDUIT (0/10 progress) & return to Active Rifts Modes via < ACTIVE RIFTS scoop
+    clickFirstTag("sub_screen_tab_1")
     assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
+    assertTrue(
+      "The Conduit progress counter (0/10) must be visible on dedicated Conduit tab",
+      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
     clickFirstTag("nexus_scoop_window_identifier")
-    assertAllVisibleTagsInsideRoot(listOf("game_modes_left_ranked_bay", "active_rifts_open_conduit_btn"))
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_left_ranked_bay", "game_mode_card_SECTOR_CONVERGENCE"))
 
     // 5. Tap top-left Helm Systems directly from Active Rifts -> opens Helm Systems cleanly
     clickFirstTag("nexus_node_helm_systems")
@@ -5888,6 +5893,8 @@ class RiftViewportSmokeTest {
     assertLockedHubChromeAnd3ZoneStage("Active Rifts", "ACTIVE RIFTS")
     assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_left_list"))
     clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay"))
+    clickFirstTag("sub_screen_tab_2")
     assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_right_content"))
 
     // 9. Subspace Comms remains 100% untouched
@@ -7133,10 +7140,13 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_helm_systems")
     assertFullStageTwoTabContract("Helm Systems", "SETTINGS", "CODEX", "helm_left_systems_bay", "helm_right_codex_bay")
 
-    // 8. Active Rifts: MODES | CUSTOM RIFTS (via top-center return to Hub then Active Rifts)
+    // 8. Active Rifts: MODES | THE CONDUIT | CUSTOM RIFTS (via top-center return to Hub then Active Rifts)
     clickFirstTag("nexus_scoop_window_identifier")
     clickFirstTag("nexus_scoop_window_identifier")
-    assertFullStageTwoTabContract("Active Rifts", "MODES", "CUSTOM RIFTS", "game_modes_left_ranked_bay", "game_modes_right_custom_bay")
+    assertFullStageTwoTabContract("Active Rifts", "MODES", "THE CONDUIT", "game_modes_left_ranked_bay", "conduit_solo_track_right_bay")
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay"))
+    clickFirstTag("sub_screen_tab_0")
 
     // 9. Subspace Comms remains 100% untouched
     clickFirstTag("nexus_node_subspace_comms")
@@ -7444,14 +7454,17 @@ class RiftViewportSmokeTest {
       },
     )
 
-    // 8. Active Rifts: Modes + Custom Rifts
+    // 8. Active Rifts: Modes + The Conduit + Custom Rifts
     clickFirstTag("nexus_scoop_window_identifier")
     clickFirstTag("nexus_scoop_window_identifier")
     assertCameraSafeInsetAndTightenedStage(
       screenLabel = "Active Rifts",
       tab0MarkerTag = "game_modes_left_ranked_bay",
-      tab1MarkerTag = "game_modes_right_custom_bay",
+      tab1MarkerTag = "conduit_solo_track_right_bay",
     )
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay"))
+    clickFirstTag("sub_screen_tab_0")
 
     // 9. Subspace Comms remains 100% untouched
     clickFirstTag("nexus_node_subspace_comms")
@@ -7668,7 +7681,7 @@ class RiftViewportSmokeTest {
     assertBalancedStageVerticalClearance(
       screenLabel = "Active Rifts",
       tab0MarkerTag = "game_modes_left_ranked_bay",
-      tab1MarkerTag = "game_modes_right_custom_bay",
+      tab1MarkerTag = "conduit_solo_track_right_bay",
       extraTab0Check = {
         val dockBounds =
           composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
@@ -7882,11 +7895,17 @@ class RiftViewportSmokeTest {
         "nexus_node_helm_systems",
         "hub_unified_port_wing_stage",
         "sub_screen_two_tab_bar",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
+        "sub_screen_tab_2",
         "game_modes_left_ranked_bay",
-        "active_rifts_open_conduit_btn",
         "active_rifts_mode_grid",
-        "active_rifts_context_footer",
       ) + allModeTags,
+    )
+    assertTrue(
+      "MODES tab must no longer render legacy active_rifts_open_conduit_btn or active_rifts_context_footer",
+      composeTestRule.onAllNodesWithTag("active_rifts_open_conduit_btn", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("active_rifts_context_footer", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
 
     val dockBounds =
@@ -7895,10 +7914,6 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
     val ringBounds =
       composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
-    val conduitBounds =
-      composeTestRule.onAllNodesWithTag("active_rifts_open_conduit_btn", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
-    val footerBounds =
-      composeTestRule.onAllNodesWithTag("active_rifts_context_footer", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
 
     val leftInsetDp = (stageBounds.left - rootBounds.left) / capturedDensity
     assertTrue(
@@ -7906,14 +7921,6 @@ class RiftViewportSmokeTest {
       leftInsetDp >= 51.5f &&
         stageBounds.right <= ringBounds.left - 4f * capturedDensity &&
         stageBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
-    )
-    assertTrue(
-      "Compact Conduit header strip and bottom context bar must each meet >= 48dp touch height",
-      conduitBounds.height / capturedDensity >= 47.5f && footerBounds.height / capturedDensity >= 47.5f,
-    )
-    assertTrue(
-      "The Conduit compact header strip must show 0/10 progress counter",
-      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
 
     // 3. Verify true 2-row x 4-column Hangar-style grid geometry (zero tall stacked strips, zero dock clipping)
@@ -7962,42 +7969,31 @@ class RiftViewportSmokeTest {
     assertFourColumnRow("Active Rifts Row 1", row1Bounds)
     assertFourColumnRow("Active Rifts Row 2", row2Bounds)
 
-    val row1Top = row1Bounds.minOf { it.top }
     val row1Bottom = row1Bounds.maxOf { it.bottom }
     val row2Top = row2Bounds.minOf { it.top }
     val row2Bottom = row2Bounds.maxOf { it.bottom }
 
     assertTrue(
-      "Compact Conduit header strip must sit above Row 1 (conduitBottom=${conduitBounds.bottom / capturedDensity}dp, row1Top=${row1Top / capturedDensity}dp)",
-      conduitBounds.bottom <= row1Top + 1f,
-    )
-    assertTrue(
       "Row 2 must sit cleanly below Row 1 (row1Bottom=${row1Bottom / capturedDensity}dp, row2Top=${row2Top / capturedDensity}dp)",
       row2Top >= row1Bottom - 1f,
     )
     assertTrue(
-      "Row 2 must sit cleanly above the bottom context footer (row2Bottom=${row2Bottom / capturedDensity}dp, footerTop=${footerBounds.top / capturedDensity}dp)",
-      row2Bottom <= footerBounds.top + 1f,
-    )
-    assertTrue(
-      "Bottom context footer must sit cleanly >= 16dp above bottom 5-bay dock",
-      footerBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      "Row 2 must sit cleanly >= 16dp above bottom 5-bay dock",
+      row2Bottom <= dockBounds.top - 16f * capturedDensity + 1f,
     )
 
-    // 4. Verify live interactions: Fracture bracket pills in footer, Syndicate Wars LOCKED banner in footer, Custom Rifts Tab 2, and Conduit track
+    // 4. Verify live interactions: Fracture bracket pills in Overwatch ring, Syndicate Wars LOCKED state, THE CONDUIT Tab 2, and Custom Rifts Tab 3
     clickFirstTag("game_mode_card_FRACTURE")
-    listOf("game_mode_bracket_FRACTURE_3", "game_mode_bracket_FRACTURE_5", "game_mode_bracket_FRACTURE_10").forEach { bracketTag ->
+    listOf("overwatch_mode_bracket_3", "overwatch_mode_bracket_5", "overwatch_mode_bracket_10").forEach { bracketTag ->
       val bBounds =
         composeTestRule.onAllNodesWithTag(bracketTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
       assertTrue(
-        "Fracture bracket chip '$bracketTag' must meet >= 48dp touch height and clear bottom dock by >= 16dp",
-        bBounds.height / capturedDensity >= 47.5f &&
-          bBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+        "Fracture Overwatch bracket chip '$bracketTag' must meet >= 48dp touch height",
+        bBounds.height / capturedDensity >= 47.5f,
       )
     }
 
     clickFirstTag("game_mode_card_SYNDICATE_WARS")
-    assertAllVisibleTagsInsideRoot(listOf("syndicate_wars_lock_reason_banner"))
     assertTrue(
       "Locked Syndicate Wars tile must display LOCKED status",
       composeTestRule.onAllNodesWithText("LOCKED", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
@@ -8015,19 +8011,290 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // Tab 2 Custom Rifts remains intact
+    // Tab 2 THE CONDUIT opens The Conduit mission track cleanly
     clickFirstTag("sub_screen_tab_1")
-    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_join_code_input", "custom_btn_join_code"))
-    clickFirstTag("sub_screen_tab_0")
-
-    // Clicking compact Conduit header strip opens The Conduit mission track cleanly
-    clickFirstTag("active_rifts_open_conduit_btn")
     assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
+
+    // Tab 3 CUSTOM RIFTS remains intact
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_join_code_input", "custom_btn_join_code"))
 
     // 5. Subspace Comms remains 100% untouched
     clickFirstTag("nexus_node_subspace_comms")
     assertTrue(
       "Subspace Comms must remain untouched and exclude non-Comms cockpit chrome & 2-tab stage",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun activeRiftsThreeTabConduitSkirmishAndNoParityCopy_build434() {
+    // 1. Version lockstep, BUILD #1 preservation, and Build #434 policy flags
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 434 (was $CURRENT_RIFT_BUILD_VERSION)", CURRENT_RIFT_BUILD_VERSION >= 434)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("BUILD #1 changelog history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #434 policy flags must all be active and Subspace Comms excluded",
+      HubUnifiedLayoutPolicy.ACTIVE_RIFTS_THREE_TAB_CONDUIT_ENABLED &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_BOTTOM_SUMMARY_STRIP_REMOVED &&
+        HubUnifiedLayoutPolicy.SKIRMISH_RENAME_AND_1V1_TO_5V5_ENABLED &&
+        HubUnifiedLayoutPolicy.PARITY_COPY_RESTRICTED_TO_TUTORIAL_AND_CODEX &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertEquals(
+      "SKIRMISH_BRACKET_OPTIONS must be exactly [1, 2, 3, 5]",
+      listOf(1, 2, 3, 5),
+      SKIRMISH_BRACKET_OPTIONS,
+    )
+    assertEquals(
+      "Active Rifts 3-tab labels must be MODES | THE CONDUIT | CUSTOM RIFTS",
+      listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS"),
+      resolveSubScreenTabLabels(RiftHubSideBayMode.GAME_MODES_BAY),
+    )
+    assertEquals(
+      "activeRiftsModeDisplayTitle must rename RIFT_SKIRMISH to Skirmish",
+      "Skirmish",
+      activeRiftsModeDisplayTitle(RankedGameMode.RIFT_SKIRMISH),
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_434",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    fun assertNoParityMarketingCopy(contextLabel: String) {
+      listOf("100-point parity", "100-Point hull parity", "hull parity").forEach { forbidden ->
+        assertTrue(
+          "$contextLabel must NOT display '$forbidden' outside Tutorial & Tactical Codex",
+          composeTestRule.onAllNodesWithText(forbidden, substring = true, ignoreCase = true, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .isEmpty(),
+        )
+      }
+    }
+
+    // 2. Open Active Rifts and verify 3 equal-width >= 48dp tabs: MODES | THE CONDUIT | CUSTOM RIFTS
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_cockpit_perimeter_frame",
+        "hub_unified_port_wing_stage",
+        "sub_screen_two_tab_bar",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
+        "sub_screen_tab_2",
+        "game_modes_left_ranked_bay",
+        "active_rifts_mode_grid",
+      ),
+    )
+    val tabBounds =
+      listOf("sub_screen_tab_0", "sub_screen_tab_1", "sub_screen_tab_2").map { tag ->
+        composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      }
+    tabBounds.forEachIndexed { idx, rect ->
+      assertTrue(
+        "Active Rifts tab #$idx must meet >= 48dp height and equal width (h=${rect.height / capturedDensity}dp, dw=${abs(rect.width - tabBounds[0].width) / capturedDensity}dp)",
+        rect.height / capturedDensity >= 47.5f &&
+          abs(rect.width - tabBounds[0].width) <= 2.5f * capturedDensity,
+      )
+    }
+    listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS").forEach { tabText ->
+      assertTrue(
+        "Active Rifts 3-tab bar must show '$tabText'",
+        composeTestRule.onAllNodesWithText(tabText, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+    }
+
+    // 3. Verify bottom detail strip & inline Conduit banner are gone; all 8 PvP mode tiles fill 2x4 grid with >= 16dp bottom clearance
+    assertTrue(
+      "Active Rifts MODES tab must remove active_rifts_context_footer and active_rifts_open_conduit_btn",
+      composeTestRule.onAllNodesWithTag("active_rifts_context_footer", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("active_rifts_open_conduit_btn", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val stageBounds =
+      composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val leftInsetDp = (stageBounds.left - rootBounds.left) / capturedDensity
+    assertTrue(
+      "Active Rifts left camera-safe inset must remain >= 51.5dp (was ${leftInsetDp}dp)",
+      leftInsetDp >= 51.5f,
+    )
+
+    val all8ModeTags =
+      listOf(
+        "game_mode_card_SECTOR_CONVERGENCE",
+        "game_mode_card_FLUX_CORE",
+        "game_mode_card_RIFT_SKIRMISH",
+        "game_mode_card_RIFT_CONTROL",
+        "game_mode_card_STASIS_BREACH",
+        "game_mode_card_SYNDICATE_WARS",
+        "game_mode_card_FRACTURE",
+        "game_mode_card_RIFT_IGNITION",
+      )
+    all8ModeTags.forEach { modeTag ->
+      val rect = composeTestRule.onAllNodesWithTag(modeTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "Active Rifts 2x4 tile '$modeTag' must be >= 48dp, expanded cleanly (>= 80dp tall), and >= 16dp above bottom dock (h=${rect.height / capturedDensity}dp)",
+        rect.width / capturedDensity >= 47.5f &&
+          rect.height / capturedDensity >= 80f &&
+          rect.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+    }
+
+    // 4. Verify Skirmish rename & 1v1 / 2v2 / 3v3 / 5v5 brackets + zero "Rift Skirmish" + zero parity marketing copy
+    assertTrue(
+      "Active Rifts must display SKIRMISH and ZERO 'Rift Skirmish' text",
+      composeTestRule.onAllNodesWithText("SKIRMISH", substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("Rift Skirmish", substring = true, ignoreCase = true, useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .isEmpty(),
+    )
+    clickFirstTag("game_mode_card_RIFT_SKIRMISH")
+    assertTrue(
+      "Skirmish Overwatch intel must show SKIRMISH with ZERO 'Rift Skirmish' wording",
+      composeTestRule.onAllNodesWithText("Rift Skirmish", substring = true, ignoreCase = true, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .isEmpty(),
+    )
+    assertNoParityMarketingCopy("Active Rifts Skirmish Overwatch intel")
+    listOf("overwatch_mode_bracket_1", "overwatch_mode_bracket_2", "overwatch_mode_bracket_3", "overwatch_mode_bracket_5").forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val rect = node.boundsInRoot
+      val nodeDens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val layoutHeightDp = node.size.height / nodeDens
+      val visibleHeightDp = rect.height / nodeDens
+      assertTrue(
+        "Skirmish Overwatch bracket '$tag' must be >= 48dp tall (layout=${layoutHeightDp}dp, visible=${visibleHeightDp}dp, nodeDens=$nodeDens, capturedDens=$capturedDensity)",
+        layoutHeightDp >= 47.5f && visibleHeightDp >= 47.5f,
+      )
+    }
+    assertTrue(
+      "Legacy 4v4 Skirmish bracket (overwatch_mode_bracket_4) must NOT exist",
+      composeTestRule.onAllNodesWithTag("overwatch_mode_bracket_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    clickFirstTag("overwatch_mode_bracket_1")
+    assertTrue(
+      "Selecting 1v1 bracket must display 1V1 cleanly",
+      composeTestRule.onAllNodesWithText("1V1", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // 5. Switch to Tab 2 THE CONDUIT -> full-stage Conduit solo mission track & 0/10 floor status
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
+    assertTrue(
+      "Dedicated THE CONDUIT tab must display 0/10 progress and FLOOR 0/100 status",
+      composeTestRule.onAllNodesWithText("0/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("FLOOR 0/100", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    val conduitStageBounds =
+      composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "THE CONDUIT tab stage must keep >= 16dp clearance above bottom dock",
+      conduitStageBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+    )
+
+    // 6. Switch to Tab 3 CUSTOM RIFTS -> CREATE RIFT Skirmish shows 1v1, 2v2, 3v3, 5v5 (zero 4v4)
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_join_code_input", "custom_btn_join_code"))
+    clickFirstTag("custom_right_tab_1")
+    clickFirstTag("hub_custom_base_mode_RIFT_SKIRMISH", scrollFirst = true)
+    listOf("custom_create_bracket_1", "custom_create_bracket_2", "custom_create_bracket_3", "custom_create_bracket_5").forEach { tag ->
+      runCatching {
+        composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      assertAllVisibleTagsInsideRoot(listOf(tag))
+    }
+    assertTrue(
+      "Custom Rifts Skirmish must NOT show legacy custom_create_bracket_4",
+      composeTestRule.onAllNodesWithTag("custom_create_bracket_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    // 7. Verify Hangar Deck has zero parity marketing copy and locked 5-bay dock remains unshifted
+    clickFirstTag("nexus_node_hangar_deck")
+    assertNoParityMarketingCopy("Hangar Deck")
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "Bottom 5-bay dock bay '$dockTag' must remain unshifted",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
+
+    // 8. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and exclude non-Comms cockpit chrome & tab bar",
       composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
         composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
         composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 433
+const val CURRENT_RIFT_BUILD_VERSION = 434
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 434,
+      versionTag = "v1.0.434 // BUILD #434",
+      releaseDate = "Dec 27, 2026",
+      headline = "Active Rifts 3-Tab Layout with Dedicated Conduit Tab, Skirmish 1v1-5v5, and Cleaner Mode Intel",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Upgraded Active Rifts to 3 equal-width 48dp tabs (MODES, THE CONDUIT, and CUSTOM RIFTS), moving the 10-mission solo PvE Conduit track, floor progress, and mission controls into its own dedicated THE CONDUIT tab.",
+          "Removed both the Conduit banner and the redundant bottom selected-mode summary bar from MODES so the 2x4 ranked PvP mode grid expands cleanly into the freed vertical space with balanced top and bottom clearance above the 5-bay dock.",
+          "Renamed Rift Skirmish to Skirmish across Active Rifts tiles, headers, and Overwatch intel with 1v1, 2v2, 3v3, and 5v5 entry brackets, and removed hull-parity boilerplate copy outside the Tutorial and Tactical Codex while leaving all balance rules and Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 433,
       versionTag = "v1.0.433 // BUILD #433",
       releaseDate = "Dec 27, 2026",
       headline = "Active Rifts Open-Stage 2-Row Grid Parity with Hangar Deck",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "GRID RHYTHM",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
