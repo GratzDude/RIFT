@@ -1918,6 +1918,7 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "sub_screen_two_tab_bar",
         "hangar_left_roster_bay",
         "hangar_hero_charged_ship_card",
         "hangar_bay_ship_1",
@@ -1930,11 +1931,6 @@ class RiftViewportSmokeTest {
         "hangar_bay_ship_10",
         "hangar_compare_button",
         "overwatch_ship_charge_button",
-        "rift_frame_right_cosmetics_bay",
-        "hangar_cosmetic_tab_skins",
-        "hangar_cosmetic_tab_finish",
-        "hangar_cosmetic_tab_halos",
-        "hangar_cosmetic_action_hull_trim_0",
       ) + allFiveStatTags + hangarSocketAndPreviewTags,
     )
     assertTrue(
@@ -1992,7 +1988,17 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
 
-    // 1d. Right-Side Tabbed Cosmetics Live Preview (never replaces Overwatch ShipInspect)
+    // 1d. Tab 2 COSMETICS Live Preview (never replaces Overwatch ShipInspect)
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "rift_frame_right_cosmetics_bay",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+        "hangar_cosmetic_action_hull_trim_0",
+      ),
+    )
     clickFirstTag("hangar_cosmetic_item_hull_trim_1", scrollFirst = true)
     assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button", "hangar_cosmetic_action_hull_trim_1"))
     assertNoBannedCopyOrEmojis()
@@ -2015,8 +2021,9 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(allFiveStatTags + listOf("overwatch_ship_charge_button"))
     assertNoBannedCopyOrEmojis()
 
-    // Switch back to Skins tab so default state is clean
+    // Switch back to Skins tab and Tab 1 SHIPS so default state is clean
     clickFirstTag("hangar_cosmetic_tab_skins")
+    clickFirstTag("sub_screen_tab_0")
 
     // 1e. Unified 3-Tab Overwatch Compare Workbench (SHIPS / PRIMARY / SECONDARY) -> Pick 2 -> Compare -> PICK AGAIN -> DONE
     clickFirstTag("hangar_compare_button")
@@ -2058,8 +2065,8 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "sub_screen_two_tab_bar",
         "rift_frame_left_loadout_bay",
-        "rift_frame_right_cosmetics_bay",
         "rift_frame_weapon_tab_pri",
         "rift_frame_weapon_tab_sec",
         "rift_frame_compare_weapon_button",
@@ -2073,6 +2080,9 @@ class RiftViewportSmokeTest {
         "drydock_stat_btn_turn",
       ),
     )
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("rift_frame_right_cosmetics_bay"))
+    clickFirstTag("sub_screen_tab_0")
     assertNoBannedCopyOrEmojis()
     clickFirstTag("drydock_stat_btn_flux")
     assertAllVisibleTagsInsideRoot(
@@ -2131,11 +2141,8 @@ class RiftViewportSmokeTest {
       listOf(
         "hub_cockpit_perimeter_frame",
         "nexus_scoop_window_identifier",
+        "sub_screen_two_tab_bar",
         "game_mode_card_RIFT_SKIRMISH",
-        "custom_right_tab_0",
-        "custom_right_tab_1",
-        "custom_join_code_input",
-        "custom_btn_join_code",
       ),
     )
     clickFirstTag("game_mode_card_RIFT_SKIRMISH", scrollFirst = true)
@@ -2155,7 +2162,16 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_info_close_button")
 
-    // Switch right wing to CREATE RIFT: room code bar must hide, room title input + conditional Skirmish team size chips appear
+    // Switch to Tab 2 CUSTOM RIFTS then CREATE RIFT: room code bar must hide, room title input + conditional Skirmish team size chips appear
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_join_code_input",
+        "custom_btn_join_code",
+      ),
+    )
     clickFirstTag("custom_right_tab_1")
     assertTrue(
       "custom_join_code_input must not appear in CREATE RIFT tab",
@@ -2208,12 +2224,18 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
     clickFirstTag("nexus_scoop_window_identifier")
 
-    // 7. Pilot Dossier Bay (Left Identity + 3-Tab Right: CAREER / HULLS / TELEMETRY) -> Return to Hub
+    // 7. Pilot Dossier Bay (Tab 1 IDENTITY + Tab 2 CAREER / HULLS / TELEMETRY) -> Return to Hub
     clickFirstTag("nexus_top_callsign")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
+        "sub_screen_two_tab_bar",
         "dossier_left_identity_bay",
+      ),
+    )
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
         "dossier_right_career_bay",
         "dossier_right_tab_0",
         "dossier_right_tab_1",
@@ -2341,6 +2363,7 @@ class RiftViewportSmokeTest {
     }
     assertNoBannedCopyOrEmojis()
 
+    clickFirstTag("sub_screen_tab_1")
     for (codexIdx in 0..3) {
       clickFirstTag("helm_codex_tab_$codexIdx")
       assertNoBannedCopyOrEmojis()
@@ -3712,35 +3735,37 @@ class RiftViewportSmokeTest {
     // 1. Hub main: all locked primary buttons stay inside root
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
 
-    // 2. Sweep non-Comms Hub sub-bays and verify unified Port + Starboard stage framing and locked return/action buttons
+    // 2. Sweep non-Comms Hub sub-bays and verify unified full-width 2-tab stage framing and locked return/action buttons
     val bayTriggers =
       listOf(
-        listOf("hub_charged_ship_showcase") to listOf("overwatch_ship_charge_button", "hangar_compare_button"),
-        listOf("nexus_node_resonance") to emptyList(),
-        listOf("nexus_top_wing") to emptyList(),
-        listOf("nexus_top_syn") to emptyList(),
-        listOf("nexus_overwatch_terminal_readout", "nexus_node_convergence_gate") to
-          listOf("game_mode_card_RIFT_SKIRMISH", "custom_right_tab_0"),
-        listOf("nexus_top_callsign") to listOf("dossier_left_identity_bay", "dossier_right_career_bay"),
-        listOf("nexus_node_helm_systems") to
+        Triple(listOf("hub_charged_ship_showcase"), listOf("overwatch_ship_charge_button", "hangar_compare_button"), listOf("rift_frame_right_cosmetics_bay")),
+        Triple(listOf("nexus_node_resonance"), emptyList(), listOf("conduit_rank_track_bay")),
+        Triple(listOf("nexus_top_wing"), emptyList(), listOf("squadron_right_formation_bay")),
+        Triple(listOf("nexus_top_syn"), emptyList(), listOf("syndicate_right_citadel_bay")),
+        Triple(listOf("nexus_overwatch_terminal_readout", "nexus_node_convergence_gate"), listOf("game_mode_card_RIFT_SKIRMISH"), listOf("custom_right_tab_0")),
+        Triple(listOf("nexus_top_callsign"), listOf("dossier_left_identity_bay"), listOf("dossier_right_career_bay")),
+        Triple(
+          listOf("nexus_node_helm_systems"),
           listOf(
             "helm_unified_dock_container",
             "helm_practice_guide_button",
             "helm_quick_target_assist_toggle",
             "helm_dynamic_hud_accents_toggle",
           ),
+          listOf("helm_right_codex_bay"),
+        ),
       )
 
-    for ((triggerSequence, requiredExtraTags) in bayTriggers) {
+    for ((triggerSequence, requiredTab0Tags, requiredTab1Tags) in bayTriggers) {
       for (triggerTag in triggerSequence) {
         clickFirstTag(triggerTag)
       }
       assertAllVisibleTagsInsideRoot(
         listOf(
           "hub_unified_port_wing_stage",
-          "hub_unified_starboard_wing_stage",
+          "sub_screen_two_tab_bar",
           "nexus_scoop_window_identifier",
-        ) + requiredExtraTags,
+        ) + requiredTab0Tags,
       )
       if (triggerSequence.last() == "nexus_node_helm_systems") {
         listOf(
@@ -3757,6 +3782,10 @@ class RiftViewportSmokeTest {
             heightDp >= 47.5f,
           )
         }
+      }
+      if (requiredTab1Tags.isNotEmpty()) {
+        clickFirstTag("sub_screen_tab_1")
+        assertAllVisibleTagsInsideRoot(requiredTab1Tags)
       }
       assertNoBannedCopyOrEmojis()
       // Return cleanly to Hub main via locked top-center RIFT HUB identifier
@@ -3976,7 +4005,7 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_resonance")
 
     // Verify full-bleed cockpit shell, top-left Helm trigger, center < RIFT HUB / RESONANCE + LEADERBOARDS crown above ring,
-    // open left stage (Conduit rank progress + directives + STANDINGS), open right Conduit Track band, and Leaderboard Overwatch ring
+    // Tab 1 DIRECTIVES (Conduit rank progress + directives + STANDINGS), Tab 2 CONDUIT TRACK, and Leaderboard Overwatch ring
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -3984,15 +4013,11 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "resonance_overwatch_leaderboard_header",
         "hub_unified_port_wing_stage",
-        "hub_unified_starboard_wing_stage",
+        "sub_screen_two_tab_bar",
         "conduit_left_directives_bay",
         "conduit_open_leaderboards",
         "resonance_open_stage_rank_progress",
         "conduit_directive_card_0",
-        "conduit_rank_track_bay",
-        "resonance_open_stage_track_band",
-        "conduit_tier_drift_initiate",
-        "conduit_tier_vanguard",
         "overwatch_resonance_leaderboard",
         "overwatch_lb_tab_global",
         "overwatch_lb_tab_ship",
@@ -4006,10 +4031,10 @@ class RiftViewportSmokeTest {
     listOf(
       "nexus_node_helm_systems",
       "nexus_scoop_window_identifier",
+      "sub_screen_tab_0",
+      "sub_screen_tab_1",
       "conduit_open_leaderboards",
       "conduit_directive_card_0",
-      "conduit_tier_drift_initiate",
-      "conduit_tier_vanguard",
       "overwatch_lb_tab_global",
       "overwatch_lb_tab_ship",
       "overwatch_lb_tab_syndicates",
@@ -4035,13 +4060,29 @@ class RiftViewportSmokeTest {
       lbHeaderNode.positionInRoot.y < lbGlobalTabNode.positionInRoot.y,
     )
 
-    // Verify Conduit Track includes canonical tiers & Frame C milestone
+    // Switch to Tab 2 CONDUIT TRACK to verify Conduit Track band, >= 48dp tier chips, and canonical tiers & Frame C milestone
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "conduit_rank_track_bay",
+        "resonance_open_stage_track_band",
+        "conduit_tier_drift_initiate",
+        "conduit_tier_vanguard",
+      ),
+    )
+    listOf("conduit_tier_drift_initiate", "conduit_tier_vanguard").forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val heightDp = node.size.height / dens
+      assertTrue("Resonance track control '$tag' must meet >= 48dp touch height (was ${heightDp}dp)", heightDp >= 47.5f)
+    }
     listOf("DRIFT INITIATE", "VANGUARD", "INTERCEPTOR", "PHANTOM", "RIFT COMMANDER", "APEX ARCHON", "FRAME C").forEach { label ->
       assertTrue(
         "Resonance open-stage Conduit Track must preserve tier/milestone '$label'",
         composeTestRule.onAllNodesWithText(label, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
       )
     }
+    clickFirstTag("sub_screen_tab_0")
 
     // Exercise Global Top / By Ship / Syndicates tabs, Close, and Standings reopen inside the Overwatch ring
     clickFirstTag("overwatch_lb_tab_ship")
@@ -4202,7 +4243,7 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_convergence_gate")
 
     // Verify full-bleed v5 cockpit shell, top-left Helm trigger, < RIFT HUB / ACTIVE RIFTS return scoop,
-    // unclipped Overwatch ring, open left wing (The Conduit + Ranked PvP Rifts), and open right wing (Custom Rifts)
+    // unclipped Overwatch ring, Tab 1 MODES (The Conduit + Ranked PvP Rifts), and Tab 2 CUSTOM RIFTS
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -4210,20 +4251,13 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "nexus_overwatch_gesture_surface",
         "hub_unified_port_wing_stage",
-        "hub_unified_starboard_wing_stage",
+        "sub_screen_two_tab_bar",
         "game_modes_left_ranked_bay",
         "active_rifts_open_stage_left_list",
         "active_rifts_open_conduit_btn",
         "game_mode_card_SECTOR_CONVERGENCE",
         "game_mode_card_FLUX_CORE",
         "game_mode_card_RIFT_SKIRMISH",
-        "game_modes_right_custom_bay",
-        "active_rifts_open_stage_right_content",
-        "custom_right_tab_0",
-        "custom_right_tab_1",
-        "custom_join_code_input",
-        "custom_btn_join_code",
-        "custom_public_room_custom_open_stage_1",
       ),
     )
 
@@ -4249,11 +4283,35 @@ class RiftViewportSmokeTest {
       assertTrue("Active Rifts mode row '$modeTag' must meet >= 48dp touch height (was ${hDp}dp)", hDp >= 47.5f)
     }
 
-    // Verify locked interactive controls meet >= 48dp touch target bounds
+    // Verify locked Tab 1 interactive controls meet >= 48dp touch target bounds
     listOf(
       "nexus_node_helm_systems",
       "nexus_scoop_window_identifier",
+      "sub_screen_tab_0",
+      "sub_screen_tab_1",
       "active_rifts_open_conduit_btn",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Active Rifts control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // 3. Switch to Tab 2 CUSTOM RIFTS, verify controls >= 48dp, enter room code, switch to CREATE RIFT and back to PUBLIC BROWSER
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "game_modes_right_custom_bay",
+        "active_rifts_open_stage_right_content",
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_join_code_input",
+        "custom_btn_join_code",
+        "custom_public_room_custom_open_stage_1",
+      ),
+    )
+    listOf(
       "custom_right_tab_0",
       "custom_right_tab_1",
       "custom_btn_join_code",
@@ -4263,10 +4321,8 @@ class RiftViewportSmokeTest {
       val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
       val wDp = node.size.width / dens
       val hDp = node.size.height / dens
-      assertTrue("Active Rifts control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      assertTrue("Active Rifts custom control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
-
-    // 3. Enter 6-char room code & verify Join button remains accessible, then switch to CREATE RIFT and back to PUBLIC BROWSER
     composeTestRule.onAllNodesWithTag("custom_join_code_input", useUnmergedTree = true).onFirst().performTextInput("ABC123")
     settleUi()
     clickFirstTag("custom_btn_join_code")
@@ -4300,11 +4356,12 @@ class RiftViewportSmokeTest {
       ),
     )
 
-    // 4. Open The Conduit from left wing & return to Active Rifts via < ACTIVE RIFTS scoop
+    // 4. Switch back to Tab 1 MODES, open The Conduit & return to Active Rifts Modes via < ACTIVE RIFTS scoop
+    clickFirstTag("sub_screen_tab_0")
     clickFirstTag("active_rifts_open_conduit_btn")
     assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay", "conduit_mission_row_1"))
     clickFirstTag("nexus_scoop_window_identifier")
-    assertAllVisibleTagsInsideRoot(listOf("game_modes_right_custom_bay", "custom_right_tab_0"))
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_left_ranked_bay", "active_rifts_open_conduit_btn"))
 
     // 5. Tap top-left Helm Systems directly from Active Rifts -> opens Helm Systems cleanly
     clickFirstTag("nexus_node_helm_systems")
@@ -4433,8 +4490,8 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_top_callsign")
 
     // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / PILOT DOSSIER return scoop,
-    // unclipped Overwatch ring, open left stage (identity, rank progress, Rename/Switch/Reset),
-    // and open right stage (Career/Hulls/Telemetry tabs + Match Record + Survival Duration + Peak Sortie)
+    // unclipped Overwatch ring, Tab 1 IDENTITY (identity, rank progress, Rename/Switch/Reset),
+    // and Tab 2 CAREER (Career/Hulls/Telemetry tabs + Match Record + Survival Duration + Peak Sortie)
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -4442,7 +4499,7 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "nexus_overwatch_gesture_surface",
         "hub_unified_port_wing_stage",
-        "hub_unified_starboard_wing_stage",
+        "sub_screen_two_tab_bar",
         "dossier_left_identity_bay",
         "pilot_dossier_open_stage_left_content",
         "dossier_conduit_tier_badge",
@@ -4450,6 +4507,34 @@ class RiftViewportSmokeTest {
         "dossier_btn_rename_callsign",
         "dossier_btn_switch_account",
         "dossier_btn_reset_record",
+      ),
+    )
+
+    // Verify identity & rank progress copy are preserved on Tab 1 IDENTITY
+    assertTrue(
+      "Pilot callsign must be visible on Pilot Dossier left stage",
+      composeTestRule.onAllNodesWithText("VANGUARD_ONE", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    listOf(
+      "nexus_node_helm_systems",
+      "nexus_scoop_window_identifier",
+      "sub_screen_tab_0",
+      "sub_screen_tab_1",
+      "dossier_btn_rename_callsign",
+      "dossier_btn_switch_account",
+      "dossier_btn_reset_record",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Pilot Dossier control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // Switch to Tab 2 CAREER to verify Career/Hulls/Telemetry tabs, Match Record, Survival Duration, and Peak Sortie
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
         "dossier_right_career_bay",
         "pilot_dossier_open_stage_right_content",
         "dossier_right_tab_0",
@@ -4458,18 +4543,12 @@ class RiftViewportSmokeTest {
         "dossier_career_stats_grid",
       ),
     )
-
-    // Verify identity & rank progress copy are preserved on open left stage
-    assertTrue(
-      "Pilot callsign must be visible on Pilot Dossier left stage",
-      composeTestRule.onAllNodesWithText("VANGUARD_ONE", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
     assertTrue(
       "Match Record stats must be visible on Pilot Dossier Career tab",
       composeTestRule.onAllNodesWithText("MATCH RECORD", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
 
-    // Scroll right stage to verify Ship Survival Duration and Peak Resonance Sortie & Executioner filters
+    // Scroll Career stage to verify Ship Survival Duration and Peak Resonance Sortie & Executioner filters
     runCatching {
       composeTestRule.onAllNodesWithTag("dossier_peak_tab_pvp", useUnmergedTree = true).onFirst().performScrollTo()
     }
@@ -4483,13 +4562,7 @@ class RiftViewportSmokeTest {
       ),
     )
 
-    // Verify all locked Pilot Dossier controls & tabs meet >= 48dp touch bounds
     listOf(
-      "nexus_node_helm_systems",
-      "nexus_scoop_window_identifier",
-      "dossier_btn_rename_callsign",
-      "dossier_btn_switch_account",
-      "dossier_btn_reset_record",
       "dossier_right_tab_0",
       "dossier_right_tab_1",
       "dossier_right_tab_2",
@@ -4500,7 +4573,7 @@ class RiftViewportSmokeTest {
       val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
       val wDp = node.size.width / dens
       val hDp = node.size.height / dens
-      assertTrue("Pilot Dossier control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      assertTrue("Pilot Dossier Career control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
     // Toggle Peak Resonance ALL-TIME / PVP filters cleanly
@@ -4543,7 +4616,8 @@ class RiftViewportSmokeTest {
       assertTrue("Telemetry control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
-    // 5. Verify Rename Callsign opens the Overwatch prompt and cancels cleanly, then return to Hub
+    // 5. Return to Tab 1 IDENTITY, verify Rename Callsign opens the Overwatch prompt and cancels cleanly, then return to Hub
+    clickFirstTag("sub_screen_tab_0")
     clickFirstTag("dossier_btn_rename_callsign")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_callsign_rename_input", "overwatch_callsign_cancel_button"))
     clickFirstTag("overwatch_callsign_cancel_button")
@@ -4675,7 +4749,7 @@ class RiftViewportSmokeTest {
       clickFirstTag("nexus_node_helm_systems")
 
       // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / HELM SYSTEMS return scoop,
-      // unclipped Overwatch ring, open left Controls/Audio/System + Practice/Toggles dock, and open right Tactical Codex
+      // unclipped Overwatch ring, Tab 1 SETTINGS (Controls/Audio/System + Practice/Toggles dock), and Tab 2 CODEX
       assertAllVisibleTagsInsideRoot(
         listOf(
           "hub_cockpit_perimeter_frame",
@@ -4683,7 +4757,7 @@ class RiftViewportSmokeTest {
           "nexus_scoop_window_identifier",
           "nexus_overwatch_gesture_surface",
           "hub_unified_port_wing_stage",
-          "hub_unified_starboard_wing_stage",
+          "sub_screen_two_tab_bar",
           "helm_left_systems_bay",
           "helm_open_stage_left_content",
           "helm_open_changelog",
@@ -4697,24 +4771,15 @@ class RiftViewportSmokeTest {
           "helm_practice_guide_button",
           "helm_quick_target_assist_toggle",
           "helm_dynamic_hud_accents_toggle",
-          "helm_right_codex_bay",
-          "helm_open_stage_right_codex_content",
-          "helm_codex_tab_0",
-          "helm_codex_tab_1",
-          "helm_codex_tab_2",
-          "helm_codex_tab_3",
-          "codex_basics_card_0",
         ),
       )
-      assertTrue(
-        "Tactical Codex must expose exactly 4 tabs (BASICS, MODES, BUFFS, RIFTS)",
-        composeTestRule.onAllNodesWithTag("helm_codex_tab_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
-      )
 
-      // Verify all locked Helm Systems & Codex buttons, tabs, and toggles meet >= 48dp touch bounds
+      // Verify all locked Helm Systems Tab 1 buttons, tabs, and toggles meet >= 48dp touch bounds
       listOf(
         "nexus_node_helm_systems",
         "nexus_scoop_window_identifier",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
         "helm_open_changelog",
         "helm_systems_tab_0",
         "helm_systems_tab_1",
@@ -4725,10 +4790,6 @@ class RiftViewportSmokeTest {
         "helm_practice_guide_button",
         "helm_quick_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
-        "helm_codex_tab_0",
-        "helm_codex_tab_1",
-        "helm_codex_tab_2",
-        "helm_codex_tab_3",
       ).forEach { tag ->
         val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
         val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -4751,7 +4812,7 @@ class RiftViewportSmokeTest {
       clickFirstTag("helm_dynamic_hud_accents_toggle")
       assertTrue("Dynamic HUD Accents toggle must persist ON", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
 
-      // 4. Verify AUDIO & SYSTEM tabs render cleanly on the open left stage
+      // 4. Verify AUDIO & SYSTEM tabs render cleanly on Tab 1 SETTINGS
       clickFirstTag("helm_systems_tab_1")
       assertAllVisibleTagsInsideRoot(
         listOf(
@@ -4777,7 +4838,30 @@ class RiftViewportSmokeTest {
       settleUi()
       assertAllVisibleTagsInsideRoot(listOf("helm_start_tutorial"))
 
-      // 5. Verify all 4 Tactical Codex tabs render cleanly on the open right stage
+      // 5. Switch to Tab 2 CODEX and verify all 4 Tactical Codex tabs render cleanly with >= 48dp touch targets
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "helm_right_codex_bay",
+          "helm_open_stage_right_codex_content",
+          "helm_codex_tab_0",
+          "helm_codex_tab_1",
+          "helm_codex_tab_2",
+          "helm_codex_tab_3",
+          "codex_basics_card_0",
+        ),
+      )
+      assertTrue(
+        "Tactical Codex must expose exactly 4 tabs (BASICS, MODES, BUFFS, RIFTS)",
+        composeTestRule.onAllNodesWithTag("helm_codex_tab_4", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      listOf("helm_codex_tab_0", "helm_codex_tab_1", "helm_codex_tab_2", "helm_codex_tab_3").forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        val wDp = node.size.width / dens
+        val hDp = node.size.height / dens
+        assertTrue("Helm Codex tab '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      }
       clickFirstTag("helm_codex_tab_1")
       assertAllVisibleTagsInsideRoot(listOf("codex_modes_card_0"))
       clickFirstTag("helm_codex_tab_2")
@@ -4939,8 +5023,8 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_top_syn")
 
     // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / SYNDICATES return scoop,
-    // unclipped Overwatch ring, open left stage (War Standings, search bar, chartered Syndicate rows),
-    // and open right stage (Citadel header, Leave, Customize Crest, Open Join, Invite by Callsign, Member Roster)
+    // unclipped Overwatch ring, Tab 1 STANDINGS (War Standings, search bar, chartered Syndicate rows),
+    // and Tab 2 CITADEL (Citadel header, Leave, Customize Crest, Open Join, Invite by Callsign, Member Roster)
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -4948,47 +5032,22 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "nexus_overwatch_gesture_surface",
         "hub_unified_port_wing_stage",
-        "hub_unified_starboard_wing_stage",
+        "sub_screen_two_tab_bar",
         "syndicate_left_directory_bay",
         "syndicates_open_stage_left_content",
         "syndicate_war_standings_pod",
         "syndicate_search_input",
         "syndicate_dir_APX",
         "syndicate_dir_VLT",
-        "syndicate_right_citadel_bay",
-        "syndicates_open_stage_right_content",
-        "syndicate_btn_leave_header",
-        "syndicate_btn_crest_builder",
-        "syndicate_toggle_invite_only",
-        "syndicate_invite_pilot_input",
-        "syndicate_btn_send_invite",
       ),
     )
-
-    // Scroll right stage to verify Member Roster renders cleanly on the open outer stage
-    runCatching {
-      composeTestRule.onAllNodesWithTag("syndicate_member_VANGUARD_ONE", useUnmergedTree = true).onFirst().performScrollTo()
-    }
-    settleUi()
-    assertAllVisibleTagsInsideRoot(listOf("syndicate_member_VANGUARD_ONE"))
-
-    // Scroll right stage back up to verify top controls touch targets & interactions
-    runCatching {
-      composeTestRule.onAllNodesWithTag("syndicate_btn_crest_builder", useUnmergedTree = true).onFirst().performScrollTo()
-    }
-    settleUi()
-
-    // Verify all locked Syndicates buttons, inputs, toggles, and return triggers meet >= 48dp touch bounds
     listOf(
       "nexus_node_helm_systems",
       "nexus_scoop_window_identifier",
+      "sub_screen_tab_0",
+      "sub_screen_tab_1",
       "syndicate_search_input",
       "syndicate_dir_APX",
-      "syndicate_btn_leave_header",
-      "syndicate_btn_crest_builder",
-      "syndicate_toggle_invite_only",
-      "syndicate_invite_pilot_input",
-      "syndicate_btn_send_invite",
     ).forEach { tag ->
       val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
       val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -4997,7 +5056,7 @@ class RiftViewportSmokeTest {
       assertTrue("Syndicates control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
-    // 3. Exercise live search filter on open left stage
+    // 3. Exercise live search filter on Tab 1 STANDINGS
     composeTestRule.onAllNodesWithTag("syndicate_search_input", useUnmergedTree = true).onFirst().performTextInput("VLT")
     settleUi()
     assertTrue(
@@ -5009,7 +5068,44 @@ class RiftViewportSmokeTest {
       composeTestRule.onAllNodesWithTag("syndicate_dir_APX", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
 
-    // 4. Exercise Open Join / Invite-Only toggle & Invite Pilot by Callsign
+    // 4. Switch to Tab 2 CITADEL, verify Member Roster, >= 48dp controls, Open Join / Invite-Only, Invite Pilot, Crest & Leave
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "syndicate_right_citadel_bay",
+        "syndicates_open_stage_right_content",
+        "syndicate_btn_leave_header",
+        "syndicate_btn_crest_builder",
+        "syndicate_toggle_invite_only",
+        "syndicate_invite_pilot_input",
+        "syndicate_btn_send_invite",
+      ),
+    )
+    runCatching {
+      composeTestRule.onAllNodesWithTag("syndicate_member_VANGUARD_ONE", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_member_VANGUARD_ONE"))
+
+    runCatching {
+      composeTestRule.onAllNodesWithTag("syndicate_btn_crest_builder", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+
+    listOf(
+      "syndicate_btn_leave_header",
+      "syndicate_btn_crest_builder",
+      "syndicate_toggle_invite_only",
+      "syndicate_invite_pilot_input",
+      "syndicate_btn_send_invite",
+    ).forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Syndicates Citadel control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
     clickFirstTag("syndicate_toggle_invite_only")
     assertTrue(
       "Toggling Open Join must switch label to INVITE-ONLY",
@@ -5167,8 +5263,8 @@ class RiftViewportSmokeTest {
       clickFirstTag("nexus_top_wing")
 
       // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / SQUADRON return scoop,
-      // unclipped Overwatch ring, open left stage (LFG Ping, filter/sort tabs, + Friend, online pilot list),
-      // and open right stage (5-Slot Formation, Roster >, pilot ship showcase, Squadron Avg, Voice toggle, Slots 1-5)
+      // unclipped Overwatch ring, Tab 1 FIND PILOTS (LFG Ping, filter/sort tabs, + Friend, online pilot list),
+      // and Tab 2 FORMATION (5-Slot Formation, Roster >, pilot ship showcase, Squadron Avg, Voice toggle, Slots 1-5)
       assertAllVisibleTagsInsideRoot(
         listOf(
           "hub_cockpit_perimeter_frame",
@@ -5176,7 +5272,7 @@ class RiftViewportSmokeTest {
           "nexus_scoop_window_identifier",
           "nexus_overwatch_gesture_surface",
           "hub_unified_port_wing_stage",
-          "hub_unified_starboard_wing_stage",
+          "sub_screen_two_tab_bar",
           "squadron_left_pilot_list_bay",
           "squadron_open_stage_left_content",
           "squadron_btn_lfg",
@@ -5186,26 +5282,15 @@ class RiftViewportSmokeTest {
           "squadron_toggle_sort",
           "squadron_friend_search_input",
           "squadron_btn_add_friend",
-          "squadron_right_formation_bay",
-          "squadron_open_stage_right_content",
-          "squadron_bay_open_full_roster",
-          "squadron_playfield_ship_stage",
-          "squadron_voice_toggle",
         ),
       )
 
-      // Verify Slots 1-5 exist in the open right 5-Slot Formation list
-      for (slotNum in 1..5) {
-        assertTrue(
-          "5-Slot Formation must render squadron_slot_card_$slotNum",
-          composeTestRule.onAllNodesWithTag("squadron_slot_card_$slotNum", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-        )
-      }
-
-      // Verify all locked Squadron controls, inputs, filter/sort tabs, Voice toggle, Roster >, and return triggers meet >= 48dp touch bounds
+      // Verify all locked Squadron Tab 1 controls meet >= 48dp touch bounds
       listOf(
         "nexus_node_helm_systems",
         "nexus_scoop_window_identifier",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
         "squadron_btn_lfg",
         "squadron_filter_ALL",
         "squadron_filter_SYNDICATE",
@@ -5213,9 +5298,6 @@ class RiftViewportSmokeTest {
         "squadron_toggle_sort",
         "squadron_friend_search_input",
         "squadron_btn_add_friend",
-        "squadron_bay_open_full_roster",
-        "squadron_voice_toggle",
-        "squadron_slot_card_1",
       ).forEach { tag ->
         val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
         val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -5224,7 +5306,7 @@ class RiftViewportSmokeTest {
         assertTrue("Squadron control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
       }
 
-      // 3. Exercise LFG Ping, filter/sort tabs, + Friend input/action, Voice toggle, and Roster >
+      // 3. Exercise LFG Ping, filter/sort tabs, + Friend input/action on Tab 1 FIND PILOTS
       clickFirstTag("squadron_btn_lfg")
       assertEquals("LFG Ping trigger must invoke onPostStrikeWingInvite", 1, lfgBroadcastCount)
 
@@ -5237,6 +5319,35 @@ class RiftViewportSmokeTest {
       settleUi()
       clickFirstTag("squadron_btn_add_friend")
       assertEquals("+ Friend button must dispatch clean target callsign", "APEX_ACE", addedFriendCallsign)
+
+      // 3b. Switch to Tab 2 FORMATION and verify Slots 1-5, >= 48dp controls, Voice toggle, Roster >, and Slot 2 click
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "squadron_right_formation_bay",
+          "squadron_open_stage_right_content",
+          "squadron_bay_open_full_roster",
+          "squadron_playfield_ship_stage",
+          "squadron_voice_toggle",
+        ),
+      )
+      for (slotNum in 1..5) {
+        assertTrue(
+          "5-Slot Formation must render squadron_slot_card_$slotNum",
+          composeTestRule.onAllNodesWithTag("squadron_slot_card_$slotNum", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+      }
+      listOf(
+        "squadron_bay_open_full_roster",
+        "squadron_voice_toggle",
+        "squadron_slot_card_1",
+      ).forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        val wDp = node.size.width / dens
+        val hDp = node.size.height / dens
+        assertTrue("Squadron formation control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+      }
 
       clickFirstTag("squadron_voice_toggle")
       assertFalse("Voice toggle must switch squadronVoiceEnabled OFF", RiftCalibrationState.squadronVoiceEnabled)
@@ -5377,7 +5488,7 @@ class RiftViewportSmokeTest {
 
     // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / HANGAR DECK return scoop,
     // unclipped Overwatch ring with live ship preview, Primary/Secondary selectors, 5 stat tiles, Charged button,
-    // open left stage (8-ship roster + Compare Ships/Weapons bar + Inspect), and open right stage (Cosmetics)
+    // Tab 1 SHIPS (8-ship roster + Compare Ships/Weapons bar + Inspect), and Tab 2 COSMETICS
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hub_cockpit_perimeter_frame",
@@ -5386,7 +5497,7 @@ class RiftViewportSmokeTest {
         "hangar_top_active_rifts_btn",
         "nexus_overwatch_gesture_surface",
         "hub_unified_port_wing_stage",
-        "hub_unified_starboard_wing_stage",
+        "sub_screen_two_tab_bar",
         "hangar_left_roster_bay",
         "hangar_open_stage_left_content",
         "hangar_hero_charged_ship_card",
@@ -5400,15 +5511,10 @@ class RiftViewportSmokeTest {
         "hangar_stat_btn_thrust",
         "hangar_stat_btn_turn",
         "overwatch_ship_charge_button",
-        "rift_frame_right_cosmetics_bay",
-        "hangar_open_stage_right_cosmetics_content",
-        "hangar_cosmetic_tab_skins",
-        "hangar_cosmetic_tab_finish",
-        "hangar_cosmetic_tab_halos",
       ),
     )
 
-    // Verify all 8 cosmic hulls (1, 4, 5, 6, 7, 8, 9, 10) render inside the open left Hangar stage
+    // Verify all 8 cosmic hulls (1, 4, 5, 6, 7, 8, 9, 10) render inside Tab 1 SHIPS
     listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { shipId ->
       val tag = "hangar_bay_ship_$shipId"
       val nodes = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
@@ -5420,11 +5526,13 @@ class RiftViewportSmokeTest {
       assertTrue("Hangar ship tile '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
-    // Verify locked Hangar controls, Compare bar, Overwatch weapon/stat/Charged controls, Cosmetics tabs,
+    // Verify locked Hangar Tab 1 controls, Compare bar, Overwatch weapon/stat/Charged controls,
     // and return triggers meet >= 48dp touch bounds
     listOf(
       "nexus_node_helm_systems",
       "nexus_scoop_window_identifier",
+      "sub_screen_tab_0",
+      "sub_screen_tab_1",
       "hangar_top_active_rifts_btn",
       "hangar_hero_charged_ship_card",
       "hangar_compare_button",
@@ -5437,9 +5545,6 @@ class RiftViewportSmokeTest {
       "hangar_stat_btn_thrust",
       "hangar_stat_btn_turn",
       "overwatch_ship_charge_button",
-      "hangar_cosmetic_tab_skins",
-      "hangar_cosmetic_tab_finish",
-      "hangar_cosmetic_tab_halos",
     ).forEach { tag ->
       val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
       val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -5448,17 +5553,7 @@ class RiftViewportSmokeTest {
       assertTrue("Hangar Deck control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
     }
 
-    // Verify Cosmetics cards and action buttons are present in the open right Cosmetics stage
-    assertTrue(
-      "Open right Cosmetics bay must render Standard Issue hull trim item",
-      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
-    assertTrue(
-      "Open right Cosmetics bay must render Standard Issue hull trim action button",
-      composeTestRule.onAllNodesWithTag("hangar_cosmetic_action_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-    )
-
-    // 3. Exercise ship selection, Charge action, Cosmetics tabs, and Compare workbench
+    // 3. Exercise ship selection and Charge action on Tab 1 SHIPS
     runCatching {
       composeTestRule.onAllNodesWithTag("hangar_bay_ship_8", useUnmergedTree = true).onFirst().performScrollTo()
     }
@@ -5467,10 +5562,39 @@ class RiftViewportSmokeTest {
     clickFirstTag("overwatch_ship_charge_button")
     assertEquals("Charging selected Manta hull must update activeShipId to 8", 8, activeShipId)
 
+    // Switch to Tab 2 COSMETICS and verify Skins/Finish/Halos tabs >= 48dp and Standard Issue items/actions
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "rift_frame_right_cosmetics_bay",
+        "hangar_open_stage_right_cosmetics_content",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+      ),
+    )
+    listOf("hangar_cosmetic_tab_skins", "hangar_cosmetic_tab_finish", "hangar_cosmetic_tab_halos").forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Hangar Cosmetics tab '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+    assertTrue(
+      "Tab 2 Cosmetics bay must render Standard Issue hull trim item",
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_item_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+    assertTrue(
+      "Tab 2 Cosmetics bay must render Standard Issue hull trim action button",
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_action_hull_trim_0", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
     clickFirstTag("hangar_cosmetic_tab_finish")
     clickFirstTag("hangar_cosmetic_tab_halos")
     clickFirstTag("hangar_cosmetic_tab_skins")
 
+    // Switch back to Tab 1 SHIPS to exercise Compare workbench
+    clickFirstTag("sub_screen_tab_0")
     clickFirstTag("hangar_compare_button")
     assertAllVisibleTagsInsideRoot(listOf("hangar_compare_button"))
     // Return from Compare Workbench to Hangar Deck, then back to Rift Hub via < RIFT HUB / HANGAR DECK scoop
@@ -5623,7 +5747,7 @@ class RiftViewportSmokeTest {
           "nexus_overwatch_terminal_readout",
           "hub_overwatch_portal_ring",
           "hub_unified_port_wing_stage",
-          "hub_unified_starboard_wing_stage",
+          "sub_screen_two_tab_bar",
         ) + HUB_BOTTOM_DOCK_TAGS,
       )
       assertMinTouchTargets(
@@ -5632,6 +5756,8 @@ class RiftViewportSmokeTest {
           "nexus_top_callsign",
           "nexus_scoop_window_identifier",
           "nexus_overwatch_terminal_readout",
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
         ) + HUB_BOTTOM_DOCK_TAGS,
         capturedDensity,
       )
@@ -5661,11 +5787,8 @@ class RiftViewportSmokeTest {
       val bottomDockBounds =
         composeTestRule.onAllNodesWithTag("nexus_node_resonance", useUnmergedTree = true)
           .fetchSemanticsNodes().first().boundsInRoot
-      val zone1Bounds =
+      val leftStageBounds =
         composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true)
-          .fetchSemanticsNodes().first().boundsInRoot
-      val zone2Bounds =
-        composeTestRule.onAllNodesWithTag("hub_unified_starboard_wing_stage", useUnmergedTree = true)
           .fetchSemanticsNodes().first().boundsInRoot
 
       val ringCenterX = (ringBounds.left + ringBounds.right) * 0.5f
@@ -5682,17 +5805,13 @@ class RiftViewportSmokeTest {
         ringBounds.bottom <= bottomDockBounds.top + tolPx,
       )
       assertTrue(
-        "$screenLabel Zone 1 must stay left of Zone 2 (z1Right=${zone1Bounds.right}, z2Left=${zone2Bounds.left})",
-        zone1Bounds.right <= zone2Bounds.left + tolPx,
-      )
-      assertTrue(
-        "$screenLabel Zone 2 middle column must NEVER overlap the right-side Overwatch ring (z2Right=${zone2Bounds.right}, ringLeft=${ringBounds.left})",
-        zone2Bounds.right <= ringBounds.left + tolPx,
+        "$screenLabel full-width 2-tab left stage must NEVER overlap the right-side Overwatch ring (stageRight=${leftStageBounds.right}, ringLeft=${ringBounds.left})",
+        leftStageBounds.right <= ringBounds.left + tolPx,
       )
       assertNoBannedCopyOrEmojis()
     }
 
-    // 2. Resonance: 3 transparent quest cards left | connected Resonance progression flowchart middle | Leaderboards inside right Overwatch ring
+    // 2. Resonance: Tab 1 Directives | Tab 2 Conduit Track | Leaderboards inside right Overwatch ring
     clickFirstTag("nexus_node_resonance")
     assertLockedHubChromeAnd3ZoneStage("Resonance", "LEADERBOARDS")
     assertAllVisibleTagsInsideRoot(
@@ -5701,20 +5820,20 @@ class RiftViewportSmokeTest {
         "conduit_directive_card_0",
         "conduit_directive_card_1",
         "conduit_directive_card_2",
-        "resonance_progression_flowchart",
         "overwatch_resonance_leaderboard",
       ),
     )
     assertMinTouchTargets(listOf("resonance_overwatch_leaderboard_header", "conduit_open_leaderboards"), capturedDensity)
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("resonance_progression_flowchart", "overwatch_resonance_leaderboard"))
 
-    // 3. Hangar Deck: 8-ship roster left | Cosmetics middle | Live hull + 5 stat tiles + Charge inside right Overwatch ring
+    // 3. Hangar Deck: Tab 1 SHIPS | Tab 2 COSMETICS | Live hull + 5 stat tiles + Charge inside right Overwatch ring
     clickFirstTag("nexus_node_hangar_deck")
     assertLockedHubChromeAnd3ZoneStage("Hangar Deck", "HANGAR DECK")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "hangar_top_active_rifts_btn",
         "hangar_left_roster_bay",
-        "rift_frame_right_cosmetics_bay",
         "hangar_stat_btn_max_flux",
         "hangar_stat_btn_regen",
         "hangar_stat_btn_max_spd",
@@ -5733,23 +5852,31 @@ class RiftViewportSmokeTest {
       ),
       capturedDensity,
     )
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("rift_frame_right_cosmetics_bay", "overwatch_ship_charge_button"))
 
-    // 4. Squadron: Online pilots left | 5-slot formation middle | Squadron status inside right Overwatch ring
+    // 4. Squadron: Tab 1 FIND PILOTS | Tab 2 FORMATION | Squadron status inside right Overwatch ring
     clickFirstTag("nexus_top_wing")
     assertLockedHubChromeAnd3ZoneStage("Squadron", "SQUADRON")
-    assertAllVisibleTagsInsideRoot(listOf("squadron_left_pilot_list_bay", "squadron_right_formation_bay", "overwatch_sub_bay_ring_summary"))
+    assertAllVisibleTagsInsideRoot(listOf("squadron_left_pilot_list_bay", "overwatch_sub_bay_ring_summary"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("squadron_right_formation_bay", "overwatch_sub_bay_ring_summary"))
 
-    // 5. Syndicates: War standings left | Citadel & Roster middle | Syndicate status inside right Overwatch ring
+    // 5. Syndicates: Tab 1 STANDINGS | Tab 2 CITADEL | Syndicate status inside right Overwatch ring
     clickFirstTag("nexus_top_syn")
     assertLockedHubChromeAnd3ZoneStage("Syndicates", "SYNDICATES")
-    assertAllVisibleTagsInsideRoot(listOf("syndicate_left_directory_bay", "syndicate_right_citadel_bay", "overwatch_sub_bay_ring_summary"))
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_left_directory_bay", "overwatch_sub_bay_ring_summary"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_right_citadel_bay", "overwatch_sub_bay_ring_summary"))
 
-    // 6. Pilot Dossier: Identity & actions left | Career/Hulls/Telemetry middle | Pilot record inside right Overwatch ring
+    // 6. Pilot Dossier: Tab 1 IDENTITY | Tab 2 CAREER | Pilot record inside right Overwatch ring
     clickFirstTag("nexus_top_callsign")
     assertLockedHubChromeAnd3ZoneStage("Pilot Dossier", "PILOT DOSSIER")
-    assertAllVisibleTagsInsideRoot(listOf("dossier_left_identity_bay", "dossier_right_career_bay", "overwatch_sub_bay_ring_summary"))
+    assertAllVisibleTagsInsideRoot(listOf("dossier_left_identity_bay", "overwatch_sub_bay_ring_summary"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("dossier_right_career_bay", "overwatch_sub_bay_ring_summary"))
 
-    // 7. Helm Systems: Controls/Audio/System left | Tactical Codex middle | Right Overwatch ring live
+    // 7. Helm Systems: Tab 1 SETTINGS | Tab 2 CODEX | Right Overwatch ring live
     clickFirstTag("nexus_node_helm_systems")
     assertLockedHubChromeAnd3ZoneStage("Helm Systems", "HELM SYSTEMS")
     assertAllVisibleTagsInsideRoot(listOf("helm_unified_dock_container", "helm_practice_guide_button"))
@@ -5759,7 +5886,9 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
     clickFirstTag("nexus_scoop_window_identifier")
     assertLockedHubChromeAnd3ZoneStage("Active Rifts", "ACTIVE RIFTS")
-    assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_left_list", "active_rifts_open_stage_right_content"))
+    assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_left_list"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("active_rifts_open_stage_right_content"))
 
     // 9. Subspace Comms remains 100% untouched
     clickFirstTag("nexus_node_subspace_comms")
@@ -5892,18 +6021,14 @@ class RiftViewportSmokeTest {
       )
     }
 
-    // 3. Verify Hangar Deck decluttered 3-zone spacing & unclipped Overwatch lens controls (weapons, 5 stats, Charged)
+    // 3. Verify Hangar Deck decluttered full-stage 2-tab clearance & unclipped Overwatch lens controls (weapons, 5 stats, Charged)
     clickFirstTag("nexus_node_hangar_deck")
     assertAllVisibleTagsInsideRoot(
       listOf(
+        "sub_screen_two_tab_bar",
         "hangar_left_roster_bay",
         "hangar_hero_charged_ship_card",
         "hangar_compare_button",
-        "rift_frame_right_cosmetics_bay",
-        "hangar_cosmetic_tab_skins",
-        "hangar_cosmetic_tab_finish",
-        "hangar_cosmetic_tab_halos",
-        "hangar_cosmetic_action_hull_trim_0",
         "hub_overwatch_portal_ring",
         "overwatch_preview_toggle_closeup",
         "overwatch_ship_primary_socket",
@@ -5918,15 +6043,26 @@ class RiftViewportSmokeTest {
     )
 
     val leftRosterBounds = composeTestRule.onAllNodesWithTag("hangar_left_roster_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
-    val middleCosmeticsBounds = composeTestRule.onAllNodesWithTag("rift_frame_right_cosmetics_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
     val overwatchRingBounds = composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
     assertTrue(
-      "Hangar left 8-ship roster must stay strictly left of middle Cosmetics column (leftR=${leftRosterBounds.right}, midL=${middleCosmeticsBounds.left})",
-      leftRosterBounds.right <= middleCosmeticsBounds.left + tolPx,
+      "Hangar full-stage 8-ship roster must stay strictly left of right-side Overwatch lens with clearance (leftR=${leftRosterBounds.right}, ringL=${overwatchRingBounds.left})",
+      leftRosterBounds.right <= overwatchRingBounds.left - 4f * capturedDensity,
     )
+
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "rift_frame_right_cosmetics_bay",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+        "hangar_cosmetic_action_hull_trim_0",
+      ),
+    )
+    val cosmeticsStageBounds = composeTestRule.onAllNodesWithTag("rift_frame_right_cosmetics_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
     assertTrue(
-      "Hangar middle Cosmetics column must stay strictly left of right-side Overwatch lens with clearance (midR=${middleCosmeticsBounds.right}, ringL=${overwatchRingBounds.left})",
-      middleCosmeticsBounds.right <= overwatchRingBounds.left - 4f * capturedDensity,
+      "Hangar full-stage Cosmetics view must stay strictly left of right-side Overwatch lens with clearance (cosR=${cosmeticsStageBounds.right}, ringL=${overwatchRingBounds.left})",
+      cosmeticsStageBounds.right <= overwatchRingBounds.left - 4f * capturedDensity,
     )
 
     // Verify weapon sockets, 5 stat tiles, and Charged button sit cleanly inside the Overwatch lens with zero vertical collisions and >= 48dp touch bounds
@@ -6163,10 +6299,11 @@ class RiftViewportSmokeTest {
     assertTopRailCentered("Main Hub")
     assertBottomDockCentered("Main Hub")
 
-    // 2. Hangar Deck alignment: top rail, bottom dock, equal SKINS/FINISH/HALOS tabs, flush EQUIP row, Overwatch lens clearance
+    // 2. Hangar Deck alignment: top rail, bottom dock, equal SKINS/FINISH/HALOS tabs on Tab 2 COSMETICS, flush EQUIP row, Overwatch lens clearance
     clickFirstTag("nexus_node_hangar_deck")
     assertTopRailCentered("Hangar Deck")
     assertBottomDockCentered("Hangar Deck")
+    clickFirstTag("sub_screen_tab_1")
 
     val tabTags = listOf("hangar_cosmetic_tab_skins", "hangar_cosmetic_tab_finish", "hangar_cosmetic_tab_halos")
     val tabBounds = tabTags.map { tag ->
@@ -6761,6 +6898,252 @@ class RiftViewportSmokeTest {
     assertTrue(
       "Subspace Comms must remain untouched and excluded from non-Comms cockpit wrappers",
       composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-mdpi")
+  fun fullStageTwoTabBarLeftOfOverwatchAllNonCommsScreens_build430() {
+    // 1. Version lockstep, BUILD #1 preservation, and Build #430 full-stage 2-tab policy flags
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 430 (was $CURRENT_RIFT_BUILD_VERSION)", CURRENT_RIFT_BUILD_VERSION >= 430)
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertTrue("Build #1 history must remain intact in RIFT_FULL_CHANGELOG", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(
+      "Build #430 full-stage 2-tab bar & Hangar 4x2 ship grid policy flags must be active",
+      HubUnifiedLayoutPolicy.FULL_STAGE_TWO_TAB_BAR_ENABLED &&
+        HubUnifiedLayoutPolicy.HANGAR_FOUR_BY_TWO_EXPANDED_SHIP_GRID_ENABLED &&
+        HubUnifiedLayoutPolicy.HANGAR_COSMETICS_CHARGED_SHIP_SYNC_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var activeShipId by mutableStateOf(4) // Quasar charged so Hangar Tab 2 COSMETICS sync check is unmistakable
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "QUASAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_430",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = activeShipId,
+            bestShipId = 4,
+            riftShards = 999L,
+            unreadCommsCount = 3,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onOpenHangarForShip = { chosenId -> activeShipId = chosenId },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+    val tolPx = 3f * capturedDensity
+
+    fun readTagText(tag: String): String {
+      val nodes = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+      if (nodes.isEmpty()) return ""
+      val cfg = nodes.first().config
+      return if (SemanticsProperties.Text in cfg) cfg[SemanticsProperties.Text].joinToString(" ") { it.text } else ""
+    }
+
+    fun assertFullStageTwoTabContract(
+      screenLabel: String,
+      expectedTab0: String,
+      expectedTab1: String,
+      tab0MarkerTag: String,
+      tab1MarkerTag: String,
+    ) {
+      // Locked Hub chrome & 5-bay dock remain visible and >= 48dp; old dual starboard column is removed
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_cockpit_perimeter_frame",
+          "nexus_node_helm_systems",
+          "nexus_top_callsign",
+          "nexus_scoop_window_identifier",
+          "nexus_overwatch_terminal_readout",
+          "hub_overwatch_portal_ring",
+          "hub_unified_port_wing_stage",
+          "sub_screen_two_tab_bar",
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
+          "sub_screen_active_tab_stage",
+          tab0MarkerTag,
+        ) + HUB_BOTTOM_DOCK_TAGS,
+      )
+      assertTrue(
+        "$screenLabel must NOT render legacy simultaneous hub_unified_starboard_wing_stage",
+        composeTestRule.onAllNodesWithTag("hub_unified_starboard_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertEquals("$screenLabel Tab 0 label must match", expectedTab0, readTagText("sub_screen_tab_0_label"))
+      assertEquals("$screenLabel Tab 1 label must match", expectedTab1, readTagText("sub_screen_tab_1_label"))
+
+      val stageBounds = composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val ringBounds = composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val tab0Bounds = composeTestRule.onAllNodesWithTag("sub_screen_tab_0", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val tab1Bounds = composeTestRule.onAllNodesWithTag("sub_screen_tab_1", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+
+      val leftOffsetDp = (stageBounds.left - rootBounds.left) / capturedDensity
+      val stageWidthDp = stageBounds.width / capturedDensity
+      assertTrue("$screenLabel stage must clear left camera-safe edge >= 27.5dp (was ${leftOffsetDp}dp)", leftOffsetDp >= 27.5f)
+      assertTrue("$screenLabel stage must span full open width >= 360dp (was ${stageWidthDp}dp)", stageWidthDp >= 360f)
+      assertTrue(
+        "$screenLabel stage must stay strictly left of Overwatch ring (stageR=${stageBounds.right}, ringL=${ringBounds.left})",
+        stageBounds.right <= ringBounds.left + tolPx,
+      )
+      assertTrue(
+        "$screenLabel 2-tab buttons must be equal width (spread=${abs(tab0Bounds.width - tab1Bounds.width) / capturedDensity}dp) and >= 48dp tall",
+        abs(tab0Bounds.width - tab1Bounds.width) <= 2f * capturedDensity &&
+          tab0Bounds.height / capturedDensity >= 47.5f &&
+          tab1Bounds.height / capturedDensity >= 47.5f,
+      )
+
+      // Single-tab exclusivity: Tab 1 marker absent while Tab 0 is active
+      assertTrue(
+        "$screenLabel Tab 1 content '$tab1MarkerTag' must NOT render while Tab 0 is active",
+        composeTestRule.onAllNodesWithTag(tab1MarkerTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Switch to Tab 1 -> Tab 0 hides, Tab 1 renders across full width
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(listOf(tab1MarkerTag))
+      assertTrue(
+        "$screenLabel Tab 0 content '$tab0MarkerTag' must NOT render while Tab 1 is active",
+        composeTestRule.onAllNodesWithTag(tab0MarkerTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Switch back to Tab 0 cleanly
+      clickFirstTag("sub_screen_tab_0")
+      assertAllVisibleTagsInsideRoot(listOf(tab0MarkerTag))
+      assertNoBannedCopyOrEmojis()
+    }
+
+    // 2. Hangar Deck: Tab 1 "SHIPS" full-width 4x2 grid with noticeably larger ship art; Tab 2 "COSMETICS" synced to charged Quasar
+    clickFirstTag("nexus_node_hangar_deck")
+    assertFullStageTwoTabContract("Hangar Deck", "SHIPS", "COSMETICS", "hangar_left_roster_bay", "rift_frame_right_cosmetics_bay")
+
+    val all8ShipIds = listOf(1, 4, 5, 6, 7, 8, 9, 10)
+    val shipTileBounds = all8ShipIds.map { shipId ->
+      val tile = composeTestRule.onAllNodesWithTag("hangar_bay_ship_$shipId", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val sprite = composeTestRule.onAllNodesWithTag("hangar_ship_sprite_$shipId", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val spriteWDp = sprite.width / capturedDensity
+      val spriteHDp = sprite.height / capturedDensity
+      assertTrue(
+        "Hangar 4x2 ship sprite #$shipId must be noticeably larger (>= 56dp, was ${spriteWDp}x${spriteHDp}dp)",
+        spriteWDp >= 56f && spriteHDp >= 56f,
+      )
+      tile
+    }
+    // Verify 4x2 grid: top 4 ships share row Y and span 4 ascending X columns; bottom 4 ships sit cleanly below row 1
+    for (col in 0 until 3) {
+      assertTrue(
+        "Hangar top row ships must spread left-to-right across 4 columns",
+        shipTileBounds[col].right <= shipTileBounds[col + 1].left + tolPx,
+      )
+      assertTrue(
+        "Hangar bottom row ships must spread left-to-right across 4 columns",
+        shipTileBounds[col + 4].right <= shipTileBounds[col + 5].left + tolPx,
+      )
+    }
+    assertTrue(
+      "Hangar 4x2 bottom row must sit cleanly below top row",
+      shipTileBounds[0].bottom <= shipTileBounds[4].top + tolPx,
+    )
+
+    // Inspect Ship 1 (Pulsar) while Ship 4 (Quasar) is charged, then tap Tab 2 COSMETICS -> must target charged Quasar
+    clickFirstTag("hangar_bay_ship_1")
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "rift_frame_right_cosmetics_bay",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+        "hangar_cosmetic_action_hull_trim_0",
+      ),
+    )
+    assertTrue(
+      "Hangar Tab 2 COSMETICS must open cosmetics for the currently charged ship (QUASAR)",
+      composeTestRule.onAllNodesWithText("QUASAR COSMETICS", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+    )
+
+    // 3. Resonance: DIRECTIVES | CONDUIT TRACK
+    clickFirstTag("nexus_node_resonance")
+    assertFullStageTwoTabContract("Resonance", "DIRECTIVES", "CONDUIT TRACK", "conduit_left_directives_bay", "conduit_rank_track_bay")
+
+    // 4. Squadron: FIND PILOTS | FORMATION
+    clickFirstTag("nexus_top_wing")
+    assertFullStageTwoTabContract("Squadron", "FIND PILOTS", "FORMATION", "squadron_left_pilot_list_bay", "squadron_right_formation_bay")
+
+    // 5. Syndicates: STANDINGS | CITADEL
+    clickFirstTag("nexus_top_syn")
+    assertFullStageTwoTabContract("Syndicates", "STANDINGS", "CITADEL", "syndicate_left_directory_bay", "syndicate_right_citadel_bay")
+
+    // 6. Pilot Dossier: IDENTITY | CAREER (preserving canonical SERVICE RATIO wording and zero literal "K/D")
+    clickFirstTag("nexus_top_callsign")
+    assertFullStageTwoTabContract("Pilot Dossier", "IDENTITY", "CAREER", "dossier_left_identity_bay", "dossier_right_career_bay")
+    assertTrue(
+      "Pilot Dossier must display ZERO literal 'K/D' labels",
+      composeTestRule.onAllNodesWithText("K/D", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    // 7. Helm Systems: SETTINGS | CODEX
+    clickFirstTag("nexus_node_helm_systems")
+    assertFullStageTwoTabContract("Helm Systems", "SETTINGS", "CODEX", "helm_left_systems_bay", "helm_right_codex_bay")
+
+    // 8. Active Rifts: MODES | CUSTOM RIFTS (via top-center return to Hub then Active Rifts)
+    clickFirstTag("nexus_scoop_window_identifier")
+    clickFirstTag("nexus_scoop_window_identifier")
+    assertFullStageTwoTabContract("Active Rifts", "MODES", "CUSTOM RIFTS", "game_modes_left_ranked_bay", "game_modes_right_custom_bay")
+
+    // 9. Subspace Comms remains 100% untouched
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain untouched and exclude sub_screen_two_tab_bar & Hub perimeter chrome",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
         composeTestRule.onAllNodesWithTag("hub_unified_port_wing_stage", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 429
+const val CURRENT_RIFT_BUILD_VERSION = 430
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 430,
+      versionTag = "v1.0.430 // BUILD #430",
+      releaseDate = "Dec 26, 2026",
+      headline = "Full-Width 2-Tab Stage Left of Overwatch Across All Non-Comms Screens",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Replaced the two narrow side-by-side panels left of the Overwatch ring with a single full-width stage and a flat, upright 2-tab switcher (48dp equal-width transparent tabs) across all 7 non-Comms sub-screens: Hangar Deck (SHIPS / COSMETICS), Resonance (DIRECTIVES / CONDUIT TRACK), Active Rifts (MODES / CUSTOM RIFTS), Syndicates (STANDINGS / CITADEL), Squadron (FIND PILOTS / FORMATION), Pilot Dossier (IDENTITY / CAREER), and Helm Systems (SETTINGS / CODEX).",
+          "Expanded Hangar Deck's SHIPS tab into a spacious full-width 4x2 cosmic roster displaying all 8 ships (Pulsar, Quasar, Orion, Umbra, Solaris, Manta, Eclipse, Rift Frame) with noticeably larger ship art plus the Compare bar, while the COSMETICS tab opens Skins, Finish, and Halos synced to the currently charged ship.",
+          "Kept every button, callback, persisted toggle, front-camera left safe padding, locked Hub top rail, 5-bay bottom dock, real right-side Overwatch ring, and Pilot Dossier SERVICE RATIO readout intact while leaving Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 429,
       versionTag = "v1.0.429 // BUILD #429",
       releaseDate = "Dec 26, 2026",
       headline = "Front-Camera Left Safe Nudge, Dossier Service Ratio & Back-Label Padding Polish",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SAFE-EDGE POLISH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
