@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 436
+const val CURRENT_RIFT_BUILD_VERSION = 437
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 437,
+      versionTag = "v1.0.437 // BUILD #437",
+      releaseDate = "Dec 27, 2026",
+      headline = "Floating Borderless Open-Stage Design for The Conduit and Custom Rifts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Stripped heavy rectangular card boxes and corner-bracket outlines from M01-M10 mission rows on THE CONDUIT tab, replacing them with clean floating rows, thin left accent indicators, subtle hairline dividers, ship icons, tight horizontal rhythm, and right-aligned floor rewards bounded cleanly above the 5-bay bottom dock.",
+          "Restyled the CUSTOM RIFTS tab (Public Browser, Create Rift, 6-character room code input, Join button, live room rows, toggles, and steppers) with the same borderless floating open-stage treatment directly over the dimmed nebula and zero boxed panels.",
+          "Synchronized the right-side Overwatch ring header and live intel dynamically across MODES, THE CONDUIT, and CUSTOM RIFTS while preserving unclipped Conduit mission briefings, hull previews, LAUNCH MISSION triggers, 5-bay bottom dock alignment, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 436,
       versionTag = "v1.0.436 // BUILD #436",
       releaseDate = "Dec 27, 2026",
       headline = "Transparent 3D Mode Emblems and Frameless Tiles on Active Rifts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "MODE EMBLEMS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

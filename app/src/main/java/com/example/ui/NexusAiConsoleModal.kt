@@ -177,6 +177,7 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.data.ArmadaMemberSlot
 import com.example.data.CloudSyncHealth
+import com.example.data.ConduitMissionDefinition
 import com.example.data.FriendPilotEntry
 import com.example.data.LivePilotState
 import com.example.data.LocalPilotPrefs
@@ -5747,6 +5748,34 @@ private fun OrbitalHubSpatialStage(
           formatHubKillsDeaths(subBayAccountKills, subBayAccountDeaths)
         }
 
+      var activeSubScreenTab by remember(sideBayMode) { mutableIntStateOf(0) }
+      val buildCustomRiftsOverwatchPrompt: (Boolean, Int) -> OverwatchCircularPrompt.InfoStageInspect =
+        { isCreateView, visibleRoomCount ->
+          val baseTitle = activeRiftsModeDisplayTitle(customBaseMode).uppercase(Locale.US)
+          val privacyLabel = if (customIsPrivateRoom) "PRIVATE [$generatedRoomCode]" else "PUBLIC ROOM"
+          if (isCreateView) {
+            OverwatchCircularPrompt.InfoStageInspect(
+              kicker = "CUSTOM RIFTS • CREATE",
+              title = baseTitle,
+              badge = privacyLabel,
+              summary = "Configure 5%-step damage, Flux cost, bots, and match rules before launching your custom sector.",
+              tacticalNote = "${customDamageTakenScalePct}% DMG • ${customWeaponFluxCostScalePct}% FLUX • $customBotCount BOTS",
+              accentHex = if (customIsPrivateRoom) 0xFFC084FCL else 0xFF00F5D4L,
+              modeInspectTarget = customBaseMode,
+            )
+          } else {
+            val roomBadge = if (visibleRoomCount == 1) "1 LIVE ROOM" else "$visibleRoomCount LIVE ROOMS"
+            OverwatchCircularPrompt.InfoStageInspect(
+              kicker = "CUSTOM RIFTS • BROWSER",
+              title = "CUSTOM RIFTS",
+              badge = roomBadge,
+              summary = "Join a public custom room directly or enter a 6-character code to unlock a private sector.",
+              tacticalNote = "Switch to CREATE RIFT for custom physics, 5%-step rules, and private room codes.",
+              accentHex = 0xFF00F5D4L,
+              modeInspectTarget = customBaseMode,
+            )
+          }
+        }
       // Dynamic top-right Overwatch ring bay title & subtitle per screen (ONLY top-right bay changes per screen)
       val subBayRightRingTitle =
         when (sideBayMode) {
@@ -5757,7 +5786,11 @@ private fun OrbitalHubSpatialStage(
           RiftHubSideBayMode.SYNDICATE_BAY -> "SYNDICATES"
           RiftHubSideBayMode.DOSSIER_BAY -> "PILOT DOSSIER"
           RiftHubSideBayMode.GAME_MODES_BAY ->
-            if (isActiveRiftsConduitOpen) "THE CONDUIT" else "ACTIVE RIFTS"
+            when {
+              isActiveRiftsConduitOpen || activeSubScreenTab == 1 -> "THE CONDUIT"
+              activeSubScreenTab == 2 -> "CUSTOM RIFTS"
+              else -> "ACTIVE RIFTS"
+            }
           RiftHubSideBayMode.HELM_CODEX_BAY -> "HELM SYSTEMS"
           RiftHubSideBayMode.SHARD_STORE_BAY -> "SHARD STORE"
           RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> "SECTOR OVERWATCH"
@@ -5774,7 +5807,11 @@ private fun OrbitalHubSpatialStage(
             if (syndicateTag.isNotBlank()) "[$syndicateTag] CITADEL" else "CITADEL • WAR STANDINGS"
           RiftHubSideBayMode.DOSSIER_BAY -> "${conduitTier.title.uppercase(Locale.US)} • $formattedLiveResonance"
           RiftHubSideBayMode.GAME_MODES_BAY ->
-            if (isActiveRiftsConduitOpen) "SOLO MISSION BRIEF" else null
+            when {
+              isActiveRiftsConduitOpen || activeSubScreenTab == 1 -> "SOLO MISSION BRIEF"
+              activeSubScreenTab == 2 -> "PUBLIC ROOMS • CREATE"
+              else -> null
+            }
           RiftHubSideBayMode.HELM_CODEX_BAY -> "TACTICAL OVERWATCH"
           RiftHubSideBayMode.SHARD_STORE_BAY -> "$shardText SHARDS"
           RiftHubSideBayMode.OVERWATCH_INSPECT_BAY -> null
@@ -5786,7 +5823,6 @@ private fun OrbitalHubSpatialStage(
           RiftHubSideBayMode.HANGAR_BAY -> "hangar_top_active_rifts_btn"
           else -> null
         }
-      var activeSubScreenTab by remember(sideBayMode) { mutableIntStateOf(0) }
       val subBayReturnToHub: () -> Unit = {
         activeSubScreenTab = 0
         isActiveRiftsConduitOpen = false
@@ -6028,8 +6064,18 @@ private fun OrbitalHubSpatialStage(
                             completionNonce = conduitCompletionRefreshNonce,
                           )
                         )
+                      } else if (nextTab == 2) {
+                        isActiveRiftsConduitOpen = false
+                        val mergedCount =
+                          (engine?.activeCustomGames.orEmpty() + publicCustomGames)
+                            .distinctBy { it.instanceId }
+                            .count { !it.privateRoom || it.roomCode in unlockedPrivateCodes }
+                        onChangeOverwatchPrompt(buildCustomRiftsOverwatchPrompt(false, mergedCount))
                       } else {
-                        if (isActiveRiftsConduitOpen || overwatchPrompt is OverwatchCircularPrompt.ConduitMissionBrief) {
+                        val isCustomIntel =
+                          overwatchPrompt is OverwatchCircularPrompt.InfoStageInspect &&
+                            overwatchPrompt.kicker.startsWith("CUSTOM RIFTS")
+                        if (isActiveRiftsConduitOpen || overwatchPrompt is OverwatchCircularPrompt.ConduitMissionBrief || isCustomIntel) {
                           isActiveRiftsConduitOpen = false
                           onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                         }
@@ -6911,10 +6957,8 @@ private fun OrbitalHubSpatialStage(
           }
         }
                   } else if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY && activeSubScreenTab == 1) {
-                    ConduitSoloTrackRightBay(
+                    ActiveRiftsOpenStageConduitTab(
                       isTabletDeck = isTabletDeck,
-                      headerHeight = bayHeaderHeight,
-                      wingStackGap = wingStackGap,
                       missions = LocalPilotPrefs.CONDUIT_MISSIONS,
                       completedMissionNumbers = conduitCompletedSet,
                       selectedMissionNumber = selectedConduitMissionNumber,
@@ -6932,11 +6976,6 @@ private fun OrbitalHubSpatialStage(
                             completionNonce = conduitCompletionRefreshNonce,
                           )
                         )
-                      },
-                      onBackToActiveRifts = {
-                        activeSubScreenTab = 0
-                        isActiveRiftsConduitOpen = false
-                        onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                       },
                     )
                   } else {
@@ -7158,6 +7197,13 @@ private fun OrbitalHubSpatialStage(
                 onDismissOverwatchDial = {
                   if (overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench) {
                     onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
+                  }
+                },
+                onSyncCustomOverwatchIntel = { isCreateView, visibleRoomCount ->
+                  if (overwatchPrompt !is OverwatchCircularPrompt.SliderWorkbench &&
+                    overwatchPrompt !is OverwatchCircularPrompt.ActionConfirm
+                  ) {
+                    onChangeOverwatchPrompt(buildCustomRiftsOverwatchPrompt(isCreateView, visibleRoomCount))
                   }
                 },
               )
@@ -12338,6 +12384,10 @@ internal object HubUnifiedLayoutPolicy {
   const val ACTIVE_RIFTS_TRANSPARENT_MODE_EMBLEMS_ENABLED: Boolean = true
   const val ACTIVE_RIFTS_TILE_FILL_SHADING_REMOVED: Boolean = true
   const val ACTIVE_RIFTS_TILE_FILL_ALPHA: Float = 0f
+  const val CONDUIT_FLOATING_BORDERLESS_ROWS_ENABLED: Boolean = true
+  const val CUSTOM_RIFTS_FLOATING_BORDERLESS_STAGE_ENABLED: Boolean = true
+  const val CONDUIT_AND_CUSTOM_HEAVY_CARD_BOXES_REMOVED: Boolean = true
+  const val CUSTOM_RIFTS_OVERWATCH_DYNAMIC_SYNC_ENABLED: Boolean = true
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -17236,7 +17286,7 @@ private fun OverwatchCircularGlassPromptOverlay(
         Column(
           modifier =
             Modifier.fillMaxWidth(0.84f)
-              .padding(top = 2.dp, bottom = 4.dp)
+              .padding(top = 2.dp, bottom = if (isTabletDeck) 56.dp else 48.dp)
               .testTag("overwatch_conduit_mission_brief"),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 4.dp else 2.dp),
@@ -17287,7 +17337,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           Box(
             modifier =
               Modifier.fillMaxWidth(0.88f)
-                .height(if (isTabletDeck) 84.dp else 56.dp)
+                .height(if (isTabletDeck) 80.dp else 50.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, accentCol.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                 .testTag("overwatch_conduit_live_weapon_preview"),
@@ -17317,11 +17367,11 @@ private fun OverwatchCircularGlassPromptOverlay(
             )
           }
 
-          // Scrollable Plain-English Mission Briefing & Ship Guide (zero clipping on phones/tablets)
+          // Scrollable Plain-English Mission Briefing & Ship Guide (zero clipping above LAUNCH MISSION >>)
           Column(
             modifier =
               Modifier.fillMaxWidth(0.90f)
-                .heightIn(max = if (isTabletDeck) 118.dp else 76.dp)
+                .heightIn(max = if (isTabletDeck) 110.dp else 60.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -22913,6 +22963,266 @@ private fun ActiveRiftsModeEmblem(
   }
 }
 
+private fun Modifier.activeRiftsFloatingRowRule(
+  accent: Color,
+  isSelected: Boolean = false,
+): Modifier =
+  this.drawWithCache {
+    // Borderless floating open-stage row: zero filled card box, zero corner brackets —
+    // thin left accent indicator and subtle hairline bottom divider directly over the dimmed nebula.
+    val barColor = accent.copy(alpha = if (isSelected) 0.96f else 0.46f)
+    val barWidthPx = if (isSelected) 2.6.dp.toPx() else 1.5.dp.toPx()
+    val insetV = 6.dp.toPx()
+    val strokePx = if (isSelected) 1.15.dp.toPx() else 0.85.dp.toPx()
+    val ruleBrush =
+      Brush.horizontalGradient(
+        listOf(
+          accent.copy(alpha = if (isSelected) 0.78f else 0.34f),
+          Color(0x3894A3B8),
+          Color.Transparent,
+        ),
+      )
+    onDrawBehind {
+      val barH = (size.height - insetV * 2f).coerceAtLeast(6f)
+      drawRect(
+        color = barColor,
+        topLeft = Offset(0f, insetV),
+        size = Size(barWidthPx, barH),
+      )
+      val yB = size.height - strokePx * 0.5f
+      drawLine(
+        brush = ruleBrush,
+        start = Offset(0f, yB),
+        end = Offset(size.width, yB),
+        strokeWidth = strokePx,
+      )
+    }
+  }
+
+private fun Modifier.activeRiftsFloatingUnderlineControl(
+  accent: Color,
+  isSelected: Boolean,
+  drawTopHairline: Boolean = false,
+): Modifier =
+  this.drawWithCache {
+    // Borderless floating control: zero rectangular box shading; crisp bottom accent rule
+    // with optional subtle top hairline directly over the nebula backdrop.
+    val bottomColor = accent.copy(alpha = if (isSelected) 0.94f else 0.38f)
+    val bottomStrokePx = if (isSelected) 1.8.dp.toPx() else 1.0.dp.toPx()
+    val topColor = accent.copy(alpha = if (isSelected) 0.44f else 0.16f)
+    val topStrokePx = 0.8.dp.toPx()
+    val insetX = 3.dp.toPx()
+    onDrawBehind {
+      val xL = insetX
+      val xR = (size.width - insetX).coerceAtLeast(xL)
+      if (drawTopHairline) {
+        val yT = topStrokePx * 0.5f
+        drawLine(color = topColor, start = Offset(xL, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+      }
+      val yB = size.height - bottomStrokePx * 0.5f
+      drawLine(color = bottomColor, start = Offset(xL, yB), end = Offset(xR, yB), strokeWidth = bottomStrokePx)
+    }
+  }
+
+private fun Modifier.activeRiftsFloatingLaserInput(): Modifier =
+  this.drawWithCache {
+    // Borderless floating text input over dimmed nebula: zero filled scrim box, crisp cyan-teal laser underline.
+    val laserBrush = Brush.horizontalGradient(listOf(Color(0x8038BDF8), Color(0xE000F5D4)))
+    val strokePx = 1.4.dp.toPx()
+    onDrawBehind {
+      val yB = size.height - strokePx * 0.5f
+      drawLine(brush = laserBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
+    }
+  }
+
+@Composable
+private fun ActiveRiftsOpenStageConduitTab(
+  isTabletDeck: Boolean,
+  missions: List<ConduitMissionDefinition>,
+  completedMissionNumbers: Set<Int>,
+  selectedMissionNumber: Int,
+  overallFloor: Int,
+  shipFloor: Int,
+  liveResonance: Int,
+  resonancePermissionCompleted: Boolean,
+  shipSpinDeg: Float,
+  fluxOrbitRad: Float,
+  onSelectMission: (ConduitMissionDefinition) -> Unit,
+) {
+  val completedCount = completedMissionNumbers.size
+  val spriteRev = RiftSpriteBaker.spriteVisualRevision
+  val customShipRev = RiftSpriteBaker.customShip9Version
+  val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 5f) }
+
+  Column(
+    modifier =
+      Modifier.fillMaxSize()
+        .padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+        .testTag("conduit_solo_track_right_bay"),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    // Compact floating status header directly over the nebula (zero heavy return-bar box)
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .drawWithCache {
+            val strokePx = 0.9.dp.toPx()
+            val dividerBrush = Brush.horizontalGradient(listOf(Color(0x8800F5D4), Color(0x3094A3B8), Color.Transparent))
+            onDrawBehind {
+              val yB = size.height - strokePx * 0.5f
+              drawLine(brush = dividerBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
+            }
+          }
+          .padding(start = 2.dp, end = 2.dp, bottom = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "THE CONDUIT • $completedCount/10 • FLOOR $overallFloor/100 • SHIP $shipFloor/20",
+          color = Color(0xFFF8FAFC),
+          fontSize = if (isTabletDeck) 9.4.sp else 8.4.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Text(
+          text = "0 PVP RISK",
+          color = Color(0xFF34D399),
+          fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+      if (resonancePermissionCompleted) {
+        Text(
+          text = "RESONANCE PERMISSION COMPLETED • 100 FLOOR LOCKED",
+          color = Color(0xFFFFD700),
+          fontSize = if (isTabletDeck) 8.6.sp else 7.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          modifier = Modifier.testTag("conduit_permission_completed_banner"),
+        )
+      }
+    }
+
+    // Smoothly scrolling floating borderless M01-M10 mission rows bounded cleanly above the 5-bay bottom dock
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .testTag("conduit_mission_list"),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      missions.forEach { mission ->
+        val isSelected = mission.missionNumber == selectedMissionNumber
+        val isCompleted = mission.missionNumber in completedMissionNumbers
+        val accentCol = Color(mission.accentHex)
+        val rowAccent =
+          when {
+            isSelected -> accentCol
+            isCompleted -> Color(0xFF38BDF8)
+            else -> accentCol.copy(alpha = 0.78f)
+          }
+        val badgeText =
+          when {
+            isCompleted -> "PRACTICE REPLAY"
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX && completedCount == missions.size - 1 ->
+              "PERMISSION"
+            else -> "+10 FLOOR"
+          }
+        val badgeCol =
+          when {
+            isCompleted -> Color(0xFF38BDF8)
+            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX -> Color(0xFFFFD700)
+            else -> accentCol
+          }
+        val missionTag = String.format(Locale.US, "M%02d", mission.missionNumber)
+
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .heightIn(min = if (isSelected) 56.dp else 50.dp)
+              .activeRiftsFloatingRowRule(accent = rowAccent, isSelected = isSelected)
+              .clickable { onSelectMission(mission) }
+              .semantics {
+                contentDescription = "$missionTag ${mission.title} (${mission.requiredShipName}, $badgeText)"
+                role = Role.Button
+              }
+              .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp)
+              .testTag("conduit_mission_row_${mission.missionNumber}"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          key(mission.requiredShipId, spriteRev, customShipRev) {
+            Spinning25dShipWithOrbitingFlux(
+              shipId = mission.requiredShipId,
+              shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
+              fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
+              isCharged = isCompleted,
+              isBestShip = false,
+              isSelected = isSelected,
+              sizeDp = if (isSelected) 36.dp else 30.dp,
+            )
+          }
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+          ) {
+            Text(
+              text = "$missionTag • ${mission.title}",
+              color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
+              fontSize = if (isSelected) (if (isTabletDeck) 10.4.sp else 9.6.sp) else (if (isTabletDeck) 9.4.sp else 8.8.sp),
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+            Text(
+              text = "${mission.requiredShipName} • ${mission.roleTag}",
+              color = if (isSelected) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
+              fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+              fontWeight = FontWeight.SemiBold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          }
+          Text(
+            text = badgeText,
+            color = badgeCol,
+            fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.End,
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+      }
+    }
+  }
+}
+
 private fun Modifier.activeRiftsTransparentModeTileBorder(
   accent: Color,
   isSelected: Boolean,
@@ -23168,7 +23478,7 @@ private fun ActiveRiftsOpenStageLeftBay(
 @Composable
 private fun ActiveRiftsOpenStageCustomRightBay(
   isTabletDeck: Boolean,
-  headerHeight: Dp,
+  @Suppress("UNUSED_PARAMETER") headerHeight: Dp,
   wingStackGap: Dp,
   publicCustomGames: List<CustomGameConfig>,
   engineCustomGames: List<CustomGameConfig>,
@@ -23218,6 +23528,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   onOpenDeleteConfirmPrompt: (OverwatchCircularPrompt.ActionConfirm) -> Unit = {},
   onDismissOverwatchDial: () -> Unit = {},
+  onSyncCustomOverwatchIntel: (isCreateView: Boolean, visibleRoomCount: Int) -> Unit = { _, _ -> },
 ) {
   val context = LocalContext.current
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
@@ -23236,23 +23547,30 @@ private fun ActiveRiftsOpenStageCustomRightBay(
       publicCustomGames.forEach { merged.putIfAbsent(it.instanceId, it) }
       merged.values.filter { !it.privateRoom || it.roomCode in unlockedPrivateCodes }
     }
+  LaunchedEffect(
+    rightTab,
+    publicVisibleRooms.size,
+    customBaseMode,
+    customIsPrivateRoom,
+    customDamageTakenScalePct,
+    customWeaponFluxCostScalePct,
+    customBotCount,
+  ) {
+    onSyncCustomOverwatchIntel(rightTab == 1, publicVisibleRooms.size)
+  }
   fun formatBotSkillName(level: Int): String = when (level.coerceIn(0, 3)) { 0 -> "CADET"; 1 -> "REGULAR"; 2 -> "VETERAN"; else -> "ACE" }
 
   Column(
-    modifier = Modifier.fillMaxSize().testTag("game_modes_right_custom_bay"),
+    modifier =
+      Modifier.fillMaxSize()
+        .padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+        .testTag("game_modes_right_custom_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap),
   ) {
-    HubDigitizedReturnBar(
-      heightDp = headerHeight,
-      isRightSide = true,
-      isTabletDeck = isTabletDeck,
-      sectionTitle = "CUSTOM RIFTS",
-      accent = Color(0xFF00F5D4),
-    )
-
+    // Borderless floating sub-tab strip (PUBLIC BROWSER | CREATE RIFT) directly over the dimmed nebula
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.fillMaxWidth().height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       listOf("PUBLIC BROWSER", "CREATE RIFT").forEachIndexed { idx, label ->
@@ -23262,7 +23580,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = sel)
+              .activeRiftsFloatingUnderlineControl(accent = Color(0xFF00F5D4), isSelected = sel)
               .clickable {
                 if (rightTab != idx) {
                   rightTab = idx
@@ -23282,7 +23600,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
       }
@@ -23292,7 +23610,6 @@ private fun ActiveRiftsOpenStageCustomRightBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(contentScrollState)
           .testTag("active_rifts_open_stage_right_content"),
       verticalArrangement = Arrangement.spacedBy(wingStackGap),
@@ -23300,7 +23617,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
       if (rightTab == 0) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(
@@ -23308,8 +23625,8 @@ private fun ActiveRiftsOpenStageCustomRightBay(
               Modifier.weight(1f)
                 .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
-                .activeRiftsOpenStageLaserInput()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .activeRiftsFloatingLaserInput()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
             if (joinRoomCodeDraft.isEmpty()) {
@@ -23344,8 +23661,12 @@ private fun ActiveRiftsOpenStageCustomRightBay(
           Box(
             modifier =
               Modifier.minimumInteractiveComponentSize()
-                .sizeIn(minWidth = 54.dp, minHeight = 48.dp)
-                .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = canJoinCode)
+                .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
+                .activeRiftsFloatingUnderlineControl(
+                  accent = Color(0xFF00F5D4),
+                  isSelected = canJoinCode,
+                  drawTopHairline = canJoinCode,
+                )
                 .clickable(enabled = canJoinCode) { onJoinByRoomCode() }
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("custom_btn_join_code"),
@@ -23380,8 +23701,8 @@ private fun ActiveRiftsOpenStageCustomRightBay(
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF38BDF8), isRightSide = true, isHighlighted = false)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .activeRiftsFloatingRowRule(accent = Color(0xFF38BDF8), isSelected = false)
+                .padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Text(
@@ -23417,17 +23738,17 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             val roomAccent = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4)
             Row(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Row(
                 modifier =
                   Modifier.weight(1f)
                     .minimumInteractiveComponentSize()
-                    .heightIn(min = if (isTabletDeck) 60.dp else 54.dp)
-                    .activeRiftsOpenStageRowSurface(accent = roomAccent, isRightSide = true, isHighlighted = false)
+                    .heightIn(min = if (isTabletDeck) 58.dp else 52.dp)
+                    .activeRiftsFloatingRowRule(accent = roomAccent, isSelected = false)
                     .clickable { onJoinCustomInstance(room.instanceId) }
-                    .padding(start = 6.dp, end = 9.dp, top = 5.dp, bottom = 5.dp)
+                    .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
                     .testTag("custom_public_room_${room.instanceId}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -23478,7 +23799,11 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                   modifier =
                     Modifier.minimumInteractiveComponentSize()
                       .heightIn(min = 48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
+                      .activeRiftsFloatingUnderlineControl(
+                        accent = Color(0xFFFB7185),
+                        isSelected = true,
+                        drawTopHairline = true,
+                      )
                       .clickable {
                         onOpenDeleteConfirmPrompt(
                           OverwatchCircularPrompt.ActionConfirm(
@@ -23518,7 +23843,11 @@ private fun ActiveRiftsOpenStageCustomRightBay(
               modifier =
                 Modifier.minimumInteractiveComponentSize()
                   .heightIn(min = 48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (customIsPrivateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4), isSelected = true)
+                  .activeRiftsFloatingUnderlineControl(
+                    accent = if (customIsPrivateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4),
+                    isSelected = true,
+                    drawTopHairline = true,
+                  )
                   .clickable { onTogglePrivateRoom(!customIsPrivateRoom) }
                   .padding(horizontal = 12.dp, vertical = 8.dp)
                   .testTag("custom_toggle_privacy"),
@@ -23539,7 +23868,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
 
           Text(text = "ROOM NAME", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp))
           Box(
-            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().heightIn(min = 48.dp).activeRiftsOpenStageLaserInput().padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().heightIn(min = 48.dp).activeRiftsFloatingLaserInput().padding(horizontal = 4.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
             if (customRoomTitleDraft.isEmpty()) {
@@ -23584,7 +23913,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
           )
 
           customModeChips.chunked(3).forEach { rowChips ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               rowChips.forEach { (modeItem, shortLabel) ->
                 val isSelectedMode = customBaseMode == modeItem
                 Box(
@@ -23592,7 +23921,11 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                     Modifier.weight(1f)
                       .minimumInteractiveComponentSize()
                       .heightIn(min = 48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = if (isSelectedMode) Color(0xFF00F5D4) else Color(0xFF38BDF8), isSelected = isSelectedMode)
+                      .activeRiftsFloatingUnderlineControl(
+                        accent = if (isSelectedMode) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                        isSelected = isSelectedMode,
+                        drawTopHairline = isSelectedMode,
+                      )
                       .clickable { onSelectCustomBaseMode(modeItem) }
                       .padding(horizontal = 4.dp, vertical = 6.dp)
                       .testTag("hub_custom_base_mode_${modeItem.name}"),
@@ -23624,7 +23957,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             }
           if (bracketOptions.isNotEmpty()) {
             Text(text = "TEAM SIZE", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               bracketOptions.forEach { bracketSize ->
                 val sel = customTeamBracket == bracketSize
                 Box(
@@ -23632,7 +23965,11 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                     Modifier.weight(1f)
                       .minimumInteractiveComponentSize()
                       .heightIn(min = 48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = if (sel) Color(0xFFFFD700) else Color(0xFF38BDF8), isSelected = sel)
+                      .activeRiftsFloatingUnderlineControl(
+                        accent = if (sel) Color(0xFFFFD700) else Color(0xFF38BDF8),
+                        isSelected = sel,
+                        drawTopHairline = sel,
+                      )
                       .clickable { onSelectCustomTeamBracket(bracketSize) }
                       .padding(horizontal = 4.dp, vertical = 6.dp)
                       .testTag("custom_create_bracket_$bracketSize"),
@@ -23646,7 +23983,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
         }
 
         Column(
-          modifier = Modifier.fillMaxWidth().activeRiftsOpenStageRowSurface(accent = Color(0xFF38BDF8), isRightSide = true).padding(horizontal = 6.dp, vertical = 4.dp),
+          modifier = Modifier.fillMaxWidth().activeRiftsFloatingRowRule(accent = Color(0xFF38BDF8), isSelected = false).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           HubCustomFivePercentStepperRow(
@@ -23691,31 +24028,31 @@ private fun ActiveRiftsOpenStageCustomRightBay(
           )
         }
 
-        HelmStepperControlRow("BOT COUNT", "$customBotCount", { onSelectCustomBotCount((customBotCount - 1).coerceIn(0, 19)) }, { onSelectCustomBotCount((customBotCount + 1).coerceIn(0, 19)) }) {
+        HelmStepperControlRow("BOT COUNT", "$customBotCount", { onSelectCustomBotCount((customBotCount - 1).coerceIn(0, 19)) }, { onSelectCustomBotCount((customBotCount + 1).coerceIn(0, 19)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_bot_count", "BOT COUNT", "Number of AI wingmen & rival bots.", customBotCount.toFloat(), 0f, 19f, 1f, 9f, "", 0xFF00F5D4L, listOf("0" to 0f, "5" to 5f, "9" to 9f, "19" to 19f), { "${it.roundToInt()} BOTS" }) { onSelectCustomBotCount(it.roundToInt().coerceIn(0, 19)) })
         }
-        HelmStepperControlRow("BOT SKILL", formatBotSkillName(customBotSkillLevel), { onSelectCustomBotSkillLevel((customBotSkillLevel - 1).coerceIn(0, 3)) }, { onSelectCustomBotSkillLevel((customBotSkillLevel + 1).coerceIn(0, 3)) }) {
+        HelmStepperControlRow("BOT SKILL", formatBotSkillName(customBotSkillLevel), { onSelectCustomBotSkillLevel((customBotSkillLevel - 1).coerceIn(0, 3)) }, { onSelectCustomBotSkillLevel((customBotSkillLevel + 1).coerceIn(0, 3)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_bot_skill", "BOT SKILL", "AI pilot aim prediction and evasion timing.", customBotSkillLevel.coerceIn(0, 3).toFloat(), 0f, 3f, 1f, 1f, "", 0xFFFFD700L, listOf("CADET" to 0f, "REGULAR" to 1f, "VETERAN" to 2f, "ACE" to 3f), { formatBotSkillName(it.roundToInt()) }) { onSelectCustomBotSkillLevel(it.roundToInt().coerceIn(0, 3)) })
         }
-        HelmStepperControlRow("TIME LIMIT", "${customResetMinutes}M", { onSelectCustomResetMinutes((customResetMinutes - 5).coerceIn(5, 60)) }, { onSelectCustomResetMinutes((customResetMinutes + 5).coerceIn(5, 60)) }) {
+        HelmStepperControlRow("TIME LIMIT", "${customResetMinutes}M", { onSelectCustomResetMinutes((customResetMinutes - 5).coerceIn(5, 60)) }, { onSelectCustomResetMinutes((customResetMinutes + 5).coerceIn(5, 60)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_time_limit", "TIME LIMIT", "Match cycle duration in minutes.", customResetMinutes.toFloat(), 5f, 60f, 5f, 15f, "M", 0xFF38BDF8L, listOf("10M" to 10f, "15M" to 15f, "30M" to 30f, "60M" to 60f), { "${((it / 5f).roundToInt() * 5).coerceIn(5, 60)} MIN" }) { onSelectCustomResetMinutes(((it / 5f).roundToInt() * 5).coerceIn(5, 60)) })
         }
-        HelmStepperControlRow("SCORE CAP", "$customScoreCap", { onSelectCustomScoreCap((customScoreCap - 5).coerceIn(10, 200)) }, { onSelectCustomScoreCap((customScoreCap + 5).coerceIn(10, 200)) }) {
+        HelmStepperControlRow("SCORE CAP", "$customScoreCap", { onSelectCustomScoreCap((customScoreCap - 5).coerceIn(10, 200)) }, { onSelectCustomScoreCap((customScoreCap + 5).coerceIn(10, 200)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_score_cap", "SCORE CAP", "Target victory score.", customScoreCap.toFloat(), 10f, 200f, 5f, 50f, "", 0xFFFACC15L, listOf("25" to 25f, "50" to 50f, "100" to 100f, "200" to 200f), { "${((it / 5f).roundToInt() * 5).coerceIn(10, 200)} PTS" }) { onSelectCustomScoreCap(((it / 5f).roundToInt() * 5).coerceIn(10, 200)) })
         }
-        HelmStepperControlRow("BULLET SCALE", String.format(Locale.US, "%.2fx", customBulletSizeMult), { onSelectCustomBulletSizeMult((customBulletSizeMult - 0.15f).coerceIn(0.70f, 1.75f)) }, { onSelectCustomBulletSizeMult((customBulletSizeMult + 0.15f).coerceIn(0.70f, 1.75f)) }) {
+        HelmStepperControlRow("BULLET SCALE", String.format(Locale.US, "%.2fx", customBulletSizeMult), { onSelectCustomBulletSizeMult((customBulletSizeMult - 0.15f).coerceIn(0.70f, 1.75f)) }, { onSelectCustomBulletSizeMult((customBulletSizeMult + 0.15f).coerceIn(0.70f, 1.75f)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_bullet_scale", "BULLET SCALE", "Primary bolt size multiplier.", customBulletSizeMult, 0.70f, 1.75f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f), { String.format(Locale.US, "%.2fx", it) }) { onSelectCustomBulletSizeMult(it.coerceIn(0.70f, 1.75f)) })
         }
-        HelmStepperControlRow("SHIP SPEED", String.format(Locale.US, "%.2fx", customSpeedMult), { onSelectCustomSpeedMult((((customSpeedMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 1.75f)) }, { onSelectCustomSpeedMult((((customSpeedMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 1.75f)) }) {
+        HelmStepperControlRow("SHIP SPEED", String.format(Locale.US, "%.2fx", customSpeedMult), { onSelectCustomSpeedMult((((customSpeedMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 1.75f)) }, { onSelectCustomSpeedMult((((customSpeedMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 1.75f)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_ship_speed", "SHIP SPEED", "Global top speed and thrust multiplier.", customSpeedMult, 0.75f, 1.75f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.75x" to 0.75f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f), { String.format(Locale.US, "%.2fx", it) }) { onSelectCustomSpeedMult(it.coerceIn(0.75f, 1.75f)) })
         }
-        HelmStepperControlRow("WEAPON DAMAGE", String.format(Locale.US, "%.2fx", customDamageMult), { onSelectCustomDamageMult((((customDamageMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.00f)) }, { onSelectCustomDamageMult((((customDamageMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.00f)) }) {
+        HelmStepperControlRow("WEAPON DAMAGE", String.format(Locale.US, "%.2fx", customDamageMult), { onSelectCustomDamageMult((((customDamageMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.00f)) }, { onSelectCustomDamageMult((((customDamageMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.00f)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_weapon_dmg", "WEAPON DAMAGE", "Outgoing weapon damage multiplier.", customDamageMult, 0.50f, 2.00f, 0.05f, 1.00f, "x", 0xFFFB7185L, listOf("0.75x" to 0.75f, "1.0x" to 1.00f, "1.5x" to 1.50f, "2.0x" to 2.00f), { String.format(Locale.US, "%.2fx", it) }) { onSelectCustomDamageMult(it.coerceIn(0.50f, 2.00f)) })
         }
-        HelmStepperControlRow("FLUX REGEN", String.format(Locale.US, "%.2fx", customRechargeMult), { onSelectCustomRechargeMult((((customRechargeMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 2.00f)) }, { onSelectCustomRechargeMult((((customRechargeMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 2.00f)) }) {
+        HelmStepperControlRow("FLUX REGEN", String.format(Locale.US, "%.2fx", customRechargeMult), { onSelectCustomRechargeMult((((customRechargeMult - 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 2.00f)) }, { onSelectCustomRechargeMult((((customRechargeMult + 0.25f) * 100f).roundToInt() / 100f).coerceIn(0.75f, 2.00f)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_flux_regen", "FLUX REGEN", "Passive Flux ring recharge rate multiplier.", customRechargeMult, 0.75f, 2.00f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.75x" to 0.75f, "1.0x" to 1.00f, "1.5x" to 1.50f, "2.0x" to 2.00f), { String.format(Locale.US, "%.2fx", it) }) { onSelectCustomRechargeMult(it.coerceIn(0.75f, 2.00f)) })
         }
-        HelmStepperControlRow("SUPPLY POD RATE", String.format(Locale.US, "%.2fx", customCrateSpawnMult), { onSelectCustomCrateSpawnMult((((customCrateSpawnMult - 0.50f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.50f)) }, { onSelectCustomCrateSpawnMult((((customCrateSpawnMult + 0.50f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.50f)) }) {
+        HelmStepperControlRow("SUPPLY POD RATE", String.format(Locale.US, "%.2fx", customCrateSpawnMult), { onSelectCustomCrateSpawnMult((((customCrateSpawnMult - 0.50f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.50f)) }, { onSelectCustomCrateSpawnMult((((customCrateSpawnMult + 0.50f) * 100f).roundToInt() / 100f).coerceIn(0.50f, 2.50f)) }, borderlessFloating = true) {
           onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("custom_supply_pods", "SUPPLY POD RATE", "Spawn density multiplier for Supply Crates.", customCrateSpawnMult, 0.50f, 2.50f, 0.10f, 1.00f, "x", 0xFF34D399L, listOf("0.5x" to 0.50f, "1.0x" to 1.00f, "1.5x" to 1.50f, "2.5x" to 2.50f), { String.format(Locale.US, "%.2fx", it) }) { onSelectCustomCrateSpawnMult(it.coerceIn(0.50f, 2.50f)) })
         }
 
@@ -23724,9 +24061,12 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .heightIn(min = 48.dp)
-              .activeRiftsOpenStageRowSurface(accent = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFF38BDF8), isRightSide = true)
+              .activeRiftsFloatingRowRule(
+                accent = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                isSelected = customAllowArmadasInFfa,
+              )
               .clickable { onToggleAllowArmadasInFfa(!customAllowArmadasInFfa) }
-              .padding(horizontal = 8.dp)
+              .padding(start = 10.dp, end = 6.dp)
               .testTag("custom_toggle_allow_squadrons_ffa"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
@@ -23740,14 +24080,17 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .heightIn(min = 48.dp)
-              .activeRiftsOpenStageRowSurface(accent = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF38BDF8), isRightSide = true)
+              .activeRiftsFloatingRowRule(
+                accent = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF38BDF8),
+                isSelected = hostBroadcastPhysics,
+              )
               .clickable {
                 val next = !hostBroadcastPhysics
                 hostBroadcastPhysics = next
                 RiftViewModel.hostBroadcastCustomPhysics = next
                 layoutPrefs.edit().putBoolean("host_broadcast_custom_physics", next).apply()
               }
-              .padding(horizontal = 8.dp)
+              .padding(start = 10.dp, end = 6.dp)
               .testTag("custom_toggle_host_broadcast_physics"),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
@@ -23761,7 +24104,11 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .heightIn(min = 48.dp)
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
+              .activeRiftsFloatingUnderlineControl(
+                accent = Color(0xFF00F5D4),
+                isSelected = true,
+                drawTopHairline = true,
+              )
               .clickable {
                 RiftViewModel.hostBroadcastCustomPhysics = hostBroadcastPhysics
                 onQuickCreateCustomGame()
@@ -29349,6 +29696,7 @@ internal fun HelmStepperControlRow(
   valueText: String,
   onMinus: () -> Unit,
   onPlus: () -> Unit,
+  borderlessFloating: Boolean = false,
   onTapRow: (() -> Unit)? = null,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
@@ -29356,9 +29704,15 @@ internal fun HelmStepperControlRow(
     modifier =
       Modifier.fillMaxWidth()
         .heightIn(min = 48.dp)
-        .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false)
+        .then(
+          if (borderlessFloating) {
+            Modifier.activeRiftsFloatingRowRule(accent = Color(0xFF00F5D4), isSelected = false)
+          } else {
+            Modifier.activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false)
+          }
+        )
         .let { mod -> if (onTapRow != null) mod.clickable { onTapRow() } else mod }
-        .padding(horizontal = 6.dp, vertical = 2.dp),
+        .padding(start = if (borderlessFloating) 10.dp else 6.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
     verticalArrangement = Arrangement.Center,
   ) {
     Row(
