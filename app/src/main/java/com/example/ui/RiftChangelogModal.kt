@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 441
+const val CURRENT_RIFT_BUILD_VERSION = 442
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 442,
+      versionTag = "v1.0.442 // BUILD #442",
+      releaseDate = "Dec 27, 2026",
+      headline = "Unified Frameless Floating Cards Across Every Non-Comms Window",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Unified every non-Comms window—Hangar Deck (SHIPS / COSMETICS), Resonance (DIRECTIVES / CONDUIT TRACK), Syndicates (STANDINGS / CITADEL), Squadron (FIND PILOTS / FORMATION), Pilot Dossier (IDENTITY / CAREER), Helm Systems (SETTINGS / CODEX), and Active Rifts (MODES / THE CONDUIT / CUSTOM RIFTS)—onto the same frameless, translucent floating-card presentation over the dimmed nebula.",
+          "Upgraded the shared 2-tab and 3-tab switcher bar, section headers, action chips, laser-underlined inputs, Daily Directives, and Conduit Track flowchart rows to drop heavy dark boxes and 4-side card borders while keeping crisp accent edges, subtle selection corner brackets, front-camera left safe padding, and >= 48dp touch targets.",
+          "Preserved locked Hub chrome (top-left Helm Systems trigger, centered RIFT HUB plate, right-side Overwatch ring, and 5-bay bottom dock), zero bottom-dock clipping across 960x540 phone and tablet viewports, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 441,
       versionTag = "v1.0.441 // BUILD #441",
       releaseDate = "Dec 27, 2026",
       headline = "Frameless Floating Tiles on The Conduit and Custom Rifts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FRAMELESS TILES",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

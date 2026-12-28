@@ -9954,6 +9954,234 @@ class RiftViewportSmokeTest {
     }
   }
 
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun allSevenNonCommsWindowsFramelessFloatingCards_build442() {
+    // 1. Dynamic version lockstep (442), cumulative changelog (BUILD #1..#442), and Build #442 unified frameless policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 442 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 442,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1 and BUILD #441",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 441 },
+    )
+    assertTrue(
+      "Build #442 unified frameless floating-card policy flags must cover all 7 non-Comms bays and exclude Subspace Comms",
+      HubUnifiedLayoutPolicy.ALL_NON_COMMS_FRAMELESS_FLOATING_CARDS_UNIFIED &&
+        HubUnifiedLayoutPolicy.ALL_NON_COMMS_TWO_TAB_BAR_FRAMELESS_ENABLED &&
+        HubUnifiedLayoutPolicy.NON_COMMS_FLOATING_CARD_MAX_BACKING_ALPHA <= 0.16f &&
+        HubUnifiedLayoutPolicy.FRAMELESS_FLOATING_NON_COMMS_BAYS.size == 7 &&
+        HubUnifiedLayoutPolicy.MIN_CAMERA_SAFE_LEFT_INSET_DP >= 52f &&
+        HubUnifiedLayoutPolicy.MIN_STAGE_BOTTOM_DOCK_CLEARANCE_DP >= 16f &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val samplePublicRooms =
+      listOf(
+        CustomGameConfig(
+          instanceId = "custom_442_room_1",
+          title = "UNIFIED FRAMELESS SECTOR",
+          hostCallsign = "VANGUARD_442",
+          baseMode = RankedGameMode.RIFT_SKIRMISH,
+          teamSizeBracket = 2,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 90,
+          roomCode = "RFT442",
+          privateRoom = false,
+          hostUid = "pilot_1",
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_442",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            publicCustomGames = samplePublicRooms,
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    fun assertFramelessNonCommsWindow(
+      screenName: String,
+      openTriggerTags: List<String>,
+      tabSpecs: List<Pair<String, String>>,
+    ) {
+      openTriggerTags.forEach { clickFirstTag(it) }
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_cockpit_perimeter_frame",
+          "nexus_node_helm_systems",
+          "sub_screen_two_tab_bar",
+        ),
+      )
+      val tabBarNode =
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val tabDens = tabBarNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "$screenName floating tab bar must respect front-camera left safe inset (>= 50dp, was ${tabBarNode.positionInRoot.x / tabDens}dp)",
+        tabBarNode.positionInRoot.x / tabDens >= 50f,
+      )
+      tabSpecs.forEachIndexed { idx, (tabLabel, markerTag) ->
+        clickFirstTag("sub_screen_tab_$idx")
+        val tabNode =
+          composeTestRule.onAllNodesWithTag("sub_screen_tab_$idx", useUnmergedTree = true).fetchSemanticsNodes().first()
+        assertTrue(
+          "$screenName tab '$tabLabel' must meet >= 48dp touch height (was ${tabNode.size.height / tabDens}dp)",
+          tabNode.size.height / tabDens >= 47.5f,
+        )
+        assertAllVisibleTagsInsideRoot(listOf(markerTag))
+        val markerNode =
+          composeTestRule.onAllNodesWithTag(markerTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        assertTrue(
+          "$screenName tab '$tabLabel' stage '$markerTag' must stay >= 16dp above 5-bay bottom dock",
+          markerNode.boundsInRoot.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+        )
+        HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+          val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+          val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+          val base = mainDockCenters.getValue(dockTag)
+          assertTrue(
+            "5-bay bottom dock '$dockTag' must remain unshifted on $screenName ($tabLabel)",
+            abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+          )
+        }
+      }
+    }
+
+    // 2. Sweep all 7 non-Comms windows & every tab
+    assertFramelessNonCommsWindow(
+      screenName = "Hangar Deck",
+      openTriggerTags = listOf("nexus_node_hangar_deck"),
+      tabSpecs = listOf("SHIPS" to "hangar_left_roster_bay", "COSMETICS" to "rift_frame_right_cosmetics_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Resonance",
+      openTriggerTags = listOf("nexus_node_resonance"),
+      tabSpecs = listOf("DIRECTIVES" to "conduit_left_directives_bay", "CONDUIT TRACK" to "conduit_rank_track_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Syndicates",
+      openTriggerTags = listOf("nexus_top_syn"),
+      tabSpecs = listOf("STANDINGS" to "syndicate_left_directory_bay", "CITADEL" to "syndicate_right_citadel_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Squadron",
+      openTriggerTags = listOf("nexus_top_wing"),
+      tabSpecs = listOf("FIND PILOTS" to "squadron_left_pilot_list_bay", "FORMATION" to "squadron_right_formation_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Pilot Dossier",
+      openTriggerTags = listOf("nexus_top_callsign"),
+      tabSpecs = listOf("IDENTITY" to "dossier_left_identity_bay", "CAREER" to "dossier_right_career_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Helm Systems",
+      openTriggerTags = listOf("nexus_node_helm_systems"),
+      tabSpecs = listOf("SETTINGS" to "helm_left_systems_bay", "CODEX" to "helm_right_codex_bay"),
+    )
+    assertFramelessNonCommsWindow(
+      screenName = "Active Rifts",
+      openTriggerTags = listOf("nexus_scoop_window_identifier", "nexus_overwatch_terminal_readout", "nexus_node_convergence_gate"),
+      tabSpecs =
+        listOf(
+          "MODES" to "game_modes_left_ranked_bay",
+          "THE CONDUIT" to "conduit_solo_track_right_bay",
+          "CUSTOM RIFTS" to "game_modes_right_custom_bay",
+        ),
+    )
+
+    // 3. Verify Subspace Comms remains 100% untouched & zero banned copy/emojis
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

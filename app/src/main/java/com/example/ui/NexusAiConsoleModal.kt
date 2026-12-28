@@ -12404,6 +12404,20 @@ internal object HubUnifiedLayoutPolicy {
   const val CUSTOM_RIFTS_FRAMELESS_FLOATING_PRESENTATION_ENABLED: Boolean = true
   const val CONDUIT_AND_CUSTOM_TILE_FILL_ALPHA: Float = 0f
   const val CONDUIT_AND_CUSTOM_FOUR_SIDE_BORDER_REMOVED: Boolean = true
+  const val ALL_NON_COMMS_FRAMELESS_FLOATING_CARDS_UNIFIED: Boolean = true
+  const val ALL_NON_COMMS_TWO_TAB_BAR_FRAMELESS_ENABLED: Boolean = true
+  const val NON_COMMS_FLOATING_CARD_MAX_BACKING_ALPHA: Float = 0.14f
+
+  val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
+    setOf(
+      RiftHubSideBayMode.HANGAR_BAY,
+      RiftHubSideBayMode.CONDUIT_BAY,
+      RiftHubSideBayMode.SYNDICATE_BAY,
+      RiftHubSideBayMode.SQUADRON_BAY,
+      RiftHubSideBayMode.DOSSIER_BAY,
+      RiftHubSideBayMode.HELM_CODEX_BAY,
+      RiftHubSideBayMode.GAME_MODES_BAY,
+    )
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -14276,22 +14290,13 @@ internal fun HubDigitizedReturnBar(
         .padding(start = startClearanceDp)
         .height(resolvedHeightDp)
         .drawWithCache {
-          val flushBrush =
-            Brush.horizontalGradient(
-              colorStops =
-                arrayOf(
-                  0.00f to Color(0x46040C1C),
-                  0.78f to Color(0x28040C1C),
-                  1.00f to Color.Transparent,
-                ),
-            )
+          // Frameless floating header rule directly over the dimmed nebula (zero dark box fill)
           val ruleBrush =
             Brush.horizontalGradient(
-              listOf(accent.copy(alpha = 0.62f), accent.copy(alpha = 0.24f), Color.Transparent),
+              listOf(accent.copy(alpha = 0.72f), accent.copy(alpha = 0.28f), Color.Transparent),
             )
-          val ruleStrokePx = 1.dp.toPx()
+          val ruleStrokePx = 1.05.dp.toPx()
           onDrawBehind {
-            drawRect(brush = flushBrush)
             val yB = size.height - ruleStrokePx * 0.5f
             drawLine(
               brush = ruleBrush,
@@ -14346,11 +14351,10 @@ internal fun HubDigitizedReturnBar(
             .heightIn(min = 48.dp)
             .fillMaxHeight()
             .let { mod -> if (trailingTag != null) mod.testTag(trailingTag) else mod }
-            .cockpitReticleSurface(
+            .activeRiftsFloatingUnderlineControl(
               accent = Color(0xFFFACC15),
               isSelected = true,
-              drawCornerTicks = false,
-              featherAlpha = 0.25f,
+              drawTopHairline = true,
             )
             .clickable { onTrailingClick() }
             .padding(horizontal = 8.dp),
@@ -22225,28 +22229,8 @@ private fun ConduitLeftDirectivesBay(
       Column(
         modifier =
           Modifier.fillMaxWidth()
-            .drawWithCache {
-              val scrimBrush =
-                Brush.horizontalGradient(
-                  listOf(Color(0x36050D1C), Color(0x18050D1C), Color.Transparent),
-                )
-              val ruleBrush =
-                Brush.horizontalGradient(
-                  listOf(Color(0x88FFD700), Color(0x4400F5D4), Color.Transparent),
-                )
-              val strokePx = 1.dp.toPx()
-              onDrawBehind {
-                drawRect(brush = scrimBrush)
-                val yB = size.height - strokePx * 0.5f
-                drawLine(
-                  brush = ruleBrush,
-                  start = Offset(0f, yB),
-                  end = Offset(size.width, yB),
-                  strokeWidth = strokePx,
-                )
-              }
-            }
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .activeRiftsFloatingRowRule(accent = Color(0xFFFFD700), isSelected = false)
+            .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
             .testTag("resonance_open_stage_rank_progress"),
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
@@ -22318,37 +22302,9 @@ private fun ConduitLeftDirectivesBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .heightIn(min = 52.dp)
-              .drawWithCache {
-                val radiusPx = 10.dp.toPx()
-                val fillBrush =
-                  Brush.horizontalGradient(
-                    listOf(
-                      if (canClaim) Color(0x38062436) else Color(0x28050E1E),
-                      Color(0x16050E1E),
-                    ),
-                  )
-                val borderColor = rowAccent.copy(alpha = if (canClaim) 0.62f else 0.30f)
-                val borderStroke = Stroke(width = 1.dp.toPx())
-                val accentBarWidth = 2.dp.toPx()
-                onDrawBehind {
-                  drawRoundRect(
-                    brush = fillBrush,
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                  )
-                  drawRoundRect(
-                    color = borderColor,
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    style = borderStroke,
-                  )
-                  drawRect(
-                    color = rowAccent.copy(alpha = if (canClaim) 0.90f else 0.64f),
-                    topLeft = Offset(1.dp.toPx(), 6.dp.toPx()),
-                    size = Size(accentBarWidth, (size.height - 12.dp.toPx()).coerceAtLeast(4f)),
-                  )
-                }
-              }
+              .activeRiftsFloatingRowRule(accent = rowAccent, isSelected = canClaim)
               .clickable { onInspectDirective(dir) }
-              .padding(start = 7.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+              .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
               .testTag("conduit_directive_card_${dir.slotIndex}"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -22487,11 +22443,10 @@ private fun ConduitLeftDirectivesBay(
             Modifier.fillMaxWidth()
               .minimumInteractiveComponentSize()
               .height(48.dp)
-              .cockpitReticleSurface(
+              .activeRiftsFloatingUnderlineControl(
                 accent = Color(0xFFFFD700),
                 isSelected = true,
-                drawCornerTicks = true,
-                featherAlpha = 0.44f,
+                drawTopHairline = true,
               )
               .clickable { onClaimSweep() }
               .testTag("conduit_claim_sweep_bonus"),
@@ -22587,22 +22542,43 @@ private fun ConduitOpenStageRankTrackBay(
                 .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
                 .drawWithCache {
-                  val radiusPx = 8.dp.toPx()
+                  // Frameless floating flowchart row connected to the vertical Resonance spine (zero heavy box or 4-side border)
                   val cardLeftPx = 24.dp.toPx()
-                  val cardW = (size.width - cardLeftPx).coerceAtLeast(24f)
-                  val scrimBrush =
+                  val barWidthPx = if (isCurrent) 2.4.dp.toPx() else 1.8.dp.toPx()
+                  val barInsetV = 6.dp.toPx()
+                  val barCorner = CornerRadius(barWidthPx * 0.5f, barWidthPx * 0.5f)
+                  val activeVeilBrush =
+                    if (isCurrent) {
+                      Brush.horizontalGradient(
+                        listOf(rowAccent.copy(alpha = 0.12f), Color(0x0E08182E), Color.Transparent),
+                        startX = cardLeftPx,
+                        endX = size.width.coerceAtLeast(cardLeftPx + 1f),
+                      )
+                    } else {
+                      null
+                    }
+                  val ruleBrush =
                     Brush.horizontalGradient(
                       listOf(
-                        if (isCurrent) rowAccent.copy(alpha = 0.22f) else Color(0x24050E1E),
-                        if (isCurrent) Color(0x38061426) else Color(0x16050E1E),
+                        rowAccent.copy(alpha = if (isCurrent) 0.94f else 0.52f),
+                        rowAccent.copy(alpha = if (isCurrent) 0.48f else 0.20f),
+                        Color.Transparent,
                       ),
+                      startX = cardLeftPx,
+                      endX = size.width.coerceAtLeast(cardLeftPx + 1f),
                     )
-                  val borderStroke = Stroke(width = if (isCurrent) 1.3.dp.toPx() else 0.9.dp.toPx())
+                  val ruleStrokePx = if (isCurrent) 1.65.dp.toPx() else 1.05.dp.toPx()
+                  val topStrokePx = 0.95.dp.toPx()
+                  val topColor = rowAccent.copy(alpha = 0.62f)
+                  val tickLen = 5.dp.toPx()
                   val nodeCx = 14.dp.toPx()
                   val nodeR = if (isCurrent) 5.5.dp.toPx() else 4.0.dp.toPx()
+                  val nodeStroke = Stroke(width = 1.4.dp.toPx())
                   val connectorStroke = 1.2.dp.toPx()
+                  val insetR = 4.dp.toPx()
                   onDrawBehind {
                     val cy = size.height * 0.5f
+                    val xR = (size.width - insetR).coerceAtLeast(cardLeftPx + 4f)
                     drawLine(
                       color = rowAccent.copy(alpha = if (isCurrent) 0.90f else 0.52f),
                       start = Offset(nodeCx + nodeR, cy),
@@ -22618,21 +22594,34 @@ private fun ConduitOpenStageRankTrackBay(
                       color = rowAccent,
                       radius = nodeR,
                       center = Offset(nodeCx, cy),
-                      style = Stroke(width = 1.4.dp.toPx()),
+                      style = nodeStroke,
                     )
+                    if (activeVeilBrush != null) {
+                      drawRect(
+                        brush = activeVeilBrush,
+                        topLeft = Offset(cardLeftPx, 2.dp.toPx()),
+                        size = Size((xR - cardLeftPx).coerceAtLeast(4f), (size.height - 4.dp.toPx()).coerceAtLeast(4f)),
+                      )
+                    }
                     drawRoundRect(
-                      brush = scrimBrush,
-                      topLeft = Offset(cardLeftPx, 2.dp.toPx()),
-                      size = Size(cardW, (size.height - 4.dp.toPx()).coerceAtLeast(8f)),
-                      cornerRadius = CornerRadius(radiusPx, radiusPx),
+                      color = rowAccent.copy(alpha = if (isCurrent) 0.96f else 0.64f),
+                      topLeft = Offset(cardLeftPx, barInsetV),
+                      size = Size(barWidthPx, (size.height - barInsetV * 2f).coerceAtLeast(6f)),
+                      cornerRadius = barCorner,
                     )
-                    drawRoundRect(
-                      color = rowAccent.copy(alpha = if (isCurrent) 0.78f else 0.34f),
-                      topLeft = Offset(cardLeftPx, 2.dp.toPx()),
-                      size = Size(cardW, (size.height - 4.dp.toPx()).coerceAtLeast(8f)),
-                      cornerRadius = CornerRadius(radiusPx, radiusPx),
-                      style = borderStroke,
+                    val yB = size.height - ruleStrokePx * 0.5f
+                    drawLine(
+                      brush = ruleBrush,
+                      start = Offset(cardLeftPx + barWidthPx + 2f, yB),
+                      end = Offset(xR, yB),
+                      strokeWidth = ruleStrokePx,
                     )
+                    if (isCurrent) {
+                      val yT = topStrokePx * 0.5f
+                      drawLine(color = topColor, start = Offset(cardLeftPx + barWidthPx + 2f, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+                      drawLine(color = topColor, start = Offset(xR, yT), end = Offset(xR, yT + tickLen), strokeWidth = topStrokePx)
+                      drawLine(color = topColor, start = Offset(xR, yB - tickLen), end = Offset(xR, yB), strokeWidth = topStrokePx)
+                    }
                   }
                 }
                 .clickable {
@@ -22713,23 +22702,38 @@ private fun ConduitOpenStageRankTrackBay(
                   .minimumInteractiveComponentSize()
                   .heightIn(min = 48.dp)
                   .drawWithCache {
-                    val radiusPx = 8.dp.toPx()
+                    // Frameless floating milestone row connected to the vertical Resonance spine (zero heavy box or 4-side border)
                     val cardLeftPx = 24.dp.toPx()
-                    val cardW = (size.width - cardLeftPx).coerceAtLeast(24f)
-                    val scrimBrush =
+                    val barWidthPx = if (active) 2.2.dp.toPx() else 1.8.dp.toPx()
+                    val barInsetV = 6.dp.toPx()
+                    val barCorner = CornerRadius(barWidthPx * 0.5f, barWidthPx * 0.5f)
+                    val ruleBrush =
                       Brush.horizontalGradient(
-                        listOf(Color(0x28050E1E), Color(0x16050E1E)),
+                        listOf(
+                          gateAccent.copy(alpha = if (active) 0.88f else 0.52f),
+                          gateAccent.copy(alpha = if (active) 0.42f else 0.22f),
+                          Color.Transparent,
+                        ),
+                        startX = cardLeftPx,
+                        endX = size.width.coerceAtLeast(cardLeftPx + 1f),
                       )
-                    val borderStroke = Stroke(width = 1.dp.toPx())
+                    val ruleStrokePx = if (active) 1.5.dp.toPx() else 1.05.dp.toPx()
+                    val topStrokePx = 0.9.dp.toPx()
+                    val topColor = gateAccent.copy(alpha = 0.54f)
+                    val tickLen = 5.dp.toPx()
                     val nodeCx = 14.dp.toPx()
                     val nodeR = 4.2.dp.toPx()
+                    val nodeStroke = Stroke(width = 1.4.dp.toPx())
+                    val connectorStroke = 1.2.dp.toPx()
+                    val insetR = 4.dp.toPx()
                     onDrawBehind {
                       val cy = size.height * 0.5f
+                      val xR = (size.width - insetR).coerceAtLeast(cardLeftPx + 4f)
                       drawLine(
                         color = gateAccent.copy(alpha = 0.65f),
                         start = Offset(nodeCx + nodeR, cy),
                         end = Offset(cardLeftPx, cy),
-                        strokeWidth = 1.2.dp.toPx(),
+                        strokeWidth = connectorStroke,
                       )
                       drawCircle(
                         color = if (active) Color(0xFF00F5D4) else Color(0xFF2E1065),
@@ -22740,21 +22744,27 @@ private fun ConduitOpenStageRankTrackBay(
                         color = gateAccent,
                         radius = nodeR,
                         center = Offset(nodeCx, cy),
-                        style = Stroke(width = 1.4.dp.toPx()),
+                        style = nodeStroke,
                       )
                       drawRoundRect(
-                        brush = scrimBrush,
-                        topLeft = Offset(cardLeftPx, 2.dp.toPx()),
-                        size = Size(cardW, (size.height - 4.dp.toPx()).coerceAtLeast(8f)),
-                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        color = gateAccent.copy(alpha = if (active) 0.92f else 0.64f),
+                        topLeft = Offset(cardLeftPx, barInsetV),
+                        size = Size(barWidthPx, (size.height - barInsetV * 2f).coerceAtLeast(6f)),
+                        cornerRadius = barCorner,
                       )
-                      drawRoundRect(
-                        color = gateAccent.copy(alpha = 0.45f),
-                        topLeft = Offset(cardLeftPx, 2.dp.toPx()),
-                        size = Size(cardW, (size.height - 4.dp.toPx()).coerceAtLeast(8f)),
-                        cornerRadius = CornerRadius(radiusPx, radiusPx),
-                        style = borderStroke,
+                      val yB = size.height - ruleStrokePx * 0.5f
+                      drawLine(
+                        brush = ruleBrush,
+                        start = Offset(cardLeftPx + barWidthPx + 2f, yB),
+                        end = Offset(xR, yB),
+                        strokeWidth = ruleStrokePx,
                       )
+                      if (active) {
+                        val yT = topStrokePx * 0.5f
+                        drawLine(color = topColor, start = Offset(cardLeftPx + barWidthPx + 2f, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+                        drawLine(color = topColor, start = Offset(xR, yT), end = Offset(xR, yT + tickLen), strokeWidth = topStrokePx)
+                        drawLine(color = topColor, start = Offset(xR, yB - tickLen), end = Offset(xR, yB), strokeWidth = topStrokePx)
+                      }
                     }
                   }
                   .clickable {
@@ -22833,28 +22843,67 @@ private fun Modifier.activeRiftsOpenStageRowSurface(
   isHighlighted: Boolean = false,
 ): Modifier =
   this.drawWithCache {
-    val edgeDark = if (isHighlighted) Color(0x46061529) else Color(0x28040C1C)
-    val midTint = if (isHighlighted) accent.copy(alpha = 0.14f) else Color(0x14040C1C)
-    val scrimStops =
-      if (isRightSide) listOf(Color.Transparent, midTint, edgeDark) else listOf(edgeDark, midTint, Color.Transparent)
+    // Unified frameless floating-card rhythm across every non-Comms window (zero heavy solid boxes or 4-side borders):
+    // dimmed nebula shines through cleanly at rest; highlighted rows add an airy <=12% accent veil, crisp edge bar,
+    // bottom accent gradient underline, and delicate top hairline + corner ticks.
+    val highlightVeilBrush =
+      if (isHighlighted) {
+        Brush.horizontalGradient(
+          if (isRightSide) {
+            listOf(Color.Transparent, Color(0x0A08172E), accent.copy(alpha = 0.11f))
+          } else {
+            listOf(accent.copy(alpha = 0.11f), Color(0x0A08172E), Color.Transparent)
+          },
+        )
+      } else {
+        null
+      }
     val ruleStops =
-      if (isRightSide) listOf(Color.Transparent, Color(0x26334155), accent.copy(alpha = if (isHighlighted) 0.78f else 0.38f))
-      else listOf(accent.copy(alpha = if (isHighlighted) 0.78f else 0.38f), Color(0x26334155), Color.Transparent)
-    val scrimBrush = Brush.horizontalGradient(scrimStops)
+      if (isRightSide) {
+        listOf(
+          accent.copy(alpha = if (isHighlighted) 0.24f else 0.08f),
+          accent.copy(alpha = if (isHighlighted) 0.56f else 0.26f),
+          accent.copy(alpha = if (isHighlighted) 0.94f else 0.56f),
+        )
+      } else {
+        listOf(
+          accent.copy(alpha = if (isHighlighted) 0.94f else 0.56f),
+          accent.copy(alpha = if (isHighlighted) 0.56f else 0.26f),
+          accent.copy(alpha = if (isHighlighted) 0.24f else 0.08f),
+        )
+      }
     val ruleBrush = Brush.horizontalGradient(ruleStops)
-    val barColor = accent.copy(alpha = if (isHighlighted) 0.94f else 0.56f)
-    val barW = if (isHighlighted) 2.6.dp.toPx() else 1.6.dp.toPx()
-    val strokePx = 1.dp.toPx()
-    val insetV = 4.dp.toPx()
+    val barColor = accent.copy(alpha = if (isHighlighted) 0.96f else 0.64f)
+    val barW = if (isHighlighted) 2.4.dp.toPx() else 1.8.dp.toPx()
+    val barInsetV = 6.dp.toPx()
+    val barCorner = CornerRadius(barW * 0.5f, barW * 0.5f)
+    val bottomStrokePx = if (isHighlighted) 1.65.dp.toPx() else 1.05.dp.toPx()
+    val topStrokePx = 0.95.dp.toPx()
+    val topColor = accent.copy(alpha = 0.58f)
+    val tickLen = 5.dp.toPx()
+    val insetX = 5.dp.toPx()
     onDrawBehind {
-      drawRect(brush = scrimBrush)
-      drawRect(
+      if (highlightVeilBrush != null) {
+        drawRect(brush = highlightVeilBrush)
+      }
+      val barX = if (isRightSide) (size.width - barW - 1f).coerceAtLeast(0f) else 1f
+      drawRoundRect(
         color = barColor,
-        topLeft = Offset(if (isRightSide) size.width - barW else 0f, insetV),
-        size = Size(barW, (size.height - insetV * 2f).coerceAtLeast(4f)),
+        topLeft = Offset(barX, barInsetV),
+        size = Size(barW, (size.height - barInsetV * 2f).coerceAtLeast(6f)),
+        cornerRadius = barCorner,
       )
-      val yB = size.height - strokePx * 0.5f
-      drawLine(brush = ruleBrush, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
+      val xL = insetX
+      val xR = (size.width - insetX).coerceAtLeast(xL)
+      val yB = size.height - bottomStrokePx * 0.5f
+      drawLine(brush = ruleBrush, start = Offset(xL, yB), end = Offset(xR, yB), strokeWidth = bottomStrokePx)
+      if (isHighlighted) {
+        val yT = topStrokePx * 0.5f
+        drawLine(color = topColor, start = Offset(xL, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+        val tickX = if (isRightSide) xL else xR
+        drawLine(color = topColor, start = Offset(tickX, yT), end = Offset(tickX, yT + tickLen), strokeWidth = topStrokePx)
+        drawLine(color = topColor, start = Offset(tickX, yB - tickLen), end = Offset(tickX, yB), strokeWidth = topStrokePx)
+      }
     }
   }
 
@@ -23408,25 +23457,56 @@ private fun Modifier.activeRiftsOpenStageChipSurface(
   isSelected: Boolean,
 ): Modifier =
   this.drawWithCache {
-    val bg = if (isSelected) accent.copy(alpha = 0.16f) else Color(0x20040C1C)
-    val rule = accent.copy(alpha = if (isSelected) 0.88f else 0.32f)
-    val strokePx = if (isSelected) 1.6.dp.toPx() else 1.dp.toPx()
+    // Unified frameless floating tile/chip over the dimmed nebula matching Active Rifts MODES & THE CONDUIT:
+    // zero heavy dark box fill, zero 4-side card border, subtle top/bottom accent lines & selection corner ticks.
+    val selectedVeilBrush =
+      if (isSelected) {
+        Brush.verticalGradient(listOf(accent.copy(alpha = 0.09f), Color.Transparent))
+      } else {
+        null
+      }
+    val bottomRuleColor = accent.copy(alpha = if (isSelected) 0.96f else 0.44f)
+    val topRuleColor = accent.copy(alpha = if (isSelected) 0.66f else 0.18f)
+    val tickColor = accent.copy(alpha = 0.74f)
+    val bottomStrokePx = if (isSelected) 1.75.dp.toPx() else 1.05.dp.toPx()
+    val topStrokePx = if (isSelected) 1.05.dp.toPx() else 0.8.dp.toPx()
+    val insetX = 5.dp.toPx()
+    val tickLen = 5.5.dp.toPx()
     onDrawBehind {
-      drawRect(color = bg)
-      val yB = size.height - strokePx * 0.5f
-      drawLine(color = rule, start = Offset(4f, yB), end = Offset(size.width - 4f, yB), strokeWidth = strokePx)
+      if (selectedVeilBrush != null) {
+        drawRect(brush = selectedVeilBrush)
+      }
+      val xL = insetX
+      val xR = (size.width - insetX).coerceAtLeast(xL)
+      val yTop = topStrokePx * 0.5f
+      val yBot = size.height - bottomStrokePx * 0.5f
+      drawLine(color = topRuleColor, start = Offset(xL, yTop), end = Offset(xR, yTop), strokeWidth = topStrokePx)
+      drawLine(color = bottomRuleColor, start = Offset(xL, yBot), end = Offset(xR, yBot), strokeWidth = bottomStrokePx)
+      if (isSelected) {
+        drawLine(color = tickColor, start = Offset(xL, yTop), end = Offset(xL, yTop + tickLen), strokeWidth = topStrokePx)
+        drawLine(color = tickColor, start = Offset(xR, yTop), end = Offset(xR, yTop + tickLen), strokeWidth = topStrokePx)
+        drawLine(color = tickColor, start = Offset(xL, yBot - tickLen), end = Offset(xL, yBot), strokeWidth = topStrokePx)
+        drawLine(color = tickColor, start = Offset(xR, yBot - tickLen), end = Offset(xR, yBot), strokeWidth = topStrokePx)
+      }
     }
   }
 
 private fun Modifier.activeRiftsOpenStageLaserInput(): Modifier =
   this.drawWithCache {
-    val scrim = Brush.horizontalGradient(listOf(Color(0x24040C1C), Color(0x38040C1C)))
-    val laser = Brush.horizontalGradient(listOf(Color(0x6638BDF8), Color(0xCC00F5D4)))
-    val strokePx = 1.4.dp.toPx()
+    // Unified frameless laser-underlined input floating directly over the dimmed nebula (zero dark box fill, zero 4-side border).
+    val laserBrush = Brush.horizontalGradient(listOf(Color(0x9938BDF8), Color(0xF000F5D4)))
+    val capColor = Color(0xB800F5D4)
+    val strokePx = 1.55.dp.toPx()
+    val capStrokePx = 1.0.dp.toPx()
+    val capLen = 4.dp.toPx()
+    val insetX = 4.dp.toPx()
     onDrawBehind {
-      drawRect(brush = scrim)
       val yB = size.height - strokePx * 0.5f
-      drawLine(brush = laser, start = Offset(0f, yB), end = Offset(size.width, yB), strokeWidth = strokePx)
+      val xL = insetX
+      val xR = (size.width - insetX).coerceAtLeast(xL)
+      drawLine(brush = laserBrush, start = Offset(xL, yB), end = Offset(xR, yB), strokeWidth = strokePx)
+      drawLine(color = capColor, start = Offset(xL, yB - capLen), end = Offset(xL, yB), strokeWidth = capStrokePx)
+      drawLine(color = capColor, start = Offset(xR, yB - capLen), end = Offset(xR, yB), strokeWidth = capStrokePx)
     }
   }
 
@@ -26642,37 +26722,46 @@ private fun SubScreenTwoTabBar(
             .fillMaxHeight()
             .minimumInteractiveComponentSize()
             .drawWithCache {
-              val fillBrush =
-                Brush.verticalGradient(
-                  if (isSelected) {
-                    listOf(Color(0x460A182E), Color(0x64061124))
-                  } else {
-                    listOf(Color(0x1E040B18), Color(0x28040B18))
-                  },
-                )
-              val activeStrokePx = 2.dp.toPx()
-              val idleStrokePx = 1.dp.toPx()
+              // Unified frameless translucent 2-tab / 3-tab bar across all 7 non-Comms windows (zero heavy solid boxes)
+              val activeVeilBrush =
+                if (isSelected) {
+                  Brush.verticalGradient(listOf(accent.copy(alpha = 0.12f), Color(0x0E061124)))
+                } else {
+                  null
+                }
+              val activeStrokePx = 1.9.dp.toPx()
+              val idleStrokePx = 1.0.dp.toPx()
+              val topStrokePx = 0.95.dp.toPx()
               val activeLineBrush =
                 Brush.horizontalGradient(
-                  listOf(accent.copy(alpha = 0.25f), accent.copy(alpha = 0.92f), accent.copy(alpha = 0.25f)),
+                  listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.96f), accent.copy(alpha = 0.32f)),
                 )
-              val idleLineColor = Color(0x4464748B)
+              val topAccentColor = accent.copy(alpha = 0.62f)
+              val tickColor = accent.copy(alpha = 0.78f)
+              val idleLineColor = accent.copy(alpha = 0.28f)
+              val insetX = 5.dp.toPx()
+              val tickLen = 5.dp.toPx()
               onDrawBehind {
-                drawRect(brush = fillBrush)
+                if (activeVeilBrush != null) {
+                  drawRect(brush = activeVeilBrush)
+                }
+                val xL = insetX
+                val xR = (size.width - insetX).coerceAtLeast(xL)
                 if (isSelected) {
+                  val yT = topStrokePx * 0.5f
                   val yB = size.height - activeStrokePx * 0.5f
-                  drawLine(
-                    brush = activeLineBrush,
-                    start = Offset(0f, yB),
-                    end = Offset(size.width, yB),
-                    strokeWidth = activeStrokePx,
-                  )
+                  drawLine(color = topAccentColor, start = Offset(xL, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+                  drawLine(brush = activeLineBrush, start = Offset(xL, yB), end = Offset(xR, yB), strokeWidth = activeStrokePx)
+                  drawLine(color = tickColor, start = Offset(xL, yT), end = Offset(xL, yT + tickLen), strokeWidth = topStrokePx)
+                  drawLine(color = tickColor, start = Offset(xR, yT), end = Offset(xR, yT + tickLen), strokeWidth = topStrokePx)
+                  drawLine(color = tickColor, start = Offset(xL, yB - tickLen), end = Offset(xL, yB), strokeWidth = topStrokePx)
+                  drawLine(color = tickColor, start = Offset(xR, yB - tickLen), end = Offset(xR, yB), strokeWidth = topStrokePx)
                 } else {
                   val yB = size.height - idleStrokePx * 0.5f
                   drawLine(
                     color = idleLineColor,
-                    start = Offset(0f, yB),
-                    end = Offset(size.width, yB),
+                    start = Offset(xL, yB),
+                    end = Offset(xR, yB),
                     strokeWidth = idleStrokePx,
                   )
                 }
