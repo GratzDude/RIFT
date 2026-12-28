@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -6348,6 +6349,7 @@ private fun OrbitalHubSpatialStage(
                     }
                   }
                 },
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.GAME_MODES_BAY -> {
@@ -6545,6 +6547,7 @@ private fun OrbitalHubSpatialStage(
                 onInspectDirective = { dir ->
                   onChangeOverwatchPrompt(buildDailyDirectiveOverwatchPrompt(dir))
                 },
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.SHARD_STORE_BAY -> {
@@ -6706,6 +6709,7 @@ private fun OrbitalHubSpatialStage(
                     )
                   )
                 },
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
@@ -6769,6 +6773,7 @@ private fun OrbitalHubSpatialStage(
                         onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
                       }
                     },
+                    onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
                   )
                 }
 
@@ -6796,10 +6801,9 @@ private fun OrbitalHubSpatialStage(
                       Modifier.fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .height(48.dp)
-                        .activeRiftsOpenStageRowSurface(
+                        .activeRiftsTransparentModeTileBorder(
                           accent = helmQuickPalette.primaryTrim,
-                          isRightSide = false,
-                          isHighlighted = true,
+                          isSelected = true,
                         )
                         .semantics {
                           contentDescription = "Practice / Guide"
@@ -6852,7 +6856,7 @@ private fun OrbitalHubSpatialStage(
                         Modifier.weight(1f)
                           .minimumInteractiveComponentSize()
                           .height(48.dp)
-                          .activeRiftsOpenStageChipSurface(
+                          .activeRiftsTransparentModeTileBorder(
                             accent = targetAssistBorder,
                             isSelected = targetAssistActive,
                           )
@@ -6895,7 +6899,7 @@ private fun OrbitalHubSpatialStage(
                         Modifier.weight(1f)
                           .minimumInteractiveComponentSize()
                           .height(48.dp)
-                          .activeRiftsOpenStageChipSurface(
+                          .activeRiftsTransparentModeTileBorder(
                             accent = dynamicAccentBorder,
                             isSelected = dynamicAccentsActive,
                           )
@@ -7097,7 +7101,21 @@ private fun OrbitalHubSpatialStage(
                 },
                 onTapOpenSlot = {
                   onSetSquadronStatusBanner("SELECT AN ONLINE PILOT ON THE LEFT OR TAP LFG PING TO INVITE WINGMATES")
+                  onChangeOverwatchPrompt(
+                    OverwatchCircularPrompt.InfoStageInspect(
+                      kicker = "SQUADRON • 5-SLOT FORMATION",
+                      title = "OPEN WINGMATE SLOT",
+                      badge = "INVITE READY",
+                      summary = "Select any online pilot in FIND PILOTS to invite them into your 5-slot Squadron, or open the full Squadron roster.",
+                      tacticalNote = "Squadrons of 2 to 5 same-Syndicate pilots with zero outside members can queue directly for Syndicate Wars.",
+                      accentHex = 0xFF38BDF8L,
+                      primaryActionLabel = "OPEN ROSTER >",
+                      primaryActionTestTag = "overwatch_squadron_open_roster_btn",
+                      onPrimaryAction = onOpenFullSquadronModal,
+                    )
+                  )
                 },
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.SYNDICATE_BAY -> {
@@ -7136,6 +7154,7 @@ private fun OrbitalHubSpatialStage(
                 },
                 onToggleInviteOnlySynced = onSyncSyndicateMetaNow,
                 onInviteSyndicateGuest = onInviteSyndicateGuest,
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.GAME_MODES_BAY -> {
@@ -7206,6 +7225,7 @@ private fun OrbitalHubSpatialStage(
                     onChangeOverwatchPrompt(buildCustomRiftsOverwatchPrompt(isCreateView, visibleRoomCount))
                   }
                 },
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.CONDUIT_BAY -> {
@@ -7276,6 +7296,7 @@ private fun OrbitalHubSpatialStage(
                   onChangeOverwatchPrompt(OverwatchCircularPrompt.ShipInspect(shipId))
                 },
                 onOpenSurvivalSpreadsheet = onOpenSurvivalSpreadsheet,
+                onInspectStage = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
               )
             }
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
@@ -12407,6 +12428,10 @@ internal object HubUnifiedLayoutPolicy {
   const val ALL_NON_COMMS_FRAMELESS_FLOATING_CARDS_UNIFIED: Boolean = true
   const val ALL_NON_COMMS_TWO_TAB_BAR_FRAMELESS_ENABLED: Boolean = true
   const val NON_COMMS_FLOATING_CARD_MAX_BACKING_ALPHA: Float = 0.14f
+  const val UNIFIED_EIGHT_CARD_STAGE_AND_OVERWATCH_INSPECTOR_ENABLED: Boolean = true
+  const val UNIFIED_STAGE_GRID_MAX_VISIBLE_CARDS_PER_PAGE: Int = 8
+  const val UNIFIED_OVERWATCH_INSPECTOR_SYNC_ALL_NON_COMMS_BAYS: Boolean = true
+  const val UNIFIED_NON_COMMS_STAGE_CARD_COLUMNS: Int = 4
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -22194,15 +22219,19 @@ private fun ConduitLeftDirectivesBay(
   onRerollDirective: (Int) -> Unit,
   onClaimSweep: () -> Unit,
   onInspectDirective: (DailyConduitDirective) -> Unit = {},
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val nextMilestone = remember(liveResonance) { RiftProgressionCatalog.getNextConduitTierThreshold(liveResonance) }
   val tierProgress = remember(liveResonance) { RiftProgressionCatalog.getConduitProgressFraction(liveResonance) }
+  val claimedCount = remember(directives) { directives.count { it.claimed } }
   val allClaimed = directives.size >= 3 && directives.all { it.claimed }
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
+  var selectedCardKey by remember { mutableStateOf("rank_progress") }
+  val directiveShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("conduit_left_directives_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
@@ -22223,66 +22252,83 @@ private fun ConduitLeftDirectivesBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      // Compact Open-Stage Rank Progress bar (2 crisp rows so all 3 daily quest cards fit 100% unclipped at 960x540)
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .activeRiftsFloatingRowRule(accent = Color(0xFFFFD700), isSelected = false)
-            .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
-            .testTag("resonance_open_stage_rank_progress"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+      // Row 1: Frameless floating Rank Progress + Daily Sweep Bonus tiles matching Active Rifts MODES
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+        val rankSelected = selectedCardKey == "rank_progress"
+        Column(
+          modifier =
+            Modifier.weight(1.35f)
+              .minimumInteractiveComponentSize()
+              .heightIn(min = if (isTabletDeck) 78.dp else 72.dp)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFFD700), isSelected = rankSelected)
+              .clickable {
+                selectedCardKey = "rank_progress"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "CONDUIT RANK PROGRESS",
+                    title = conduitTier.title.uppercase(Locale.US),
+                    badge = "LIVE ${formatOverwatchResonance(liveResonance)}",
+                    summary = "Next Conduit Rank milestone: ${nextMilestone.second.uppercase(Locale.US)} at ${formatOverwatchResonance(nextMilestone.first)} Live Resonance.",
+                    tacticalNote = "Live Resonance drives Conduit Rank, per-ship leaderboards, and Frames C through E.",
+                    accentHex = conduitTier.accentColorHex,
+                    showResonanceCrest = true,
+                    primaryActionLabel = "STANDINGS >",
+                    primaryActionTestTag = "overwatch_resonance_open_standings_btn",
+                    onPrimaryAction = onOpenLeaderboards,
+                  )
+                )
+              }
+              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .testTag("resonance_open_stage_rank_progress"),
+          verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-          Text(
-            text = conduitTier.title.uppercase(Locale.US),
-            color = Color(0xFFF8FAFC),
-            fontSize = 10.2.sp,
-            lineHeight = 11.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            modifier = Modifier.weight(1f).padding(end = 6.dp),
-          )
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            ResonanceCrestIcon(sizeDp = 11.dp)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Text(
-              text = String.format(Locale.US, "%,d", liveResonance),
-              color = Color(0xFFFFD700),
+              text = conduitTier.title.uppercase(Locale.US),
+              color = Color(0xFFF8FAFC),
               fontSize = 9.8.sp,
-              lineHeight = 11.0.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               softWrap = false,
+              overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              modifier = Modifier.weight(1f).padding(end = 6.dp),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+              ResonanceCrestIcon(sizeDp = 12.dp)
+              Text(
+                text = String.format(Locale.US, "%,d", liveResonance),
+                color = Color(0xFFFFD700),
+                fontSize = 9.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            }
           }
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
           CircularPromptStatBar(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             label = "NEXT",
             fraction = tierProgress,
             color = Color(0xFF00F5D4),
           )
           Text(
-            text = "${nextMilestone.second} @ ${nextMilestone.first}",
+            text = "${nextMilestone.second.uppercase(Locale.US)} @ ${formatOverwatchResonance(nextMilestone.first)}",
             color = Color(0xFFCBD5E1),
-            fontSize = 8.2.sp,
-            lineHeight = 9.5.sp,
+            fontSize = 7.8.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -22291,74 +22337,95 @@ private fun ConduitLeftDirectivesBay(
             style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
         }
+
+        val sweepReady = allClaimed && !isSweepClaimed
+        val sweepSelected = selectedCardKey == "sweep_bonus"
+        val sweepAccent =
+          when {
+            sweepReady -> Color(0xFFFFD700)
+            isSweepClaimed -> Color(0xFF34D399)
+            else -> Color(0xFF38BDF8)
+          }
+        UnifiedFloatingStageTile(
+          title = "3/3 SWEEP BONUS",
+          badgeText =
+            when {
+              sweepReady -> "CLAIM +20"
+              isSweepClaimed -> "CLAIMED"
+              else -> "$claimedCount/3 • +20"
+            },
+          accent = sweepAccent,
+          isSelected = sweepReady || sweepSelected,
+          testTag = if (sweepReady) "conduit_claim_sweep_bonus" else "conduit_sweep_status_tile",
+          hudShadow = hudShadow,
+          tileHeight = if (isTabletDeck) 78.dp else 72.dp,
+          contentDescriptionText = "Daily 3 of 3 Sweep Bonus",
+          onClick = {
+            selectedCardKey = "sweep_bonus"
+            if (sweepReady) {
+              onClaimSweep()
+            } else {
+              onInspectStage(
+                OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "DAILY SWEEP BONUS",
+                  title = "3/3 DIRECTIVE SWEEP",
+                  badge = if (isSweepClaimed) "CLAIMED TODAY" else "$claimedCount/3 COMPLETE",
+                  summary = "Complete and claim all 3 Daily Directives to unlock a bonus +20 Rift Shards sweep reward.",
+                  tacticalNote = "Directives award 8 / 10 / 12 Rift Shards individually plus 20 bonus Shards on a full sweep.",
+                  accentHex = 0xFFFFD700L,
+                  showResonanceCrest = true,
+                )
+              )
+            }
+          },
+          topVisual = {
+            if (directiveShardIconResId != 0) {
+              Image(
+                painter = rememberHubHighQualityBitmapPainter(directiveShardIconResId),
+                contentDescription = "Sweep Bonus Rift Shards",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(26.dp),
+              )
+            } else {
+              RiftShardGemIcon(sizeDp = 24.dp)
+            }
+          },
+        )
       }
 
-      // 3 Subtle Nebula-Transparent Daily Quest Cards (each >= 52dp with 48dp claim/inspect + 48dp reroll; zero clipping at 960x540)
-      directives.forEach { dir ->
-        val canClaim = dir.isComplete && !dir.claimed
-        val rowAccent = if (canClaim) Color(0xFF00F5D4) else Color(0xFF38BDF8)
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 52.dp)
-              .activeRiftsFloatingRowRule(accent = rowAccent, isSelected = canClaim)
-              .clickable { onInspectDirective(dir) }
-              .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-              .testTag("conduit_directive_card_${dir.slotIndex}"),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Row(
+      // Row 2: 3 Side-by-Side Frameless Floating Daily Directive Cards (activeRiftsTransparentModeTileBorder, >= 48dp claim/reroll)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        directives.forEach { dir ->
+          val canClaim = dir.isComplete && !dir.claimed
+          val isSelected = selectedCardKey == "dir_${dir.slotIndex}"
+          val cardAccent =
+            when {
+              canClaim -> Color(0xFF00F5D4)
+              dir.claimed -> Color(0xFF34D399)
+              else -> Color(0xFF38BDF8)
+            }
+          Column(
             modifier =
               Modifier.weight(1f)
                 .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .then(
-                  if (canClaim) {
-                    Modifier.clickable { onClaimDirective(dir.slotIndex) }
-                  } else {
-                    Modifier.clickable { onInspectDirective(dir) }
-                  }
-                )
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("conduit_claim_slot_${dir.slotIndex}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .activeRiftsTransparentModeTileBorder(accent = cardAccent, isSelected = isSelected || canClaim)
+                .clickable {
+                  selectedCardKey = "dir_${dir.slotIndex}"
+                  onInspectDirective(dir)
+                }
+                .padding(horizontal = 5.dp, vertical = 5.dp)
+                .testTag("conduit_directive_card_${dir.slotIndex}"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
-            Column(
-              modifier = Modifier.weight(1f),
-              verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-              Text(
-                text = dir.title.uppercase(Locale.US),
-                color = Color(0xFFF8FAFC),
-                fontSize = 9.4.sp,
-                lineHeight = 10.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-              Text(
-                text = "PROGRESS ${dir.progressValue}/${dir.targetValue}",
-                color = Color(0xFFCBD5E1),
-                fontSize = 8.2.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-            }
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
-              val directiveShardIconResId = rememberHubChromeDrawableResId("ic_hub_rift_shard_3d")
               if (directiveShardIconResId != 0) {
                 Image(
                   painter = rememberHubHighQualityBitmapPainter(directiveShardIconResId),
@@ -22373,7 +22440,6 @@ private fun ConduitLeftDirectivesBay(
                 text = "+${dir.shardReward}",
                 color = Color(0xFF38BDF8),
                 fontSize = 8.4.sp,
-                lineHeight = 9.5.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -22385,23 +22451,6 @@ private fun ConduitLeftDirectivesBay(
                 text = "+${dir.resonanceReward}",
                 color = Color(0xFFFFD700),
                 fontSize = 8.4.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-              Text(
-                text =
-                  when {
-                    dir.claimed -> "CLAIMED"
-                    canClaim -> "CLAIM >"
-                    else -> "BRIEF >"
-                  },
-                color = if (canClaim) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                fontSize = 8.4.sp,
-                lineHeight = 9.5.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -22409,59 +22458,93 @@ private fun ConduitLeftDirectivesBay(
                 style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
               )
             }
-          }
-          if (!dir.claimed && !dir.isComplete) {
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .widthIn(min = 48.dp)
-                  .clickable { onRerollDirective(dir.slotIndex) }
-                  .padding(horizontal = 4.dp)
-                  .testTag("conduit_reroll_slot_${dir.slotIndex}"),
-              contentAlignment = Alignment.Center,
+            Text(
+              text = dir.title.uppercase(Locale.US),
+              color = Color(0xFFF8FAFC),
+              fontSize = 8.4.sp,
+              lineHeight = 9.8.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              textAlign = TextAlign.Center,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+            Text(
+              text = "${dir.progressValue}/${dir.targetValue}",
+              color = Color(0xFFCBD5E1),
+              fontSize = 8.0.sp,
+              fontWeight = FontWeight.Bold,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              softWrap = false,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(
-                text = "REROLL",
-                color = Color(0xFFFACC15),
-                fontSize = 8.0.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
+              Box(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .activeRiftsOpenStageChipSurface(accent = cardAccent, isSelected = canClaim || isSelected)
+                    .clickable {
+                      selectedCardKey = "dir_${dir.slotIndex}"
+                      if (canClaim) onClaimDirective(dir.slotIndex) else onInspectDirective(dir)
+                    }
+                    .padding(horizontal = 3.dp)
+                    .testTag("conduit_claim_slot_${dir.slotIndex}"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text =
+                    when {
+                      dir.claimed -> "CLAIMED"
+                      canClaim -> "CLAIM"
+                      else -> "BRIEF"
+                    },
+                  color = if (canClaim) Color(0xFF00F5D4) else Color(0xFFF8FAFC),
+                  fontSize = 7.8.sp,
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+              if (!dir.claimed && !dir.isComplete) {
+                Box(
+                  modifier =
+                    Modifier.minimumInteractiveComponentSize()
+                      .height(48.dp)
+                      .widthIn(min = 48.dp)
+                      .activeRiftsOpenStageChipSurface(accent = Color(0xFFFACC15), isSelected = false)
+                      .clickable {
+                        selectedCardKey = "dir_${dir.slotIndex}"
+                        onRerollDirective(dir.slotIndex)
+                      }
+                      .padding(horizontal = 3.dp)
+                      .testTag("conduit_reroll_slot_${dir.slotIndex}"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "REROLL",
+                    color = Color(0xFFFACC15),
+                    fontSize = 7.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                }
+              }
             }
           }
-        }
-      }
-
-      if (allClaimed && !isSweepClaimed) {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
-              .height(48.dp)
-              .activeRiftsFloatingUnderlineControl(
-                accent = Color(0xFFFFD700),
-                isSelected = true,
-                drawTopHairline = true,
-              )
-              .clickable { onClaimSweep() }
-              .testTag("conduit_claim_sweep_bonus"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "CLAIM DAILY SWEEP BONUS >>",
-            color = Color(0xFFFFD700),
-            fontSize = 9.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-          )
         }
       }
     }
@@ -22478,20 +22561,94 @@ private fun ConduitOpenStageRankTrackBay(
 ) {
   val currentTier = remember(liveResonance) { RiftProgressionCatalog.getConduitTierForResonance(liveResonance) }
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
+  var selectedTrackTag by remember(currentTier.title) {
+    mutableStateOf("conduit_tier_${currentTier.title.lowercase(Locale.US).replace(" ", "_")}")
+  }
+
+  // Unified 4-column (2-row / 8-card viewport rhythm) frameless floating card grid for Conduit Rank Tiers & Frame Milestones
+  val trackCards =
+    remember(liveResonance, currentTier.title) {
+      buildList {
+        RiftProgressionCatalog.CONDUIT_RANK_TIERS.forEachIndexed { idx, tier ->
+          val isCurrent = currentTier.title == tier.title
+          val isReached = liveResonance >= tier.minResonance
+          val tag = "conduit_tier_${tier.title.lowercase(Locale.US).replace(" ", "_")}"
+          val badge =
+            when {
+              isCurrent -> "ACTIVE"
+              isReached -> "EARNED"
+              else -> "${tier.minResonance}+"
+            }
+          add(
+            Triple(
+              tag,
+              tier.title.uppercase(Locale.US),
+              Triple(
+                badge,
+                if (isCurrent) Color(0xFF00F5D4) else Color(tier.accentColorHex),
+                OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "CONDUIT RANK TIER ${idx + 1}",
+                  title = tier.title.uppercase(Locale.US),
+                  badge =
+                    if (isCurrent) "ACTIVE RANK"
+                    else if (isReached) "ACTIVE TIER"
+                    else "${formatOverwatchResonance(tier.minResonance)} LIVE RESONANCE",
+                  summary =
+                    "Maintaining ${formatOverwatchResonance(tier.minResonance)} Live Resonance sets your starting match Resonance baseline to ${tier.startingBounty}.",
+                  tacticalNote = "Pure competitive tier progression — zero paid combat advantages.",
+                  accentHex = tier.accentColorHex,
+                  showResonanceCrest = true,
+                ),
+              ),
+            )
+          )
+        }
+        RiftProgressionCatalog.frameSlotGates
+          .filter { it.freeAtResonance > 0 }
+          .forEach { gate ->
+            val active = liveResonance >= gate.freeAtResonance
+            val tag = "conduit_milestone_${gate.slotId.lowercase(Locale.US).replace(" ", "_")}"
+            add(
+              Triple(
+                tag,
+                gate.slotId.uppercase(Locale.US),
+                Triple(
+                  if (active) "ACTIVE" else "${gate.freeAtResonance}+",
+                  if (active) Color(0xFF00F5D4) else Color(0xFFC084FC),
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "RANKED FRAME MILESTONE",
+                    title = "${gate.slotId.uppercase(Locale.US)} • ${gate.archetypeTitle.uppercase(Locale.US)}",
+                    badge =
+                      if (active) "ACTIVE BY LIVE RESONANCE"
+                      else "${formatOverwatchResonance(gate.freeAtResonance)} LIVE RESONANCE",
+                    summary = "Active at ${formatOverwatchResonance(gate.freeAtResonance)} Live Resonance.",
+                    tacticalNote =
+                      "Ranked loadout bay maintained strictly through Live Resonance. Dropping below ${formatOverwatchResonance(gate.freeAtResonance)} preserves your saved build and switches to Frame A.",
+                    accentHex = 0xFFC084FCL,
+                    shipId = 10,
+                    showResonanceCrest = true,
+                  ),
+                ),
+              )
+            )
+          }
+      }
+    }
+
+  val tileHeight = if (isTabletDeck) 98.dp else 88.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("conduit_rank_track_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
       isRightSide = true,
       isTabletDeck = isTabletDeck,
-      sectionTitle = "RESONANCE FLOWCHART",
+      sectionTitle = "CONDUIT TRACK",
       accent = Color(0xFFFFD700),
     )
 
-    // Zone 2 Middle Open Stage: Connected vertical Resonance Progression Flowchart (Drift Initiate -> Apex Archon -> Frame C/D/E)
     Box(
       modifier =
         Modifier.weight(1f)
@@ -22503,335 +22660,50 @@ private fun ConduitOpenStageRankTrackBay(
         modifier =
           Modifier.fillMaxSize()
             .testTag("resonance_open_stage_track_band")
-            .verticalScroll(rememberScrollState())
-            .drawWithCache {
-              val spineX = 14.dp.toPx()
-              val spineBrush =
-                Brush.verticalGradient(
-                  listOf(Color(0x9938BDF8), Color(0xCC00F5D4), Color(0xCCFFD700), Color(0xAAC084FC)),
-                )
-              val spineStroke = 1.8.dp.toPx()
-              onDrawBehind {
-                drawLine(
-                  brush = spineBrush,
-                  start = Offset(spineX, 16.dp.toPx()),
-                  end = Offset(spineX, (size.height - 16.dp.toPx()).coerceAtLeast(24f)),
-                  strokeWidth = spineStroke,
-                  cap = StrokeCap.Round,
-                )
-              }
-            },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        val tiers = RiftProgressionCatalog.CONDUIT_RANK_TIERS
-        tiers.forEachIndexed { idx, tier ->
-          val isCurrent = currentTier.title == tier.title
-          val isReached = liveResonance >= tier.minResonance
-          val tierAccent = Color(tier.accentColorHex)
-          val rowAccent = if (isCurrent) Color(0xFF00F5D4) else tierAccent
-          val badgeText =
-            when {
-              isCurrent -> "ACTIVE"
-              isReached -> "EARNED"
-              else -> "${tier.minResonance}+"
-            }
-
+        trackCards.chunked(4).forEach { rowCards ->
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .drawWithCache {
-                  // Frameless floating flowchart row connected to the vertical Resonance spine (zero heavy box or 4-side border)
-                  val cardLeftPx = 24.dp.toPx()
-                  val barWidthPx = if (isCurrent) 2.4.dp.toPx() else 1.8.dp.toPx()
-                  val barInsetV = 6.dp.toPx()
-                  val barCorner = CornerRadius(barWidthPx * 0.5f, barWidthPx * 0.5f)
-                  val activeVeilBrush =
-                    if (isCurrent) {
-                      Brush.horizontalGradient(
-                        listOf(rowAccent.copy(alpha = 0.12f), Color(0x0E08182E), Color.Transparent),
-                        startX = cardLeftPx,
-                        endX = size.width.coerceAtLeast(cardLeftPx + 1f),
-                      )
-                    } else {
-                      null
-                    }
-                  val ruleBrush =
-                    Brush.horizontalGradient(
-                      listOf(
-                        rowAccent.copy(alpha = if (isCurrent) 0.94f else 0.52f),
-                        rowAccent.copy(alpha = if (isCurrent) 0.48f else 0.20f),
-                        Color.Transparent,
-                      ),
-                      startX = cardLeftPx,
-                      endX = size.width.coerceAtLeast(cardLeftPx + 1f),
-                    )
-                  val ruleStrokePx = if (isCurrent) 1.65.dp.toPx() else 1.05.dp.toPx()
-                  val topStrokePx = 0.95.dp.toPx()
-                  val topColor = rowAccent.copy(alpha = 0.62f)
-                  val tickLen = 5.dp.toPx()
-                  val nodeCx = 14.dp.toPx()
-                  val nodeR = if (isCurrent) 5.5.dp.toPx() else 4.0.dp.toPx()
-                  val nodeStroke = Stroke(width = 1.4.dp.toPx())
-                  val connectorStroke = 1.2.dp.toPx()
-                  val insetR = 4.dp.toPx()
-                  onDrawBehind {
-                    val cy = size.height * 0.5f
-                    val xR = (size.width - insetR).coerceAtLeast(cardLeftPx + 4f)
-                    drawLine(
-                      color = rowAccent.copy(alpha = if (isCurrent) 0.90f else 0.52f),
-                      start = Offset(nodeCx + nodeR, cy),
-                      end = Offset(cardLeftPx, cy),
-                      strokeWidth = connectorStroke,
-                    )
-                    drawCircle(
-                      color = if (isCurrent) Color(0xFF00F5D4) else if (isReached) Color(0xFFFFD700) else Color(0xFF1E293B),
-                      radius = nodeR,
-                      center = Offset(nodeCx, cy),
-                    )
-                    drawCircle(
-                      color = rowAccent,
-                      radius = nodeR,
-                      center = Offset(nodeCx, cy),
-                      style = nodeStroke,
-                    )
-                    if (activeVeilBrush != null) {
-                      drawRect(
-                        brush = activeVeilBrush,
-                        topLeft = Offset(cardLeftPx, 2.dp.toPx()),
-                        size = Size((xR - cardLeftPx).coerceAtLeast(4f), (size.height - 4.dp.toPx()).coerceAtLeast(4f)),
-                      )
-                    }
-                    drawRoundRect(
-                      color = rowAccent.copy(alpha = if (isCurrent) 0.96f else 0.64f),
-                      topLeft = Offset(cardLeftPx, barInsetV),
-                      size = Size(barWidthPx, (size.height - barInsetV * 2f).coerceAtLeast(6f)),
-                      cornerRadius = barCorner,
-                    )
-                    val yB = size.height - ruleStrokePx * 0.5f
-                    drawLine(
-                      brush = ruleBrush,
-                      start = Offset(cardLeftPx + barWidthPx + 2f, yB),
-                      end = Offset(xR, yB),
-                      strokeWidth = ruleStrokePx,
-                    )
-                    if (isCurrent) {
-                      val yT = topStrokePx * 0.5f
-                      drawLine(color = topColor, start = Offset(cardLeftPx + barWidthPx + 2f, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
-                      drawLine(color = topColor, start = Offset(xR, yT), end = Offset(xR, yT + tickLen), strokeWidth = topStrokePx)
-                      drawLine(color = topColor, start = Offset(xR, yB - tickLen), end = Offset(xR, yB), strokeWidth = topStrokePx)
-                    }
-                  }
-                }
-                .clickable {
-                  onInspectTierStage(
-                    OverwatchCircularPrompt.InfoStageInspect(
-                      kicker = "CONDUIT RANK TIER",
-                      title = tier.title.uppercase(Locale.US),
-                      badge =
-                        if (isCurrent) "ACTIVE RANK"
-                        else if (isReached) "ACTIVE TIER"
-                        else "${formatOverwatchResonance(tier.minResonance)} LIVE RESONANCE",
-                      summary =
-                        "Maintaining ${formatOverwatchResonance(tier.minResonance)} Live Resonance sets your starting match Resonance baseline to ${tier.startingBounty}.",
-                      tacticalNote = "Pure competitive tier progression — zero paid combat advantages.",
-                      accentHex = tier.accentColorHex,
-                      showResonanceCrest = true,
-                    )
-                  )
-                }
-                .padding(start = 30.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
-                .testTag("conduit_tier_${tier.title.lowercase(Locale.US).replace(" ", "_")}"),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            ResonanceCrestIcon(sizeDp = if (isCurrent) 15.dp else 13.dp)
-            Text(
-              text = "${idx + 1}. ${tier.title.uppercase(Locale.US)}",
-              color = Color(0xFFF8FAFC),
-              fontSize = if (isCurrent) 9.8.sp else 9.2.sp,
-              lineHeight = 10.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              modifier = Modifier.weight(1f),
-            )
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = "START ${tier.startingBounty} • MIN ${formatOverwatchResonance(tier.minResonance)}",
-                color = if (isReached) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
-                fontSize = 8.0.sp,
-                lineHeight = 9.2.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            rowCards.forEach { (tag, title, meta) ->
+              val (badge, accent, prompt) = meta
+              val isSelected = selectedTrackTag == tag
+              UnifiedFloatingStageTile(
+                title = title,
+                badgeText = badge,
+                accent = accent,
+                isSelected = isSelected || badge == "ACTIVE",
+                testTag = tag,
+                hudShadow = hudShadow,
+                tileHeight = tileHeight,
+                onClick = {
+                  selectedTrackTag = tag
+                  onInspectTierStage(prompt)
+                },
+                topVisual = {
+                  if (tag.startsWith("conduit_milestone_")) {
+                    ConduitFramelessShipEmblem(
+                      shipId = 10,
+                      sizeDp = if (isTabletDeck) 40.dp else 34.dp,
+                      contentDescription = "$title Rift Frame milestone",
+                    )
+                  } else {
+                    ResonanceCrestIcon(sizeDp = if (isTabletDeck) 34.dp else 28.dp)
+                  }
+                },
               )
-              Text(
-                text = badgeText,
-                color = if (isCurrent) Color(0xFF00F5D4) else if (isReached) Color(0xFFFACC15) else tierAccent,
-                fontSize = 8.4.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
+            }
+            if (rowCards.size < 4) {
+              repeat(4 - rowCards.size) {
+                Spacer(modifier = Modifier.weight(1f))
+              }
             }
           }
         }
-
-        RiftProgressionCatalog.frameSlotGates
-          .filter { it.freeAtResonance > 0 }
-          .forEach { gate ->
-            val active = liveResonance >= gate.freeAtResonance
-            val gateAccent = if (active) Color(0xFF00F5D4) else Color(0xFFC084FC)
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .minimumInteractiveComponentSize()
-                  .heightIn(min = 48.dp)
-                  .drawWithCache {
-                    // Frameless floating milestone row connected to the vertical Resonance spine (zero heavy box or 4-side border)
-                    val cardLeftPx = 24.dp.toPx()
-                    val barWidthPx = if (active) 2.2.dp.toPx() else 1.8.dp.toPx()
-                    val barInsetV = 6.dp.toPx()
-                    val barCorner = CornerRadius(barWidthPx * 0.5f, barWidthPx * 0.5f)
-                    val ruleBrush =
-                      Brush.horizontalGradient(
-                        listOf(
-                          gateAccent.copy(alpha = if (active) 0.88f else 0.52f),
-                          gateAccent.copy(alpha = if (active) 0.42f else 0.22f),
-                          Color.Transparent,
-                        ),
-                        startX = cardLeftPx,
-                        endX = size.width.coerceAtLeast(cardLeftPx + 1f),
-                      )
-                    val ruleStrokePx = if (active) 1.5.dp.toPx() else 1.05.dp.toPx()
-                    val topStrokePx = 0.9.dp.toPx()
-                    val topColor = gateAccent.copy(alpha = 0.54f)
-                    val tickLen = 5.dp.toPx()
-                    val nodeCx = 14.dp.toPx()
-                    val nodeR = 4.2.dp.toPx()
-                    val nodeStroke = Stroke(width = 1.4.dp.toPx())
-                    val connectorStroke = 1.2.dp.toPx()
-                    val insetR = 4.dp.toPx()
-                    onDrawBehind {
-                      val cy = size.height * 0.5f
-                      val xR = (size.width - insetR).coerceAtLeast(cardLeftPx + 4f)
-                      drawLine(
-                        color = gateAccent.copy(alpha = 0.65f),
-                        start = Offset(nodeCx + nodeR, cy),
-                        end = Offset(cardLeftPx, cy),
-                        strokeWidth = connectorStroke,
-                      )
-                      drawCircle(
-                        color = if (active) Color(0xFF00F5D4) else Color(0xFF2E1065),
-                        radius = nodeR,
-                        center = Offset(nodeCx, cy),
-                      )
-                      drawCircle(
-                        color = gateAccent,
-                        radius = nodeR,
-                        center = Offset(nodeCx, cy),
-                        style = nodeStroke,
-                      )
-                      drawRoundRect(
-                        color = gateAccent.copy(alpha = if (active) 0.92f else 0.64f),
-                        topLeft = Offset(cardLeftPx, barInsetV),
-                        size = Size(barWidthPx, (size.height - barInsetV * 2f).coerceAtLeast(6f)),
-                        cornerRadius = barCorner,
-                      )
-                      val yB = size.height - ruleStrokePx * 0.5f
-                      drawLine(
-                        brush = ruleBrush,
-                        start = Offset(cardLeftPx + barWidthPx + 2f, yB),
-                        end = Offset(xR, yB),
-                        strokeWidth = ruleStrokePx,
-                      )
-                      if (active) {
-                        val yT = topStrokePx * 0.5f
-                        drawLine(color = topColor, start = Offset(cardLeftPx + barWidthPx + 2f, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
-                        drawLine(color = topColor, start = Offset(xR, yT), end = Offset(xR, yT + tickLen), strokeWidth = topStrokePx)
-                        drawLine(color = topColor, start = Offset(xR, yB - tickLen), end = Offset(xR, yB), strokeWidth = topStrokePx)
-                      }
-                    }
-                  }
-                  .clickable {
-                    onInspectTierStage(
-                      OverwatchCircularPrompt.InfoStageInspect(
-                        kicker = "RANKED FRAME MILESTONE",
-                        title = "${gate.slotId.uppercase(Locale.US)} • ${gate.archetypeTitle.uppercase(Locale.US)}",
-                        badge =
-                          if (active) "ACTIVE BY LIVE RESONANCE"
-                          else "${formatOverwatchResonance(gate.freeAtResonance)} LIVE RESONANCE",
-                        summary = "Active at ${formatOverwatchResonance(gate.freeAtResonance)} Live Resonance.",
-                        tacticalNote =
-                          "Ranked loadout bay maintained strictly through Live Resonance. Dropping below ${formatOverwatchResonance(gate.freeAtResonance)} preserves your saved build and switches to Frame A.",
-                        accentHex = 0xFFC084FCL,
-                        shipId = 10,
-                        showResonanceCrest = true,
-                      )
-                    )
-                  }
-                  .padding(start = 30.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
-                  .testTag("conduit_milestone_${gate.slotId.lowercase(Locale.US).replace(" ", "_")}"),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              ResonanceCrestIcon(sizeDp = 13.dp)
-              Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-              ) {
-                Text(
-                  text = gate.slotId.uppercase(Locale.US),
-                  color = Color(0xFFF8FAFC),
-                  fontSize = 9.2.sp,
-                  lineHeight = 10.5.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                Text(
-                  text = gate.archetypeTitle.uppercase(Locale.US),
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 7.8.sp,
-                  lineHeight = 9.0.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-              }
-              Text(
-                text = if (active) "ACTIVE" else "${gate.freeAtResonance}+",
-                color = gateAccent,
-                fontSize = 8.2.sp,
-                lineHeight = 9.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-              )
-            }
-          }
       }
     }
   }
@@ -23452,6 +23324,80 @@ private fun Modifier.activeRiftsTransparentModeTileBorder(
     }
   }
 
+/**
+ * Shared Active-Rifts-MODES-matched frameless floating stage card used across all 7 non-Comms screens.
+ * Renders directly over the dimmed nebula with zero solid box fill, subtle multicolored accent lines/ticks,
+ * >= 48dp touch height, centered emblem/KPI visual above concise uppercase title + status readout.
+ */
+@Composable
+private fun RowScope.UnifiedFloatingStageTile(
+  title: String,
+  badgeText: String,
+  accent: Color,
+  isSelected: Boolean,
+  testTag: String,
+  hudShadow: Shadow,
+  tileHeight: Dp = 86.dp,
+  badgeColor: Color = accent,
+  contentDescriptionText: String = "$title $badgeText",
+  onClick: () -> Unit,
+  topVisual: @Composable () -> Unit,
+) {
+  Box(
+    modifier =
+      Modifier.weight(1f)
+        .height(tileHeight.coerceAtLeast(48.dp))
+        .minimumInteractiveComponentSize()
+        .activeRiftsTransparentModeTileBorder(accent = accent, isSelected = isSelected)
+        .clickable { onClick() }
+        .semantics {
+          contentDescription = contentDescriptionText
+          role = Role.Button
+        }
+        .padding(horizontal = 5.dp, vertical = 5.dp)
+        .testTag(testTag),
+  ) {
+    Box(
+      modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      topVisual()
+    }
+    Column(
+      modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+      Text(
+        text = title,
+        color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
+        fontSize = 8.8.sp,
+        lineHeight = 10.0.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+      Text(
+        text = badgeText,
+        color = badgeColor,
+        fontSize = 7.8.sp,
+        lineHeight = 9.0.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      )
+    }
+  }
+}
+
 private fun Modifier.activeRiftsOpenStageChipSurface(
   accent: Color,
   isSelected: Boolean,
@@ -23761,6 +23707,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
   onOpenDeleteConfirmPrompt: (OverwatchCircularPrompt.ActionConfirm) -> Unit = {},
   onDismissOverwatchDial: () -> Unit = {},
   onSyncCustomOverwatchIntel: (isCreateView: Boolean, visibleRoomCount: Int) -> Unit = { _, _ -> },
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val context = LocalContext.current
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
@@ -23958,6 +23905,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
             )
           }
         } else {
+          var selectedCustomRoomId by remember { mutableStateOf("") }
           publicVisibleRooms.forEach { room ->
             val isOwnedByCurrentPilot =
               (room.hostUid.isNotBlank() && currentUserId.isNotBlank() && room.hostUid == currentUserId) ||
@@ -23971,6 +23919,7 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                 else -> ""
               }
             val roomAccent = if (room.privateRoom) Color(0xFFC084FC) else Color(0xFF00F5D4)
+            val isRoomSelected = selectedCustomRoomId == room.instanceId
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -23981,8 +23930,24 @@ private fun ActiveRiftsOpenStageCustomRightBay(
                   Modifier.weight(1f)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = if (isTabletDeck) 58.dp else 54.dp)
-                    .activeRiftsFloatingRowRule(accent = roomAccent, isSelected = false)
-                    .clickable { onJoinCustomInstance(room.instanceId) }
+                    .activeRiftsTransparentModeTileBorder(accent = roomAccent, isSelected = isRoomSelected)
+                    .clickable {
+                      selectedCustomRoomId = room.instanceId
+                      onInspectStage(
+                        OverwatchCircularPrompt.InfoStageInspect(
+                          kicker = if (room.privateRoom) "PRIVATE CUSTOM RIFT" else "PUBLIC CUSTOM RIFT",
+                          title = room.title.uppercase(Locale.US),
+                          badge = if (room.privateRoom) "CODE ${room.roomCode}" else activeRiftsModeDisplayTitle(room.baseMode).uppercase(Locale.US),
+                          summary = "Hosted by ${room.hostCallsign}$teamLabel • ${room.damageTakenScalePct}% Damage Taken • ${room.weaponFluxCostScalePct}% Weapon Flux Cost.",
+                          tacticalNote = "Tap JOIN CUSTOM RIFT >> below to enter this custom sector immediately.",
+                          accentHex = if (room.privateRoom) 0xFFC084FCL else 0xFF00F5D4L,
+                          codexModeIndex = rankedModeEmblemIndex(room.baseMode),
+                          primaryActionLabel = "JOIN RIFT >>",
+                          primaryActionTestTag = "overwatch_custom_room_join_btn",
+                          onPrimaryAction = { onJoinCustomInstance(room.instanceId) },
+                        )
+                      )
+                    }
                     .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
                     .testTag("custom_public_room_${room.instanceId}"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -24410,6 +24375,7 @@ private fun PilotDossierOpenStageLeftBay(
   onOpenRenamePrompt: () -> Unit,
   onOpenResetPrompt: () -> Unit,
   onOpenSwitchAccountPrompt: () -> Unit,
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val uidOrNull = currentUserId.ifBlank { null }
@@ -24423,10 +24389,12 @@ private fun PilotDossierOpenStageLeftBay(
     remember(currentUserId, liveResonance, dossierRefreshNonce, callsign) {
       localPrefs.getCallsignChangeCount(uidOrNull) == 0
     }
+  var selectedTileKey by remember { mutableStateOf("identity") }
+  val tileHeight = if (isTabletDeck) 98.dp else 88.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("dossier_left_identity_bay"),
-    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
   ) {
     HubDigitizedReturnBar(
       heightDp = headerHeight,
@@ -24438,58 +24406,92 @@ private fun PilotDossierOpenStageLeftBay(
       onBackToHub = onBackToHub,
     )
 
+    // 2x4 (8-card) Frameless Floating Identity Stage matching Active Rifts MODES 1:1
     Column(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .padding(start = 4.dp, end = 2.dp, bottom = 6.dp)
+          .padding(start = 4.dp, end = 2.dp, bottom = 4.dp)
           .verticalScroll(rememberScrollState())
           .testTag("pilot_dossier_open_stage_left_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false, isHighlighted = true)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+      // Row 1 (4 cards): Identity/Tier | Rank Progress | Live Resonance | Rename Callsign (flush-right column)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+        UnifiedFloatingStageTile(
+          title = callsign.uppercase(Locale.US),
+          badgeText = conduitTier.title.uppercase(Locale.US),
+          accent = tierAccent,
+          isSelected = selectedTileKey == "identity",
+          testTag = "dossier_conduit_tier_badge",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          contentDescriptionText = "Pilot identity $callsign ${conduitTier.title}",
+          onClick = {
+            selectedTileKey = "identity"
+            onInspectStage(
+              OverwatchCircularPrompt.InfoStageInspect(
+                kicker = "PILOT IDENTITY",
+                title = if (syndicateTag.isNotBlank()) "[$syndicateTag] $callsign" else callsign,
+                badge = conduitTier.title.uppercase(Locale.US),
+                summary = "Live Resonance ${formatOverwatchResonance(liveResonance)} • All-Time Peak ${formatOverwatchResonance(effectivePeakResonance)} • Starting Baseline $startingResonance.",
+                tacticalNote = "Tap RENAME CALLSIGN to update your callsign in the Overwatch ring.",
+                accentHex = conduitTier.accentColorHex,
+                showResonanceCrest = true,
+                primaryActionLabel = "RENAME CALLSIGN",
+                primaryActionTestTag = "overwatch_dossier_rename_btn",
+                onPrimaryAction = onOpenRenamePrompt,
+              )
+            )
+          },
+          topVisual = {
+            ResonanceCrestIcon(sizeDp = if (isTabletDeck) 34.dp else 28.dp)
+          },
+        )
+
+        val progressSelected = selectedTileKey == "progress"
+        Column(
+          modifier =
+            Modifier.weight(1f)
+              .height(tileHeight)
+              .minimumInteractiveComponentSize()
+              .activeRiftsTransparentModeTileBorder(accent = tierAccent, isSelected = progressSelected)
+              .clickable {
+                selectedTileKey = "progress"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "CONDUIT RANK PROGRESS",
+                    title =
+                      if (liveResonance >= 1500) "APEX ARCHON"
+                      else "NEXT: ${nextTier.second.uppercase(Locale.US)}",
+                    badge =
+                      if (liveResonance >= 1500) "MAX TIER"
+                      else "${formatOverwatchResonance(liveResonance)} / ${formatOverwatchResonance(nextTier.first)}",
+                    summary = "Starting match Resonance baseline is currently $startingResonance based on active Conduit Rank.",
+                    tacticalNote = "Earn Live Resonance in ranked Rifts or advance The Conduit floor up to 100.",
+                    accentHex = conduitTier.accentColorHex,
+                    showResonanceCrest = true,
+                  )
+                )
+              }
+              .padding(horizontal = 6.dp, vertical = 6.dp)
+              .testTag("dossier_rank_progress_bar"),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.SpaceBetween,
         ) {
           Text(
-            text = if (syndicateTag.isNotBlank()) "[$syndicateTag] $callsign" else callsign,
+            text = "${(conduitProgress * 100f).roundToInt()}%",
             color = Color(0xFFF8FAFC),
-            fontSize = if (isTabletDeck) 13.5.sp else 12.2.sp,
+            fontSize = 13.0.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-            modifier = Modifier.weight(1f).padding(end = 6.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
           )
-          Box(
-            modifier =
-              Modifier.activeRiftsOpenStageChipSurface(accent = tierAccent, isSelected = true)
-                .padding(horizontal = 7.dp, vertical = 3.dp)
-                .testTag("dossier_conduit_tier_badge"),
-          ) {
-            Text(
-              text = conduitTier.title,
-              color = Color(0xFFF8FAFC),
-              fontSize = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow),
-            )
-          }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Box(
             modifier =
               Modifier.fillMaxWidth()
@@ -24500,171 +24502,225 @@ private fun PilotDossierOpenStageLeftBay(
                   trackHeightDp = 1.8f,
                   fillHeightDp = 3.2f,
                   drawTipDot = true,
-                )
-                .testTag("dossier_rank_progress_bar"),
+                ),
           )
-          Text(
-            text =
-              if (liveResonance >= 1500) {
-                "APEX ARCHON • MAX TIER"
-              } else {
-                "${String.format(Locale.US, "%,d", liveResonance)} / ${String.format(Locale.US, "%,d", nextTier.first)} TO ${nextTier.second}"
-              },
-            color = Color(0xFFCBD5E1),
-            fontSize = 9.0.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            ResonanceCrestIcon(sizeDp = 14.dp)
+          Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-              text = "LIVE ${String.format(Locale.US, "%,d", liveResonance)} • PEAK ${String.format(Locale.US, "%,d", effectivePeakResonance)}",
+              text = "RANK PROGRESS",
               color = Color(0xFFF8FAFC),
-              fontSize = 9.4.sp,
+              fontSize = 8.4.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
-          }
-          Text(
-            text = "START $startingResonance",
-            color = Color(0xFFCBD5E1),
-            fontSize = 9.2.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
-      }
-
-      Text(
-        text = "ACCOUNT & IDENTITY",
-        color = Color(0xFF94A3B8),
-        fontSize = 9.2.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        style = TextStyle(shadow = hudShadow),
-        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
-      )
-
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 48.dp)
-            .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false, isHighlighted = true)
-            .clickable { onOpenRenamePrompt() }
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .testTag("dossier_btn_rename_callsign"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "RENAME CALLSIGN",
-          color = Color(0xFFF8FAFC),
-          fontSize = 9.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = TextStyle(shadow = hudShadow),
-        )
-        if (isFirstRenameFree) {
-          Text(
-            text = "1ST FREE >",
-            color = Color(0xFFCBD5E1),
-            fontSize = 9.6.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            style = TextStyle(shadow = hudShadow),
-          )
-        } else {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            RiftShardGemIcon(sizeDp = 14.dp)
             Text(
-              text = "50 >",
-              color = Color(0xFFF8FAFC),
-              fontSize = 9.6.sp,
+              text = if (liveResonance >= 1500) "MAX TIER" else "TO ${nextTier.first}",
+              color = tierAccent,
+              fontSize = 7.6.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
               maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow),
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           }
         }
+
+        UnifiedFloatingStageTile(
+          title = "LIVE RESONANCE",
+          badgeText = "START $startingResonance",
+          accent = Color(0xFFFFD700),
+          isSelected = selectedTileKey == "live_res",
+          testTag = "dossier_live_resonance_tile",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          onClick = {
+            selectedTileKey = "live_res"
+            onInspectStage(
+              OverwatchCircularPrompt.InfoStageInspect(
+                kicker = "LIVE RESONANCE",
+                title = formatOverwatchResonance(liveResonance),
+                badge = "START BASELINE $startingResonance",
+                summary = "Your active Live Resonance across all ranked sectors. Maintaining higher Conduit Tiers raises your match starting baseline.",
+                tacticalNote = "Resonance cosmetics and Frames C through E stay active while your Live Resonance meets each tier threshold.",
+                accentHex = 0xFFFFD700L,
+                showResonanceCrest = true,
+              )
+            )
+          },
+          topVisual = {
+            Text(
+              text = formatOverwatchResonance(liveResonance),
+              color = Color(0xFFFFD700),
+              fontSize = 14.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          },
+        )
+
+        UnifiedFloatingStageTile(
+          title = "RENAME CALLSIGN",
+          badgeText = if (isFirstRenameFree) "1ST FREE" else "50 SHARDS",
+          accent = Color(0xFF00F5D4),
+          isSelected = selectedTileKey == "rename",
+          testTag = "dossier_btn_rename_callsign",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          contentDescriptionText = "Rename Callsign",
+          onClick = {
+            selectedTileKey = "rename"
+            onOpenRenamePrompt()
+          },
+          topVisual = {
+            if (isFirstRenameFree) {
+              Text(
+                text = "ID",
+                color = Color(0xFF00F5D4),
+                fontSize = 15.0.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              )
+            } else {
+              RiftShardGemIcon(sizeDp = 24.dp)
+            }
+          },
+        )
       }
 
+      // Row 2 (4 cards): Peak Resonance | Syndicate Allegiance | Switch Account | Reset Record
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFF38BDF8), isSelected = true)
-              .clickable { onOpenSwitchAccountPrompt() }
-              .padding(horizontal = 4.dp)
-              .testTag("dossier_btn_switch_account"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "SWITCH ACCOUNT",
-            color = Color(0xFFF8FAFC),
-            fontSize = 9.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
-              .clickable { onOpenResetPrompt() }
-              .padding(horizontal = 4.dp)
-              .testTag("dossier_btn_reset_record"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "RESET RECORD",
-            color = Color(0xFFF8FAFC),
-            fontSize = 9.0.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-        }
+        UnifiedFloatingStageTile(
+          title = "PEAK RESONANCE",
+          badgeText = "ALL-TIME HIGH",
+          accent = Color(0xFF38BDF8),
+          isSelected = selectedTileKey == "peak_res",
+          testTag = "dossier_peak_resonance_tile",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          onClick = {
+            selectedTileKey = "peak_res"
+            onInspectStage(
+              OverwatchCircularPrompt.InfoStageInspect(
+                kicker = "CAREER RECORD",
+                title = "PEAK ${formatOverwatchResonance(effectivePeakResonance)}",
+                badge = "ALL-TIME HIGH",
+                summary = "Highest Live Resonance reached by pilot $callsign across all competitive Rift deployments.",
+                tacticalNote = "Open the CAREER tab above to inspect your top Peak Resonance sortie and Executioner log.",
+                accentHex = 0xFF38BDF8L,
+                showResonanceCrest = true,
+              )
+            )
+          },
+          topVisual = {
+            Text(
+              text = formatOverwatchResonance(effectivePeakResonance),
+              color = Color(0xFFF8FAFC),
+              fontSize = 14.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          },
+        )
+
+        val cleanTag = syndicateTag.trim().uppercase(Locale.US)
+        val hasTag = cleanTag.isNotEmpty() && cleanTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS
+        UnifiedFloatingStageTile(
+          title = "SYNDICATE",
+          badgeText = if (hasTag) "[$cleanTag] SWORN" else "UNAFFILIATED",
+          accent = if (hasTag) Color(0xFFC084FC) else Color(0xFF64748B),
+          isSelected = selectedTileKey == "allegiance",
+          testTag = "dossier_allegiance_tile",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          onClick = {
+            selectedTileKey = "allegiance"
+            onInspectStage(
+              OverwatchCircularPrompt.InfoStageInspect(
+                kicker = "SYNDICATE ALLEGIANCE",
+                title = if (hasTag) "[$cleanTag]" else "UNAFFILIATED PILOT",
+                badge = if (hasTag) "ACTIVE CITADEL" else "FREE AGENT",
+                summary =
+                  if (hasTag) "Sworn member of Syndicate [$cleanTag]. Deploy with at least 2 same-Syndicate pilots in your Squadron to enter Syndicate Wars."
+                  else "Not currently enlisted in a Syndicate. Open SYNDICATES in the bottom dock to join or charter a 2-to-3 character tag.",
+                tacticalNote = "Syndicate transfers observe a 15-day allegiance cooldown to protect Syndicate Wars integrity.",
+                accentHex = if (hasTag) 0xFFC084FCL else 0xFF38BDF8L,
+                showResonanceCrest = true,
+              )
+            )
+          },
+          topVisual = {
+            Text(
+              text = if (hasTag) "[$cleanTag]" else "SOLO",
+              color = if (hasTag) Color(0xFFC084FC) else Color(0xFFCBD5E1),
+              fontSize = 13.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          },
+        )
+
+        UnifiedFloatingStageTile(
+          title = "SWITCH ACCOUNT",
+          badgeText = "SIGN OUT",
+          accent = Color(0xFF38BDF8),
+          isSelected = selectedTileKey == "switch_acct",
+          testTag = "dossier_btn_switch_account",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          contentDescriptionText = "Switch Account",
+          onClick = {
+            selectedTileKey = "switch_acct"
+            onOpenSwitchAccountPrompt()
+          },
+          topVisual = {
+            Text(
+              text = "ACCT",
+              color = Color(0xFF38BDF8),
+              fontSize = 13.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          },
+        )
+
+        UnifiedFloatingStageTile(
+          title = "RESET RECORD",
+          badgeText = "LOCAL LOGS",
+          accent = Color(0xFFFB7185),
+          isSelected = selectedTileKey == "reset_rec",
+          testTag = "dossier_btn_reset_record",
+          hudShadow = hudShadow,
+          tileHeight = tileHeight,
+          contentDescriptionText = "Reset Pilot Record",
+          onClick = {
+            selectedTileKey = "reset_rec"
+            onOpenResetPrompt()
+          },
+          topVisual = {
+            Text(
+              text = "RST",
+              color = Color(0xFFFB7185),
+              fontSize = 13.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            )
+          },
+        )
       }
     }
   }
@@ -24686,6 +24742,7 @@ private fun PilotDossierOpenStageRightBay(
   cloudLeaderboardEntries: List<LeaderboardEntry>,
   onInspectShip: (Int) -> Unit,
   onOpenSurvivalSpreadsheet: () -> Unit = {},
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val context = LocalContext.current
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
@@ -24780,50 +24837,66 @@ private fun PilotDossierOpenStageRightBay(
     ) {
       when (activeDossierTab) {
         0 -> {
+          var selectedCareerTile by remember { mutableStateOf("") }
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF38BDF8), isRightSide = true)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
                 .testTag("dossier_career_stats_grid"),
             verticalArrangement = Arrangement.spacedBy(5.dp),
           ) {
-            Text(
-              text = "MATCH RECORD",
-              color = Color(0xFFCBD5E1),
-              fontSize = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
-            val statRows =
+            val kpiTiles =
               listOf(
-                "MATCHES" to "${career.matchesPlayed}",
-                "WINS / LOSSES" to "${career.wins} / ${career.losses}",
-                "WIN RATE" to "${career.winPercent}%",
-                "ELIMINATIONS" to "${career.eliminations}",
-                "DEATHS / ASSISTS" to "${career.deaths} / ${career.assists}",
-                "ACCURACY" to "${career.accuracyPercent}%",
-                "CRATES / RIFTS" to "${career.cratePickups} / ${career.riftCaptures}",
+                Triple("MATCH RECORD", "${career.matchesPlayed}", Triple("TOTAL SORTIES", Color(0xFF38BDF8), "Total completed Rift deployments logged by pilot $pilotCallsign.")),
+                Triple("WINS / LOSSES", "${career.wins}-${career.losses}", Triple("MATCH OUTCOME", Color(0xFF00F5D4), "${career.wins} victories and ${career.losses} defeats recorded across ranked sectors.")),
+                Triple("WIN RATE", "${career.winPercent}%", Triple("VICTORY RATIO", Color(0xFFFFD700), "Overall match victory percentage across all completed Rift sorties.")),
+                Triple("ELIMINATIONS", "${career.eliminations}", Triple("CONFIRMED", Color(0xFFFB7185), "Total confirmed hostile hulls neutralized across all ships.")),
+                Triple("DEATHS", "${career.deaths}", Triple("HULL LOSSES", Color(0xFF94A3B8), "Total ship losses sustained during active Rift engagements.")),
+                Triple("ASSISTS", "${career.assists}", Triple("TEAM CREDIT", Color(0xFF34D399), "Assisted eliminations contributing to allied kills and objectives.")),
+                Triple("ACCURACY", "${career.accuracyPercent}%", Triple("HIT RATIO", Color(0xFFC084FC), "Aggregate weapon accuracy across primary and secondary fire.")),
+                Triple("CRATES / RIFTS", "${career.cratePickups}/${career.riftCaptures}", Triple("OBJECTIVES", Color(0xFFFACC15), "${career.cratePickups} Supply Crates secured and ${career.riftCaptures} Rift objectives captured.")),
               )
-            statRows.chunked(2).forEach { pair ->
+            kpiTiles.chunked(4).forEach { rowTiles ->
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                pair.forEach { (k, v) ->
-                  Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text(text = k, color = Color(0xFF94A3B8), fontSize = 8.8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, style = TextStyle(shadow = hudShadow))
-                    Text(text = v, color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, style = TextStyle(shadow = hudShadow))
-                  }
-                }
-                if (pair.size == 1) {
-                  Spacer(modifier = Modifier.weight(1f))
+                rowTiles.forEach { (label, valText, meta) ->
+                  val (subBadge, accent, summaryCopy) = meta
+                  UnifiedFloatingStageTile(
+                    title = label,
+                    badgeText = subBadge,
+                    accent = accent,
+                    isSelected = selectedCareerTile == label,
+                    testTag = "dossier_kpi_${label.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")}",
+                    hudShadow = hudShadow,
+                    tileHeight = if (isTabletDeck) 74.dp else 66.dp,
+                    onClick = {
+                      selectedCareerTile = label
+                      onInspectStage(
+                        OverwatchCircularPrompt.InfoStageInspect(
+                          kicker = "CAREER RECORD",
+                          title = "$label • $valText",
+                          badge = subBadge,
+                          summary = summaryCopy,
+                          tacticalNote = "Live telemetry updates automatically at the end of every ranked Rift match.",
+                          accentHex = accent.toArgb().toLong() and 0xFFFFFFFFL,
+                          showResonanceCrest = true,
+                        )
+                      )
+                    },
+                    topVisual = {
+                      Text(
+                        text = valText,
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 13.0.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      )
+                    },
+                  )
                 }
               }
             }
@@ -24832,7 +24905,24 @@ private fun PilotDossierOpenStageRightBay(
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true)
+                .minimumInteractiveComponentSize()
+                .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = selectedCareerTile == "SURVIVAL")
+                .clickable {
+                  selectedCareerTile = "SURVIVAL"
+                  onInspectStage(
+                    OverwatchCircularPrompt.InfoStageInspect(
+                      kicker = "SURVIVAL TELEMETRY",
+                      title = "AVG ${formatSurvivalDurationSec(survival.pilotAvgSurvivalSec)}",
+                      badge = "${survival.pilotCompletedLives} LIVES LOGGED",
+                      summary = "Average life duration ${formatSurvivalDurationSec(survival.pilotAvgSurvivalSec)} • Last sortie ${formatSurvivalDurationSec(survival.pilotLastSurvivalSec)} • Longest survival ${formatSurvivalDurationSec(survival.pilotMaxSurvivalSec)}.",
+                      tacticalNote = "Open the full Survival Sheet below to inspect per-match breakdown tables.",
+                      accentHex = 0xFF00F5D4L,
+                      primaryActionLabel = "SURVIVAL SHEET >",
+                      primaryActionTestTag = "overwatch_dossier_survival_sheet_btn",
+                      onPrimaryAction = onOpenSurvivalSpreadsheet,
+                    )
+                  )
+                }
                 .padding(horizontal = 10.dp, vertical = 8.dp)
                 .testTag("dossier_survival_summary_card"),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -25019,92 +25109,103 @@ private fun PilotDossierOpenStageRightBay(
           }
         }
         1 -> {
+          var selectedMasteryShipId by remember { mutableIntStateOf(bestShipId.coerceIn(1, 10)) }
+          val masteryTileHeight = if (isTabletDeck) 96.dp else 86.dp
           Column(
             modifier =
               Modifier.fillMaxWidth()
                 .padding(vertical = 2.dp)
                 .testTag("dossier_per_ship_mastery"),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Text(
-              text = "PER-SHIP RESONANCE (8 HULLS)",
-              color = Color(0xFFCBD5E1),
-              fontSize = 9.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-              modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-            allShips.forEach { ship ->
-              val cleanShip = cleanDossierShipTitle(ship.id, ship.name)
-              val shipRes = shipResonanceFor(ship.id)
-              val isBest = ship.id == bestShipId
-              val barCol =
-                when {
-                  isBest || ship.id == 10 -> Color(0xFFFFD700)
-                  shipRes > 0 -> Color(0xFF00F5D4)
-                  else -> Color(0xFF475569)
-                }
-              val frac = if (shipRes <= 0) 0.04f else (shipRes.toFloat() / maxShipResonance.toFloat()).coerceIn(0.06f, 1f)
+            allShips.chunked(4).forEach { rowShips ->
               Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .activeRiftsOpenStageRowSurface(
-                      accent = if (isBest) Color(0xFFFFD700) else Color(0xFF38BDF8),
-                      isRightSide = true,
-                      isHighlighted = isBest,
-                    )
-                    .clickable { onInspectShip(ship.id) }
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .testTag("dossier_ship_mastery_${ship.id}"),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                androidx.compose.runtime.key(ship.id, spriteRev, customShipRev) {
-                  Spinning25dShipWithOrbitingFlux(
-                    shipId = ship.id,
-                    shipSpinDeg = shipSpinDeg,
-                    fluxOrbitRad = fluxOrbitRad,
-                    isCharged = false,
-                    isBestShip = isBest,
-                    sizeDp = 32.dp,
-                  )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(
-                    text = cleanShip,
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 9.8.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                  Box(
+                rowShips.forEach { ship ->
+                  val cleanShip = cleanDossierShipTitle(ship.id, ship.name)
+                  val shipRes = shipResonanceFor(ship.id)
+                  val isBest = ship.id == bestShipId
+                  val isSel = selectedMasteryShipId == ship.id
+                  val cardAccent =
+                    when {
+                      isBest || ship.id == 10 -> Color(0xFFFFD700)
+                      shipRes > 0 -> Color(0xFF00F5D4)
+                      else -> Color(0xFF38BDF8)
+                    }
+                  val frac = if (shipRes <= 0) 0.04f else (shipRes.toFloat() / maxShipResonance.toFloat()).coerceIn(0.06f, 1f)
+                  Column(
                     modifier =
-                      Modifier.fillMaxWidth()
-                        .height(4.dp)
-                        .dossierOpenStageProgressFilament(
-                          fraction = frac,
-                          accent = barCol,
-                          trackHeightDp = 1.4f,
-                          fillHeightDp = 2.4f,
-                        ),
-                  )
+                      Modifier.weight(1f)
+                        .height(masteryTileHeight)
+                        .minimumInteractiveComponentSize()
+                        .activeRiftsTransparentModeTileBorder(accent = cardAccent, isSelected = isSel || isBest)
+                        .clickable {
+                          selectedMasteryShipId = ship.id
+                          onInspectShip(ship.id)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag("dossier_ship_mastery_${ship.id}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    androidx.compose.runtime.key(ship.id, spriteRev, customShipRev) {
+                      Spinning25dShipWithOrbitingFlux(
+                        shipId = ship.id,
+                        shipSpinDeg = shipSpinDeg,
+                        fluxOrbitRad = fluxOrbitRad,
+                        isCharged = false,
+                        isBestShip = isBest,
+                        sizeDp = if (isTabletDeck) 44.dp else 38.dp,
+                      )
+                    }
+                    Column(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                      Text(
+                        text = cleanShip,
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 8.4.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                      )
+                      Box(
+                        modifier =
+                          Modifier.fillMaxWidth()
+                            .height(3.dp)
+                            .dossierOpenStageProgressFilament(
+                              fraction = frac,
+                              accent = cardAccent,
+                              trackHeightDp = 1.2f,
+                              fillHeightDp = 2.0f,
+                            ),
+                      )
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ResonanceCrestIcon(sizeDp = 9.dp)
+                        Text(
+                          text = String.format(Locale.US, "%,d", shipRes),
+                          color = cardAccent,
+                          fontSize = 7.8.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                      }
+                    }
+                  }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                  ResonanceCrestIcon(sizeDp = 13.dp)
-                  Text(
-                    text = String.format(Locale.US, "%,d", shipRes),
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 9.8.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    style = TextStyle(shadow = hudShadow),
-                  )
+                if (rowShips.size < 4) {
+                  repeat(4 - rowShips.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                  }
                 }
               }
             }
@@ -25153,84 +25254,114 @@ private fun PilotDossierOpenStageRightBay(
           }
         }
         else -> {
+          var selectedTelemetryCard by remember { mutableStateOf("") }
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 48.dp)
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = true, isHighlighted = true)
-                .clickable { onOpenSurvivalSpreadsheet() }
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-                .testTag("dossier_btn_survival_sheet"),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(text = "SURVIVAL SHEET", color = Color(0xFFF8FAFC), fontSize = 9.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            Text(text = "OPEN TABLE >", color = Color(0xFFCBD5E1), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-          }
-
-          Column(
-            modifier =
-              Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = "TELEMETRY EXPORT ($hubTapCount HUB TAPS LOGGED)",
-              color = Color(0xFFCBD5E1),
-              fontSize = 9.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              listOf(
-                Triple("HTML TABLE", Color(0xFF00F5D4), "dossier_export_html"),
-                Triple("CSV", Color(0xFF38BDF8), "dossier_export_csv"),
-                Triple("JSON", Color(0xFFFFD700), "dossier_export_json"),
-              ).forEach { (label, accent, tag) ->
-                Box(
-                  modifier =
-                    Modifier.weight(1f)
-                      .minimumInteractiveComponentSize()
-                      .heightIn(min = 48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = accent, isSelected = true)
-                      .clickable {
-                        when (tag) {
-                          "dossier_export_html" -> onOpenSurvivalSpreadsheet()
-                          "dossier_export_csv" -> {
-                            val payload = localPrefs.exportSurvivalTelemetryCsv(pilotCallsign, localPrefs.getLiveResonance(uidOrNull), uidOrNull)
-                            exportBanner = copyTelemetryTextToClipboard(context, "CSV", payload)
-                          }
-                          else -> {
-                            val payload = localPrefs.exportSurvivalTelemetryJson(pilotCallsign, localPrefs.getLiveResonance(uidOrNull), uidOrNull)
-                            exportBanner = copyTelemetryTextToClipboard(context, "JSON", payload)
-                          }
-                        }
-                      }
-                      .padding(horizontal = 4.dp)
-                      .testTag(tag),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = label,
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 9.2.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
+            UnifiedFloatingStageTile(
+              title = "SURVIVAL SHEET",
+              badgeText = "OPEN TABLE",
+              accent = Color(0xFFFFD700),
+              isSelected = selectedTelemetryCard == "sheet",
+              testTag = "dossier_btn_survival_sheet",
+              hudShadow = hudShadow,
+              tileHeight = if (isTabletDeck) 86.dp else 78.dp,
+              onClick = {
+                selectedTelemetryCard = "sheet"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "PILOT TELEMETRY",
+                    title = "SURVIVAL SHEET",
+                    badge = "$hubTapCount HUB TAPS",
+                    summary = "Inspect full per-sortie survival durations, ship performance, and recorded executioner events.",
+                    tacticalNote = "Tap OPEN TABLE >> below or tap the card again to launch the spreadsheet modal.",
+                    accentHex = 0xFFFFD700L,
+                    primaryActionLabel = "OPEN TABLE >>",
+                    primaryActionTestTag = "overwatch_telemetry_sheet_btn",
+                    onPrimaryAction = onOpenSurvivalSpreadsheet,
                   )
-                }
-              }
-            }
-            if (!exportBanner.isNullOrBlank()) {
-              Text(text = exportBanner!!, color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            }
+                )
+                onOpenSurvivalSpreadsheet()
+              },
+              topVisual = {
+                Text(text = "TBL", color = Color(0xFFFFD700), fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              },
+            )
+            UnifiedFloatingStageTile(
+              title = "HTML TABLE",
+              badgeText = "EXPORT",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedTelemetryCard == "html",
+              testTag = "dossier_export_html",
+              hudShadow = hudShadow,
+              tileHeight = if (isTabletDeck) 86.dp else 78.dp,
+              onClick = {
+                selectedTelemetryCard = "html"
+                onOpenSurvivalSpreadsheet()
+              },
+              topVisual = {
+                Text(text = "HTML", color = Color(0xFF00F5D4), fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              },
+            )
+            UnifiedFloatingStageTile(
+              title = "CSV EXPORT",
+              badgeText = "CLIPBOARD",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedTelemetryCard == "csv",
+              testTag = "dossier_export_csv",
+              hudShadow = hudShadow,
+              tileHeight = if (isTabletDeck) 86.dp else 78.dp,
+              onClick = {
+                selectedTelemetryCard = "csv"
+                val payload = localPrefs.exportSurvivalTelemetryCsv(pilotCallsign, localPrefs.getLiveResonance(uidOrNull), uidOrNull)
+                exportBanner = copyTelemetryTextToClipboard(context, "CSV", payload)
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "TELEMETRY EXPORT",
+                    title = "CSV COPIED",
+                    badge = "CLIPBOARD READY",
+                    summary = exportBanner ?: "Pilot survival telemetry exported in CSV format.",
+                    tacticalNote = "Paste directly into any spreadsheet tool for offline sortie analysis.",
+                    accentHex = 0xFF38BDF8L,
+                  )
+                )
+              },
+              topVisual = {
+                Text(text = "CSV", color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              },
+            )
+            UnifiedFloatingStageTile(
+              title = "JSON EXPORT",
+              badgeText = "CLIPBOARD",
+              accent = Color(0xFFC084FC),
+              isSelected = selectedTelemetryCard == "json",
+              testTag = "dossier_export_json",
+              hudShadow = hudShadow,
+              tileHeight = if (isTabletDeck) 86.dp else 78.dp,
+              onClick = {
+                selectedTelemetryCard = "json"
+                val payload = localPrefs.exportSurvivalTelemetryJson(pilotCallsign, localPrefs.getLiveResonance(uidOrNull), uidOrNull)
+                exportBanner = copyTelemetryTextToClipboard(context, "JSON", payload)
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "TELEMETRY EXPORT",
+                    title = "JSON COPIED",
+                    badge = "CLIPBOARD READY",
+                    summary = exportBanner ?: "Pilot survival telemetry exported in JSON format.",
+                    tacticalNote = "Includes survival durations, career totals, and $hubTapCount logged Hub telemetry taps.",
+                    accentHex = 0xFFC084FCL,
+                  )
+                )
+              },
+              topVisual = {
+                Text(text = "JSON", color = Color(0xFFC084FC), fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              },
+            )
+          }
+          if (!exportBanner.isNullOrBlank()) {
+            Text(text = exportBanner!!, color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
           }
 
           if (isArchitectPilot) {
@@ -25433,41 +25564,6 @@ private fun cleanHelmCodexBuffHeading(buffTypeIndex: Int, rawTitle: String): Str
     else -> rawTitle.replace(Regex("\\s*\\([^)]*\\)"), "").trim().uppercase(Locale.US)
   }
 
-private fun cleanHelmCodexBuffSubtitle(buffTypeIndex: Int): String =
-  when (buffTypeIndex) {
-    0 -> "Stackable 360 plasma shockwaves"
-    1 -> "Point-blank kinetic fan blast"
-    2 -> "Predictive homing heavy torpedo"
-    3 -> "6.5s hologram decoy that breaks enemy locks"
-    4 -> "Deployable hard-light shield wall"
-    5 -> "Zero-Flux supersonic speed burst"
-    6 -> "Instant 750 Flux restore"
-    7 -> "Extra radial shockwave charge"
-    8 -> "Angled side-barrel weapon split"
-    9 -> "Wall-bouncing primary weapon bolts"
-    10 -> "Stacking hull speed & thrust boost"
-    11 -> "Five weaving hunter micro-drones"
-    12 -> "Gravimetric snare laser toggle"
-    13 -> "Re-locking corridor patrol warhead"
-    14 -> "Stacking thermal cutting beam"
-    15 -> "Four-bounce serrated ricochet disc"
-    16 -> "Toggleable thermal damage corona"
-    17 -> "Allied +110 Flux/s recharge zone"
-    18 -> "Expanded Supply Pod pull reach"
-    19 -> "Stacking DR + Max Flux armor"
-    else -> "Tactical Supply Crate ordnance"
-  }
-
-private fun cleanHelmCodexRiftSubtitle(riftId: String): String =
-  when (riftId) {
-    "plasma_rift" -> "High-energy Flux burn storm"
-    "repulsor_rift" -> "Ice-blue radial knockback field"
-    "gravity_rift" -> "Inward singularity pull vortex"
-    "unstable_rift" -> "Collapsing shockwave blast hazard"
-    "chrono_rift" -> "45% bullet-time & 1.5x CD"
-    else -> "Linked instant sector transit"
-  }
-
 private fun sanitizeHelmCodexCopy(raw: String): String =
   raw
     .replace("Spacetime-Tear Rift", "Unstable Rift", ignoreCase = true)
@@ -25506,11 +25602,13 @@ private fun HelmSystemsOpenStageLeftBay(
   onEnterHudDragArenaMode: () -> Unit = {},
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   onDismissSliderWorkbench: () -> Unit = {},
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val context = LocalContext.current
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   val localPrefs = remember(context) { LocalPilotPrefs(context) }
   var activeSubTab by remember { mutableIntStateOf(0) }
+  var selectedSettingKey by remember(activeSubTab) { mutableStateOf("") }
   var touchFloating by remember { mutableStateOf(RiftCalibrationState.touchFloatingJoystick) }
   var swapControls by remember { mutableStateOf(RiftCalibrationState.swapLeftRightControls) }
   var touchDeadzone by remember { mutableStateOf(RiftCalibrationState.touchJoystickDeadzone) }
@@ -25545,6 +25643,7 @@ private fun HelmSystemsOpenStageLeftBay(
   val activeSynth = RiftSoundSynthesizer.activeInstance
   val activeTrackIdx = RiftSoundSynthesizer.activeTrackSlotIndex.coerceIn(0, 2)
   val activeMusicArchetype = activeSynth?.currentMusicRecipe?.archetype ?: MusicSynthArchetype.DARK_SYNTHWAVE
+  val cardHeight = if (isTabletDeck) 86.dp else 78.dp
 
   LaunchedEffect(capturingSlot) {
     if (capturingSlot != null) {
@@ -25615,7 +25714,7 @@ private fun HelmSystemsOpenStageLeftBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = sel)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = sel)
               .clickable {
                 if (activeSubTab != idx) {
                   onDismissSliderWorkbench()
@@ -25650,445 +25749,693 @@ private fun HelmSystemsOpenStageLeftBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(tabScrollState)
+          .padding(bottom = 12.dp)
           .testTag("helm_open_stage_left_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       when (activeSubTab) {
         0 -> {
-          Text(text = "TOUCH FLIGHT", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = touchFloating)
-                  .clickable {
-                    val next = !touchFloating
-                    touchFloating = next
-                    RiftCalibrationState.touchFloatingJoystick = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_stick_mode"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = if (touchFloating) "STICK: FLOATING" else "STICK: FIXED", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (swapControls) Color(0xFFFACC15) else Color(0xFF38BDF8), isSelected = swapControls)
-                  .clickable {
-                    val next = !swapControls
-                    swapControls = next
-                    RiftCalibrationState.swapLeftRightControls = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_swap_controls"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = if (swapControls) "SWAP L/R: ON" else "SWAP L/R: OFF", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
-          }
-
-          HelmStepperControlRow(
-            label = "TOUCH DEADZONE",
-            valueText = "${(touchDeadzone * 100f).roundToInt()}%",
-            onMinus = { val v = (touchDeadzone - 0.02f).coerceIn(0.02f, 0.30f); touchDeadzone = v; RiftCalibrationState.touchJoystickDeadzone = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (touchDeadzone + 0.02f).coerceIn(0.02f, 0.30f); touchDeadzone = v; RiftCalibrationState.touchJoystickDeadzone = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_touch_deadzone", "TOUCH DEADZONE", "Inner radial deadzone before touch thrust engages.", touchDeadzone, 0.02f, 0.30f, 0.01f, 0.08f, "%", 0xFF00F5D4L, listOf("4%" to 0.04f, "8%" to 0.08f, "14%" to 0.14f, "22%" to 0.22f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.02f, 0.30f); touchDeadzone = v; RiftCalibrationState.touchJoystickDeadzone = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-          HelmStepperControlRow(
-            label = "TOUCH STICK SENS",
-            valueText = String.format(Locale.US, "%.2fx", touchSens),
-            onMinus = { val v = (touchSens - 0.10f).coerceIn(0.60f, 1.80f); touchSens = v; RiftCalibrationState.touchJoystickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (touchSens + 0.10f).coerceIn(0.60f, 1.80f); touchSens = v; RiftCalibrationState.touchJoystickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_touch_sens", "TOUCH STICK SENS", "Response curve multiplier for virtual twin-stick deflection.", touchSens, 0.60f, 1.80f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.60f, 1.80f); touchSens = v; RiftCalibrationState.touchJoystickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-
-          Text(text = "HUD LAYOUT & SIZING", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false, isHighlighted = true)
-                .clickable { onEnterHudDragArenaMode() }
-                .padding(horizontal = 10.dp)
-                .testTag("helm_btn_reposition_hud"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(text = "REPOSITION ARENA HUD >>", color = Color(0xFFF8FAFC), fontSize = 9.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-          }
-
           val showBottomFluxBar = RiftCalibrationState.showBottomFluxBar
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-              modifier =
-                Modifier.weight(0.44f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4), isSelected = !minimapHidden)
-                  .clickable {
-                    val next = !minimapHidden
-                    minimapHidden = next
-                    RiftCalibrationState.minimapHidden = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_minimap_hidden"),
-              contentAlignment = Alignment.Center,
+          // Primary 2x4 (8-card) Floating Stage matching Active Rifts MODES
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "STICK MODE",
+              badgeText = if (touchFloating) "FLOATING" else "FIXED",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "stick" || touchFloating,
+              testTag = "helm_toggle_stick_mode",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !touchFloating
+                touchFloating = next
+                RiftCalibrationState.touchFloatingJoystick = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "stick"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • CONTROLS",
+                    title = "LEFT STICK MODE",
+                    badge = if (next) "FLOATING" else "FIXED",
+                    summary = "Floating anchors the virtual twin-stick wherever your thumb lands; Fixed pins the stick base to your calibrated position.",
+                    tacticalNote = "Push past 80% stick travel to trigger Afterburner boost. Zero-gravity drift persists on release until Retro-Brake is tapped.",
+                    accentHex = 0xFF00F5D4L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (minimapHidden) "MINIMAP: HIDE" else "MINIMAP: ON", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+              Text(text = if (touchFloating) "FLOAT" else "FIXED", color = Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
-            Box(
-              modifier =
-                Modifier.weight(0.56f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF475569), isSelected = showBottomFluxBar)
-                  .clickable {
-                    RiftCalibrationState.showBottomFluxBar = !RiftCalibrationState.showBottomFluxBar
-                    RiftCalibrationState.calibrationRevision++
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_bottom_flux_bar"),
-              contentAlignment = Alignment.Center,
+            UnifiedFloatingStageTile(
+              title = "SWAP L/R",
+              badgeText = if (swapControls) "SWAPPED" else "STANDARD",
+              accent = if (swapControls) Color(0xFFFACC15) else Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "swap" || swapControls,
+              testTag = "helm_toggle_swap_controls",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !swapControls
+                swapControls = next
+                RiftCalibrationState.swapLeftRightControls = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "swap"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • CONTROLS",
+                    title = "SWAP LEFT / RIGHT CONTROLS",
+                    badge = if (next) "ON" else "OFF",
+                    summary = "Mirrors the left flight joystick and right combat weapon arc for southpaw twin-stick flight.",
+                    tacticalNote = "Universal drag-to-aim remains active on every Secondary button regardless of handedness.",
+                    accentHex = if (next) 0xFFFACC15L else 0xFF38BDF8L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (showBottomFluxBar) "BOTTOM FLUX BAR: ON" else "BOTTOM FLUX BAR: OFF", color = if (showBottomFluxBar) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+              Text(text = if (swapControls) "R <-> L" else "L / R", color = if (swapControls) Color(0xFFFACC15) else Color(0xFF38BDF8), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "HUD LAYOUT",
+              badgeText = "REPOSITION >>",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "reposition",
+              testTag = "helm_btn_reposition_hud",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "reposition"
+                onEnterHudDragArenaMode()
+              },
+            ) {
+              Text(text = "DRAG", color = Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "TARGET ASSIST",
+              badgeText = if (targetAssistEnabled) "ON" else "OFF",
+              accent = if (targetAssistEnabled) Color(0xFF10B981) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "assist" || targetAssistEnabled,
+              testTag = "helm_target_assist_toggle",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !targetAssistEnabled
+                RiftCalibrationState.setTargetAssistEnabled(next, context)
+                selectedSettingKey = "assist"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • CONTROLS",
+                    title = "TARGET ASSIST",
+                    badge = if (next) "ACTIVE" else "MANUAL",
+                    summary = "Subtle magnetic aim guidance within the forward firing cone to help track evading targets on mobile touchscreens.",
+                    tacticalNote = "Disable for pure manual lead shots and bank-shot wall ricochets.",
+                    accentHex = if (next) 0xFF10B981L else 0xFF64748BL,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (targetAssistEnabled) "LOCK" else "FREE", color = if (targetAssistEnabled) Color(0xFF10B981) else Color(0xFF94A3B8), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
 
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (showShipFluxRing) Color(0xFF00F5D4) else Color(0xFF38BDF8), isSelected = showShipFluxRing)
-                  .clickable {
-                    val next = !showShipFluxRing
-                    showShipFluxRing = next
-                    RiftCalibrationState.showShipFluxRing = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_ship_flux_ring"),
-              contentAlignment = Alignment.Center,
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "MINIMAP",
+              badgeText = if (minimapHidden) "HIDDEN" else "VISIBLE",
+              accent = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "minimap" || !minimapHidden,
+              testTag = "helm_toggle_minimap_hidden",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !minimapHidden
+                minimapHidden = next
+                RiftCalibrationState.minimapHidden = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "minimap"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • HUD",
+                    title = "COMBAT MINIMAP",
+                    badge = if (next) "HIDDEN" else "VISIBLE",
+                    summary = "Toggles the circular arena radar ring. When hidden, mirrored bottom-console Flux bars merge into one unified Flux bar.",
+                    tacticalNote = "Shared Flux telemetry remains readable on both your hull ring and bottom console.",
+                    accentHex = if (next) 0xFFFACC15L else 0xFF00F5D4L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (showShipFluxRing) "SHIP FLUX RING: ON" else "SHIP FLUX RING: OFF", color = if (showShipFluxRing) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+              Text(text = if (minimapHidden) "HIDE" else "RADAR", color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF38BDF8), isSelected = showScreenEdgeFluxGlow)
-                  .clickable {
-                    val next = !showScreenEdgeFluxGlow
-                    showScreenEdgeFluxGlow = next
-                    RiftCalibrationState.showScreenEdgeFluxGlow = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_screen_edge_flux_glow"),
-              contentAlignment = Alignment.Center,
+            UnifiedFloatingStageTile(
+              title = "BOTTOM FLUX",
+              badgeText = if (showBottomFluxBar) "ON" else "OFF",
+              accent = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "bottom_flux" || showBottomFluxBar,
+              testTag = "helm_toggle_bottom_flux_bar",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !RiftCalibrationState.showBottomFluxBar
+                RiftCalibrationState.showBottomFluxBar = next
+                RiftCalibrationState.calibrationRevision++
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "bottom_flux"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • HUD",
+                    title = "BOTTOM FLUX BAR",
+                    badge = if (next) "VISIBLE" else "HIDDEN",
+                    summary = "Mirrors your shared weapon/shield Flux pool along the bottom console for rapid peripheral combat checks.",
+                    tacticalNote = "Displays all 3 Combat Flux Recharge tiers (100% idle, 50% post-fire, 25% damaged).",
+                    accentHex = 0xFF00F5D4L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (showScreenEdgeFluxGlow) "EDGE FLUX GLOW: ON" else "EDGE FLUX GLOW: OFF", color = if (showScreenEdgeFluxGlow) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+              Text(text = if (showBottomFluxBar) "BAR ON" else "OFF", color = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "SHIP RING",
+              badgeText = if (showShipFluxRing) "ON" else "OFF",
+              accent = if (showShipFluxRing) Color(0xFF38BDF8) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "ship_ring" || showShipFluxRing,
+              testTag = "helm_toggle_ship_flux_ring",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !showShipFluxRing
+                showShipFluxRing = next
+                RiftCalibrationState.showShipFluxRing = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "ship_ring"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • HUD",
+                    title = "SHIP FLUX RING",
+                    badge = if (next) "ON" else "OFF",
+                    summary = "Projects a subtle shared Flux arc directly around your ship hull during flight.",
+                    tacticalNote = "Ideal for keeping your eyes locked on incoming fire and bank-shot angles.",
+                    accentHex = 0xFF38BDF8L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (showShipFluxRing) "RING" else "OFF", color = if (showShipFluxRing) Color(0xFF38BDF8) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "EDGE GLOW",
+              badgeText = if (showScreenEdgeFluxGlow) "ON" else "OFF",
+              accent = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "edge_glow" || showScreenEdgeFluxGlow,
+              testTag = "helm_toggle_screen_edge_flux_glow",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !showScreenEdgeFluxGlow
+                showScreenEdgeFluxGlow = next
+                RiftCalibrationState.showScreenEdgeFluxGlow = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "edge_glow"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • HUD",
+                    title = "SCREEN-EDGE FLUX GLOW",
+                    badge = if (next) "ON" else "OFF",
+                    summary = "Soft vignette cue along screen borders when your shared Flux pool drops into critical range.",
+                    tacticalNote = "Provides calm peripheral warning without obstructing center playfield visibility.",
+                    accentHex = 0xFF10B981L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (showScreenEdgeFluxGlow) "GLOW" else "OFF", color = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
 
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .activeRiftsOpenStageChipSurface(accent = if (targetAssistEnabled) Color(0xFF00F5D4) else Color(0xFF475569), isSelected = targetAssistEnabled)
-                .clickable { RiftCalibrationState.setTargetAssistEnabled(!targetAssistEnabled, context) }
-                .padding(horizontal = 8.dp)
-                .testTag("helm_target_assist_toggle"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(text = if (targetAssistEnabled) "TARGET ASSIST: ON" else "TARGET ASSIST: OFF", color = if (targetAssistEnabled) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-          }
-
-          Box(modifier = Modifier.fillMaxWidth().testTag("helm_alive_spectate_duration")) {
-            HelmStepperControlRow(
-              label = "TEAM SPECTATE (ALIVE)",
-              valueText = "${aliveSpectateSec.roundToInt()}s",
-              onMinus = { val v = (aliveSpectateSec.roundToInt() - 1).coerceIn(1, 15).toFloat(); aliveSpectateSec = v; RiftCalibrationState.aliveTeamSpectateDurationSec = v; RiftCalibrationState.savePersistedLayout(context) },
-              onPlus = { val v = (aliveSpectateSec.roundToInt() + 1).coerceIn(1, 15).toFloat(); aliveSpectateSec = v; RiftCalibrationState.aliveTeamSpectateDurationSec = v; RiftCalibrationState.savePersistedLayout(context) },
-              onTapRow = {
+          // Calibration & Sizing 2x4 (8-card) Overwatch Slider Workbench Grid
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "DEADZONE",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "touch_deadzone",
+              testTag = "helm_touch_deadzone_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "touch_deadzone"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_touch_deadzone", "TOUCH DEADZONE", "Inner radial deadzone before touch thrust engages.", touchDeadzone, 0.02f, 0.30f, 0.01f, 0.08f, "%", 0xFF00F5D4L, listOf("4%" to 0.04f, "8%" to 0.08f, "14%" to 0.14f, "22%" to 0.22f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.02f, 0.30f); touchDeadzone = v; RiftCalibrationState.touchJoystickDeadzone = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = "${(touchDeadzone * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "STICK SENS",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "touch_sens",
+              testTag = "helm_touch_sens_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "touch_sens"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_touch_sens", "TOUCH STICK SENS", "Response curve multiplier for virtual twin-stick deflection.", touchSens, 0.60f, 1.80f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.60f, 1.80f); touchSens = v; RiftCalibrationState.touchJoystickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", touchSens), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "SPECTATE",
+              badgeText = "ALIVE TEAM",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "spectate",
+              testTag = "helm_alive_spectate_duration",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "spectate"
                 onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_alive_spectate_duration", "TEAM SPECTATE (ALIVE)", "How long clicking a Squadron Flux pill spectates a teammate while your ship is alive.", aliveSpectateSec, 1.0f, 15.0f, 1.0f, 5.0f, "s", 0xFF00F5D4L, listOf("3s" to 3.0f, "5s" to 5.0f, "10s" to 10.0f, "15s" to 15.0f), { "${it.roundToInt()}s" }) { val v = it.roundToInt().coerceIn(1, 15).toFloat(); aliveSpectateSec = v; RiftCalibrationState.aliveTeamSpectateDurationSec = v; RiftCalibrationState.savePersistedLayout(context) })
               },
-            )
-          }
-
-          Box(modifier = Modifier.fillMaxWidth().testTag("helm_minimap_scale")) {
-            HelmStepperControlRow(
-              label = "MINIMAP SCALE",
-              valueText = if (minimapHidden) "HIDDEN" else String.format(Locale.US, "%.2fx", minimapScale),
-              onMinus = { val v = (minimapScale - 0.05f).coerceIn(0.50f, 1.40f); minimapScale = v; minimapHidden = false; RiftCalibrationState.bottomConsoleScale = v; RiftCalibrationState.minimapHidden = false; RiftCalibrationState.savePersistedLayout(context) },
-              onPlus = { val v = (minimapScale + 0.05f).coerceIn(0.50f, 1.40f); minimapScale = v; minimapHidden = false; RiftCalibrationState.bottomConsoleScale = v; RiftCalibrationState.minimapHidden = false; RiftCalibrationState.savePersistedLayout(context) },
-              onTapRow = {
+            ) {
+              Text(text = "${aliveSpectateSec.roundToInt()}s", color = Color(0xFFF8FAFC), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "MAP SCALE",
+              badgeText = if (minimapHidden) "HIDDEN" else "RADAR SIZE",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "minimap_scale",
+              testTag = "helm_minimap_scale",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "minimap_scale"
                 onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_minimap_scale", "MINIMAP SCALE", "Scales the bottom radar minimap independently from combat buttons.", minimapScale, 0.50f, 1.40f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.55x" to 0.55f, "0.75x" to 0.75f, "1.0x" to 1.00f, "1.25x" to 1.25f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.50f, 1.40f); minimapScale = v; minimapHidden = false; RiftCalibrationState.bottomConsoleScale = v; RiftCalibrationState.minimapHidden = false; RiftCalibrationState.savePersistedLayout(context) })
               },
-            )
+            ) {
+              Text(text = if (minimapHidden) "OFF" else String.format(Locale.US, "%.2fx", minimapScale), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
           }
 
-          Box(modifier = Modifier.fillMaxWidth().testTag("helm_left_stick_scale")) {
-            HelmStepperControlRow(
-              label = "LEFT STICK SCALE",
-              valueText = String.format(Locale.US, "%.2fx", leftStickScale),
-              onMinus = { val v = (leftStickScale - 0.05f).coerceIn(0.70f, 1.40f); leftStickScale = v; RiftCalibrationState.leftStickScale = v; RiftCalibrationState.savePersistedLayout(context) },
-              onPlus = { val v = (leftStickScale + 0.05f).coerceIn(0.70f, 1.40f); leftStickScale = v; RiftCalibrationState.leftStickScale = v; RiftCalibrationState.savePersistedLayout(context) },
-              onTapRow = {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "STICK SIZE",
+              badgeText = "LEFT RING",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "left_stick_scale",
+              testTag = "helm_left_stick_scale",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "left_stick_scale"
                 onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_left_stick_scale", "LEFT STICK SCALE", "Scales the virtual movement joystick ring independently from buttons.", leftStickScale, 0.70f, 1.40f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.70f, 1.40f); leftStickScale = v; RiftCalibrationState.leftStickScale = v; RiftCalibrationState.savePersistedLayout(context) })
               },
-            )
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", leftStickScale), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "HUD BUTTONS",
+              badgeText = "COMBAT ARC",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "hud_btn_scale",
+              testTag = "helm_hud_btn_scale_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "hud_btn_scale"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_btn_scale", "HUD BUTTON SCALE", "Scales combat arc action buttons in live arena flight.", hudBtnScale, 0.70f, 1.40f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.70f, 1.40f); hudBtnScale = v; RiftCalibrationState.combatArcScale = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", hudBtnScale), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "HUD OPACITY",
+              badgeText = "RING ALPHA",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "hud_opacity",
+              testTag = "helm_hud_opacity_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "hud_opacity"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_opacity", "HUD OPACITY", "Transparency of on-screen combat HUD rings and controls.", hudIdleOpacity, 0.15f, 1.00f, 0.05f, 0.28f, "%", 0xFF38BDF8L, listOf("25%" to 0.25f, "50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.15f, 1.00f); hudIdleOpacity = v; RiftCalibrationState.gamepadIdleTouchOpacity = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = "${(hudIdleOpacity * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "HUD TEXT",
+              badgeText = "TELEMETRY",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "hud_text",
+              testTag = "helm_hud_text_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "hud_text"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_text", "HUD TEXT SCALE", "Callsign, damage readout, and playfield telemetry text size.", playfieldTextScale, 0.80f, 1.35f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f), { String.format(Locale.US, "%.2fx", it) }) { onChangePlayfieldTextScale(it.coerceIn(0.80f, 1.35f)) })
+              },
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", playfieldTextScale), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
           }
 
-          HelmStepperControlRow(
-            label = "HUD BUTTON SCALE",
-            valueText = String.format(Locale.US, "%.2fx", hudBtnScale),
-            onMinus = { val v = (hudBtnScale - 0.05f).coerceIn(0.70f, 1.40f); hudBtnScale = v; RiftCalibrationState.combatArcScale = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (hudBtnScale + 0.05f).coerceIn(0.70f, 1.40f); hudBtnScale = v; RiftCalibrationState.combatArcScale = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_btn_scale", "HUD BUTTON SCALE", "Scales combat arc action buttons in live arena flight.", hudBtnScale, 0.70f, 1.40f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.70f, 1.40f); hudBtnScale = v; RiftCalibrationState.combatArcScale = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-          HelmStepperControlRow(
-            label = "HUD OPACITY",
-            valueText = "${(hudIdleOpacity * 100f).roundToInt()}%",
-            onMinus = { val v = (hudIdleOpacity - 0.05f).coerceIn(0.15f, 1.00f); hudIdleOpacity = v; RiftCalibrationState.gamepadIdleTouchOpacity = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (hudIdleOpacity + 0.05f).coerceIn(0.15f, 1.00f); hudIdleOpacity = v; RiftCalibrationState.gamepadIdleTouchOpacity = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_opacity", "HUD OPACITY", "Transparency of on-screen combat HUD rings and controls.", hudIdleOpacity, 0.15f, 1.00f, 0.05f, 0.28f, "%", 0xFF38BDF8L, listOf("25%" to 0.25f, "50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.15f, 1.00f); hudIdleOpacity = v; RiftCalibrationState.gamepadIdleTouchOpacity = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-          HelmStepperControlRow(
-            label = "HUD TEXT",
-            valueText = String.format(Locale.US, "%.2fx", playfieldTextScale),
-            onMinus = { onChangePlayfieldTextScale((playfieldTextScale - 0.08f).coerceIn(0.80f, 1.35f)) },
-            onPlus = { onChangePlayfieldTextScale((playfieldTextScale + 0.08f).coerceIn(0.80f, 1.35f)) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_hud_text", "HUD TEXT SCALE", "Callsign, damage readout, and playfield telemetry text size.", playfieldTextScale, 0.80f, 1.35f, 0.05f, 1.00f, "x", 0xFF38BDF8L, listOf("0.85x" to 0.85f, "1.0x" to 1.00f, "1.15x" to 1.15f, "1.30x" to 1.30f), { String.format(Locale.US, "%.2fx", it) }) { onChangePlayfieldTextScale(it.coerceIn(0.80f, 1.35f)) })
-            },
-          )
-
-          Text(text = "GAMEPAD & REMAPPING", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
-
-          HelmStepperControlRow(
-            label = "PAD L-DEADZONE",
-            valueText = "${(gpDeadLeft * 100f).roundToInt()}%",
-            onMinus = { val v = (gpDeadLeft - 0.02f).coerceIn(0.04f, 0.36f); gpDeadLeft = v; RiftCalibrationState.gamepadDeadzoneLeft = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (gpDeadLeft + 0.02f).coerceIn(0.04f, 0.36f); gpDeadLeft = v; RiftCalibrationState.gamepadDeadzoneLeft = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_pad_l_deadzone", "PAD L-DEADZONE", "Left analog stick drift filter for hardware controllers.", gpDeadLeft, 0.04f, 0.36f, 0.01f, 0.12f, "%", 0xFF00F5D4L, listOf("8%" to 0.08f, "12%" to 0.12f, "18%" to 0.18f, "26%" to 0.26f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.04f, 0.36f); gpDeadLeft = v; RiftCalibrationState.gamepadDeadzoneLeft = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-          HelmStepperControlRow(
-            label = "PAD R-DEADZONE",
-            valueText = "${(gpDeadRight * 100f).roundToInt()}%",
-            onMinus = { val v = (gpDeadRight - 0.02f).coerceIn(0.04f, 0.36f); gpDeadRight = v; RiftCalibrationState.gamepadDeadzoneRight = v; RiftCalibrationState.savePersistedLayout(context) },
-            onPlus = { val v = (gpDeadRight + 0.02f).coerceIn(0.04f, 0.36f); gpDeadRight = v; RiftCalibrationState.gamepadDeadzoneRight = v; RiftCalibrationState.savePersistedLayout(context) },
-            onTapRow = {
-              onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_pad_r_deadzone", "PAD R-DEADZONE", "Right analog aim stick deadzone before firing engages.", gpDeadRight, 0.04f, 0.36f, 0.01f, 0.18f, "%", 0xFFFACC15L, listOf("10%" to 0.10f, "18%" to 0.18f, "24%" to 0.24f, "30%" to 0.30f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.04f, 0.36f); gpDeadRight = v; RiftCalibrationState.gamepadDeadzoneRight = v; RiftCalibrationState.savePersistedLayout(context) })
-            },
-          )
-          Box(modifier = Modifier.fillMaxWidth().testTag("helm_pad_stick_sens")) {
-            HelmStepperControlRow(
-              label = "PAD STICK SENS",
-              valueText = String.format(Locale.US, "%.2fx", gpSens),
-              onMinus = { val v = (gpSens - 0.05f).coerceIn(0.60f, 1.80f); gpSens = v; RiftCalibrationState.gamepadStickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) },
-              onPlus = { val v = (gpSens + 0.05f).coerceIn(0.60f, 1.80f); gpSens = v; RiftCalibrationState.gamepadStickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) },
-              onTapRow = {
+          // Gamepad & Remapping Floating Stage Grid
+          val rightStickAutoFire = RiftCalibrationState.gamepadRightStickAutoFire
+          val primaryFireLabel = RiftCalibrationState.getBindingLabel(RiftCalibrationState.bindPrimaryFire)
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "PAD L-DEAD",
+              badgeText = "LEFT STICK",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "pad_l",
+              testTag = "helm_pad_l_deadzone_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "pad_l"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_pad_l_deadzone", "PAD L-DEADZONE", "Left analog stick drift filter for hardware controllers.", gpDeadLeft, 0.04f, 0.36f, 0.01f, 0.12f, "%", 0xFF00F5D4L, listOf("8%" to 0.08f, "12%" to 0.12f, "18%" to 0.18f, "26%" to 0.26f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.04f, 0.36f); gpDeadLeft = v; RiftCalibrationState.gamepadDeadzoneLeft = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = "${(gpDeadLeft * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "PAD R-DEAD",
+              badgeText = "AIM STICK",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "pad_r",
+              testTag = "helm_pad_r_deadzone_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "pad_r"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_pad_r_deadzone", "PAD R-DEADZONE", "Right analog aim stick deadzone before firing engages.", gpDeadRight, 0.04f, 0.36f, 0.01f, 0.18f, "%", 0xFFFACC15L, listOf("10%" to 0.10f, "18%" to 0.18f, "24%" to 0.24f, "30%" to 0.30f), { "${(it * 100f).roundToInt()}%" }) { val v = it.coerceIn(0.04f, 0.36f); gpDeadRight = v; RiftCalibrationState.gamepadDeadzoneRight = v; RiftCalibrationState.savePersistedLayout(context) })
+              },
+            ) {
+              Text(text = "${(gpDeadRight * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "PAD SENS",
+              badgeText = "ANALOG CURVE",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "pad_sens",
+              testTag = "helm_pad_stick_sens",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "pad_sens"
                 onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_pad_stick_sens", "PAD STICK SENS", "Analog stick sensitivity curve for hardware controllers.", gpSens, 0.60f, 1.80f, 0.05f, 1.00f, "x", 0xFFFACC15L, listOf("0.8x" to 0.80f, "1.0x" to 1.00f, "1.25x" to 1.25f, "1.5x" to 1.50f), { String.format(Locale.US, "%.2fx", it) }) { val v = it.coerceIn(0.60f, 1.80f); gpSens = v; RiftCalibrationState.gamepadStickSensitivity = v; RiftCalibrationState.savePersistedLayout(context) })
               },
-            )
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", gpSens), color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "R-STICK AIM",
+              badgeText = if (rightStickAutoFire) "AUTO-FIRE" else "$primaryFireLabel FIRE",
+              accent = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "rstick" || !rightStickAutoFire,
+              testTag = "gamepad_right_stick_aim_mode_toggle",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !rightStickAutoFire
+                RiftCalibrationState.gamepadRightStickAutoFire = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "rstick"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • GAMEPAD",
+                    title = "RIGHT STICK AIM MODE",
+                    badge = if (next) "AUTO-FIRE" else "AIM ONLY",
+                    summary = "Choose whether deflecting the right analog stick automatically fires primary weapons or aims independently of the fire trigger.",
+                    tacticalNote = "Current primary fire trigger binding: $primaryFireLabel.",
+                    accentHex = if (next) 0xFFF59E0BL else 0xFF00F5D4L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (rightStickAutoFire) "AUTO" else "AIM", color = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
           }
 
-          Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "GAMEPAD REMAPPING", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+          HELM_OPEN_STAGE_CONTROLLER_SLOTS.chunked(4).forEach { slotRow ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              slotRow.forEach { slot ->
+                val currentLabel = RiftCalibrationState.getBindingLabel(RiftCalibrationState.getBindingForActionSlot(slot.slotId))
+                val isEditing = capturingSlot == slot.slotId
+                UnifiedFloatingStageTile(
+                  title = slot.title,
+                  badgeText = if (isEditing) "PRESS KEY..." else currentLabel,
+                  accent = if (isEditing) Color(0xFFFACC15) else slot.accentColor,
+                  isSelected = isEditing || selectedSettingKey == "bind_${slot.slotId}",
+                  testTag = "gamepad_bind_slot_${slot.slotId.lowercase(Locale.US)}",
+                  hudShadow = hudShadow,
+                  tileHeight = cardHeight,
+                  onClick = {
+                    selectedSettingKey = "bind_${slot.slotId}"
+                    if (isEditing) RiftCalibrationState.cancelControllerCapture() else RiftCalibrationState.beginControllerCapture(slot.slotId)
+                    onInspectStage(
+                      OverwatchCircularPrompt.InfoStageInspect(
+                        kicker = "GAMEPAD BINDING",
+                        title = slot.title,
+                        badge = if (isEditing) "CANCELLED" else currentLabel,
+                        summary = slot.subtitle,
+                        tacticalNote = "Press any controller button, trigger, stick click, or D-pad direction to rebind.",
+                        accentHex = (slot.accentColor.toArgb().toLong() and 0xFFFFFFFFL),
+                      )
+                    )
+                  },
+                ) {
+                  Text(text = if (isEditing) "..." else currentLabel, color = Color(0xFFF8FAFC), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+                }
+              }
+              if (slotRow.size < 4) {
+                repeat(4 - slotRow.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (capturingSlot != null) {
               Box(
-                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp).testTag("gamepad_reset_defaults_button").clickable { RiftCalibrationState.resetGamepadBindings(context) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFACC15), isSelected = true)
+                    .clickable { RiftCalibrationState.cancelControllerCapture() }
+                    .testTag("gamepad_cancel_capture_button"),
                 contentAlignment = Alignment.Center,
               ) {
-                Text(text = "RESET DEFAULTS", color = Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+                Text(text = "CANCEL CAPTURE", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
               }
             }
-            val rightStickAutoFire = RiftCalibrationState.gamepadRightStickAutoFire
-            val primaryFireLabel = RiftCalibrationState.getBindingLabel(RiftCalibrationState.bindPrimaryFire)
-            Row(
+            Box(
               modifier =
-                Modifier.fillMaxWidth()
+                Modifier.weight(1f)
                   .minimumInteractiveComponentSize()
-                  .heightIn(min = 48.dp)
-                  .testTag("gamepad_right_stick_aim_mode_toggle")
-                  .activeRiftsOpenStageRowSurface(accent = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4), isRightSide = false, isHighlighted = !rightStickAutoFire)
-                  .clickable { RiftCalibrationState.gamepadRightStickAutoFire = !rightStickAutoFire; RiftCalibrationState.savePersistedLayout(context) }
-                  .padding(horizontal = 8.dp, vertical = 7.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+                  .height(48.dp)
+                  .activeRiftsTransparentModeTileBorder(accent = Color(0xFF64748B), isSelected = false)
+                  .clickable {
+                    RiftCalibrationState.resetGamepadBindings(context)
+                    onInspectStage(
+                      OverwatchCircularPrompt.InfoStageInspect(
+                        kicker = "HELM SYSTEMS • GAMEPAD",
+                        title = "BINDINGS RESET",
+                        badge = "DEFAULT MAP",
+                        summary = "Restored standard twin-stick hardware controller bindings.",
+                        tacticalNote = "Tap any binding tile above to capture a custom trigger or button.",
+                        accentHex = 0xFF00F5D4L,
+                      )
+                    )
+                  }
+                  .testTag("gamepad_reset_defaults_button"),
+              contentAlignment = Alignment.Center,
             ) {
-              Text(text = "RIGHT STICK AIM", color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(text = if (rightStickAutoFire) "AUTO-FIRE" else "AIM ONLY ($primaryFireLabel FIRE)", color = Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-            }
-            HELM_OPEN_STAGE_CONTROLLER_SLOTS.forEach { slot ->
-              val currentLabel = RiftCalibrationState.getBindingLabel(RiftCalibrationState.getBindingForActionSlot(slot.slotId))
-              val isEditing = capturingSlot == slot.slotId
-              Column(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .testTag("gamepad_bind_slot_${slot.slotId.lowercase(Locale.US)}")
-                    .activeRiftsOpenStageRowSurface(accent = if (isEditing) Color(0xFFFACC15) else slot.accentColor, isRightSide = false, isHighlighted = isEditing)
-                    .clickable {
-                      if (isEditing) RiftCalibrationState.cancelControllerCapture() else RiftCalibrationState.beginControllerCapture(slot.slotId)
-                    }
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                  Column(modifier = Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(text = slot.title, color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-                    Text(text = slot.subtitle, color = Color(0xFF94A3B8), fontSize = 7.8.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-                  }
-                  Text(text = if (isEditing) "PRESS ANY BUTTON..." else currentLabel, color = Color(0xFFCBD5E1), fontSize = if (isEditing) 8.4.sp else 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-                }
-                if (isEditing) {
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "PRESS BUTTON, TRIGGER, STICK CLICK OR D-PAD", color = Color(0xFFCBD5E1), fontSize = 7.6.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f).padding(end = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-                    Box(
-                      modifier =
-                        Modifier.minimumInteractiveComponentSize()
-                          .heightIn(min = 48.dp)
-                          .testTag("gamepad_cancel_capture_button")
-                          .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
-                          .clickable { RiftCalibrationState.cancelControllerCapture() }
-                          .padding(horizontal = 10.dp, vertical = 4.dp),
-                      contentAlignment = Alignment.Center,
-                    ) {
-                      Text(text = "CANCEL", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-                    }
-                  }
-                }
-              }
+              Text(text = "RESET GAMEPAD DEFAULTS", color = Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
         }
         1 -> {
-          Text(text = "MASTER AUDIO", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp).activeRiftsOpenStageChipSurface(accent = if (musicEnabled) Color(0xFF00F5D4) else Color(0xFF475569), isSelected = musicEnabled).clickable { onToggleMusic(!musicEnabled) }.testTag("helm_toggle_music"),
-              contentAlignment = Alignment.Center,
+          // Audio Primary 2x4 (8-card) Floating Stage
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "MUSIC",
+              badgeText = if (musicEnabled) "ACTIVE" else "MUTED",
+              accent = if (musicEnabled) Color(0xFF00F5D4) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "music" || musicEnabled,
+              testTag = "helm_toggle_music",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !musicEnabled
+                onToggleMusic(next)
+                selectedSettingKey = "music"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • AUDIO",
+                    title = "SYNTH SOUNDTRACK",
+                    badge = if (next) "ON" else "OFF",
+                    summary = "Procedural 3-track combat synth engine with instant silence on app pause or backgrounding.",
+                    tacticalNote = "Switch Track A / B / C or forge custom synth moods below.",
+                    accentHex = 0xFF00F5D4L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (musicEnabled) "MUSIC: ON" else "MUSIC: OFF", color = if (musicEnabled) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (musicEnabled) "ON" else "OFF", color = if (musicEnabled) Color(0xFF00F5D4) else Color(0xFF94A3B8), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
-            Box(
-              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp).activeRiftsOpenStageChipSurface(accent = if (sfxEnabled) Color(0xFF00F5D4) else Color(0xFF475569), isSelected = sfxEnabled).clickable { onToggleSfx(!sfxEnabled) }.testTag("helm_toggle_sfx"),
-              contentAlignment = Alignment.Center,
+            UnifiedFloatingStageTile(
+              title = "COMBAT SFX",
+              badgeText = if (sfxEnabled) "ACTIVE" else "MUTED",
+              accent = if (sfxEnabled) Color(0xFF38BDF8) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "sfx" || sfxEnabled,
+              testTag = "helm_toggle_sfx",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !sfxEnabled
+                onToggleSfx(next)
+                selectedSettingKey = "sfx"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • AUDIO",
+                    title = "COMBAT SOUND EFFECTS",
+                    badge = if (next) "ON" else "OFF",
+                    summary = "Primary weapons, Repel shockwaves, Rift Convergence countdowns, and HUD confirmations.",
+                    tacticalNote = "Audition individual SFX pads below after tuning SFX volume.",
+                    accentHex = 0xFF38BDF8L,
+                  )
+                )
+              },
             ) {
-              Text(text = if (sfxEnabled) "SFX: ON" else "SFX: OFF", color = if (sfxEnabled) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (sfxEnabled) "ON" else "OFF", color = if (sfxEnabled) Color(0xFF38BDF8) else Color(0xFF94A3B8), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "MUSIC VOL",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "music_vol",
+              testTag = "helm_music_vol_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "music_vol"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_music_vol", "MUSIC VOLUME", "Procedural 3-Track synthesizer master mix.", musicVolume, 0f, 1f, 0.05f, 0.70f, "%", 0xFF00F5D4L, listOf("25%" to 0.25f, "50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { onChangeMusicVolume(it.coerceIn(0f, 1f)) })
+              },
+            ) {
+              Text(text = "${(musicVolume * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "SFX VOL",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "sfx_vol",
+              testTag = "helm_sfx_vol_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "sfx_vol"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_sfx_vol", "SFX VOLUME", "Primary weapons, explosions, Repel ripples, and UI chimes.", sfxVolume, 0f, 1f, 0.05f, 0.85f, "%", 0xFF38BDF8L, listOf("25%" to 0.25f, "50%" to 0.50f, "85%" to 0.85f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { onChangeSfxVolume(it.coerceIn(0f, 1f)) })
+              },
+            ) {
+              Text(text = "${(sfxVolume * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
 
-          HelmStepperControlRow(
-            label = "MUSIC VOL",
-            valueText = "${(musicVolume * 100f).roundToInt()}%",
-            onMinus = { onChangeMusicVolume((musicVolume - 0.10f).coerceIn(0f, 1f)) },
-            onPlus = { onChangeMusicVolume((musicVolume + 0.10f).coerceIn(0f, 1f)) },
-            onTapRow = { onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_music_vol", "MUSIC VOLUME", "Procedural 3-Track synthesizer master mix.", musicVolume, 0f, 1f, 0.05f, 0.70f, "%", 0xFF00F5D4L, listOf("25%" to 0.25f, "50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { onChangeMusicVolume(it.coerceIn(0f, 1f)) }) },
-          )
-          HelmStepperControlRow(
-            label = "SFX VOL",
-            valueText = "${(sfxVolume * 100f).roundToInt()}%",
-            onMinus = { onChangeSfxVolume((sfxVolume - 0.10f).coerceIn(0f, 1f)) },
-            onPlus = { onChangeSfxVolume((sfxVolume + 0.10f).coerceIn(0f, 1f)) },
-            onTapRow = { onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_sfx_vol", "SFX VOLUME", "Primary weapons, explosions, Repel ripples, and UI chimes.", sfxVolume, 0f, 1f, 0.05f, 0.85f, "%", 0xFF38BDF8L, listOf("25%" to 0.25f, "50%" to 0.50f, "85%" to 0.85f, "100%" to 1.00f), { "${(it * 100f).roundToInt()}%" }) { onChangeSfxVolume(it.coerceIn(0f, 1f)) }) },
-          )
-          HelmStepperControlRow(
-            label = "SYNTH BPM",
-            valueText = "$musicBpm",
-            onMinus = { onChangeMusicBpm((musicBpm - 6).coerceIn(96, 168)) },
-            onPlus = { onChangeMusicBpm((musicBpm + 6).coerceIn(96, 168)) },
-            onTapRow = { onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_synth_bpm", "SYNTH BPM", "Live tempo clock for the active procedural soundtrack.", musicBpm.toFloat(), 96f, 168f, 2f, 118f, " BPM", 0xFFFACC15L, listOf("96" to 96f, "118" to 118f, "138" to 138f, "160" to 160f), { "${it.roundToInt()} BPM" }) { onChangeMusicBpm(it.roundToInt().coerceIn(96, 168)) }) },
-          )
-
-          Text(text = "3-TRACK SYNTH DECK", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "SYNTH BPM",
+              badgeText = "TEMPO CLOCK",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "synth_bpm",
+              testTag = "helm_synth_bpm_tile",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                selectedSettingKey = "synth_bpm"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_synth_bpm", "SYNTH BPM", "Live tempo clock for the active procedural soundtrack.", musicBpm.toFloat(), 96f, 168f, 2f, 118f, " BPM", 0xFFFACC15L, listOf("96" to 96f, "118" to 118f, "138" to 138f, "160" to 160f), { "${it.roundToInt()} BPM" }) { onChangeMusicBpm(it.roundToInt().coerceIn(96, 168)) })
+              },
+            ) {
+              Text(text = "$musicBpm", color = Color(0xFFFACC15), fontSize = 12.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            listOf(0 to "TRACK A", 1 to "TRACK B", 2 to "TRACK C").forEach { (slotIdx, slotLabel) ->
+              val isTrackSel = activeTrackIdx == slotIdx
+              UnifiedFloatingStageTile(
+                title = slotLabel,
+                badgeText = if (isTrackSel) "ACTIVE" else "SELECT",
+                accent = Color(0xFF00F5D4),
+                isSelected = isTrackSel,
+                testTag = "helm_synth_track_$slotIdx",
+                hudShadow = hudShadow,
+                tileHeight = cardHeight,
+                onClick = {
+                  val recipe = activeSynth?.selectTrackSlot(slotIdx)
+                  if (recipe != null) {
+                    onChangeMusicBpm(recipe.bpm.coerceIn(96, 168))
+                    synthStatusNotice = "$slotLabel ACTIVE • ${recipe.archetype.label.uppercase(Locale.US)}"
+                  }
+                  selectedSettingKey = "track_$slotIdx"
+                  onInspectStage(
+                    OverwatchCircularPrompt.InfoStageInspect(
+                      kicker = "3-TRACK SYNTH DECK",
+                      title = slotLabel,
+                      badge = "${recipe?.bpm ?: musicBpm} BPM",
+                      summary = "Switches live procedural playback to $slotLabel (${recipe?.archetype?.label ?: activeMusicArchetype.label}).",
+                      tacticalNote = "Customize each track slot using the preset tiles or prompt forge below.",
+                      accentHex = 0xFF00F5D4L,
+                    )
+                  )
+                },
+              ) {
+                Text(text = "0${slotIdx + 1}", color = if (isTrackSel) Color(0xFF00F5D4) else Color(0xFFCBD5E1), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              }
+            }
+          }
 
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = false)
+                .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFFD700), isSelected = false)
                 .padding(horizontal = 6.dp, vertical = 6.dp)
                 .testTag("helm_procedural_synth_deck"),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              listOf(0 to "TRACK A", 1 to "TRACK B", 2 to "TRACK C").forEach { (slotIdx, slotLabel) ->
-                val isTrackSel = activeTrackIdx == slotIdx
-                Box(
-                  modifier =
-                    Modifier.weight(1f)
-                      .minimumInteractiveComponentSize()
-                      .height(48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = isTrackSel)
-                      .clickable {
-                        val recipe = activeSynth?.selectTrackSlot(slotIdx)
-                        if (recipe != null) {
-                          onChangeMusicBpm(recipe.bpm.coerceIn(96, 168))
-                          synthStatusNotice = "$slotLabel ACTIVE • ${recipe.archetype.label.uppercase(Locale.US)}"
-                        }
-                      }
-                      .testTag("helm_synth_track_$slotIdx"),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(text = slotLabel, color = if (isTrackSel) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-                }
-              }
-            }
-
-            MusicSynthArchetype.entries.chunked(2).forEach { pair ->
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                pair.forEach { arch ->
+            MusicSynthArchetype.entries.chunked(4).forEach { rowArch ->
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                rowArch.forEach { arch ->
                   val isArchActive = activeMusicArchetype == arch
-                  Box(
-                    modifier =
-                      Modifier.weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .activeRiftsOpenStageChipSurface(accent = Color(0xFFFFD700), isSelected = isArchActive)
-                        .clickable {
-                          val recipe = activeSynth?.applyMusicArchetype(arch)
-                          if (recipe != null) {
-                            onChangeMusicBpm(recipe.bpm.coerceIn(96, 168))
-                            synthStatusNotice = "PRESET: ${arch.label.uppercase(Locale.US)} (${recipe.bpm} BPM)"
-                          }
-                        }
-                        .padding(horizontal = 4.dp)
-                        .testTag("helm_synth_arch_${arch.id.lowercase(Locale.US)}"),
-                    contentAlignment = Alignment.Center,
+                  UnifiedFloatingStageTile(
+                    title = arch.label.uppercase(Locale.US),
+                    badgeText = if (isArchActive) "ACTIVE" else "PRESET",
+                    accent = Color(0xFFFFD700),
+                    isSelected = isArchActive,
+                    testTag = "helm_synth_arch_${arch.id.lowercase(Locale.US)}",
+                    hudShadow = hudShadow,
+                    tileHeight = 64.dp,
+                    onClick = {
+                      val recipe = activeSynth?.applyMusicArchetype(arch)
+                      if (recipe != null) {
+                        onChangeMusicBpm(recipe.bpm.coerceIn(96, 168))
+                        synthStatusNotice = "PRESET: ${arch.label.uppercase(Locale.US)} (${recipe.bpm} BPM)"
+                      }
+                      onInspectStage(
+                        OverwatchCircularPrompt.InfoStageInspect(
+                          kicker = "SYNTH PRESET",
+                          title = arch.label.uppercase(Locale.US),
+                          badge = "${recipe?.bpm ?: musicBpm} BPM",
+                          summary = "Applies the ${arch.label} harmonic progression and synth bassline to the active track slot.",
+                          tacticalNote = "Adjust live tempo anytime via the Synth BPM card.",
+                          accentHex = 0xFFFFD700L,
+                        )
+                      )
+                    },
                   ) {
-                    Text(text = arch.label.uppercase(Locale.US), color = if (isArchActive) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+                    Text(text = arch.label.take(3).uppercase(Locale.US), color = if (isArchActive) Color(0xFFFFD700) else Color(0xFFCBD5E1), fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
                   }
                 }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                if (rowArch.size < 4) {
+                  repeat(4 - rowArch.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
               }
             }
 
@@ -26113,7 +26460,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 modifier =
                   Modifier.minimumInteractiveComponentSize()
                     .height(48.dp)
-                    .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
+                    .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
                     .clickable {
                       val recipe = activeSynth?.synthesizeMusicFromPrompt(prompt = synthPromptDraft.ifBlank { "dark synthwave 124 bpm" }, currentBpm = musicBpm, saveToActiveSlot = true)
                       if (recipe != null) {
@@ -26154,7 +26501,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 modifier =
                   Modifier.minimumInteractiveComponentSize()
                     .height(48.dp)
-                    .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
+                    .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFB7185), isSelected = true)
                     .clickable {
                       val forged = activeSynth?.synthesizeSfxFromPrompt(sfxPromptDraft.ifBlank { "heavy plasma cannon" })
                       activeSynth?.previewForgedLaser()
@@ -26168,12 +26515,34 @@ private fun HelmSystemsOpenStageLeftBay(
               }
             }
 
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              listOf(
+                Triple("PRIMARY FIRE", Color(0xFF00F5D4)) { activeSynth?.playLaser() ?: Unit },
+                Triple("EXPLOSION", Color(0xFFFB7185)) { activeSynth?.playExplosion() ?: Unit },
+                Triple("SHIELD RIPPLE", Color(0xFF38BDF8)) { activeSynth?.playRepel() ?: Unit },
+                Triple("UI CHIME", Color(0xFFFACC15)) { activeSynth?.playPrize() ?: Unit },
+              ).forEach { (padLabel, padAccent, triggerSfx) ->
+                UnifiedFloatingStageTile(
+                  title = padLabel,
+                  badgeText = "AUDITION",
+                  accent = padAccent,
+                  isSelected = false,
+                  testTag = "helm_sfx_pad_${padLabel.lowercase(Locale.US).replace(" ", "_")}",
+                  hudShadow = hudShadow,
+                  tileHeight = 56.dp,
+                  onClick = { triggerSfx() },
+                ) {
+                  Text(text = "PLAY", color = padAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+                }
+              }
+            }
+
             Box(
               modifier =
                 Modifier.fillMaxWidth()
                   .minimumInteractiveComponentSize()
                   .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFF94A3B8), isSelected = false)
+                  .activeRiftsTransparentModeTileBorder(accent = Color(0xFF94A3B8), isSelected = false)
                   .clickable {
                     RiftSoundSynthesizer.resetAudioForgeToDefaults()
                     onChangeMusicBpm(RiftSoundSynthesizer.activeInstance?.musicBpm ?: 128)
@@ -26182,67 +26551,246 @@ private fun HelmSystemsOpenStageLeftBay(
                   .testTag("helm_synth_reset_btn"),
               contentAlignment = Alignment.Center,
             ) {
-              Text(text = "RESET SYNTH", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            }
-
-            Text(text = "AUDITION COMBAT SFX", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(top = 4.dp))
-            listOf(
-              Triple("PRIMARY FIRE", Color(0xFF00F5D4)) { activeSynth?.playLaser() ?: Unit },
-              Triple("EXPLOSION", Color(0xFFFB7185)) { activeSynth?.playExplosion() ?: Unit },
-              Triple("SHIELD RIPPLE", Color(0xFF38BDF8)) { activeSynth?.playRepel() ?: Unit },
-              Triple("UI CHIME", Color(0xFFFACC15)) { activeSynth?.playPrize() ?: Unit },
-            ).chunked(2).forEach { padRow ->
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                padRow.forEach { (padLabel, padAccent, triggerSfx) ->
-                  Box(
-                    modifier =
-                      Modifier.weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .activeRiftsOpenStageChipSurface(accent = padAccent, isSelected = true)
-                        .clickable { triggerSfx() }
-                        .testTag("helm_sfx_pad_${padLabel.lowercase(Locale.US).replace(" ", "_")}"),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Text(text = padLabel, color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-                  }
-                }
-              }
+              Text(text = "RESET SYNTH DEFAULTS", color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
         }
         else -> {
-          Text(text = "DISPLAY & GRAPHICS", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-
+          // System Primary 2x4 (8-card) Floating Stage
+          val systemCardHeight = if (isTabletDeck) 72.dp else 60.dp
           val graphicsAccent = if (isLowGraphics) Color(0xFFFACC15) else Color(0xFF00F5D4)
+          val tierLabel = when (graphicsTier.coerceIn(0, 2)) { 0 -> "BATTERY"; 1 -> "BALANCED"; else -> "HIGH" }
+          val syncHealthy = isNetworkOnline && cloudSyncHealth.isConnected
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "GRAPHICS",
+              badgeText = if (isLowGraphics) "LOW • PROC" else "HIGH • 3D",
+              accent = graphicsAccent,
+              isSelected = selectedSettingKey == "low_gfx" || !isLowGraphics,
+              testTag = "helm_low_graphics_toggle",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                val next = !isLowGraphics
+                isLowGraphics = next
+                localPrefs.setLowGraphicsMode(next)
+                RiftSpriteBaker.setLowGraphicsModeEnabled(next)
+                activeSynth?.playMutedClick()
+                selectedSettingKey = "low_gfx"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • DISPLAY",
+                    title = "GRAPHICS MODE",
+                    badge = if (next) "LOW • PROCEDURAL" else "HIGH • 3D ASSETS",
+                    summary = "High uses 3D ship and arena art with 2.5D relighting; Low switches to lightweight procedural hull rendering.",
+                    tacticalNote = "Changes apply immediately across Hangar, Hub, and active combat.",
+                    accentHex = if (next) 0xFFFACC15L else 0xFF00F5D4L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (isLowGraphics) "LOW" else "HIGH", color = graphicsAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "QUALITY",
+              badgeText = tierLabel,
+              accent = Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "quality",
+              testTag = "helm_toggle_graphics_tier",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                val next = (graphicsTier + 1) % 3
+                graphicsTier = next
+                RiftCalibrationState.graphicsQualityTier = next
+                RiftVisualForgeState.pointLightEnabled = next != 0
+                RiftVisualForgeState.dynamicLightIntensity = when (next) { 0 -> 0.0f; 1 -> 0.85f; else -> 1.35f }
+                RiftVisualForgeState.projectileLightRadius = when (next) { 0 -> 0.70f; 1 -> 0.90f; else -> 1.25f }
+                RiftCalibrationState.calibrationRevision++
+                RiftVisualForgeState.visualRevision++
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "quality"
+                val nextLabel = when (next) { 0 -> "BATTERY"; 1 -> "BALANCED"; else -> "HIGH" }
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • DISPLAY",
+                    title = "LIGHTING QUALITY",
+                    badge = nextLabel,
+                    summary = "Controls dynamic projectile point-lighting and relighting intensity in combat arenas.",
+                    tacticalNote = "Battery disables dynamic point lights for cooler extended sessions.",
+                    accentHex = 0xFF38BDF8L,
+                  )
+                )
+              },
+            ) {
+              Text(text = tierLabel.take(4), color = Color(0xFF38BDF8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "FRAME RATE",
+              badgeText = if (preferMaxHz) "MAX HZ" else "60 HZ",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "fps" || preferMaxHz,
+              testTag = "helm_toggle_frame_pacing",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                val next = !preferMaxHz
+                preferMaxHz = next
+                RiftCalibrationState.preferMaxRefreshRate = next
+                RiftCalibrationState.savePersistedLayout(context)
+                selectedSettingKey = "fps"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • DISPLAY",
+                    title = "FRAME PACING",
+                    badge = if (next) "MAX HZ" else "60 HZ",
+                    summary = "Targets your display's highest refresh rate (90/120Hz) or locks pacing to 60Hz for battery savings.",
+                    tacticalNote = "Physics and Newtonian drift step deterministically at every refresh rate.",
+                    accentHex = 0xFFFACC15L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (preferMaxHz) "MAX" else "60Hz", color = Color(0xFFFACC15), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "ARENA ZOOM",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "zoom",
+              testTag = "helm_arena_zoom_tile",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                selectedSettingKey = "zoom"
+                onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_arena_zoom", "ARENA ZOOM", "Live combat camera field-of-view scale.", cameraZoom, 0.65f, 1.45f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.75x" to 0.75f, "1.0x" to 1.00f, "1.20x" to 1.20f, "1.40x" to 1.40f), { String.format(Locale.US, "%.2fx", it) }) { onChangeCameraZoom(it.coerceIn(0.65f, 1.45f)) })
+              },
+            ) {
+              Text(text = String.format(Locale.US, "%.2fx", cameraZoom), color = Color(0xFFF8FAFC), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "TUTORIAL",
+              badgeText = "LAUNCH >>",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "tutorial",
+              testTag = "helm_start_tutorial",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                selectedSettingKey = "tutorial"
+                onStartTutorial()
+              },
+            ) {
+              Text(text = "PLAY", color = Color(0xFFFACC15), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "CLOUD SYNC",
+              badgeText = when { !isNetworkOnline -> "OFFLINE"; syncHealthy -> "CONNECTED"; isGoogleAuthenticated -> "SYNCING"; else -> "LOCAL" },
+              accent = if (syncHealthy) Color(0xFF00F5D4) else Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "cloud",
+              testTag = "helm_cloud_sync_health_pod",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                selectedSettingKey = "cloud"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • UPLINK",
+                    title = "CLOUD SYNC HEALTH",
+                    badge = when { !isNetworkOnline -> "OFFLINE LOCAL"; syncHealthy -> "LIVE CONNECTED"; isGoogleAuthenticated -> "RECONNECTING"; else -> "LOCAL PILOT" },
+                    summary = cloudSyncHealth.statusLabel.ifBlank { "Realtime sector presence and profile uplink active." },
+                    tacticalNote = "Live Resonance, Syndicate allegiance, and Rift Frame loadouts sync automatically when signed in.",
+                    accentHex = if (syncHealthy) 0xFF00F5D4L else 0xFFFACC15L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (syncHealthy) "LIVE" else "SYNC", color = if (syncHealthy) Color(0xFF00F5D4) else Color(0xFFFACC15), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "UPDATES",
+              badgeText = when { hasUpdateAvailable -> "APPLY >"; updateStatusLabel.isNotBlank() -> updateStatusLabel.uppercase(Locale.US); else -> "CHECK" },
+              accent = if (hasUpdateAvailable) Color(0xFFFFD700) else Color(0xFF38BDF8),
+              isSelected = selectedSettingKey == "update" || hasUpdateAvailable,
+              testTag = "helm_check_update",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                selectedSettingKey = "update"
+                onCheckOrApplyUpdate()
+              },
+            ) {
+              Text(text = if (hasUpdateAvailable) "NEW" else "VER", color = if (hasUpdateAvailable) Color(0xFFFFD700) else Color(0xFF38BDF8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+            UnifiedFloatingStageTile(
+              title = "ACCOUNT",
+              badgeText = "SWITCH PILOT",
+              accent = Color(0xFFFACC15),
+              isSelected = selectedSettingKey == "account",
+              testTag = "helm_switch_account",
+              hudShadow = hudShadow,
+              tileHeight = systemCardHeight,
+              onClick = {
+                selectedSettingKey = "account"
+                onOpenSwitchAccountPrompt()
+              },
+            ) {
+              Text(text = "ID", color = Color(0xFFFACC15), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+          }
+
+          // Ship Art Set 3-Card Floating Row + Background Brightness
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+              Triple(1, "SET 1 • ARCADE", Color(0xFF00F5D4)),
+              Triple(2, "SET 2 • RING", Color(0xFF38BDF8)),
+              Triple(3, "SET 3 • RIFT CORE", Color(0xFFC084FC)),
+            ).forEach { (setId, setLabel, setAccent) ->
+              val isSelected = activeShipArtSet == setId
+              UnifiedFloatingStageTile(
+                title = setLabel,
+                badgeText = if (isLowGraphics) "LOW GFX" else if (isSelected) "ACTIVE" else "SELECT",
+                accent = if (isSelected) setAccent else Color(0xFF64748B),
+                isSelected = isSelected,
+                testTag = "helm_ship_art_set_$setId",
+                hudShadow = hudShadow,
+                tileHeight = 52.dp,
+                onClick = {
+                  activeShipArtSet = setId
+                  RiftSpriteBaker.activeShipArtSet = setId
+                  shipArtPrefs.edit().putInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, setId).apply()
+                  activeSynth?.playMutedClick()
+                  selectedSettingKey = "art_$setId"
+                  onInspectStage(
+                    OverwatchCircularPrompt.InfoStageInspect(
+                      kicker = "SHIP ART STYLE",
+                      title = setLabel,
+                      badge = if (isLowGraphics) "PROCEDURAL ACTIVE" else "ACTIVE",
+                      summary = "Selects the 3D hull visual silhouette style across Hangar Deck and live arenas. Procedural hulls activate automatically in Low Graphics mode.",
+                      tacticalNote = "Purely visual hull rendering — hitboxes and physics stay identical.",
+                      accentHex = (setAccent.toArgb().toLong() and 0xFFFFFFFFL),
+                    )
+                  )
+                },
+              ) {
+                Text(text = "ART $setId", color = setAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              }
+            }
+          }
+
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 52.dp)
-                .activeRiftsOpenStageRowSurface(accent = graphicsAccent, isRightSide = false, isHighlighted = true)
-                .clickable {
-                  val next = !isLowGraphics
-                  isLowGraphics = next
-                  localPrefs.setLowGraphicsMode(next)
-                  RiftSpriteBaker.setLowGraphicsModeEnabled(next)
-                  activeSynth?.playMutedClick()
-                }
-                .padding(horizontal = 9.dp, vertical = 7.dp)
-                .testTag("helm_low_graphics_toggle"),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = false)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
           ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "GRAPHICS MODE", color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(text = if (isLowGraphics) "LOW • PROCEDURAL" else "HIGH • 3D ASSETS", color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            }
-            Text(text = "High uses 3D ship & arena art with 2.5D relighting; Low switches to lightweight procedural graphics.", color = Color(0xFF94A3B8), fontSize = 8.4.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-          }
-
-          Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "BACKGROUND BRIGHTNESS", color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "BACKGROUND BRIGHTNESS", color = Color(0xFFCBD5E1), fontSize = 8.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
             Slider(
               value = bgBrightness.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS),
@@ -26253,188 +26801,11 @@ private fun HelmSystemsOpenStageLeftBay(
               },
               valueRange = RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS..RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
               colors = SliderDefaults.colors(thumbColor = Color(0xFF00F5D4), activeTrackColor = Color(0xFF00F5D4), inactiveTrackColor = Color(0xFF1E293B)),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).minimumInteractiveComponentSize().heightIn(min = 48.dp).testTag("helm_background_brightness_slider"),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).minimumInteractiveComponentSize().heightIn(min = 48.dp).testTag("helm_background_brightness_slider"),
             )
-          }
-
-          Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "SHIP ART SET", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(
-                text = if (isLowGraphics) "LOW GFX • PROCEDURAL" else when (activeShipArtSet) { 2 -> "SET 2 ACTIVE"; 3 -> "SET 3 ACTIVE"; else -> "SET 1 ACTIVE" },
-                color = Color(0xFFCBD5E1),
-                fontSize = 9.0.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-            listOf(Triple(1, "1-CHUNKY ARCADE", Color(0xFF00F5D4)), Triple(2, "2-CONTAINMENT RING", Color(0xFF38BDF8)), Triple(3, "3-LIGHTNING RIFT CORE", Color(0xFFC084FC))).forEach { (setId, setLabel, setAccent) ->
-              val isSelected = activeShipArtSet == setId
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .activeRiftsOpenStageRowSurface(accent = if (isSelected) setAccent else Color(0xFF64748B), isRightSide = false, isHighlighted = isSelected)
-                    .clickable {
-                      activeShipArtSet = setId
-                      RiftSpriteBaker.activeShipArtSet = setId
-                      shipArtPrefs.edit().putInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, setId).apply()
-                      activeSynth?.playMutedClick()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .testTag("helm_ship_art_set_$setId"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(text = setLabel, color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFCBD5E1), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-                Text(text = if (isSelected) "< ACTIVE >" else "SELECT", color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-              }
-            }
-            Text(text = "Procedural hulls activate automatically in Low Graphics mode.", color = Color(0xFF94A3B8), fontSize = 8.8.sp, lineHeight = 12.sp, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(horizontal = 2.dp))
-          }
-
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val tierLabel = when (graphicsTier.coerceIn(0, 2)) { 0 -> "QUALITY: BATTERY"; 1 -> "QUALITY: BALANCED"; else -> "QUALITY: HIGH" }
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFF38BDF8), isSelected = true)
-                  .clickable {
-                    val next = (graphicsTier + 1) % 3
-                    graphicsTier = next
-                    RiftCalibrationState.graphicsQualityTier = next
-                    RiftVisualForgeState.pointLightEnabled = next != 0
-                    RiftVisualForgeState.dynamicLightIntensity = when (next) { 0 -> 0.0f; 1 -> 0.85f; else -> 1.35f }
-                    RiftVisualForgeState.projectileLightRadius = when (next) { 0 -> 0.70f; 1 -> 0.90f; else -> 1.25f }
-                    RiftCalibrationState.calibrationRevision++
-                    RiftVisualForgeState.visualRevision++
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_graphics_tier"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = tierLabel, color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFFFACC15), isSelected = preferMaxHz)
-                  .clickable {
-                    val next = !preferMaxHz
-                    preferMaxHz = next
-                    RiftCalibrationState.preferMaxRefreshRate = next
-                    RiftCalibrationState.savePersistedLayout(context)
-                  }
-                  .padding(horizontal = 4.dp)
-                  .testTag("helm_toggle_frame_pacing"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = if (preferMaxHz) "FPS: MAX HZ" else "FPS: 60 HZ", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
-          }
-
-          HelmStepperControlRow(
-            label = "ARENA ZOOM",
-            valueText = String.format(Locale.US, "%.2fx", cameraZoom),
-            onMinus = { onChangeCameraZoom((cameraZoom - 0.08f).coerceIn(0.65f, 1.45f)) },
-            onPlus = { onChangeCameraZoom((cameraZoom + 0.08f).coerceIn(0.65f, 1.45f)) },
-            onTapRow = { onOpenSliderWorkbench(OverwatchCircularPrompt.SliderWorkbench("helm_arena_zoom", "ARENA ZOOM", "Live combat camera field-of-view scale.", cameraZoom, 0.65f, 1.45f, 0.05f, 1.00f, "x", 0xFF00F5D4L, listOf("0.75x" to 0.75f, "1.0x" to 1.00f, "1.20x" to 1.20f, "1.40x" to 1.40f), { String.format(Locale.US, "%.2fx", it) }) { onChangeCameraZoom(it.coerceIn(0.65f, 1.45f)) }) },
-          )
-
-          Text(text = "SYSTEM & ACCOUNT", color = Color(0xFF94A3B8), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow), modifier = Modifier.padding(start = 2.dp, top = 4.dp))
-
-          Box(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFFFACC15), isRightSide = false, isHighlighted = true)
-                .clickable { onStartTutorial() }
-                .padding(horizontal = 8.dp)
-                .testTag("helm_start_tutorial"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(text = "TUTORIAL >>", color = Color(0xFFF8FAFC), fontSize = 9.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, style = TextStyle(shadow = hudShadow))
-          }
-
-          val syncHealthy = isNetworkOnline && cloudSyncHealth.isConnected
-          Column(
-            modifier =
-              Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = if (syncHealthy) Color(0xFF00F5D4) else Color(0xFFFACC15), isRightSide = false)
-                .padding(horizontal = 9.dp, vertical = 7.dp)
-                .testTag("helm_cloud_sync_health_pod"),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Text(
-              text = when { !isNetworkOnline -> "CLOUD SYNC • OFFLINE LOCAL"; syncHealthy -> "CLOUD SYNC • LIVE CONNECTED"; isGoogleAuthenticated -> "CLOUD SYNC • RECONNECTING"; else -> "CLOUD SYNC • LOCAL PILOT" },
-              color = Color(0xFFF8FAFC),
-              fontSize = 9.2.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
-            Text(text = cloudSyncHealth.statusLabel.ifBlank { "Realtime sector presence & profile uplink." }, color = Color(0xFF94A3B8), fontSize = 8.4.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-          }
-
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp).activeRiftsOpenStageChipSurface(accent = if (hasUpdateAvailable) Color(0xFFFFD700) else Color(0xFF38BDF8), isSelected = hasUpdateAvailable).clickable { onCheckOrApplyUpdate() }.padding(horizontal = 4.dp).testTag("helm_check_update"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = when { hasUpdateAvailable -> "APPLY UPDATE >"; updateStatusLabel.isNotBlank() -> updateStatusLabel.uppercase(Locale.US); else -> "CHECK UPDATE" }, color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
-            Box(
-              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp).activeRiftsOpenStageChipSurface(accent = Color(0xFFFACC15), isSelected = true).clickable { onOpenSwitchAccountPrompt() }.padding(horizontal = 4.dp).testTag("helm_switch_account"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(text = "SWITCH ACCOUNT", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
-            }
           }
         }
       }
-    }
-  }
-}
-
-@Composable
-private fun HelmOpenStageCodexRow(
-  title: String,
-  subtitle: String,
-  badgeText: String,
-  accent: Color,
-  isSelected: Boolean,
-  testTag: String,
-  hudShadow: Shadow,
-  visualContent: @Composable (Dp) -> Unit,
-  onClick: () -> Unit,
-) {
-  Row(
-    modifier =
-      Modifier.fillMaxWidth()
-        .minimumInteractiveComponentSize()
-        .heightIn(min = if (isSelected) 64.dp else 52.dp)
-        .activeRiftsOpenStageRowSurface(accent = accent, isRightSide = true, isHighlighted = isSelected)
-        .clickable { onClick() }
-        .padding(horizontal = 8.dp, vertical = 6.dp)
-        .testTag(testTag),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    visualContent(if (isSelected) 40.dp else 30.dp)
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(text = title, color = Color(0xFFF8FAFC), fontSize = 9.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow), modifier = Modifier.weight(1f).padding(end = 4.dp))
-        Text(text = badgeText, color = Color(0xFFCBD5E1), fontSize = 8.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, style = TextStyle(shadow = hudShadow))
-      }
-      Text(text = subtitle, color = Color(0xFF94A3B8), fontSize = 8.4.sp, lineHeight = 11.2.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = if (isSelected) 2 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
     }
   }
 }
@@ -26458,6 +26829,8 @@ private fun HelmSystemsOpenStageRightCodexBay(
   }
   val codexScrollState = rememberScrollState()
   LaunchedEffect(selectedCategory) { codexScrollState.scrollTo(0) }
+  val codexTileHeight = if (isTabletDeck) 98.dp else 88.dp
+  val codexVisualSize = if (isTabletDeck) 44.dp else 38.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("helm_right_codex_bay"),
@@ -26483,7 +26856,7 @@ private fun HelmSystemsOpenStageRightCodexBay(
             Modifier.weight(1f)
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
-              .activeRiftsOpenStageChipSurface(accent = col, isSelected = sel)
+              .activeRiftsTransparentModeTileBorder(accent = col, isSelected = sel)
               .clickable {
                 if (selectedCategory != idx) {
                   onDismissCodexInspect()
@@ -26515,140 +26888,181 @@ private fun HelmSystemsOpenStageRightCodexBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(codexScrollState)
+          .padding(bottom = 12.dp)
           .testTag("helm_open_stage_right_codex_content"),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       when (selectedCategory) {
         0 -> {
-          TACTICAL_CODEX_BASICS_CARDS.forEachIndexed { idx, card ->
-            HelmOpenStageCodexRow(
-              title = card.heading,
-              subtitle = card.shortSubtitle,
-              badgeText = card.badge,
-              accent = card.accentColor,
-              isSelected = selectedCardIndex == idx,
-              testTag = "codex_basics_card_$idx",
-              hudShadow = hudShadow,
-              visualContent = { sz -> CodexBasicEmblem(basicIndex = idx, sizeDp = sz) },
-              onClick = {
-                selectedCardIndex = idx
-                onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • FLIGHT BASICS", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, showStationPreview = idx == 2, codexBasicIndex = idx))
-              },
-            )
+          TACTICAL_CODEX_BASICS_CARDS.withIndex().toList().chunked(4).forEach { rowCards ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              rowCards.forEach { (idx, card) ->
+                UnifiedFloatingStageTile(
+                  title = card.heading,
+                  badgeText = card.badge,
+                  accent = card.accentColor,
+                  isSelected = selectedCardIndex == idx,
+                  testTag = "codex_basics_card_$idx",
+                  hudShadow = hudShadow,
+                  tileHeight = codexTileHeight,
+                  onClick = {
+                    selectedCardIndex = idx
+                    onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • FLIGHT BASICS", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, showStationPreview = idx == 2, codexBasicIndex = idx))
+                  },
+                ) {
+                  CodexBasicEmblem(basicIndex = idx, sizeDp = codexVisualSize)
+                }
+              }
+              if (rowCards.size < 4) {
+                repeat(4 - rowCards.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
           }
         }
         1 -> {
-          TACTICAL_CODEX_MODE_CARDS.forEachIndexed { idx, card ->
-            HelmOpenStageCodexRow(
-              title = card.heading,
-              subtitle = card.shortSubtitle,
-              badgeText = card.badge,
-              accent = card.accentColor,
-              isSelected = selectedCardIndex == idx,
-              testTag = "codex_modes_card_$idx",
-              hudShadow = hudShadow,
-              visualContent = { sz -> RankedModeDistinctEmblem(modeIndex = idx, sizeDp = sz) },
-              onClick = {
-                selectedCardIndex = idx
-                onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • GAME MODES", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, codexModeIndex = idx))
-              },
-            )
+          TACTICAL_CODEX_MODE_CARDS.withIndex().toList().chunked(4).forEach { rowCards ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              rowCards.forEach { (idx, card) ->
+                UnifiedFloatingStageTile(
+                  title = card.heading,
+                  badgeText = card.badge,
+                  accent = card.accentColor,
+                  isSelected = selectedCardIndex == idx,
+                  testTag = "codex_modes_card_$idx",
+                  hudShadow = hudShadow,
+                  tileHeight = codexTileHeight,
+                  onClick = {
+                    selectedCardIndex = idx
+                    onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • GAME MODES", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, codexModeIndex = idx))
+                  },
+                ) {
+                  RankedModeDistinctEmblem(modeIndex = idx, sizeDp = codexVisualSize)
+                }
+              }
+              if (rowCards.size < 4) {
+                repeat(4 - rowCards.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
           }
         }
         2 -> {
-          RiftCodex.POWERUP_CODEX.forEachIndexed { idx, buff ->
-            val cleanTitle = cleanHelmCodexBuffHeading(buff.buffTypeIndex, buff.title)
-            HelmOpenStageCodexRow(
-              title = cleanTitle,
-              subtitle = cleanHelmCodexBuffSubtitle(buff.buffTypeIndex),
-              badgeText = "${buff.dropRatePercent}% DROP",
-              accent = Color(0xFF34D399),
-              isSelected = selectedCardIndex == idx,
-              testTag = "codex_buff_card_${buff.buffTypeIndex}",
-              hudShadow = hudShadow,
-              visualContent = { sz -> BuffIconPreview(buffType = buff.buffTypeIndex, sizeDp = sz.value.roundToInt().coerceAtLeast(28), accentColor = Color(0xFF34D399)) },
-              onClick = {
-                selectedCardIndex = idx
-                onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("SUPPLY CRATE BUFF", cleanTitle, "${buff.dropRatePercent}% DROP", sanitizeHelmCodexCopy(buff.effectSummary), sanitizeHelmCodexCopy(buff.tacticalNote), 0xFF34D399L, buffTypeIndex = buff.buffTypeIndex))
-              },
-            )
+          RiftCodex.POWERUP_CODEX.withIndex().toList().chunked(4).forEach { rowBuffs ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              rowBuffs.forEach { (idx, buff) ->
+                val cleanTitle = cleanHelmCodexBuffHeading(buff.buffTypeIndex, buff.title)
+                UnifiedFloatingStageTile(
+                  title = cleanTitle,
+                  badgeText = "${buff.dropRatePercent}% DROP",
+                  accent = Color(0xFF34D399),
+                  isSelected = selectedCardIndex == idx,
+                  testTag = "codex_buff_card_${buff.buffTypeIndex}",
+                  hudShadow = hudShadow,
+                  tileHeight = codexTileHeight,
+                  onClick = {
+                    selectedCardIndex = idx
+                    onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("SUPPLY CRATE BUFF", cleanTitle, "${buff.dropRatePercent}% DROP", sanitizeHelmCodexCopy(buff.effectSummary), sanitizeHelmCodexCopy(buff.tacticalNote), 0xFF34D399L, buffTypeIndex = buff.buffTypeIndex))
+                  },
+                ) {
+                  BuffIconPreview(buffType = buff.buffTypeIndex, sizeDp = codexVisualSize.value.roundToInt().coerceAtLeast(32), accentColor = Color(0xFF34D399))
+                }
+              }
+              if (rowBuffs.size < 4) {
+                repeat(4 - rowBuffs.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
           }
         }
         else -> {
-          RiftCodex.RIFT_ANOMALIES_CODEX.forEachIndexed { idx, rift ->
-            val riftAccent =
-              when (rift.id) {
-                "plasma_rift" -> Color(0xFFEC4899)
-                "repulsor_rift" -> Color(0xFF38BDF8)
-                "gravity_rift" -> Color(0xFFA855F7)
-                "unstable_rift" -> Color(0xFFFACC15)
-                "chrono_rift" -> Color(0xFFF59E0B)
-                else -> Color(0xFF00F5D4)
-              }
-            HelmOpenStageCodexRow(
-              title = rift.title.uppercase(Locale.US),
-              subtitle = cleanHelmCodexRiftSubtitle(rift.id),
-              badgeText = rift.specBadge.uppercase(Locale.US),
-              accent = riftAccent,
-              isSelected = selectedCardIndex == idx,
-              testTag = "codex_rift_card_${rift.id}",
-              hudShadow = hudShadow,
-              visualContent = { sz ->
-                val phase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
-                Canvas(modifier = Modifier.size(sz)) {
-                  drawIntoCanvas { canvas ->
-                    RiftSpriteBaker.drawAnimatedCodexRiftPreview(canvas.nativeCanvas, rift.id, size.width * 0.5f, size.height * 0.5f, min(size.width, size.height) * 0.40f, phase, shipSpinDeg * 0.01745f)
+          val crystalBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.CRYSTAL_ASTEROID, 0).asImageBitmap() }
+          val orbitalStationBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.ORBITAL_STATION, 0).asImageBitmap() }
+          val totalEntries = RiftCodex.RIFT_ANOMALIES_CODEX.size + 2
+          (0 until totalEntries).toList().chunked(4).forEach { idxRow ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              idxRow.forEach { entryIdx ->
+                when {
+                  entryIdx < RiftCodex.RIFT_ANOMALIES_CODEX.size -> {
+                    val rift = RiftCodex.RIFT_ANOMALIES_CODEX[entryIdx]
+                    val riftAccent =
+                      when (rift.id) {
+                        "plasma_rift" -> Color(0xFFEC4899)
+                        "repulsor_rift" -> Color(0xFF38BDF8)
+                        "gravity_rift" -> Color(0xFFA855F7)
+                        "unstable_rift" -> Color(0xFFFACC15)
+                        "chrono_rift" -> Color(0xFFF59E0B)
+                        else -> Color(0xFF00F5D4)
+                      }
+                    UnifiedFloatingStageTile(
+                      title = rift.title.uppercase(Locale.US),
+                      badgeText = rift.specBadge.uppercase(Locale.US),
+                      accent = riftAccent,
+                      isSelected = selectedCardIndex == entryIdx,
+                      testTag = "codex_rift_card_${rift.id}",
+                      hudShadow = hudShadow,
+                      tileHeight = codexTileHeight,
+                      onClick = {
+                        selectedCardIndex = entryIdx
+                        onInspectCodexStage(
+                          OverwatchCircularPrompt.InfoStageInspect(
+                            kicker = "PLAYFIELD RIFT",
+                            title = rift.title.uppercase(Locale.US),
+                            badge = rift.specBadge.uppercase(Locale.US),
+                            summary = sanitizeHelmCodexCopy(rift.effectSummary),
+                            tacticalNote = sanitizeHelmCodexCopy(rift.tacticalNote),
+                            accentHex = when (rift.id) { "plasma_rift" -> 0xFFEC4899L; "repulsor_rift" -> 0xFF38BDF8L; "gravity_rift" -> 0xFFA855F7L; "unstable_rift" -> 0xFFFACC15L; "chrono_rift" -> 0xFFF59E0BL; else -> 0xFF00F5D4L },
+                            riftAnomalyId = rift.id,
+                          )
+                        )
+                      },
+                    ) {
+                      val phase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
+                      Canvas(modifier = Modifier.size(codexVisualSize)) {
+                        drawIntoCanvas { canvas ->
+                          RiftSpriteBaker.drawAnimatedCodexRiftPreview(canvas.nativeCanvas, rift.id, size.width * 0.5f, size.height * 0.5f, min(size.width, size.height) * 0.42f, phase, shipSpinDeg * 0.01745f)
+                        }
+                      }
+                    }
+                  }
+                  entryIdx == RiftCodex.RIFT_ANOMALIES_CODEX.size -> {
+                    UnifiedFloatingStageTile(
+                      title = "CRYSTAL ASTEROIDS",
+                      badgeText = "1,800 HP",
+                      accent = Color(0xFF38BDF8),
+                      isSelected = selectedCardIndex == entryIdx,
+                      testTag = "codex_obstacle_crystal_asteroid",
+                      hudShadow = hudShadow,
+                      tileHeight = codexTileHeight,
+                      onClick = {
+                        selectedCardIndex = entryIdx
+                        onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "CRYSTAL ASTEROIDS", "1,800 HP", "Shatters after 1,800 HP damage to drop a guaranteed Supply Pod and respawns 20.0 seconds later. Gravity Rifts at 260px radius or larger pull nearby Crystal Asteroids inward.", "Break intact Crystal Asteroids between skirmishes for guaranteed Supply Pods, or force rivals near Gravity Rifts as asteroids implode.", 0xFF38BDF8L, obstacleStyleOrdinal = SpaceObstacleStyle.CRYSTAL_ASTEROID.ordinal))
+                      },
+                    ) {
+                      Image(bitmap = crystalBmp, contentDescription = "Crystal Asteroid Obstacle", contentScale = ContentScale.Fit, modifier = Modifier.size(codexVisualSize).graphicsLayer { rotationZ = shipSpinDeg * 0.25f })
+                    }
+                  }
+                  else -> {
+                    UnifiedFloatingStageTile(
+                      title = "ORBITAL STATIONS",
+                      badgeText = "16-BOLT NOVA",
+                      accent = Color(0xFFFACC15),
+                      isSelected = selectedCardIndex == entryIdx,
+                      testTag = "codex_obstacle_orbital_station",
+                      hudShadow = hudShadow,
+                      tileHeight = codexTileHeight,
+                      onClick = {
+                        selectedCardIndex = entryIdx
+                        onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "ARMED ORBITAL STATIONS", "10-HIT NOVA", "Absorbs 10 weapon hits or triggers immediately on Gravity Rift implosion to unleash a 16-bolt 360-degree Defense Nova.", "Eliminating an opponent with a triggered Defense Nova awards +10% Resonance credit; catching yourself in your own trigger incurs a -15% self-backfire penalty.", 0xFFFACC15L, obstacleStyleOrdinal = SpaceObstacleStyle.ORBITAL_STATION.ordinal))
+                      },
+                    ) {
+                      Image(bitmap = orbitalStationBmp, contentDescription = "Armed Orbital Station Obstacle", contentScale = ContentScale.Fit, modifier = Modifier.size(codexVisualSize).graphicsLayer { rotationZ = shipSpinDeg * 0.25f })
+                    }
                   }
                 }
-              },
-              onClick = {
-                selectedCardIndex = idx
-                onInspectCodexStage(
-                  OverwatchCircularPrompt.InfoStageInspect(
-                    kicker = "PLAYFIELD RIFT",
-                    title = rift.title.uppercase(Locale.US),
-                    badge = rift.specBadge.uppercase(Locale.US),
-                    summary = sanitizeHelmCodexCopy(rift.effectSummary),
-                    tacticalNote = sanitizeHelmCodexCopy(rift.tacticalNote),
-                    accentHex = when (rift.id) { "plasma_rift" -> 0xFFEC4899L; "repulsor_rift" -> 0xFF38BDF8L; "gravity_rift" -> 0xFFA855F7L; "unstable_rift" -> 0xFFFACC15L; "chrono_rift" -> 0xFFF59E0BL; else -> 0xFF00F5D4L },
-                    riftAnomalyId = rift.id,
-                  )
-                )
-              },
-            )
+              }
+              if (idxRow.size < 4) {
+                repeat(4 - idxRow.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
           }
-          val crystalIdx = RiftCodex.RIFT_ANOMALIES_CODEX.size
-          val crystalBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.CRYSTAL_ASTEROID, 0).asImageBitmap() }
-          HelmOpenStageCodexRow(
-            title = "CRYSTAL ASTEROIDS",
-            subtitle = "1,800 HP • Supply Pod Drop",
-            badgeText = "DESTRUCTIBLE",
-            accent = Color(0xFF38BDF8),
-            isSelected = selectedCardIndex == crystalIdx,
-            testTag = "codex_obstacle_crystal_asteroid",
-            hudShadow = hudShadow,
-            visualContent = { sz -> Image(bitmap = crystalBmp, contentDescription = "Crystal Asteroid Obstacle", contentScale = ContentScale.Fit, modifier = Modifier.size(sz).graphicsLayer { rotationZ = shipSpinDeg * 0.25f }) },
-            onClick = {
-              selectedCardIndex = crystalIdx
-              onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "CRYSTAL ASTEROIDS", "1,800 HP", "Shatters after 1,800 HP damage to drop a guaranteed Supply Pod and respawns 20.0 seconds later. Gravity Rifts at 260px radius or larger pull nearby Crystal Asteroids inward.", "Break intact Crystal Asteroids between skirmishes for guaranteed Supply Pods, or force rivals near Gravity Rifts as asteroids implode.", 0xFF38BDF8L, obstacleStyleOrdinal = SpaceObstacleStyle.CRYSTAL_ASTEROID.ordinal))
-            },
-          )
-          val stationIdx = RiftCodex.RIFT_ANOMALIES_CODEX.size + 1
-          val orbitalStationBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.ORBITAL_STATION, 0).asImageBitmap() }
-          HelmOpenStageCodexRow(
-            title = "ARMED ORBITAL STATIONS",
-            subtitle = "10-Hit 360 Defense Nova",
-            badgeText = "16-BOLT NOVA",
-            accent = Color(0xFFFACC15),
-            isSelected = selectedCardIndex == stationIdx,
-            testTag = "codex_obstacle_orbital_station",
-            hudShadow = hudShadow,
-            visualContent = { sz -> Image(bitmap = orbitalStationBmp, contentDescription = "Armed Orbital Station Obstacle", contentScale = ContentScale.Fit, modifier = Modifier.size(sz).graphicsLayer { rotationZ = shipSpinDeg * 0.25f }) },
-            onClick = {
-              selectedCardIndex = stationIdx
-              onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "ARMED ORBITAL STATIONS", "10-HIT NOVA", "Absorbs 10 weapon hits or triggers immediately on Gravity Rift implosion to unleash a 16-bolt 360-degree Defense Nova.", "Eliminating an opponent with a triggered Defense Nova awards +10% Resonance credit; catching yourself in your own trigger incurs a -15% self-backfire penalty.", 0xFFFACC15L, obstacleStyleOrdinal = SpaceObstacleStyle.ORBITAL_STATION.ordinal))
-            },
-          )
         }
       }
     }
@@ -26954,11 +27368,13 @@ private fun SyndicatesOpenStageLeftBay(
   onAcceptSyndicateInvite: (tag: String, name: String) -> Unit = { _, _ -> },
   onBackToHub: () -> Unit,
   onInspectSyndicate: (SyndicateInfo) -> Unit,
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   var searchQuery by remember { mutableStateOf("") }
   var dismissedInviteIds by remember { mutableStateOf(emptySet<String>()) }
   val hudShadow = remember { Shadow(color = Color(0xD8020617), offset = Offset(0f, 1f), blurRadius = 4f) }
   val cleanCurrentTagNorm = currentTag.trim().uppercase(Locale.US)
+  var selectedSynTag by remember { mutableStateOf(cleanCurrentTagNorm) }
   val pendingSyndicateInvites =
     remember(lobbyMessages, callsign, cleanCurrentTagNorm, dismissedInviteIds) {
       val cleanCall = callsign.trim()
@@ -27017,10 +27433,11 @@ private fun SyndicatesOpenStageLeftBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
+          .padding(bottom = 12.dp)
           .testTag("syndicates_open_stage_left_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      // Unified top toolbar: Search bar left-anchored paired with War Standings trophy/record right-aligned
+      // Unified top toolbar: Search bar left-anchored paired with clickable War Standings tile
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -27064,8 +27481,26 @@ private fun SyndicatesOpenStageLeftBay(
         }
         Column(
           modifier =
-            Modifier.heightIn(min = 48.dp)
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = false, isHighlighted = true)
+            Modifier.minimumInteractiveComponentSize()
+              .heightIn(min = 48.dp)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFFD700), isSelected = selectedSynTag == "__WAR__")
+              .clickable {
+                selectedSynTag = "__WAR__"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "SYNDICATE WARS • STANDINGS",
+                    title = "WAR RECORD",
+                    badge = "${syndicateWarRecord.warTrophies} TROPHIES",
+                    summary = "Recorded ${syndicateWarRecord.warWins} Syndicate War victories and ${syndicateWarRecord.warLosses} defeats across ranked sector clashes.",
+                    tacticalNote = "Requires a player-founded Syndicate, at least 2 same-Syndicate pilots in your active Squadron, and zero outside members.",
+                    accentHex = 0xFFFFD700L,
+                  )
+                )
+              }
+              .semantics {
+                contentDescription = "Inspect Syndicate War Standings"
+                role = Role.Button
+              }
               .padding(horizontal = 10.dp, vertical = 6.dp)
               .testTag("syndicate_war_standings_pod"),
           horizontalAlignment = Alignment.End,
@@ -27099,7 +27534,7 @@ private fun SyndicatesOpenStageLeftBay(
         Column(
           modifier =
             Modifier.fillMaxWidth()
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = false, isHighlighted = true)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
               .padding(horizontal = 8.dp, vertical = 7.dp)
               .testTag("syndicate_pending_invite_$invTag"),
           verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -27133,7 +27568,7 @@ private fun SyndicatesOpenStageLeftBay(
                 Modifier.weight(1f)
                   .minimumInteractiveComponentSize()
                   .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
+                  .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
                   .clickable {
                     dismissedInviteIds = dismissedInviteIds + inviteMsg.id
                     onAcceptSyndicateInvite(invTag, invName)
@@ -27155,7 +27590,7 @@ private fun SyndicatesOpenStageLeftBay(
                 Modifier.weight(1f)
                   .minimumInteractiveComponentSize()
                   .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = false)
+                  .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFB7185), isSelected = false)
                   .clickable { dismissedInviteIds = dismissedInviteIds + inviteMsg.id }
                   .testTag("syndicate_invite_decline_$invTag"),
               contentAlignment = Alignment.Center,
@@ -27188,13 +27623,27 @@ private fun SyndicatesOpenStageLeftBay(
       val cleanCurrentTag = currentTag.trim().uppercase(Locale.US)
       val isCurrentTagAffiliated =
         cleanCurrentTag.isNotEmpty() && cleanCurrentTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS
+      val synTileHeight = if (isTabletDeck) 96.dp else 86.dp
 
       if (realSyndicates.isEmpty()) {
         Column(
           modifier =
             Modifier.fillMaxWidth()
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFF38BDF8), isRightSide = false, isHighlighted = false)
-              .padding(horizontal = 8.dp, vertical = 8.dp),
+              .minimumInteractiveComponentSize()
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF38BDF8), isSelected = false)
+              .clickable {
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "SYNDICATES • CHARTER",
+                    title = "FOUND A SYNDICATE",
+                    badge = "CITADEL TAB",
+                    summary = "Open the CITADEL tab above to register a 2 to 3 character Syndicate tag, design a custom crest, and recruit wingmates.",
+                    tacticalNote = "Two same-Syndicate pilots in an active Squadron unlock ranked Syndicate Wars.",
+                    accentHex = 0xFF38BDF8L,
+                  )
+                )
+              }
+              .padding(horizontal = 10.dp, vertical = 10.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
@@ -27202,88 +27651,64 @@ private fun SyndicatesOpenStageLeftBay(
               if (searchQuery.isBlank()) "NO CHARTERED SYNDICATES YET"
               else "NO SYNDICATES MATCH \"$searchQuery\"",
             color = Color(0xFFF8FAFC),
-            fontSize = 8.2.sp,
+            fontSize = 8.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             style = TextStyle(shadow = hudShadow),
           )
           Text(
-            text = "Use the Charter Syndicate bay on the right to found a real-player Syndicate.",
+            text = "Switch to the CITADEL tab to found a player Syndicate and unlock Syndicate Wars.",
             color = Color(0xFFCBD5E1),
-            fontSize = 7.6.sp,
+            fontSize = 7.8.sp,
             fontFamily = FontFamily.SansSerif,
             style = TextStyle(shadow = hudShadow),
           )
         }
       } else {
-        realSyndicates.forEach { syn ->
-          val isCurrent = isCurrentTagAffiliated && syn.tag.equals(cleanCurrentTag, ignoreCase = true)
-          val rowAccent = if (isCurrent) Color(0xFF00F5D4) else Color(0xFFFFD700)
+        // 4-column (2-row / 8-card viewport rhythm) frameless floating Syndicate cards matching Active Rifts MODES
+        realSyndicates.chunked(4).forEach { synRow ->
           Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .heightIn(min = if (isTabletDeck) 56.dp else 52.dp)
-                .activeRiftsOpenStageRowSurface(accent = rowAccent, isRightSide = false, isHighlighted = isCurrent)
-                .clickable { onInspectSyndicate(syn) }
-                .semantics {
-                  contentDescription = "Inspect Syndicate ${syn.tag} ${syn.name}"
-                  role = Role.Button
-                }
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .testTag("syndicate_dir_${syn.tag}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            ResonanceCrestIcon(sizeDp = if (isTabletDeck) 24.dp else 20.dp)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = "[${syn.tag.uppercase(Locale.US)}] ${syn.name.uppercase(Locale.US)}",
-                color = Color(0xFFF8FAFC),
-                fontSize = if (isTabletDeck) 9.0.sp else 8.4.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = hudShadow),
-              )
-              if (syn.motto.isNotBlank()) {
-                Text(
-                  text = syn.motto,
-                  color = Color(0xFF94A3B8),
-                  fontSize = if (isTabletDeck) 7.6.sp else 7.2.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  fontFamily = FontFamily.SansSerif,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  style = TextStyle(shadow = hudShadow),
-                )
+            synRow.forEach { syn ->
+              val isCurrent = isCurrentTagAffiliated && syn.tag.equals(cleanCurrentTag, ignoreCase = true)
+              val isSelected = selectedSynTag.equals(syn.tag, ignoreCase = true)
+              val tileAccent = if (isCurrent) Color(0xFF00F5D4) else Color(0xFFFFD700)
+              UnifiedFloatingStageTile(
+                title = syn.name.uppercase(Locale.US),
+                badgeText = "${syn.memberCount.coerceAtLeast(1)}P • ${String.format(Locale.US, "%,d", syn.combinedBounty.coerceAtLeast(0L))}",
+                accent = tileAccent,
+                isSelected = isSelected || isCurrent,
+                testTag = "syndicate_dir_${syn.tag}",
+                hudShadow = hudShadow,
+                tileHeight = synTileHeight,
+                badgeColor = if (isCurrent) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+                contentDescriptionText = "Inspect Syndicate ${syn.tag} ${syn.name}",
+                onClick = {
+                  selectedSynTag = syn.tag
+                  onInspectSyndicate(syn)
+                },
+              ) {
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  ResonanceCrestIcon(sizeDp = if (isTabletDeck) 24.dp else 20.dp)
+                  Text(
+                    text = "[${syn.tag.uppercase(Locale.US)}]",
+                    color = tileAccent,
+                    fontSize = 10.2.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    style = TextStyle(shadow = hudShadow),
+                  )
+                }
               }
             }
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = "${syn.memberCount.coerceAtLeast(1)} PILOTS • ${String.format(Locale.US, "%,d", syn.combinedBounty.coerceAtLeast(0L))}",
-                color = Color(0xFFCBD5E1),
-                fontSize = if (isTabletDeck) 7.8.sp else 7.4.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow),
-              )
-              Text(
-                text = if (isCurrent) "MEMBER" else "CHARTERED",
-                color = if (isCurrent) Color(0xFF00F5D4) else Color(0xFFE2E8F0),
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow),
-              )
+            if (synRow.size < 4) {
+              repeat(4 - synRow.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
           }
         }
@@ -27312,6 +27737,7 @@ private fun SyndicatesOpenStageRightBay(
   onOpenCrestBuilder: (String) -> Unit,
   onToggleInviteOnlySynced: () -> Unit = {},
   onInviteSyndicateGuest: (String) -> Unit = {},
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   var tagDraft by remember { mutableStateOf("") }
   var nameDraft by remember { mutableStateOf("") }
@@ -27319,6 +27745,7 @@ private fun SyndicatesOpenStageRightBay(
   var inviteCallsignDraft by remember { mutableStateOf("") }
   var inviteSentNotice by remember { mutableStateOf<String?>(null) }
   var rosterRefreshTick by remember { mutableIntStateOf(0) }
+  var selectedCitadelKey by remember { mutableStateOf("") }
   val hudShadow = remember { Shadow(color = Color(0xD8020617), offset = Offset(0f, 1f), blurRadius = 4f) }
   val cleanSynTag = syndicateTag.trim().uppercase(Locale.US)
   val isAffiliatedSyndicate =
@@ -27374,6 +27801,7 @@ private fun SyndicatesOpenStageRightBay(
     rosterMembers.firstOrNull { it.isLocalPlayer }?.role?.uppercase(Locale.US) ?: "PILOT"
   val isLeaderOrOfficer =
     myRole.contains("LEADER") || myRole.contains("FOUNDER") || myRole.contains("COMMANDER") || myRole.contains("OFFICER")
+  val citadelCardHeight = if (isTabletDeck) 88.dp else 80.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("syndicate_right_citadel_bay"),
@@ -27396,121 +27824,120 @@ private fun SyndicatesOpenStageRightBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
+          .padding(bottom = 12.dp)
           .testTag("syndicates_open_stage_right_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       if (isAffiliatedSyndicate) {
         val onlineDisplayCount =
           kotlin.math.max(syndicateOnlineCount, rosterMembers.count { it.isOnline }).coerceAtLeast(1)
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFFFFD700), isRightSide = true, isHighlighted = true)
-              .padding(horizontal = 8.dp, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Canvas(modifier = Modifier.size(if (isTabletDeck) 48.dp else 42.dp)) {
-            drawIntoCanvas { canvas ->
-              RiftSpriteBaker.drawSyndicateCrestOnCanvas(
-                c = canvas.nativeCanvas,
-                cx = size.width * 0.5f,
-                cy = size.height * 0.5f,
-                r = min(size.width, size.height) * 0.44f,
-                recipe = activeCrestRecipe,
-                tagText = cleanSynTag,
+        // Row 1: 4-card floating Citadel Command Grid matching Active Rifts MODES
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          UnifiedFloatingStageTile(
+            title = "[$cleanSynTag] $syndicateName",
+            badgeText = "$onlineDisplayCount ONLINE",
+            accent = Color(0xFFFFD700),
+            isSelected = selectedCitadelKey == "citadel_hq",
+            testTag = "syndicate_citadel_hq_tile",
+            hudShadow = hudShadow,
+            tileHeight = citadelCardHeight,
+            onClick = {
+              selectedCitadelKey = "citadel_hq"
+              onInspectStage(
+                OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "SYNDICATE CITADEL",
+                  title = "[$cleanSynTag] $syndicateName",
+                  badge = "$onlineDisplayCount ONLINE • ${rosterMembers.size} PILOTS",
+                  summary = "Active Syndicate headquarters. War record: ${syndicateWarRecord.warWins}W-${syndicateWarRecord.warLosses}L (${syndicateWarRecord.warTrophies} trophies).",
+                  tacticalNote = "Form a Squadron with at least 2 [$cleanSynTag] pilots and zero outside members to enter Syndicate Wars.",
+                  accentHex = 0xFFFFD700L,
+                )
               )
-            }
-          }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-              text = "[$cleanSynTag] $syndicateName",
-              color = Color(0xFFF8FAFC),
-              fontSize = if (isTabletDeck) 9.6.sp else 8.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
-            )
-            Text(
-              text = "$onlineDisplayCount ONLINE • ${syndicateWarRecord.warWins}W-${syndicateWarRecord.warLosses}L",
-              color = Color(0xFFCBD5E1),
-              fontSize = 7.6.sp,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
-            )
-          }
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            },
           ) {
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .widthIn(min = 84.dp)
-                  .heightIn(min = 48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
-                  .clickable { onOpenCrestBuilder(cleanSynTag) }
-                  .semantics {
-                    contentDescription = "Customize Syndicate Crest"
-                    role = Role.Button
-                  }
-                  .padding(horizontal = 8.dp)
-                  .testTag("syndicate_btn_crest_builder"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "CUSTOMIZE CREST",
-                color = Color(0xFFF8FAFC),
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-
-            if (isLeaderOrOfficer) {
-              Box(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .widthIn(min = 76.dp)
-                    .heightIn(min = 48.dp)
-                    .activeRiftsOpenStageChipSurface(
-                      accent = if (inviteOnly) Color(0xFFFACC15) else Color(0xFF10B981),
-                      isSelected = true,
-                    )
-                    .clickable {
-                      val next = !inviteOnly
-                      inviteOnly = next
-                      localPrefs.setSyndicateInviteOnly(cleanSynTag, next)
-                      onToggleInviteOnlySynced()
-                    }
-                    .semantics {
-                      contentDescription = if (inviteOnly) "Syndicate Invite-Only" else "Syndicate Open Join"
-                      role = Role.Button
-                    }
-                    .padding(horizontal = 8.dp)
-                    .testTag("syndicate_toggle_invite_only"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = if (inviteOnly) "INVITE-ONLY" else "OPEN JOIN",
-                  color = Color(0xFFF8FAFC),
-                  fontSize = 7.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow),
+            Canvas(modifier = Modifier.size(if (isTabletDeck) 40.dp else 34.dp)) {
+              drawIntoCanvas { canvas ->
+                RiftSpriteBaker.drawSyndicateCrestOnCanvas(
+                  c = canvas.nativeCanvas,
+                  cx = size.width * 0.5f,
+                  cy = size.height * 0.5f,
+                  r = min(size.width, size.height) * 0.44f,
+                  recipe = activeCrestRecipe,
+                  tagText = cleanSynTag,
                 )
               }
             }
+          }
+          UnifiedFloatingStageTile(
+            title = "CUSTOMIZE CREST",
+            badgeText = "EMBLEM FORGE",
+            accent = Color(0xFF00F5D4),
+            isSelected = selectedCitadelKey == "crest",
+            testTag = "syndicate_btn_crest_builder",
+            hudShadow = hudShadow,
+            tileHeight = citadelCardHeight,
+            contentDescriptionText = "Customize Syndicate Crest",
+            onClick = {
+              selectedCitadelKey = "crest"
+              onOpenCrestBuilder(cleanSynTag)
+            },
+          ) {
+            Text(text = "CREST", color = Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+          }
+          if (isLeaderOrOfficer) {
+            UnifiedFloatingStageTile(
+              title = "JOIN ACCESS",
+              badgeText = if (inviteOnly) "INVITE-ONLY" else "OPEN JOIN",
+              accent = if (inviteOnly) Color(0xFFFACC15) else Color(0xFF10B981),
+              isSelected = selectedCitadelKey == "access",
+              testTag = "syndicate_toggle_invite_only",
+              hudShadow = hudShadow,
+              tileHeight = citadelCardHeight,
+              contentDescriptionText = if (inviteOnly) "Syndicate Invite-Only" else "Syndicate Open Join",
+              onClick = {
+                val next = !inviteOnly
+                inviteOnly = next
+                localPrefs.setSyndicateInviteOnly(cleanSynTag, next)
+                onToggleInviteOnlySynced()
+                selectedCitadelKey = "access"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "SYNDICATE POLICY",
+                    title = if (next) "INVITE-ONLY" else "OPEN JOIN",
+                    badge = "[$cleanSynTag]",
+                    summary = if (next) "Only pilots invited by the Founder or Officers may join [$cleanSynTag]." else "Any unaffiliated pilot can join [$cleanSynTag] directly from Standings.",
+                    tacticalNote = "Tap again anytime to switch recruitment access.",
+                    accentHex = if (next) 0xFFFACC15L else 0xFF10B981L,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (inviteOnly) "LOCK" else "OPEN", color = if (inviteOnly) Color(0xFFFACC15) else Color(0xFF10B981), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
+          }
+          UnifiedFloatingStageTile(
+            title = "WAR RECORD",
+            badgeText = "${syndicateWarRecord.warTrophies} TROPHIES",
+            accent = Color(0xFF38BDF8),
+            isSelected = selectedCitadelKey == "war_record",
+            testTag = "syndicate_citadel_war_tile",
+            hudShadow = hudShadow,
+            tileHeight = citadelCardHeight,
+            onClick = {
+              selectedCitadelKey = "war_record"
+              onInspectStage(
+                OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "[$cleanSynTag] WAR TELEMETRY",
+                  title = "${syndicateWarRecord.warWins}W - ${syndicateWarRecord.warLosses}L",
+                  badge = "${syndicateWarRecord.warTrophies} TROPHIES",
+                  summary = "Direct Syndicate-vs-Syndicate clashes with Ship Lock ON across 6 War Format modes.",
+                  tacticalNote = "Your role in [$cleanSynTag]: $myRole.",
+                  accentHex = 0xFF38BDF8L,
+                )
+              )
+            },
+          ) {
+            Text(text = "${syndicateWarRecord.warWins}-${syndicateWarRecord.warLosses}", color = Color(0xFF38BDF8), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
           }
         }
 
@@ -27518,18 +27945,10 @@ private fun SyndicatesOpenStageRightBay(
           Column(
             modifier =
               Modifier.fillMaxWidth()
-                .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = false)
+                .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = false)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Text(
-              text = "INVITE PILOT BY CALLSIGN",
-              color = Color(0xFFE2E8F0),
-              fontSize = 7.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              style = TextStyle(shadow = hudShadow),
-            )
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
@@ -27546,7 +27965,7 @@ private fun SyndicatesOpenStageRightBay(
               ) {
                 if (inviteCallsignDraft.isEmpty()) {
                   Text(
-                    text = "Target pilot callsign...",
+                    text = "Invite pilot by callsign...",
                     color = Color(0xFF94A3B8),
                     fontSize = 7.8.sp,
                     fontFamily = FontFamily.Monospace,
@@ -27576,7 +27995,7 @@ private fun SyndicatesOpenStageRightBay(
                   Modifier.minimumInteractiveComponentSize()
                     .widthIn(min = 56.dp)
                     .height(48.dp)
-                    .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = true)
+                    .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
                     .clickable {
                       val cleanTarget =
                         inviteCallsignDraft.trim().uppercase(Locale.US).replace(Regex("[^A-Z0-9_\\-]"), "").take(14)
@@ -27622,127 +28041,141 @@ private fun SyndicatesOpenStageRightBay(
           }
         }
 
-        Text(
-          text = "MEMBER ROSTER (${rosterMembers.size})",
-          color = Color(0xFFE2E8F0),
-          fontSize = 7.8.sp,
-          fontWeight = FontWeight.Black,
-          fontFamily = FontFamily.Monospace,
-          modifier = Modifier.padding(horizontal = 4.dp),
-          style = TextStyle(shadow = hudShadow),
-        )
-        rosterMembers.forEach { member ->
-          val memberRoleUp = member.role.uppercase(Locale.US)
-          val isMemberOfficer = memberRoleUp.contains("OFFICER")
-          val memberRes =
-            if (member.isLocalPlayer) liveResonance.coerceAtLeast(0L)
-            else member.bountyContribution.coerceAtLeast(0L)
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .activeRiftsOpenStageRowSurface(
-                  accent = if (member.isOnline) Color(0xFF10B981) else Color(0xFF475569),
-                  isRightSide = true,
-                  isHighlighted = member.isLocalPlayer,
-                )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .testTag("syndicate_member_${member.callsign}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Box(
-              modifier =
-                Modifier.size(8.dp)
-                  .clip(CircleShape)
-                  .background(if (member.isOnline) Color(0xFF10B981) else Color(0xFF475569)),
-            )
-            Text(
-              text = if (member.isLocalPlayer) "${member.callsign} (YOU)" else member.callsign,
-              color = Color(0xFFF8FAFC),
-              fontSize = 8.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
-              modifier = Modifier.weight(1f),
-            )
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Text(
-                text = memberRoleUp,
-                color = Color(0xFFCBD5E1),
-                fontSize = 7.2.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow),
-              )
-              ResonanceCrestIcon(sizeDp = 10.dp)
-              Text(
-                text = String.format(Locale.US, "%,d", memberRes),
-                color = Color(0xFFE2E8F0),
-                fontSize = 7.6.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = hudShadow),
-              )
-            }
-            if (isLeaderOrOfficer && !member.isLocalPlayer && !memberRoleUp.contains("FOUNDER")) {
-              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                  modifier =
-                    Modifier.minimumInteractiveComponentSize()
-                      .widthIn(min = 48.dp)
-                      .height(48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = Color(0xFFFACC15), isSelected = true)
-                      .clickable {
-                        localPrefs.toggleSyndicateOfficer(cleanSynTag, member.callsign)
-                        rosterRefreshTick++
-                      }
-                      .padding(horizontal = 6.dp)
-                      .testTag("syndicate_toggle_officer_${member.callsign}"),
-                  contentAlignment = Alignment.Center,
+        // Member Roster Floating 2-Column Cards (each tapping to Overwatch Inspector)
+        rosterMembers.chunked(2).forEach { memberRow ->
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            memberRow.forEach { member ->
+              val memberRoleUp = member.role.uppercase(Locale.US)
+              val isMemberOfficer = memberRoleUp.contains("OFFICER")
+              val memberRes =
+                if (member.isLocalPlayer) liveResonance.coerceAtLeast(0L)
+                else member.bountyContribution.coerceAtLeast(0L)
+              val isSel = selectedCitadelKey == "member_${member.callsign}"
+              val canManage = isLeaderOrOfficer && !member.isLocalPlayer && !memberRoleUp.contains("FOUNDER")
+              Column(
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = if (canManage) 92.dp else 64.dp)
+                    .activeRiftsTransparentModeTileBorder(
+                      accent = if (member.isOnline) Color(0xFF10B981) else Color(0xFF475569),
+                      isSelected = isSel || member.isLocalPlayer,
+                    )
+                    .clickable {
+                      selectedCitadelKey = "member_${member.callsign}"
+                      onInspectStage(
+                        OverwatchCircularPrompt.InfoStageInspect(
+                          kicker = "[$cleanSynTag] ROSTER • $memberRoleUp",
+                          title = member.callsign,
+                          badge = "${String.format(Locale.US, "%,d", memberRes)} RES",
+                          summary = "Hull: ${member.shipName} • Eliminations: ${String.format(Locale.US, "%,d", member.kills)} • Status: ${if (member.isOnline) "ONLINE" else "OFFLINE"}.",
+                          tacticalNote = if (canManage) "Use PROMOTE / REMOVE controls on this member card to manage [$cleanSynTag] leadership." else "Active [$cleanSynTag] Syndicate roster pilot.",
+                          accentHex = if (member.isOnline) 0xFF10B981L else 0xFF64748BL,
+                        )
+                      )
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("syndicate_member_${member.callsign}"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                  Box(
+                    modifier =
+                      Modifier.size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (member.isOnline) Color(0xFF10B981) else Color(0xFF475569)),
+                  )
                   Text(
-                    text = if (isMemberOfficer) "DEMOTE" else "PROMOTE",
+                    text = if (member.isLocalPlayer) "${member.callsign} (YOU)" else member.callsign,
                     color = Color(0xFFF8FAFC),
-                    fontSize = 7.0.sp,
+                    fontSize = 8.4.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                    modifier = Modifier.weight(1f),
+                  )
+                  ResonanceCrestIcon(sizeDp = 10.dp)
+                  Text(
+                    text = String.format(Locale.US, "%,d", memberRes),
+                    color = Color(0xFFE2E8F0),
+                    fontSize = 7.6.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
                     style = TextStyle(shadow = hudShadow),
                   )
                 }
-                Box(
-                  modifier =
-                    Modifier.minimumInteractiveComponentSize()
-                      .widthIn(min = 48.dp)
-                      .height(48.dp)
-                      .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
-                      .clickable {
-                        localPrefs.kickSyndicateMember(cleanSynTag, member.callsign)
-                        rosterRefreshTick++
-                      }
-                      .padding(horizontal = 6.dp)
-                      .testTag("syndicate_kick_${member.callsign}"),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = "REMOVE",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 7.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    style = TextStyle(shadow = hudShadow),
-                  )
+                Text(
+                  text = "$memberRoleUp • ${member.shipName.uppercase(Locale.US)}",
+                  color = Color(0xFF94A3B8),
+                  fontSize = 7.2.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow),
+                )
+                if (canManage) {
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                      modifier =
+                        Modifier.weight(1f)
+                          .minimumInteractiveComponentSize()
+                          .height(48.dp)
+                          .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFACC15), isSelected = true)
+                          .clickable {
+                            localPrefs.toggleSyndicateOfficer(cleanSynTag, member.callsign)
+                            rosterRefreshTick++
+                          }
+                          .padding(horizontal = 4.dp)
+                          .testTag("syndicate_toggle_officer_${member.callsign}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = if (isMemberOfficer) "DEMOTE" else "PROMOTE",
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 7.0.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(shadow = hudShadow),
+                      )
+                    }
+                    Box(
+                      modifier =
+                        Modifier.weight(1f)
+                          .minimumInteractiveComponentSize()
+                          .height(48.dp)
+                          .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFB7185), isSelected = true)
+                          .clickable {
+                            localPrefs.kickSyndicateMember(cleanSynTag, member.callsign)
+                            rosterRefreshTick++
+                          }
+                          .padding(horizontal = 4.dp)
+                          .testTag("syndicate_kick_${member.callsign}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = "REMOVE",
+                        color = Color(0xFFF8FAFC),
+                        fontSize = 7.0.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(shadow = hudShadow),
+                      )
+                    }
+                  }
                 }
               }
+            }
+            if (memberRow.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
             }
           }
         }
@@ -27750,7 +28183,7 @@ private fun SyndicatesOpenStageRightBay(
         Column(
           modifier =
             Modifier.fillMaxWidth()
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = true)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
               .padding(horizontal = 8.dp, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -27763,7 +28196,7 @@ private fun SyndicatesOpenStageRightBay(
             style = TextStyle(shadow = hudShadow),
           )
           Text(
-            text = "Unaffiliated Sworn Pilots can register a 2 to 3 character Syndicate tag and unlock Syndicate Wars.",
+            text = "Unaffiliated pilots can register a 2 to 3 character Syndicate tag and unlock Syndicate Wars.",
             color = Color(0xFFCBD5E1),
             fontSize = 7.4.sp,
             lineHeight = 10.4.sp,
@@ -27878,7 +28311,7 @@ private fun SyndicatesOpenStageRightBay(
               Modifier.fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
-                .activeRiftsOpenStageChipSurface(
+                .activeRiftsTransparentModeTileBorder(
                   accent = if (canCharter) Color(0xFF00F5D4) else Color(0xFF475569),
                   isSelected = canCharter,
                 )
@@ -27933,6 +28366,7 @@ private fun SquadronOpenStageLeftBay(
       if (q.isEmpty()) pilots
       else pilots.filter { it.callsign.uppercase(Locale.US).contains(q) || it.syndicateTag.uppercase(Locale.US).contains(q) }
     }
+  val pilotTileHeight = if (isTabletDeck) 92.dp else 84.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("squadron_left_pilot_list_bay"),
@@ -27968,7 +28402,7 @@ private fun SquadronOpenStageLeftBay(
               .fillMaxHeight()
               .minimumInteractiveComponentSize()
               .widthIn(min = 48.dp)
-              .activeRiftsOpenStageChipSurface(accent = Color(0xFF00F5D4), isSelected = sel)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = sel)
               .clickable { onSelectFilter(tab) }
               .semantics {
                 contentDescription = "Filter Squadron pilots: $label"
@@ -27995,7 +28429,7 @@ private fun SquadronOpenStageLeftBay(
           Modifier.minimumInteractiveComponentSize()
             .widthIn(min = 58.dp)
             .fillMaxHeight()
-            .activeRiftsOpenStageChipSurface(accent = Color(0xFFFACC15), isSelected = true)
+            .activeRiftsTransparentModeTileBorder(accent = Color(0xFFFACC15), isSelected = true)
             .clickable { onToggleSort() }
             .semantics {
               contentDescription = "Toggle Squadron pilot sort order"
@@ -28069,7 +28503,7 @@ private fun SquadronOpenStageLeftBay(
           Modifier.minimumInteractiveComponentSize()
             .widthIn(min = 58.dp)
             .height(48.dp)
-            .activeRiftsOpenStageChipSurface(
+            .activeRiftsTransparentModeTileBorder(
               accent = if (friendDraft.length >= 2) Color(0xFFFACC15) else Color(0xFF475569),
               isSelected = friendDraft.length >= 2,
             )
@@ -28117,15 +28551,16 @@ private fun SquadronOpenStageLeftBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
+          .padding(bottom = 12.dp)
           .testTag("squadron_open_stage_left_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       if (filteredList.isEmpty()) {
         Box(
           modifier =
             Modifier.fillMaxWidth()
-              .activeRiftsOpenStageRowSurface(accent = Color(0xFF38BDF8), isRightSide = false, isHighlighted = false)
-              .padding(horizontal = 8.dp, vertical = 8.dp),
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF38BDF8), isSelected = false)
+              .padding(horizontal = 8.dp, vertical = 10.dp),
         ) {
           Text(
             text = "NO MATCHING ONLINE PILOTS RIGHT NOW. USE LFG PING OR ADD A FRIEND CALLSIGN ABOVE.",
@@ -28137,13 +28572,13 @@ private fun SquadronOpenStageLeftBay(
           )
         }
       } else {
-        filteredList.chunked(2).forEach { pilotPair ->
+        // 4-column (2-row / 8-card viewport rhythm) frameless floating pilot grid matching Active Rifts MODES
+        filteredList.chunked(4).forEach { pilotRow ->
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
           ) {
-            pilotPair.forEach { pilot ->
+            pilotRow.forEach { pilot ->
               val isSel = selectedPilotUid.isNotBlank() && selectedPilotUid == pilot.uid
               val cleanPilotTag = pilot.syndicateTag.trim().uppercase(Locale.US)
               val tagStr =
@@ -28154,74 +28589,50 @@ private fun SquadronOpenStageLeftBay(
               val shipDisplayName =
                 if (shipId == 10) "Rift Frame"
                 else RiftCodex.getShipById(shipId).name.replace(Regex("^[0-9]+-"), "").trim()
-              Row(
-                modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .activeRiftsOpenStageRowSurface(
-                      accent = if (isSel || pilot.isInSquadron) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                      isRightSide = false,
-                      isHighlighted = isSel || pilot.isInSquadron,
-                    )
-                    .clickable { onTapPilot(pilot) }
-                    .semantics {
-                      contentDescription = "Inspect pilot ${pilot.callsign}"
-                      role = Role.Button
-                    }
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .testTag("squadron_pilot_${pilot.uid}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              val accent = if (isSel || pilot.isInSquadron) Color(0xFF00F5D4) else Color(0xFF38BDF8)
+              UnifiedFloatingStageTile(
+                title = "$tagStr${pilot.callsign}",
+                badgeText = "${String.format(Locale.US, "%,d", pilot.resonance)} • ${if (pilot.isInSquadron) "SQUAD" else shipDisplayName.uppercase(Locale.US)}",
+                accent = accent,
+                isSelected = isSel || pilot.isInSquadron,
+                testTag = "squadron_pilot_${pilot.uid}",
+                hudShadow = hudShadow,
+                tileHeight = pilotTileHeight,
+                badgeColor = if (pilot.isInSquadron) Color(0xFF00F5D4) else Color(0xFFCBD5E1),
+                contentDescriptionText = "Inspect pilot ${pilot.callsign}",
+                onClick = { onTapPilot(pilot) },
               ) {
-                Box(
-                  modifier =
-                    Modifier.size(7.dp)
-                      .clip(CircleShape)
-                      .background(Color(0xFF10B981)),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                  Text(
-                    text = "$tagStr${pilot.callsign}",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 8.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                   ) {
-                    ResonanceCrestIcon(sizeDp = 10.dp)
+                    Box(
+                      modifier =
+                        Modifier.size(7.dp)
+                          .clip(CircleShape)
+                          .background(Color(0xFF10B981)),
+                    )
                     Text(
-                      text = "${String.format(Locale.US, "%,d", pilot.resonance)} • $shipDisplayName",
-                      color = Color(0xFFCBD5E1),
-                      fontSize = 7.2.sp,
-                      fontWeight = FontWeight.Bold,
+                      text = shipDisplayName.uppercase(Locale.US),
+                      color = accent,
+                      fontSize = 8.4.sp,
+                      fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                       style = TextStyle(shadow = hudShadow),
                     )
                   }
+                  ResonanceCrestIcon(sizeDp = 12.dp)
                 }
-                Text(
-                  text = if (pilot.isInSquadron) "SQUAD" else "INSPECT >",
-                  color = Color(0xFFE2E8F0),
-                  fontSize = 7.2.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow),
-                )
               }
             }
-            if (pilotPair.size == 1) {
-              Spacer(modifier = Modifier.weight(1f))
+            if (pilotRow.size < 4) {
+              repeat(4 - pilotRow.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
           }
         }
@@ -28251,10 +28662,12 @@ private fun SquadronOpenStageRightBay(
   onTapLeaderSlot: () -> Unit = {},
   onTapMemberSlot: (ArmadaMemberSlot) -> Unit = {},
   onTapOpenSlot: () -> Unit = {},
+  onInspectStage: (OverwatchCircularPrompt.InfoStageInspect) -> Unit = {},
 ) {
   val context = LocalContext.current
   val hudShadow = remember { Shadow(color = Color(0xD8020617), offset = Offset(0f, 1f), blurRadius = 4f) }
   var voiceEnabled by remember { mutableStateOf(RiftCalibrationState.squadronVoiceEnabled) }
+  var selectedTileKey by remember { mutableStateOf("") }
   val targetShipId = (inspectedPilot?.lockedShipId ?: localShipId).coerceIn(1, 10)
   val targetResonance = inspectedPilot?.resonance ?: localShipResonance
   val cleanLocalTag = localSyndicateTag.trim().uppercase(Locale.US)
@@ -28283,6 +28696,8 @@ private fun SquadronOpenStageRightBay(
       val vals = armadaSlots.map { it.resonance }.ifEmpty { listOf(localShipResonance) }
       vals.average().roundToInt()
     }
+  val slotCardHeight = if (isTabletDeck) 104.dp else 94.dp
+  val slotSpriteSize = if (isTabletDeck) 46.dp else 40.dp
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("squadron_right_formation_bay"),
@@ -28305,131 +28720,71 @@ private fun SquadronOpenStageRightBay(
           .fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(rememberScrollState())
+          .padding(bottom = 12.dp)
           .testTag("squadron_open_stage_right_content"),
-      verticalArrangement = Arrangement.spacedBy(wingStackGap),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      // Unified horizontal Formation Hero Deck: ship showcase + pilot/avg telemetry on left paired with Voice/Leave controls on right
+      // Exact 2x4 (8-card) Floating Formation Stage matching Active Rifts MODES:
+      // Row 1: Slots 1, 2, 3, 4 (slots 1 & 2 side-by-side horizontally)
       Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .heightIn(min = if (isTabletDeck) 82.dp else 72.dp)
-            .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = true)
-            .clickable(enabled = inspectedPilot != null) {
-              if (inspectedPilot != null) onInspectPilotPrompt(inspectedPilot)
-            }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .testTag("squadron_playfield_ship_stage"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        key(targetShipId, spriteRev, customShipRev) {
-          Spinning25dShipWithOrbitingFlux(
-            shipId = targetShipId,
-            shipSpinDeg = shipSpinDeg,
-            fluxOrbitRad = fluxOrbitRad,
-            isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
-            sizeDp = if (isTabletDeck) 64.dp else 54.dp,
-          )
-        }
-
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = targetName,
-            color = Color(0xFFF8FAFC),
-            fontSize = 9.4.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-          Text(
-            text = "CHARGED // $cleanShipTitle",
-            color = Color(0xFFCBD5E1),
-            fontSize = 7.6.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(shadow = hudShadow),
-          )
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            ResonanceCrestIcon(sizeDp = 11.dp)
-            Text(
-              text = "${String.format(Locale.US, "%,d", targetResonance)} • SQUADRON AVG ${String.format(Locale.US, "%,d", avgSquadResonance)}",
-              color = Color(0xFFE2E8F0),
-              fontSize = 7.8.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow),
-            )
-          }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-          Box(
-            modifier =
-              Modifier.minimumInteractiveComponentSize()
-                .widthIn(min = 66.dp)
-                .height(48.dp)
-                .activeRiftsOpenStageChipSurface(
-                  accent = if (voiceEnabled) Color(0xFF00F5D4) else Color(0xFF475569),
-                  isSelected = voiceEnabled,
+        (0 until 4).forEach { slotIdx ->
+          val member = armadaSlots.getOrNull(slotIdx)
+          val slotNum = slotIdx + 1
+          if (member != null) {
+            val cleanMTag = member.syndicateTag.trim().uppercase(Locale.US)
+            val tagStr =
+              if (cleanMTag.isNotEmpty() && cleanMTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "[$cleanMTag] "
+              else ""
+            val accent = if (member.isLeader) Color(0xFFFFD700) else Color(0xFF00F5D4)
+            UnifiedFloatingStageTile(
+              title = "$tagStr${member.callsign}",
+              badgeText = "S$slotNum • ${String.format(Locale.US, "%,d", member.resonance)}",
+              accent = accent,
+              isSelected = member.isLeader || selectedTileKey == "slot_$slotNum",
+              testTag = "squadron_slot_card_$slotNum",
+              hudShadow = hudShadow,
+              tileHeight = slotCardHeight,
+              contentDescriptionText = "Squadron Slot $slotNum ${member.callsign}",
+              onClick = {
+                selectedTileKey = "slot_$slotNum"
+                if (member.isLeader) onTapLeaderSlot() else onTapMemberSlot(member)
+              },
+            ) {
+              key(member.shipId, spriteRev, customShipRev) {
+                Spinning25dShipWithOrbitingFlux(
+                  shipId = member.shipId.coerceIn(1, 10),
+                  shipSpinDeg = shipSpinDeg,
+                  fluxOrbitRad = fluxOrbitRad,
+                  isCharged = member.isOnline,
+                  sizeDp = slotSpriteSize,
                 )
-                .clickable {
-                  val next = !voiceEnabled
-                  voiceEnabled = next
-                  RiftCalibrationState.squadronVoiceEnabled = next
-                  RiftCalibrationState.savePersistedLayout(context)
-                }
-                .semantics {
-                  contentDescription = if (voiceEnabled) "Squadron Voice On" else "Squadron Voice Off"
-                  role = Role.Button
-                }
-                .padding(horizontal = 8.dp)
-                .testTag("squadron_voice_toggle"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = if (voiceEnabled) "VOICE ON" else "VOICE OFF",
-              color = if (voiceEnabled) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-              fontSize = 7.4.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              style = TextStyle(shadow = hudShadow),
-            )
-          }
-          if (canLeaveSquadron) {
-            Box(
-              modifier =
-                Modifier.minimumInteractiveComponentSize()
-                  .widthIn(min = 52.dp)
-                  .height(48.dp)
-                  .activeRiftsOpenStageChipSurface(accent = Color(0xFFFB7185), isSelected = true)
-                  .clickable { onLeaveSquadron() }
-                  .semantics {
-                    contentDescription = "Leave Squadron"
-                    role = Role.Button
-                  }
-                  .padding(horizontal = 8.dp)
-                  .testTag("squadron_btn_leave"),
-              contentAlignment = Alignment.Center,
+              }
+            }
+          } else {
+            UnifiedFloatingStageTile(
+              title = "SLOT $slotNum",
+              badgeText = "OPEN • INVITE",
+              accent = Color(0xFF64748B),
+              isSelected = selectedTileKey == "slot_$slotNum",
+              testTag = "squadron_slot_card_$slotNum",
+              hudShadow = hudShadow,
+              tileHeight = slotCardHeight,
+              badgeColor = Color(0xFFCBD5E1),
+              contentDescriptionText = "Squadron Slot $slotNum Open Slot",
+              onClick = {
+                selectedTileKey = "slot_$slotNum"
+                onTapOpenSlot()
+              },
             ) {
               Text(
-                text = "LEAVE",
-                color = Color(0xFFF8FAFC),
-                fontSize = 7.4.sp,
+                text = "+",
+                color = Color(0xFFCBD5E1),
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                softWrap = false,
                 style = TextStyle(shadow = hudShadow),
               )
             }
@@ -28437,152 +28792,190 @@ private fun SquadronOpenStageRightBay(
         }
       }
 
-      // Open-stage 5-Slot Formation 2-column grid (Slots 1-5, zero dead middle gaps)
-      (0 until 5).toList().chunked(2).forEach { slotPair ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          slotPair.forEach { slotIdx ->
-            val member = armadaSlots.getOrNull(slotIdx)
-            val slotNum = slotIdx + 1
-            if (member != null) {
-              val cleanMTag = member.syndicateTag.trim().uppercase(Locale.US)
-              val tagStr =
-                if (cleanMTag.isNotEmpty() && cleanMTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "[$cleanMTag] "
-                else ""
-              Row(
-                modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = if (isTabletDeck) 56.dp else 52.dp)
-                    .activeRiftsOpenStageRowSurface(
-                      accent = if (member.isLeader) Color(0xFFFFD700) else Color(0xFF00F5D4),
-                      isRightSide = true,
-                      isHighlighted = member.isLeader,
-                    )
-                    .clickable { if (member.isLeader) onTapLeaderSlot() else onTapMemberSlot(member) }
-                    .semantics {
-                      contentDescription = "Squadron Slot $slotNum ${member.callsign}"
-                      role = Role.Button
-                    }
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .testTag("squadron_slot_card_$slotNum"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                key(member.shipId, spriteRev, customShipRev) {
-                  Spinning25dShipWithOrbitingFlux(
-                    shipId = member.shipId.coerceIn(1, 10),
-                    shipSpinDeg = shipSpinDeg,
-                    fluxOrbitRad = fluxOrbitRad,
-                    isCharged = member.isOnline,
-                    sizeDp = if (isTabletDeck) 36.dp else 30.dp,
-                  )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text(
-                    text = "SLOT $slotNum • $tagStr${member.callsign}",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 8.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                  Text(
-                    text = if (member.isLeader) "Leader • Tap to rename tag" else "Wingmate • Tap to manage",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 7.0.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                }
-                Text(
-                  text = String.format(Locale.US, "%,d", member.resonance),
-                  color = Color(0xFFE2E8F0),
-                  fontSize = 7.4.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow),
-                )
-              }
-            } else {
-              Row(
-                modifier =
-                  Modifier.weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = if (isTabletDeck) 54.dp else 50.dp)
-                    .activeRiftsOpenStageRowSurface(
-                      accent = Color(0xFF475569),
-                      isRightSide = true,
-                      isHighlighted = false,
-                    )
-                    .clickable { onTapOpenSlot() }
-                    .semantics {
-                      contentDescription = "Squadron Slot $slotNum Open Slot"
-                      role = Role.Button
-                    }
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                    .testTag("squadron_slot_card_$slotNum"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Box(
-                  modifier = Modifier.size(26.dp),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = "+",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text(
-                    text = "SLOT $slotNum • OPEN SLOT",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 8.0.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                  Text(
-                    text = "Tap to invite online pilot",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 7.0.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(shadow = hudShadow),
-                  )
-                }
-                Text(
-                  text = "OPEN",
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 7.2.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow),
-                )
-              }
+      // Row 2: Slot 5, Flagship Showcase, Voice Comms Toggle, Leave / Full Roster
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        val slot5Member = armadaSlots.getOrNull(4)
+        if (slot5Member != null) {
+          val cleanMTag = slot5Member.syndicateTag.trim().uppercase(Locale.US)
+          val tagStr =
+            if (cleanMTag.isNotEmpty() && cleanMTag !in LocalPilotPrefs.NON_PLAYER_SYNDICATE_TAGS) "[$cleanMTag] "
+            else ""
+          UnifiedFloatingStageTile(
+            title = "$tagStr${slot5Member.callsign}",
+            badgeText = "S5 • ${String.format(Locale.US, "%,d", slot5Member.resonance)}",
+            accent = Color(0xFF00F5D4),
+            isSelected = selectedTileKey == "slot_5",
+            testTag = "squadron_slot_card_5",
+            hudShadow = hudShadow,
+            tileHeight = slotCardHeight,
+            contentDescriptionText = "Squadron Slot 5 ${slot5Member.callsign}",
+            onClick = {
+              selectedTileKey = "slot_5"
+              onTapMemberSlot(slot5Member)
+            },
+          ) {
+            key(slot5Member.shipId, spriteRev, customShipRev) {
+              Spinning25dShipWithOrbitingFlux(
+                shipId = slot5Member.shipId.coerceIn(1, 10),
+                shipSpinDeg = shipSpinDeg,
+                fluxOrbitRad = fluxOrbitRad,
+                isCharged = slot5Member.isOnline,
+                sizeDp = slotSpriteSize,
+              )
             }
           }
-          if (slotPair.size == 1) {
-            Spacer(modifier = Modifier.weight(1f))
+        } else {
+          UnifiedFloatingStageTile(
+            title = "SLOT 5",
+            badgeText = "OPEN • INVITE",
+            accent = Color(0xFF64748B),
+            isSelected = selectedTileKey == "slot_5",
+            testTag = "squadron_slot_card_5",
+            hudShadow = hudShadow,
+            tileHeight = slotCardHeight,
+            badgeColor = Color(0xFFCBD5E1),
+            contentDescriptionText = "Squadron Slot 5 Open Slot",
+            onClick = {
+              selectedTileKey = "slot_5"
+              onTapOpenSlot()
+            },
+          ) {
+            Text(
+              text = "+",
+              color = Color(0xFFCBD5E1),
+              fontSize = 20.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              style = TextStyle(shadow = hudShadow),
+            )
+          }
+        }
+
+        UnifiedFloatingStageTile(
+          title = targetName,
+          badgeText = "AVG ${String.format(Locale.US, "%,d", avgSquadResonance)}",
+          accent = Color(0xFF00F5D4),
+          isSelected = selectedTileKey == "flagship",
+          testTag = "squadron_playfield_ship_stage",
+          hudShadow = hudShadow,
+          tileHeight = slotCardHeight,
+          contentDescriptionText = "Inspect Squadron Flagship $targetName",
+          onClick = {
+            selectedTileKey = "flagship"
+            if (inspectedPilot != null) {
+              onInspectPilotPrompt(inspectedPilot)
+            } else {
+              onInspectStage(
+                OverwatchCircularPrompt.InfoStageInspect(
+                  kicker = "SQUADRON FORMATION",
+                  title = targetName,
+                  badge = "$cleanShipTitle • AVG ${String.format(Locale.US, "%,d", avgSquadResonance)}",
+                  summary = "Active 5-slot Squadron formation. Charged hull: $cleanShipTitle (${String.format(Locale.US, "%,d", targetResonance)} Live Resonance).",
+                  tacticalNote = "Tap FIND PILOTS to invite wingmates or tap any open slot to broadcast an LFG ping.",
+                  accentHex = 0xFF00F5D4L,
+                )
+              )
+            }
+          },
+        ) {
+          key(targetShipId, spriteRev, customShipRev) {
+            Spinning25dShipWithOrbitingFlux(
+              shipId = targetShipId,
+              shipSpinDeg = shipSpinDeg,
+              fluxOrbitRad = fluxOrbitRad,
+              isCharged = inspectedPilot?.isInSquadron ?: isLocalShipCharged,
+              sizeDp = slotSpriteSize,
+            )
+          }
+        }
+
+        UnifiedFloatingStageTile(
+          title = "VOICE COMMS",
+          badgeText = if (voiceEnabled) "VOICE ON" else "VOICE OFF",
+          accent = if (voiceEnabled) Color(0xFF00F5D4) else Color(0xFF64748B),
+          isSelected = voiceEnabled || selectedTileKey == "voice",
+          testTag = "squadron_voice_toggle",
+          hudShadow = hudShadow,
+          tileHeight = slotCardHeight,
+          contentDescriptionText = if (voiceEnabled) "Squadron Voice On" else "Squadron Voice Off",
+          onClick = {
+            val next = !voiceEnabled
+            voiceEnabled = next
+            RiftCalibrationState.squadronVoiceEnabled = next
+            RiftCalibrationState.savePersistedLayout(context)
+            selectedTileKey = "voice"
+            onInspectStage(
+              OverwatchCircularPrompt.InfoStageInspect(
+                kicker = "SQUADRON COMMS",
+                title = "SQUADRON VOICE",
+                badge = if (next) "VOICE ON" else "VOICE OFF",
+                summary = if (next) "Squadron voice channel enabled for active wingmates." else "Squadron voice channel muted.",
+                tacticalNote = "Toggle anytime from Formation without leaving your active Squadron.",
+                accentHex = if (next) 0xFF00F5D4L else 0xFF64748BL,
+              )
+            )
+          },
+        ) {
+          Text(
+            text = if (voiceEnabled) "MIC ON" else "MUTED",
+            color = if (voiceEnabled) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+            fontSize = 11.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
+
+        if (canLeaveSquadron) {
+          UnifiedFloatingStageTile(
+            title = "LEAVE SQUAD",
+            badgeText = "DISBAND / EXIT",
+            accent = Color(0xFFFB7185),
+            isSelected = selectedTileKey == "leave",
+            testTag = "squadron_btn_leave",
+            hudShadow = hudShadow,
+            tileHeight = slotCardHeight,
+            contentDescriptionText = "Leave Squadron",
+            onClick = {
+              selectedTileKey = "leave"
+              onLeaveSquadron()
+            },
+          ) {
+            Text(
+              text = "EXIT",
+              color = Color(0xFFFB7185),
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              style = TextStyle(shadow = hudShadow),
+            )
+          }
+        } else {
+          UnifiedFloatingStageTile(
+            title = "FULL ROSTER",
+            badgeText = "MANAGE >>",
+            accent = Color(0xFF38BDF8),
+            isSelected = selectedTileKey == "roster",
+            testTag = "squadron_open_roster_tile",
+            hudShadow = hudShadow,
+            tileHeight = slotCardHeight,
+            contentDescriptionText = "Open Full Squadron Roster",
+            onClick = {
+              selectedTileKey = "roster"
+              onOpenFullSquadronModal()
+            },
+          ) {
+            Text(
+              text = "${armadaSlots.size}/5",
+              color = Color(0xFF38BDF8),
+              fontSize = 12.0.sp,
+              fontWeight = FontWeight.Black,
+              fontFamily = FontFamily.Monospace,
+              style = TextStyle(shadow = hudShadow),
+            )
           }
         }
       }
@@ -28670,10 +29063,9 @@ private fun HangarOpenStageLeftBay(
               .height(heroHeight.coerceAtLeast(48.dp))
               .minimumInteractiveComponentSize()
               .testTag("hangar_hero_charged_ship_card")
-              .activeRiftsOpenStageRowSurface(
+              .activeRiftsTransparentModeTileBorder(
                 accent = if (heroIsCharged) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                isRightSide = false,
-                isHighlighted = heroIsSelected || heroIsCharged,
+                isSelected = heroIsSelected || heroIsCharged,
               )
               .clickable { onTapShip(heroShip.id) }
               .semantics {
@@ -28809,7 +29201,7 @@ private fun HangarOpenStageLeftBay(
                       .height(tileHeight.coerceAtLeast(48.dp))
                       .minimumInteractiveComponentSize()
                       .testTag("hangar_bay_ship_${ship.id}")
-                      .activeRiftsOpenStageChipSurface(accent = accent, isSelected = isFocusedTile || isCharged)
+                      .activeRiftsTransparentModeTileBorder(accent = accent, isSelected = isFocusedTile || isCharged)
                       .clickable { onTapShip(ship.id) }
                       .semantics {
                         contentDescription = "Select ship $cellName"
@@ -29005,10 +29397,9 @@ private fun HangarOpenStageLeftBay(
             .height(compareHeight.coerceAtLeast(48.dp))
             .minimumInteractiveComponentSize()
             .testTag("hangar_compare_button")
-            .activeRiftsOpenStageRowSurface(
+            .activeRiftsTransparentModeTileBorder(
               accent = if (hasCompareSelection) compareAccent else Color(0xFF38BDF8),
-              isRightSide = false,
-              isHighlighted = hasCompareSelection,
+              isSelected = hasCompareSelection,
             )
             .clickable { onOpenCompare() }
             .semantics {
@@ -29266,21 +29657,6 @@ private fun HangarOpenStageRightCosmeticsBay(
         .filter { RiftProgressionCatalog.isPaidPerShipCosmetic(it) }
         .sortedBy { it.shardCost }
     }
-  val orderedItemsWithHeaders =
-    remember(defaultItems, resonanceItems, paidItems, cleanShipTitle) {
-      buildList<Pair<String?, CosmeticCatalogItem?>> {
-        defaultItems.forEach { add(null to it) }
-        if (resonanceItems.isNotEmpty()) {
-          add("RESONANCE • ALL SHIPS" to null)
-          resonanceItems.forEach { add(null to it) }
-        }
-        if (paidItems.isNotEmpty()) {
-          add("SHARD EXCLUSIVE • $cleanShipTitle" to null)
-          paidItems.forEach { add(null to it) }
-        }
-      }
-    }
-
   Column(
     modifier = Modifier.fillMaxSize().testTag("rift_frame_right_cosmetics_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap.coerceAtMost(5.dp)),
@@ -29301,7 +29677,7 @@ private fun HangarOpenStageRightCosmeticsBay(
       modifier =
         Modifier.fillMaxWidth()
           .padding(start = 4.dp, end = 2.dp)
-          .activeRiftsOpenStageRowSurface(accent = Color(0xFF00F5D4), isRightSide = true, isHighlighted = false)
+          .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = false)
           .padding(horizontal = 8.dp, vertical = 5.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -29382,7 +29758,7 @@ private fun HangarOpenStageRightCosmeticsBay(
               .height(48.dp)
               .minimumInteractiveComponentSize()
               .testTag(tag)
-              .activeRiftsOpenStageChipSurface(accent = if (isActiveTab) tabAccent else Color(0xFF64748B), isSelected = isActiveTab)
+              .activeRiftsTransparentModeTileBorder(accent = if (isActiveTab) tabAccent else Color(0xFF64748B), isSelected = isActiveTab)
               .clickable { selectedCategory = cat }
               .semantics {
                 contentDescription = "Cosmetics category $label"
@@ -29409,8 +29785,16 @@ private fun HangarOpenStageRightCosmeticsBay(
       }
     }
 
-    // Scrollable Open-Stage Cosmetic Rows
-    val cosmeticPreviewSize = if (isTabletDeck) 44.dp else 38.dp
+    // Scrollable Open-Stage 2-Column Frameless Floating Cosmetic Grid (exact Standard -> Resonance -> Paid order)
+    val cosmeticPreviewSize = if (isTabletDeck) 42.dp else 36.dp
+    val cosmeticSections =
+      remember(defaultItems, resonanceItems, paidItems, cleanShipTitle) {
+        buildList<Pair<String?, List<CosmeticCatalogItem>>> {
+          if (defaultItems.isNotEmpty()) add(null to defaultItems)
+          if (resonanceItems.isNotEmpty()) add("RESONANCE • ALL SHIPS" to resonanceItems)
+          if (paidItems.isNotEmpty()) add("SHARD EXCLUSIVE • $cleanShipTitle" to paidItems)
+        }
+      }
     Column(
       modifier =
         Modifier.weight(1f)
@@ -29419,115 +29803,43 @@ private fun HangarOpenStageRightCosmeticsBay(
           .verticalScroll(rememberScrollState())
           .padding(bottom = 14.dp)
           .testTag("hangar_open_stage_right_cosmetics_content"),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-      orderedItemsWithHeaders.forEach { (sectionHeader, itemOrNull) ->
-        val rowKey =
-          if (sectionHeader != null) "hdr_${selectedCategory}_$sectionHeader"
-          else "item_${itemOrNull?.category}_${itemOrNull?.id}"
-        key(rowKey) {
-          if (sectionHeader != null) {
-            Text(
-              text = sectionHeader,
-              color = Color(0xFFCBD5E1),
-              fontSize = 8.6.sp,
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              letterSpacing = 0.5.sp,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 1.dp),
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-          } else if (itemOrNull != null) {
-            val item = itemOrNull
-            val isPaidPerShip = RiftProgressionCatalog.isPaidPerShipCosmetic(item)
-            val isRanked = RiftProgressionCatalog.isRankedCosmeticItem(item)
-            val unlocked =
-              if (isRanked) RiftProgressionCatalog.isRankedCosmeticActive(item, liveResonance)
-              else localPrefs.isShipCosmeticUnlocked(item.category, item.id, clampedSid, uidOrNull)
-            val equipped = unlocked && equippedForCategory == item.id
-            val isPreviewing = previewedIdForCategory == item.id
-            val isRowHighlighted = isPreviewing || equipped
-            val rowAccent =
-              when {
-                isPreviewing || equipped -> Color(0xFF00F5D4)
-                else -> Color(item.accentColorHex)
-              }
-            val itemSlug = "${item.category.lowercase(Locale.US)}_${item.id}"
-
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .heightIn(min = 56.dp)
-                  .minimumInteractiveComponentSize()
-                  .testTag("hangar_cosmetic_item_$itemSlug")
-                  .activeRiftsOpenStageRowSurface(accent = rowAccent, isRightSide = false, isHighlighted = isRowHighlighted)
-                  .clickable { onPreviewCosmetic(item) }
-                  .semantics {
-                    contentDescription = "Preview cosmetic ${item.name}"
-                    role = Role.Button
-                  }
-                  .padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              if (item.category == "HULL_TRIM") {
-                Spinning25dShipWithOrbitingFlux(
-                  shipId = clampedSid,
-                  shipSpinDeg = shipSpinDeg,
-                  fluxOrbitRad = fluxOrbitRad,
-                  isCharged = isTargetShipCharged,
-                  sizeDp = cosmeticPreviewSize,
-                  trimStyleOverride = item.id.coerceIn(0, 5),
-                )
-              } else {
-                HangarOpenStageCosmeticMiniPreview(
-                  item = item,
-                  shipId = clampedSid,
-                  animPhaseRad = fluxOrbitRad,
-                  sizeDp = cosmeticPreviewSize,
-                )
-              }
-
-              Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = item.name.uppercase(Locale.US),
-                  color = if (isRowHighlighted) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
-                  fontSize = 9.4.sp,
-                  lineHeight = 11.0.sp,
-                  fontWeight = FontWeight.Black,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f).padding(end = 8.dp),
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-                Text(
-                  text =
-                    when {
-                      isPreviewing && isRanked && !unlocked && item.freeAtResonance > 0 ->
-                        "NEEDS ${formatOverwatchResonance(item.freeAtResonance)}+"
-                      isPreviewing -> "PREVIEWING"
-                      isPaidPerShip -> "FOR $cleanShipTitle"
-                      isRanked && item.freeAtResonance > 0 -> "ALL SHIPS • RANKED"
-                      else -> "STANDARD ISSUE"
-                    },
-                  color = Color(0xFFCBD5E1),
-                  fontSize = 8.2.sp,
-                  lineHeight = 10.0.sp,
-                  fontWeight = FontWeight.Bold,
-                  fontFamily = FontFamily.Monospace,
-                  maxLines = 1,
-                  softWrap = false,
-                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                )
-              }
-
+      cosmeticSections.forEach { (sectionHeader, sectionItems) ->
+        if (sectionHeader != null) {
+          Text(
+            text = sectionHeader,
+            color = Color(0xFFCBD5E1),
+            fontSize = 8.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp),
+            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
+        sectionItems.chunked(2).forEach { rowItems ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            rowItems.forEach { item ->
+              val isPaidPerShip = RiftProgressionCatalog.isPaidPerShipCosmetic(item)
+              val isRanked = RiftProgressionCatalog.isRankedCosmeticItem(item)
+              val unlocked =
+                if (isRanked) RiftProgressionCatalog.isRankedCosmeticActive(item, liveResonance)
+                else localPrefs.isShipCosmeticUnlocked(item.category, item.id, clampedSid, uidOrNull)
+              val equipped = unlocked && equippedForCategory == item.id
+              val isPreviewing = previewedIdForCategory == item.id
+              val isRowHighlighted = isPreviewing || equipped
+              val rowAccent =
+                when {
+                  isPreviewing || equipped -> Color(0xFF00F5D4)
+                  else -> Color(item.accentColorHex)
+                }
+              val itemSlug = "${item.category.lowercase(Locale.US)}_${item.id}"
               val actionEnabled = !equipped && (unlocked || isPaidPerShip)
               val pillAccent =
                 when {
@@ -29535,101 +29847,166 @@ private fun HangarOpenStageRightCosmeticsBay(
                   isPaidPerShip -> Color(0xFFFACC15)
                   else -> Color(0xFF64748B)
                 }
-              Row(
-                modifier =
-                  Modifier.minimumInteractiveComponentSize()
-                    .widthIn(min = 60.dp)
-                    .height(48.dp)
-                    .testTag("hangar_cosmetic_action_$itemSlug")
-                    .activeRiftsOpenStageChipSurface(accent = pillAccent, isSelected = actionEnabled || equipped)
-                    .clickable(enabled = actionEnabled) { onEquipOrBuyCosmetic(clampedSid, item) }
-                    .semantics {
-                      contentDescription =
-                        when {
-                          equipped -> "${item.name} Active"
-                          unlocked -> "Equip ${item.name}"
-                          isPaidPerShip -> "Buy ${item.name} for ${item.shardCost} Rift Shards"
-                          else -> "${item.name} unlocks at ${item.freeAtResonance} Resonance"
-                        }
-                      role = Role.Button
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-              ) {
-                when {
-                  equipped -> {
-                    Text(
-                      text = "ACTIVE",
-                      color = Color(0xFFF8FAFC),
-                      fontSize = 9.0.sp,
-                      lineHeight = 10.2.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      textAlign = TextAlign.Center,
-                      maxLines = 1,
-                      softWrap = false,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+
+              key("item_${item.category}_${item.id}") {
+                Row(
+                  modifier =
+                    Modifier.weight(1f)
+                      .minimumInteractiveComponentSize()
+                      .heightIn(min = 56.dp)
+                      .testTag("hangar_cosmetic_item_$itemSlug")
+                      .activeRiftsTransparentModeTileBorder(accent = rowAccent, isSelected = isRowHighlighted)
+                      .clickable { onPreviewCosmetic(item) }
+                      .semantics {
+                        contentDescription = "Preview cosmetic ${item.name}"
+                        role = Role.Button
+                      }
+                      .padding(horizontal = 4.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  if (item.category == "HULL_TRIM") {
+                    Spinning25dShipWithOrbitingFlux(
+                      shipId = clampedSid,
+                      shipSpinDeg = shipSpinDeg,
+                      fluxOrbitRad = fluxOrbitRad,
+                      isCharged = isTargetShipCharged,
+                      sizeDp = cosmeticPreviewSize,
+                      trimStyleOverride = item.id.coerceIn(0, 5),
+                    )
+                  } else {
+                    HangarOpenStageCosmeticMiniPreview(
+                      item = item,
+                      shipId = clampedSid,
+                      animPhaseRad = fluxOrbitRad,
+                      sizeDp = cosmeticPreviewSize,
                     )
                   }
-                  unlocked -> {
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                  ) {
                     Text(
-                      text = "EQUIP",
-                      color = Color(0xFFF8FAFC),
-                      fontSize = 9.0.sp,
-                      lineHeight = 10.2.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      textAlign = TextAlign.Center,
-                      maxLines = 1,
-                      softWrap = false,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                  }
-                  isPaidPerShip -> {
-                    Text(
-                      text = "BUY",
-                      color = Color(0xFFF8FAFC),
-                      fontSize = 8.8.sp,
-                      lineHeight = 10.0.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      textAlign = TextAlign.Center,
-                      maxLines = 1,
-                      softWrap = false,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                    RiftShardGemIcon(sizeDp = 9.5.dp)
-                    Text(
-                      text = "${item.shardCost}",
-                      color = Color(0xFFF8FAFC),
-                      fontSize = 8.8.sp,
-                      lineHeight = 10.0.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      textAlign = TextAlign.Center,
-                      maxLines = 1,
-                      softWrap = false,
-                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    )
-                  }
-                  else -> {
-                    ResonanceCrestIcon(sizeDp = 9.5.dp)
-                    Text(
-                      text = "${formatOverwatchResonance(item.freeAtResonance)}+",
-                      color = Color(0xFFE2E8F0),
+                      text = item.name.uppercase(Locale.US),
+                      color = if (isRowHighlighted) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
                       fontSize = 8.6.sp,
                       lineHeight = 9.8.sp,
                       fontWeight = FontWeight.Black,
                       fontFamily = FontFamily.Monospace,
-                      textAlign = TextAlign.Center,
                       maxLines = 1,
-                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                      style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    )
+                    Text(
+                      text =
+                        when {
+                          isPreviewing && isRanked && !unlocked && item.freeAtResonance > 0 ->
+                            "NEEDS ${formatOverwatchResonance(item.freeAtResonance)}+"
+                          isPreviewing -> "PREVIEWING"
+                          isPaidPerShip -> cleanShipTitle
+                          isRanked && item.freeAtResonance > 0 -> "ALL SHIPS"
+                          else -> "STANDARD"
+                        },
+                      color = Color(0xFF94A3B8),
+                      fontSize = 7.4.sp,
+                      lineHeight = 8.8.sp,
+                      fontWeight = FontWeight.Bold,
+                      fontFamily = FontFamily.Monospace,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
                       style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
                     )
                   }
+                  Row(
+                    modifier =
+                      Modifier.minimumInteractiveComponentSize()
+                        .widthIn(min = 56.dp)
+                        .height(48.dp)
+                        .testTag("hangar_cosmetic_action_$itemSlug")
+                        .activeRiftsTransparentModeTileBorder(accent = pillAccent, isSelected = actionEnabled || equipped)
+                        .clickable(enabled = actionEnabled) { onEquipOrBuyCosmetic(clampedSid, item) }
+                        .semantics {
+                          contentDescription =
+                            when {
+                              equipped -> "${item.name} Active"
+                              unlocked -> "Equip ${item.name}"
+                              isPaidPerShip -> "Buy ${item.name} for ${item.shardCost} Rift Shards"
+                              else -> "${item.name} unlocks at ${item.freeAtResonance} Resonance"
+                            }
+                          role = Role.Button
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                  ) {
+                    when {
+                      equipped -> {
+                        Text(
+                          text = "ACTIVE",
+                          color = Color(0xFFF8FAFC),
+                          fontSize = 8.4.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                      }
+                      unlocked -> {
+                        Text(
+                          text = "EQUIP",
+                          color = Color(0xFFF8FAFC),
+                          fontSize = 8.4.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                      }
+                      isPaidPerShip -> {
+                        Text(
+                          text = "BUY",
+                          color = Color(0xFFF8FAFC),
+                          fontSize = 8.2.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                        RiftShardGemIcon(sizeDp = 9.0.dp)
+                        Text(
+                          text = "${item.shardCost}",
+                          color = Color(0xFFF8FAFC),
+                          fontSize = 8.2.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                      }
+                      else -> {
+                        ResonanceCrestIcon(sizeDp = 9.0.dp)
+                        Text(
+                          text = "${formatOverwatchResonance(item.freeAtResonance)}+",
+                          color = Color(0xFFE2E8F0),
+                          fontSize = 8.0.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        )
+                      }
+                    }
+                  }
                 }
               }
+            }
+            if (rowItems.size < 2) {
+              Spacer(modifier = Modifier.weight(1f))
             }
           }
         }

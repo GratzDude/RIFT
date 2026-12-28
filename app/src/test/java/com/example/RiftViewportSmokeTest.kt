@@ -10182,6 +10182,207 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun allSevenNonCommsScreensUnifiedEightCardStageAndOverwatchInspector_build443() {
+    // 1. Dynamic version lockstep, Build #443 changelog integrity, and unified 8-card stage + Overwatch inspector flags
+    assertTrue(
+      "Build #443+ CURRENT_RIFT_BUILD_VERSION must be >= 443",
+      CURRENT_RIFT_BUILD_VERSION >= 443,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1, BUILD #442, and BUILD #443",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 442 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 443 },
+    )
+    assertTrue(
+      "Build #443 unified 8-card floating stage & Overwatch inspector policy flags must be enabled",
+      HubUnifiedLayoutPolicy.UNIFIED_EIGHT_CARD_STAGE_AND_OVERWATCH_INSPECTOR_ENABLED &&
+        HubUnifiedLayoutPolicy.UNIFIED_STAGE_GRID_MAX_VISIBLE_CARDS_PER_PAGE == 8 &&
+        HubUnifiedLayoutPolicy.UNIFIED_OVERWATCH_INSPECTOR_SYNC_ALL_NON_COMMS_BAYS &&
+        HubUnifiedLayoutPolicy.UNIFIED_NON_COMMS_STAGE_CARD_COLUMNS == 4 &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val samplePublicRooms =
+      listOf(
+        CustomGameConfig(
+          instanceId = "custom_443_room_1",
+          title = "OVERWATCH RING TEST",
+          hostCallsign = "VANGUARD_443",
+          baseMode = RankedGameMode.RIFT_SKIRMISH,
+          teamSizeBracket = 2,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 90,
+          roomCode = "RFT443",
+          privateRoom = false,
+          hostUid = "pilot_1",
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_443",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            publicCustomGames = samplePublicRooms,
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    fun assertStageCardSyncsOverwatchInspector(
+      screenName: String,
+      cardTag: String,
+    ) {
+      clickFirstTag(cardTag)
+      val inspectorNodes =
+        composeTestRule.onAllNodesWithTag("overwatch_circular_glass_prompt", useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue(
+        "$screenName tapping '$cardTag' must load details into the right-side Overwatch ring inspector",
+        inspectorNodes.isNotEmpty(),
+      )
+      val inspectorBounds = inspectorNodes.first().boundsInRoot
+      assertTrue(
+        "$screenName Overwatch inspector must stay above the 5-bay bottom dock",
+        inspectorBounds.bottom <= dockBounds.top + 2f * capturedDensity,
+      )
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted after tapping '$cardTag' on $screenName",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+    }
+
+    // 2. Hangar Deck: SHIPS (2x4 8-ship grid) & COSMETICS -> Overwatch inspector
+    clickFirstTag("nexus_node_hangar_deck")
+    assertStageCardSyncsOverwatchInspector("Hangar Deck SHIPS", "hangar_bay_ship_4")
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("rift_frame_right_cosmetics_bay"))
+
+    // 3. Resonance: DIRECTIVES & CONDUIT TRACK -> Overwatch inspector
+    clickFirstTag("nexus_node_resonance")
+    assertStageCardSyncsOverwatchInspector("Resonance DIRECTIVES", "conduit_directive_card_0")
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_rank_track_bay"))
+
+    // 4. Syndicates: STANDINGS & CITADEL -> Overwatch inspector
+    clickFirstTag("nexus_top_syn")
+    assertStageCardSyncsOverwatchInspector("Syndicates STANDINGS", "syndicate_war_standings_pod")
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("syndicate_right_citadel_bay"))
+
+    // 5. Squadron: FIND PILOTS & FORMATION (2x4 8-card grid) -> Overwatch inspector
+    clickFirstTag("nexus_top_wing")
+    assertAllVisibleTagsInsideRoot(listOf("squadron_left_pilot_list_bay"))
+    clickFirstTag("sub_screen_tab_1")
+    assertStageCardSyncsOverwatchInspector("Squadron FORMATION", "squadron_slot_card_1")
+
+    // 6. Pilot Dossier: IDENTITY (2x4 8-card grid) & CAREER -> Overwatch inspector
+    clickFirstTag("nexus_top_callsign")
+    assertStageCardSyncsOverwatchInspector("Pilot Dossier IDENTITY", "dossier_btn_rename_callsign")
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("dossier_right_career_bay"))
+
+    // 7. Helm Systems: SETTINGS (2x4 8-card grid) & CODEX -> Overwatch inspector
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(listOf("helm_left_systems_bay"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("helm_right_codex_bay"))
+
+    // 8. Active Rifts: MODES, THE CONDUIT, CUSTOM RIFTS -> Overwatch inspector
+    clickFirstTag("nexus_scoop_window_identifier")
+    clickFirstTag("nexus_overwatch_terminal_readout")
+    clickFirstTag("nexus_node_convergence_gate")
+    assertAllVisibleTagsInsideRoot(listOf("game_modes_left_ranked_bay"))
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(listOf("conduit_solo_track_right_bay"))
+    clickFirstTag("sub_screen_tab_2")
+    assertStageCardSyncsOverwatchInspector("Active Rifts CUSTOM RIFTS", "custom_public_room_custom_443_room_1")
+
+    // 9. Subspace Comms remains 100% untouched & zero banned copy/emojis
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

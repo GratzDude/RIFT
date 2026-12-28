@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 442
+const val CURRENT_RIFT_BUILD_VERSION = 443
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 443,
+      versionTag = "v1.0.443 // BUILD #443",
+      releaseDate = "Dec 27, 2026",
+      headline = "Unified Floating Card Stage and Overwatch Inspector Across Every Non-Comms Screen",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Standardized all seven non-Comms screens—Active Rifts, Hangar Deck, Resonance, Syndicates, Squadron, Pilot Dossier, and Helm Systems—onto the same Active Rifts MODES format with top tabs, an open floating card stage (2-row / up-to-8-card grid rhythm) over the dimmed nebula, subtle accent edges, and zero heavy dark boxes.",
+          "Wired every floating card across Directives, Conduit Track, Syndicate Standings and Citadel, Squadron Roster and Formation, Pilot Identity and Career, Helm Settings and Codex, Hangar Ships and Cosmetics, and Custom Rifts to load full details and >= 48dp primary actions directly into the right-side Overwatch ring inspector.",
+          "Kept Subspace Comms completely untouched while preserving full-bleed cockpit framing, front-camera left safe padding, balanced margins above the 5-bay bottom dock, neutral high-contrast typography, and >= 48dp touch targets.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 442,
       versionTag = "v1.0.442 // BUILD #442",
       releaseDate = "Dec 27, 2026",
       headline = "Unified Frameless Floating Cards Across Every Non-Comms Window",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "FLOATING UNIFIED",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
