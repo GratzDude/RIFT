@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 439
+const val CURRENT_RIFT_BUILD_VERSION = 440
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 440,
+      versionTag = "v1.0.440 // BUILD #440",
+      releaseDate = "Dec 27, 2026",
+      headline = "Floating Mode-Card Rhythm on The Conduit and Custom Rifts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Redesigned THE CONDUIT tab (M01-M10) from full-width horizontal bars into a 2-column grid of lightweight low-alpha floating cards over the dimmed nebula matching the MODES tab rhythm—with hairline borders, top/bottom accent lines, spinning 2.5D hull icons, clean mission/reward hierarchy, and zero clipping above the 5-bay bottom dock.",
+          "Unified the CUSTOM RIFTS tab (Public Browser, Create Rift, 6-character room code input, Join/Delete triggers, live room listings, rule controls, and 2-column floating toggle cards) onto the same low-alpha floating mode-card treatment with crisp >= 48dp touch targets.",
+          "Preserved the frameless transparent WebP mode emblems on Active Rifts MODES, dynamic right-side Overwatch mission/room intel, 5-bay bottom dock alignment, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 439,
       versionTag = "v1.0.439 // BUILD #439",
       releaseDate = "Dec 27, 2026",
       headline = "Spaced Translucent Card Layout on The Conduit and Custom Rifts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SPACED CARDS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

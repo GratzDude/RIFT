@@ -12397,6 +12397,9 @@ internal object HubUnifiedLayoutPolicy {
   const val CONDUIT_CARD_VERTICAL_SPACING_DP: Float = 8f
   const val CUSTOM_RIFTS_CARD_VERTICAL_SPACING_DP: Float = 8f
   const val TRANSLUCENT_CARD_CORNER_RADIUS_DP: Float = 10f
+  const val CONDUIT_TWO_COLUMN_FLOATING_MODE_CARD_GRID_ENABLED: Boolean = true
+  const val CUSTOM_RIFTS_FLOATING_MODE_CARDS_ENABLED: Boolean = true
+  const val CONDUIT_FLOATING_CARD_COLUMNS: Int = 2
 
   val UNIFIED_SUB_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -22977,50 +22980,50 @@ private fun Modifier.activeRiftsFloatingRowRule(
   isSelected: Boolean = false,
 ): Modifier =
   this.drawWithCache {
-    // Distinct translucent frosted glass card over the dimmed nebula: visible slate-blue translucent backing,
-    // full 4-side hairline border, subtle top glass sheen, crisp left/bottom accent stripes, zero corner brackets,
-    // and zero per-frame allocations.
+    // Low-alpha floating card over the dimmed nebula matching the MODES tab rhythm:
+    // airy translucent fill (11%-24% alpha so nebula shines through), crisp 1dp hairline perimeter,
+    // top/bottom MODES-style accent lines, left hull/room accent bar, and zero per-frame allocations.
     val radiusPx = HubUnifiedLayoutPolicy.TRANSLUCENT_CARD_CORNER_RADIUS_DP.dp.toPx()
     val cornerRadius = CornerRadius(radiusPx, radiusPx)
     val cardFillBrush =
       Brush.verticalGradient(
         if (isSelected) {
-          listOf(Color(0x781B3B6B), Color(0x5811284A))
+          listOf(Color(0x3E0E2444), Color(0x2808172E))
         } else {
-          listOf(Color(0x5E142D52), Color(0x460D203C))
+          listOf(Color(0x280A1930), Color(0x1C061022))
         },
       )
     val leftGlowBrush =
       if (isSelected) {
         Brush.horizontalGradient(
-          0f to accent.copy(alpha = 0.24f),
-          0.48f to accent.copy(alpha = 0.07f),
+          0f to accent.copy(alpha = 0.16f),
+          0.45f to accent.copy(alpha = 0.04f),
           1f to Color.Transparent,
         )
       } else {
         Brush.horizontalGradient(
-          0f to accent.copy(alpha = 0.10f),
-          0.35f to Color.Transparent,
+          0f to accent.copy(alpha = 0.06f),
+          0.32f to Color.Transparent,
           1f to Color.Transparent,
         )
       }
-    val borderStroke = Stroke(width = 1.1.dp.toPx())
-    val borderColor = accent.copy(alpha = if (isSelected) 0.84f else 0.44f)
-    val topSheenColor = Color(if (isSelected) 0x38F8FAFC else 0x24E2E8F0)
-    val topSheenStrokePx = 0.85.dp.toPx()
-    val topSheenY = 1.4.dp.toPx()
-    val barColor = accent.copy(alpha = if (isSelected) 0.98f else 0.76f)
-    val barWidthPx = if (isSelected) 3.2.dp.toPx() else 2.4.dp.toPx()
+    val borderStroke = Stroke(width = 1.dp.toPx())
+    val borderColor = accent.copy(alpha = if (isSelected) 0.86f else 0.38f)
+    val topAccentColor = accent.copy(alpha = if (isSelected) 0.72f else 0.30f)
+    val topAccentStrokePx = if (isSelected) 1.2.dp.toPx() else 0.85.dp.toPx()
+    val topAccentY = topAccentStrokePx * 0.5f + 0.5f
+    val barColor = accent.copy(alpha = if (isSelected) 0.96f else 0.72f)
+    val barWidthPx = if (isSelected) 2.8.dp.toPx() else 2.0.dp.toPx()
     val barInsetX = 2.dp.toPx()
     val barInsetV = 7.dp.toPx()
     val barCorner = CornerRadius(barWidthPx * 0.5f, barWidthPx * 0.5f)
-    val ruleStrokePx = if (isSelected) 1.8.dp.toPx() else 1.2.dp.toPx()
+    val ruleStrokePx = if (isSelected) 1.85.dp.toPx() else 1.15.dp.toPx()
     val ruleInsetX = 8.dp.toPx()
     val ruleBrush =
       Brush.horizontalGradient(
         listOf(
-          accent.copy(alpha = if (isSelected) 0.94f else 0.62f),
-          accent.copy(alpha = if (isSelected) 0.54f else 0.30f),
+          accent.copy(alpha = if (isSelected) 0.96f else 0.60f),
+          accent.copy(alpha = if (isSelected) 0.58f else 0.28f),
         ),
       )
     onDrawBehind {
@@ -23029,10 +23032,10 @@ private fun Modifier.activeRiftsFloatingRowRule(
       drawRoundRect(color = borderColor, cornerRadius = cornerRadius, style = borderStroke)
       val xR = (size.width - ruleInsetX).coerceAtLeast(ruleInsetX)
       drawLine(
-        color = topSheenColor,
-        start = Offset(ruleInsetX, topSheenY),
-        end = Offset(xR, topSheenY),
-        strokeWidth = topSheenStrokePx,
+        color = topAccentColor,
+        start = Offset(ruleInsetX, topAccentY),
+        end = Offset(xR, topAccentY),
+        strokeWidth = topAccentStrokePx,
       )
       val barH = (size.height - barInsetV * 2f).coerceAtLeast(8f)
       drawRoundRect(
@@ -23057,30 +23060,31 @@ private fun Modifier.activeRiftsFloatingUnderlineControl(
   drawTopHairline: Boolean = false,
 ): Modifier =
   this.drawWithCache {
-    // Distinct translucent frosted glass action card over the dimmed nebula with 4-side hairline border
-    // and crisp bottom accent rule (plus optional top accent hairline).
+    // Low-alpha floating action card matching the MODES tab rhythm: translucent nebula-showing fill,
+    // crisp 1dp hairline perimeter, top hairline, and bright bottom accent rule.
     val radiusPx = 9.dp.toPx()
     val cornerRadius = CornerRadius(radiusPx, radiusPx)
     val cardFillBrush =
       Brush.verticalGradient(
         if (isSelected) {
-          listOf(Color(0x74193764), Color(0x52102546))
+          listOf(Color(0x3C0E2444), Color(0x2608172E))
         } else {
-          listOf(Color(0x5412294B), Color(0x3E0B1D36))
+          listOf(Color(0x2409172C), Color(0x18050E1E))
         },
       )
     val accentWashBrush =
       if (isSelected) {
-        Brush.verticalGradient(listOf(accent.copy(alpha = 0.20f), Color.Transparent))
+        Brush.verticalGradient(listOf(accent.copy(alpha = 0.14f), Color.Transparent))
       } else {
         null
       }
-    val borderStroke = Stroke(width = 1.1.dp.toPx())
-    val borderColor = accent.copy(alpha = if (isSelected) 0.84f else 0.42f)
-    val bottomColor = accent.copy(alpha = if (isSelected) 0.96f else 0.58f)
-    val bottomStrokePx = if (isSelected) 1.9.dp.toPx() else 1.15.dp.toPx()
-    val topColor = accent.copy(alpha = if (isSelected) 0.56f else 0.24f)
+    val borderStroke = Stroke(width = 1.dp.toPx())
+    val borderColor = accent.copy(alpha = if (isSelected) 0.86f else 0.36f)
+    val bottomColor = accent.copy(alpha = if (isSelected) 0.96f else 0.56f)
+    val bottomStrokePx = if (isSelected) 1.85.dp.toPx() else 1.1.dp.toPx()
+    val topColor = accent.copy(alpha = if (isSelected) 0.62f else 0.24f)
     val topStrokePx = 0.9.dp.toPx()
+    val topY = topStrokePx * 0.5f + 0.5f
     val insetX = 7.dp.toPx()
     onDrawBehind {
       drawRoundRect(brush = cardFillBrush, cornerRadius = cornerRadius)
@@ -23090,9 +23094,8 @@ private fun Modifier.activeRiftsFloatingUnderlineControl(
       drawRoundRect(color = borderColor, cornerRadius = cornerRadius, style = borderStroke)
       val xL = insetX
       val xR = (size.width - insetX).coerceAtLeast(xL)
-      if (drawTopHairline) {
-        val yT = topStrokePx * 0.5f + 0.5f
-        drawLine(color = topColor, start = Offset(xL, yT), end = Offset(xR, yT), strokeWidth = topStrokePx)
+      if (drawTopHairline || isSelected) {
+        drawLine(color = topColor, start = Offset(xL, topY), end = Offset(xR, topY), strokeWidth = topStrokePx)
       }
       val yB = size.height - bottomStrokePx * 0.5f - 0.5f
       drawLine(color = bottomColor, start = Offset(xL, yB), end = Offset(xR, yB), strokeWidth = bottomStrokePx)
@@ -23101,15 +23104,14 @@ private fun Modifier.activeRiftsFloatingUnderlineControl(
 
 private fun Modifier.activeRiftsFloatingLaserInput(): Modifier =
   this.drawWithCache {
-    // Distinct translucent frosted glass input card over the dimmed nebula with 4-side hairline border
-    // & crisp cyan-teal bottom accent line.
+    // Low-alpha floating glass input card over the dimmed nebula matching MODES hairline & accent rhythm.
     val radiusPx = 9.dp.toPx()
     val cornerRadius = CornerRadius(radiusPx, radiusPx)
-    val cardFillBrush = Brush.verticalGradient(listOf(Color(0x5A102544), Color(0x460A1930)))
-    val borderColor = Color(0x6638BDF8)
-    val borderStroke = Stroke(width = 1.1.dp.toPx())
-    val laserBrush = Brush.horizontalGradient(listOf(Color(0xB838BDF8), Color(0xF200F5D4)))
-    val strokePx = 1.6.dp.toPx()
+    val cardFillBrush = Brush.verticalGradient(listOf(Color(0x2E0A1B34), Color(0x20061124)))
+    val borderColor = Color(0x5238BDF8)
+    val borderStroke = Stroke(width = 1.dp.toPx())
+    val laserBrush = Brush.horizontalGradient(listOf(Color(0xA638BDF8), Color(0xEE00F5D4)))
+    val strokePx = 1.55.dp.toPx()
     val insetX = 7.dp.toPx()
     onDrawBehind {
       drawRoundRect(brush = cardFillBrush, cornerRadius = cornerRadius)
@@ -23205,7 +23207,9 @@ private fun ActiveRiftsOpenStageConduitTab(
       }
     }
 
-    // Smoothly scrolling spaced column of distinct translucent M01-M10 mission cards bounded above the 5-bay dock
+    // Smoothly scrolling 2-column floating mode-card grid for M01-M10 bounded cleanly above the 5-bay bottom dock
+    val missionRows = remember(missions) { missions.chunked(HubUnifiedLayoutPolicy.CONDUIT_FLOATING_CARD_COLUMNS) }
+    val cardGapDp = HubUnifiedLayoutPolicy.CONDUIT_CARD_VERTICAL_SPACING_DP.dp
     Column(
       modifier =
         Modifier.weight(1f)
@@ -23213,99 +23217,128 @@ private fun ActiveRiftsOpenStageConduitTab(
           .verticalScroll(rememberScrollState())
           .padding(vertical = 2.dp)
           .testTag("conduit_mission_list"),
-      verticalArrangement = Arrangement.spacedBy(HubUnifiedLayoutPolicy.CONDUIT_CARD_VERTICAL_SPACING_DP.dp),
+      verticalArrangement = Arrangement.spacedBy(cardGapDp),
     ) {
-      missions.forEach { mission ->
-        val isSelected = mission.missionNumber == selectedMissionNumber
-        val isCompleted = mission.missionNumber in completedMissionNumbers
-        val accentCol = Color(mission.accentHex)
-        val rowAccent =
-          when {
-            isSelected -> accentCol
-            isCompleted -> Color(0xFF38BDF8)
-            else -> accentCol.copy(alpha = 0.85f)
-          }
-        val badgeText =
-          when {
-            isCompleted -> "PRACTICE REPLAY"
-            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX && completedCount == missions.size - 1 ->
-              "PERMISSION"
-            else -> "+10 FLOOR"
-          }
-        val badgeCol =
-          when {
-            isCompleted -> Color(0xFF38BDF8)
-            liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX -> Color(0xFFFFD700)
-            else -> accentCol
-          }
-        val missionTag = String.format(Locale.US, "M%02d", mission.missionNumber)
-
+      missionRows.forEach { rowMissions ->
         Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
-              .heightIn(min = if (isSelected) 58.dp else 52.dp)
-              .clip(cardShape)
-              .activeRiftsFloatingRowRule(accent = rowAccent, isSelected = isSelected)
-              .clickable { onSelectMission(mission) }
-              .semantics {
-                contentDescription = "$missionTag ${mission.title} (${mission.requiredShipName}, $badgeText)"
-                role = Role.Button
-              }
-              .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
-              .testTag("conduit_mission_row_${mission.missionNumber}"),
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(cardGapDp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          key(mission.requiredShipId, spriteRev, customShipRev) {
-            Spinning25dShipWithOrbitingFlux(
-              shipId = mission.requiredShipId,
-              shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
-              fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
-              isCharged = isCompleted,
-              isBestShip = false,
-              isSelected = isSelected,
-              sizeDp = if (isSelected) 36.dp else 30.dp,
-            )
+          rowMissions.forEach { mission ->
+            val isSelected = mission.missionNumber == selectedMissionNumber
+            val isCompleted = mission.missionNumber in completedMissionNumbers
+            val accentCol = Color(mission.accentHex)
+            val rowAccent =
+              when {
+                isSelected -> accentCol
+                isCompleted -> Color(0xFF38BDF8)
+                else -> accentCol.copy(alpha = 0.85f)
+              }
+            val badgeText =
+              when {
+                isCompleted -> "REPLAY"
+                liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX && completedCount == missions.size - 1 ->
+                  "PERMISSION"
+                else -> "+10 FLOOR"
+              }
+            val badgeCol =
+              when {
+                isCompleted -> Color(0xFF38BDF8)
+                liveResonance > LocalPilotPrefs.CONDUIT_OVERALL_FLOOR_MAX -> Color(0xFFFFD700)
+                else -> accentCol
+              }
+            val missionTag = String.format(Locale.US, "M%02d", mission.missionNumber)
+
+            Row(
+              modifier =
+                Modifier.weight(1f)
+                  .minimumInteractiveComponentSize()
+                  .heightIn(min = if (isTabletDeck) 72.dp else 64.dp)
+                  .clip(cardShape)
+                  .activeRiftsFloatingRowRule(accent = rowAccent, isSelected = isSelected)
+                  .clickable { onSelectMission(mission) }
+                  .semantics {
+                    contentDescription = "$missionTag ${mission.title} (${mission.requiredShipName}, $badgeText)"
+                    role = Role.Button
+                  }
+                  .padding(start = 10.dp, end = 9.dp, top = 7.dp, bottom = 7.dp)
+                  .testTag("conduit_mission_row_${mission.missionNumber}"),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              key(mission.requiredShipId, spriteRev, customShipRev) {
+                Spinning25dShipWithOrbitingFlux(
+                  shipId = mission.requiredShipId,
+                  shipSpinDeg = if (isSelected) shipSpinDeg else 0f,
+                  fluxOrbitRad = if (isSelected) fluxOrbitRad else 0f,
+                  isCharged = isCompleted,
+                  isBestShip = false,
+                  isSelected = isSelected,
+                  sizeDp = if (isSelected) 38.dp else 32.dp,
+                )
+              }
+              Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = missionTag,
+                    color = rowAccent,
+                    fontSize = if (isTabletDeck) 8.8.sp else 8.0.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                  Text(
+                    text = badgeText,
+                    color = badgeCol,
+                    fontSize = if (isTabletDeck) 8.2.sp else 7.6.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End,
+                    style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                  )
+                }
+                Text(
+                  text = mission.title.uppercase(Locale.US),
+                  color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
+                  fontSize = if (isSelected) (if (isTabletDeck) 10.0.sp else 9.2.sp) else (if (isTabletDeck) 9.4.sp else 8.6.sp),
+                  fontWeight = FontWeight.Black,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+                Text(
+                  text = "${mission.requiredShipName} • ${mission.roleTag}",
+                  color = if (isSelected) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
+                  fontSize = if (isTabletDeck) 8.2.sp else 7.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  fontFamily = FontFamily.Monospace,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                  style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+              }
+            }
           }
-          Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-          ) {
-            Text(
-              text = "$missionTag • ${mission.title}",
-              color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
-              fontSize = if (isSelected) (if (isTabletDeck) 10.4.sp else 9.6.sp) else (if (isTabletDeck) 9.4.sp else 8.8.sp),
-              fontWeight = FontWeight.Black,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
-            Text(
-              text = "${mission.requiredShipName} • ${mission.roleTag}",
-              color = if (isSelected) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
-              fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
-              fontWeight = FontWeight.SemiBold,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-              style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-            )
+          if (rowMissions.size < HubUnifiedLayoutPolicy.CONDUIT_FLOATING_CARD_COLUMNS) {
+            repeat(HubUnifiedLayoutPolicy.CONDUIT_FLOATING_CARD_COLUMNS - rowMissions.size) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
-          Text(
-            text = badgeText,
-            color = badgeCol,
-            fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            textAlign = TextAlign.End,
-            style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
         }
       }
     }
@@ -24160,48 +24193,54 @@ private fun ActiveRiftsOpenStageCustomRightBay(
         }
 
         Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .clip(cardShape)
-              .activeRiftsFloatingRowRule(
-                accent = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFF38BDF8),
-                isSelected = customAllowArmadasInFfa,
-              )
-              .clickable { onToggleAllowArmadasInFfa(!customAllowArmadasInFfa) }
-              .padding(start = 12.dp, end = 10.dp)
-              .testTag("custom_toggle_allow_squadrons_ffa"),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(text = "ALLOW SQUADRONS IN FFA", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow), modifier = Modifier.weight(1f).padding(end = 6.dp))
-          Text(text = if (customAllowArmadasInFfa) "ON" else "OFF", color = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFFFB7185), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-        }
+          Row(
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 52.dp)
+                .clip(cardShape)
+                .activeRiftsFloatingRowRule(
+                  accent = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFF38BDF8),
+                  isSelected = customAllowArmadasInFfa,
+                )
+                .clickable { onToggleAllowArmadasInFfa(!customAllowArmadasInFfa) }
+                .padding(start = 10.dp, end = 9.dp)
+                .testTag("custom_toggle_allow_squadrons_ffa"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(text = "SQUADRONS IN FFA", color = Color(0xFFF8FAFC), fontSize = 8.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow), modifier = Modifier.weight(1f).padding(end = 6.dp))
+            Text(text = if (customAllowArmadasInFfa) "ON" else "OFF", color = if (customAllowArmadasInFfa) Color(0xFF00F5D4) else Color(0xFFFB7185), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+          }
 
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
-              .heightIn(min = 48.dp)
-              .clip(cardShape)
-              .activeRiftsFloatingRowRule(
-                accent = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF38BDF8),
-                isSelected = hostBroadcastPhysics,
-              )
-              .clickable {
-                val next = !hostBroadcastPhysics
-                hostBroadcastPhysics = next
-                RiftViewModel.hostBroadcastCustomPhysics = next
-                layoutPrefs.edit().putBoolean("host_broadcast_custom_physics", next).apply()
-              }
-              .padding(start = 12.dp, end = 10.dp)
-              .testTag("custom_toggle_host_broadcast_physics"),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(text = "HOST BROADCAST PHYSICS", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow), modifier = Modifier.weight(1f).padding(end = 6.dp))
-          Text(text = if (hostBroadcastPhysics) "LIVE" else "LOCAL", color = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF94A3B8), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+          Row(
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 52.dp)
+                .clip(cardShape)
+                .activeRiftsFloatingRowRule(
+                  accent = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF38BDF8),
+                  isSelected = hostBroadcastPhysics,
+                )
+                .clickable {
+                  val next = !hostBroadcastPhysics
+                  hostBroadcastPhysics = next
+                  RiftViewModel.hostBroadcastCustomPhysics = next
+                  layoutPrefs.edit().putBoolean("host_broadcast_custom_physics", next).apply()
+                }
+                .padding(start = 10.dp, end = 9.dp)
+                .testTag("custom_toggle_host_broadcast_physics"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(text = "HOST PHYSICS", color = Color(0xFFF8FAFC), fontSize = 8.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow), modifier = Modifier.weight(1f).padding(end = 6.dp))
+            Text(text = if (hostBroadcastPhysics) "LIVE" else "LOCAL", color = if (hostBroadcastPhysics) Color(0xFFFFD700) else Color(0xFF94A3B8), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+          }
         }
 
         Box(
