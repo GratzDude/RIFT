@@ -9658,6 +9658,302 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun activeRiftsConduitAndCustomFramelessModesPresentation_build441() {
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#441), and Build #441 frameless policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 441 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 441,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1 and BUILD #440",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 440 },
+    )
+    assertTrue(
+      "Build #441 frameless floating presentation policy flags must be enabled",
+      HubUnifiedLayoutPolicy.CONDUIT_FRAMELESS_FLOATING_TILES_ENABLED &&
+        HubUnifiedLayoutPolicy.CUSTOM_RIFTS_FRAMELESS_FLOATING_PRESENTATION_ENABLED &&
+        HubUnifiedLayoutPolicy.CONDUIT_AND_CUSTOM_TILE_FILL_ALPHA == 0f &&
+        HubUnifiedLayoutPolicy.CONDUIT_AND_CUSTOM_FOUR_SIDE_BORDER_REMOVED &&
+        HubUnifiedLayoutPolicy.CONDUIT_FLOATING_CARD_COLUMNS == 2 &&
+        HubUnifiedLayoutPolicy.ACTIVE_RIFTS_TILE_FILL_ALPHA == 0f &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val samplePublicRooms =
+      listOf(
+        CustomGameConfig(
+          instanceId = "custom_441_room_1",
+          title = "NEBULA FRAMELESS ARENA",
+          hostCallsign = "VANGUARD_441",
+          baseMode = RankedGameMode.SECTOR_CONVERGENCE,
+          teamSizeBracket = 0,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 90,
+          roomCode = "RFT441",
+          privateRoom = false,
+          hostUid = "pilot_1",
+        ),
+        CustomGameConfig(
+          instanceId = "custom_441_room_2",
+          title = "SKIRMISH OPEN SKY",
+          hostCallsign = "ORION_WING",
+          baseMode = RankedGameMode.RIFT_SKIRMISH,
+          teamSizeBracket = 3,
+          damageTakenScalePct = 100,
+          weaponFluxCostScalePct = 100,
+          roomCode = "SKR441",
+          privateRoom = false,
+          hostUid = "pilot_2",
+        ),
+      )
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+    val priorLowGraphics = RiftSpriteBaker.lowGraphicsMode
+
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "PULSAR",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "1820",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_441",
+              syndicateTag = "VEX",
+              syndicateName = "VEX VANGUARD",
+              activeShipId = 1,
+              bestShipId = 1,
+              riftShards = 999L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              liveResonance = 1820,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              publicCustomGames = samplePublicRooms,
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+          val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+
+      fun assertDockUnshifted(stageLabel: String) {
+        HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+          val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+          val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+          val base = mainDockCenters.getValue(dockTag)
+          assertTrue(
+            "Bottom 5-bay dock '$dockTag' must remain unshifted on $stageLabel",
+            abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+          )
+        }
+      }
+
+      // 2. Open Active Rifts -> Tab 2 THE CONDUIT: verify centered frameless floating tiles with large ship emblems
+      clickFirstTag("nexus_scoop_window_identifier")
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_cockpit_perimeter_frame",
+          "nexus_node_helm_systems",
+          "conduit_solo_track_right_bay",
+          "conduit_mission_list",
+          "conduit_mission_row_1",
+          "conduit_mission_row_2",
+          "conduit_mission_row_3",
+          "conduit_mission_row_4",
+          "overwatch_conduit_mission_brief",
+          "overwatch_conduit_launch_btn",
+        ),
+      )
+      val dockBounds =
+        composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val conduitListBounds =
+        composeTestRule.onAllNodesWithTag("conduit_mission_list", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "THE CONDUIT frameless floating grid must stay >= 16dp above the 5-bay bottom dock",
+        conduitListBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+      val m1 = composeTestRule.onAllNodesWithTag("conduit_mission_row_1", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val m2 = composeTestRule.onAllNodesWithTag("conduit_mission_row_2", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val m3 = composeTestRule.onAllNodesWithTag("conduit_mission_row_3", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val m4 = composeTestRule.onAllNodesWithTag("conduit_mission_row_4", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = m1.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "THE CONDUIT M01 & M02 frameless tiles must sit side-by-side with >= 7.5dp gap and >= 90dp centered tile height",
+        abs(m1.positionInRoot.y - m2.positionInRoot.y) <= 2f * dens &&
+          (m2.positionInRoot.x - (m1.positionInRoot.x + m1.size.width)) / dens >= 7.5f &&
+          m1.size.height / dens >= 90f &&
+          m2.size.height / dens >= 90f,
+      )
+      assertTrue(
+        "THE CONDUIT M03 & M04 frameless tiles must sit in row 2 with >= 7.5dp vertical gap below row 1",
+        abs(m3.positionInRoot.y - m4.positionInRoot.y) <= 2f * dens &&
+          (m3.positionInRoot.y - (m1.positionInRoot.y + m1.size.height)) / dens >= 7.5f,
+      )
+      assertTrue(
+        "THE CONDUIT centered tiles must display concise mission code + title (M01 • ...) and +10 FLOOR reward",
+        composeTestRule.onAllNodesWithText("M01 • ", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+          composeTestRule.onAllNodesWithText("+10 FLOOR", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+      val m1ShipId = com.example.data.LocalPilotPrefs.CONDUIT_MISSIONS.first().requiredShipId
+      val m1EmblemNodes =
+        composeTestRule.onAllNodesWithTag("conduit_ship_emblem_hd_$m1ShipId", useUnmergedTree = true).fetchSemanticsNodes() +
+          composeTestRule.onAllNodesWithTag("conduit_ship_emblem_fallback_$m1ShipId", useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("Conduit M01 tile must render a centered high-quality or fallback ship emblem", m1EmblemNodes.isNotEmpty())
+      val m1Emblem = m1EmblemNodes.first()
+      val tileCenterX = m1.positionInRoot.x + m1.size.width * 0.5f
+      val emblemCenterX = m1Emblem.positionInRoot.x + m1Emblem.size.width * 0.5f
+      assertTrue(
+        "Conduit M01 ship emblem must be centered horizontally and sized >= 44dp above the title",
+        abs(emblemCenterX - tileCenterX) <= 4f * dens &&
+          m1Emblem.size.height / dens >= 44f,
+      )
+
+      // Verify selecting M04 syncs Overwatch brief & keeps >= 48dp LAUNCH MISSION >> unclipped
+      clickFirstTag("conduit_mission_row_4")
+      val launchNode =
+        composeTestRule.onAllNodesWithTag("overwatch_conduit_launch_btn", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val launchDens = launchNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "Selecting M04 frameless tile must sync Overwatch brief to M04/10 and keep >= 48dp LAUNCH MISSION >> unclipped",
+        composeTestRule.onAllNodesWithText("M04/10", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+          launchNode.size.height / launchDens >= 47.5f &&
+          launchNode.boundsInRoot.height / launchDens >= 47.5f,
+      )
+      assertDockUnshifted("THE CONDUIT (BUILD 441)")
+
+      // 3. Switch to Tab 3 CUSTOM RIFTS: verify frameless floating Public Browser, Join, live rooms, & Create Rift controls
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "game_modes_right_custom_bay",
+          "custom_right_tab_0",
+          "custom_right_tab_1",
+          "custom_join_code_input",
+          "custom_btn_join_code",
+          "custom_public_room_custom_441_room_1",
+          "custom_delete_room_custom_441_room_1",
+        ),
+      )
+      val customBounds =
+        composeTestRule.onAllNodesWithTag("game_modes_right_custom_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "CUSTOM RIFTS frameless floating stage must stay >= 16dp above the 5-bay bottom dock",
+        customBounds.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+      listOf(
+        "custom_right_tab_0",
+        "custom_right_tab_1",
+        "custom_btn_join_code",
+        "custom_public_room_custom_441_room_1",
+        "custom_delete_room_custom_441_room_1",
+      ).forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val nDens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        assertTrue(
+          "CUSTOM RIFTS frameless control '$tag' must meet >= 48dp touch bounds",
+          node.size.width / nDens >= 47.5f && node.size.height / nDens >= 47.5f,
+        )
+      }
+      clickFirstTag("custom_right_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "custom_toggle_privacy",
+          "custom_room_title_input",
+          "hub_custom_base_mode_RIFT_SKIRMISH",
+        ),
+      )
+      runCatching {
+        composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      val createBtn =
+        composeTestRule.onAllNodesWithTag("hub_btn_quick_create_custom", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val createDens = createBtn.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "Frameless CREATE RIFT >> trigger must stay >= 48dp and above bottom dock",
+        createBtn.size.height / createDens >= 47.5f &&
+          createBtn.boundsInRoot.bottom <= dockBounds.top - 16f * capturedDensity + 1f,
+      )
+      assertDockUnshifted("CUSTOM RIFTS (BUILD 441)")
+
+      // 4. Verify Subspace Comms remains 100% untouched & zero banned copy/emojis
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(priorLowGraphics)
+    }
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
