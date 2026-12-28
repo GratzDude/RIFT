@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 438
+const val CURRENT_RIFT_BUILD_VERSION = 439
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 439,
+      versionTag = "v1.0.439 // BUILD #439",
+      releaseDate = "Dec 27, 2026",
+      headline = "Spaced Translucent Card Layout on The Conduit and Custom Rifts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Forced distinct spaced translucent glass cards across all M01-M10 missions on THE CONDUIT tab with 8dp vertical nebula gaps, rounded 10dp edges, clearly visible frosted slate-blue backing over the dimmed nebula, full 4-side hairline borders, and crisp left and bottom accent stripes—eliminating the flat full-width strip look while staying cleanly above the 5-bay bottom dock.",
+          "Applied the same 8dp-spaced translucent card layout to the CUSTOM RIFTS tab across Public Browser, Create Rift, room-code entry, Join/Delete buttons, live room listings, and rule controls.",
+          "Kept the Active Rifts MODES frameless transparent mode emblems, right-side Overwatch synchronization, 5-bay bottom dock alignment, >= 48dp touch targets, and untouched Subspace Comms intact.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 438,
       versionTag = "v1.0.438 // BUILD #438",
       releaseDate = "Dec 27, 2026",
       headline = "Translucent Floating Cards for The Conduit and Custom Rifts",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "GLASS CARDS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
