@@ -2286,16 +2286,18 @@ class RiftViewportSmokeTest {
       RiftHubSideBayMode.valueOf("SHARD_STORE_BAY"),
     )
 
-    // 9. Helm Systems (Controls / Audio Synth Deck / System), Practice / Guide, Patch Log, Codex tabs -> Return to Hub
+    // 9. Helm Systems (Controls / Audio Synth Deck / System), Practice / Guide, Patch Log tab, Codex tabs -> Return to Hub
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
         "nexus_scoop_window_identifier",
         "helm_left_systems_bay",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
+        "sub_screen_tab_2",
         "helm_systems_tab_0",
         "helm_systems_tab_1",
         "helm_systems_tab_2",
-        "helm_open_changelog",
         "helm_practice_guide_button",
         "helm_quick_settings_bar",
         "helm_quick_target_assist_toggle",
@@ -2325,8 +2327,12 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
 
     val changelogBefore = state.openChangelogCount
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("helm_patch_log_stage_bay", "helm_open_changelog"))
+    assertEquals("Selecting PATCH LOG tab must not auto-open full changelog modal", changelogBefore, state.openChangelogCount)
     clickFirstTag("helm_open_changelog")
     assertEquals(changelogBefore + 1, state.openChangelogCount)
+    clickFirstTag("sub_screen_tab_0")
 
     clickFirstTag("helm_systems_tab_1")
     // Verify embedded 3-Track Procedural Synth Deck, Combat SFX Prompt Forge, Reset Synth, and absence of Graphics Mode
@@ -4760,7 +4766,7 @@ class RiftViewportSmokeTest {
       clickFirstTag("nexus_node_helm_systems")
 
       // Verify full-bleed v5 cockpit shell, live top-left Helm trigger, < RIFT HUB / HELM SYSTEMS return scoop,
-      // unclipped Overwatch ring, Tab 1 SETTINGS (Controls/Audio/System + Practice/Toggles dock), and Tab 2 CODEX
+      // unclipped Overwatch ring, Tab 1 SETTINGS (Controls/Audio/System + Toggles dock), Tab 2 CODEX, Tab 3 PATCH LOG + paired PRACTICE / GUIDE
       assertAllVisibleTagsInsideRoot(
         listOf(
           "hub_cockpit_perimeter_frame",
@@ -4769,9 +4775,11 @@ class RiftViewportSmokeTest {
           "nexus_overwatch_gesture_surface",
           "hub_unified_port_wing_stage",
           "sub_screen_two_tab_bar",
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
+          "sub_screen_tab_2",
           "helm_left_systems_bay",
           "helm_open_stage_left_content",
-          "helm_open_changelog",
           "helm_systems_tab_0",
           "helm_systems_tab_1",
           "helm_systems_tab_2",
@@ -4791,7 +4799,7 @@ class RiftViewportSmokeTest {
         "nexus_scoop_window_identifier",
         "sub_screen_tab_0",
         "sub_screen_tab_1",
-        "helm_open_changelog",
+        "sub_screen_tab_2",
         "helm_systems_tab_0",
         "helm_systems_tab_1",
         "helm_systems_tab_2",
@@ -4809,9 +4817,13 @@ class RiftViewportSmokeTest {
         assertTrue("Helm Systems control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
       }
 
-      // 3. Verify Patch Log button, Target Assist toggle, and Dynamic HUD Accents toggle remain live & persisted
+      // 3. Verify PATCH LOG tab opens inline stage without auto-opening modal, explicit FULL LOG opens modal, and toggles remain live & persisted
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(listOf("helm_patch_log_stage_bay", "helm_open_changelog"))
+      assertEquals("PATCH LOG tab must not auto-open full changelog modal", 0, changelogOpenedCount)
       clickFirstTag("helm_open_changelog")
-      assertEquals("Patch Log trigger must invoke onOpenChangelogModal", 1, changelogOpenedCount)
+      assertEquals("Patch Log FULL LOG trigger must invoke onOpenChangelogModal", 1, changelogOpenedCount)
+      clickFirstTag("sub_screen_tab_0")
 
       clickFirstTag("helm_quick_target_assist_toggle")
       assertFalse("Target Assist toggle must persist OFF", RiftCalibrationState.targetAssistEnabled)
@@ -4837,12 +4849,12 @@ class RiftViewportSmokeTest {
       )
 
       clickFirstTag("helm_systems_tab_2")
-      assertAllVisibleTagsInsideRoot(
-        listOf(
-          "helm_low_graphics_toggle",
-          "helm_background_brightness_slider",
-        ),
-      )
+      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle"))
+      runCatching {
+        composeTestRule.onAllNodesWithTag("helm_background_brightness_slider", useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("helm_background_brightness_slider"))
       runCatching {
         composeTestRule.onAllNodesWithTag("helm_start_tutorial", useUnmergedTree = true).onFirst().performScrollTo()
       }
@@ -10629,6 +10641,315 @@ class RiftViewportSmokeTest {
         composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
     )
     assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun helmSystemsThreeTabSettingsGridAndCodexCompletion_build445() {
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#445), and Build #445 policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 445 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 445,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1, BUILD #444, and BUILD #445",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 444 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 445 },
+    )
+    assertTrue(
+      "Build #445 Helm Systems 3-tab, Settings grid, and Codex completion policy flags must be enabled",
+      HubUnifiedLayoutPolicy.HELM_THREE_TAB_PATCH_LOG_ENABLED &&
+        HubUnifiedLayoutPolicy.HELM_PRACTICE_GUIDE_PAIRED_IN_TAB_BAR &&
+        HubUnifiedLayoutPolicy.HELM_STRAY_BACK_BUTTON_REMOVED &&
+        HubUnifiedLayoutPolicy.HELM_SETTINGS_EIGHT_CARD_GRID_ENABLED &&
+        HubUnifiedLayoutPolicy.HELM_CODEX_COMPLETE_RIFT_AND_SHIP_PARITY_ROSTER_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertEquals(
+      "Helm Systems top tabs must be SETTINGS, CODEX, PATCH LOG",
+      listOf("SETTINGS", "CODEX", "PATCH LOG"),
+      resolveSubScreenTabLabels(RiftHubSideBayMode.HELM_CODEX_BAY),
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    val previousTargetAssist = RiftCalibrationState.targetAssistEnabled
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var changelogOpenedCount = 0
+    var practiceEnteredCount = 0
+    var capturedDensity = 1f
+
+    try {
+      RiftCalibrationState.targetAssistEnabled = true
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "PULSAR",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "1820",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_445",
+              syndicateTag = "VEX",
+              syndicateName = "VEX VANGUARD",
+              activeShipId = 1,
+              bestShipId = 1,
+              riftShards = 999L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              liveResonance = 1820,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              onOpenChangelogModal = { changelogOpenedCount += 1 },
+              onEnterPracticeRift = { practiceEnteredCount += 1 },
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+          val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+
+      // 2. Open Helm Systems: verify 3-tab top bar (SETTINGS | CODEX | PATCH LOG) + paired PRACTICE / GUIDE,
+      //    removal of stray back-button artifact, upward shift of CONTROLS / AUDIO / SYSTEM, and 8-card Settings grid
+      clickFirstTag("nexus_node_helm_systems")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "sub_screen_two_tab_bar",
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
+          "sub_screen_tab_2",
+          "helm_practice_guide_button",
+          "helm_left_systems_bay",
+          "helm_systems_tab_0",
+          "helm_systems_tab_1",
+          "helm_systems_tab_2",
+          "helm_toggle_stick_mode",
+          "helm_toggle_swap_controls",
+          "helm_target_assist_toggle",
+          "helm_btn_reposition_hud",
+          "helm_quick_settings_bar",
+          "helm_quick_target_assist_toggle",
+          "helm_dynamic_hud_accents_toggle",
+        ),
+      )
+      assertTrue(
+        "Stray Helm Systems back-button artifact must be completely removed",
+        composeTestRule.onAllNodesWithTag("open_stage_back_label_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("open_stage_back_chevron_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      val tabBarBounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val patchLogTabBounds =
+        composeTestRule.onAllNodesWithTag("sub_screen_tab_2", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val practiceBtnBounds =
+        composeTestRule.onAllNodesWithTag("helm_practice_guide_button", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val controlsTabBounds =
+        composeTestRule.onAllNodesWithTag("helm_systems_tab_0", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val dockBounds =
+        composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "PRACTICE / GUIDE must be paired directly beside PATCH LOG in the top tab bar",
+        practiceBtnBounds.left >= patchLogTabBounds.right - 2f * capturedDensity &&
+          abs(practiceBtnBounds.top - patchLogTabBounds.top) <= 6f * capturedDensity,
+      )
+      assertTrue(
+        "CONTROLS / AUDIO / SYSTEM tabs must shift directly beneath the top tab bar (gap=${(controlsTabBounds.top - tabBarBounds.bottom) / capturedDensity}dp)",
+        controlsTabBounds.top - tabBarBounds.bottom <= 18f * capturedDensity,
+      )
+      listOf(
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
+        "sub_screen_tab_2",
+        "helm_practice_guide_button",
+        "helm_systems_tab_0",
+        "helm_systems_tab_1",
+        "helm_systems_tab_2",
+        "helm_quick_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
+      ).forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        assertTrue(
+          "Helm Systems Build #445 control '$tag' must meet >= 48dp touch height (was ${node.size.height / dens}dp)",
+          node.size.height / dens >= 47.5f,
+        )
+      }
+
+      // Verify SYSTEM tab keeps persisted Helm Background Brightness tile + slider
+      clickFirstTag("helm_systems_tab_2")
+      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle"))
+      runCatching {
+        composeTestRule.onAllNodesWithTag("helm_background_brightness_slider", useUnmergedTree = true).onFirst().performScrollTo()
+      }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("helm_background_brightness_tile", "helm_background_brightness_slider"))
+
+      // 3. Tapping PRACTICE / GUIDE opens Overwatch chooser (zero auto-modal); tapping PATCH LOG opens inline stage (zero auto-modal)
+      clickFirstTag("helm_practice_guide_button")
+      assertAllVisibleTagsInsideRoot(listOf("overwatch_open_practice_rift_btn", "overwatch_open_guided_tutorial_btn"))
+      assertEquals("Tapping PRACTICE / GUIDE must not auto-open full changelog modal", 0, changelogOpenedCount)
+      assertEquals("Practice Rift must wait for Overwatch confirmation", 0, practiceEnteredCount)
+
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "helm_patch_log_stage_bay",
+          "helm_patch_log_card_445",
+          "helm_open_changelog",
+          "overwatch_circular_glass_prompt",
+        ),
+      )
+      assertEquals("Switching to PATCH LOG tab must NOT auto-open RiftChangelogModal", 0, changelogOpenedCount)
+      clickFirstTag("helm_open_changelog")
+      assertEquals("Explicit FULL LOG button must open RiftChangelogModal", 1, changelogOpenedCount)
+
+      // 4. Switch to Tab 1 CODEX: verify zero clipping above 5-bay bottom dock, 8-ship 100-point parity roster on BASICS,
+      //    and complete Playfield + Harnessed Ship-Core Rift roster on RIFTS + Overwatch inspection
+      clickFirstTag("sub_screen_tab_1")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "helm_right_codex_bay",
+          "helm_codex_tab_0",
+          "helm_codex_tab_1",
+          "helm_codex_tab_2",
+          "helm_codex_tab_3",
+          "codex_basics_card_0",
+          "codex_basics_card_7",
+        ),
+      )
+      val codexBayBounds =
+        composeTestRule.onAllNodesWithTag("helm_right_codex_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "Tactical Codex stage must stay cleanly above the 5-bay bottom dock with zero clipping",
+        codexBayBounds.bottom <= dockBounds.top - 14f * capturedDensity + 1f,
+      )
+      // Scroll to 8-ship 100-point parity roster inside BASICS and verify all 8 hulls are selectable
+      listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { shipId ->
+        val shipCardTag = "codex_ship_parity_card_$shipId"
+        runCatching {
+          composeTestRule.onAllNodesWithTag(shipCardTag, useUnmergedTree = true).onFirst().performScrollTo()
+        }
+        settleUi()
+        assertAllVisibleTagsInsideRoot(listOf(shipCardTag))
+      }
+      clickFirstTag("codex_ship_parity_card_10")
+      assertAllVisibleTagsInsideRoot(listOf("overwatch_circular_glass_prompt"))
+
+      // Switch to RIFTS tab and verify ALL Playfield + Harnessed Ship-Core Rifts (Plasma, Phase, Gravity, Repulsor, Void, Chrono, Kinetic, Stasis, Unstable) + obstacles
+      clickFirstTag("helm_codex_tab_3")
+      val expectedCodexRiftTags =
+        listOf(
+          "codex_rift_card_plasma_rift",
+          "codex_rift_card_phase_rift",
+          "codex_rift_card_gravity_rift",
+          "codex_rift_card_repulsor_rift",
+          "codex_rift_card_void_rift",
+          "codex_rift_card_chrono_rift",
+          "codex_rift_card_kinetic_rift",
+          "codex_rift_card_stasis_rift",
+          "codex_rift_card_unstable_rift",
+          "codex_obstacle_crystal_asteroid",
+          "codex_obstacle_orbital_station",
+        )
+      expectedCodexRiftTags.forEach { riftTag ->
+        runCatching {
+          composeTestRule.onAllNodesWithTag(riftTag, useUnmergedTree = true).onFirst().performScrollTo()
+        }
+        settleUi()
+        assertAllVisibleTagsInsideRoot(listOf(riftTag))
+        val cardBounds = composeTestRule.onAllNodesWithTag(riftTag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(
+          "Codex Rift card '$riftTag' must stay cleanly above bottom dock",
+          cardBounds.bottom <= dockBounds.top - 10f * capturedDensity + 1f,
+        )
+      }
+      listOf(
+        "codex_rift_card_void_rift",
+        "codex_rift_card_kinetic_rift",
+        "codex_rift_card_stasis_rift",
+        "codex_rift_card_unstable_rift",
+      ).forEach { harnessedTag ->
+        clickFirstTag(harnessedTag, scrollFirst = true)
+        assertAllVisibleTagsInsideRoot(listOf("overwatch_circular_glass_prompt"))
+      }
+
+      // 5. Verify 5-bay bottom dock order/position unshifted and Subspace Comms untouched
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted on Build #445 Helm Systems",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftCalibrationState.targetAssistEnabled = previousTargetAssist
+    }
   }
 
   companion object {

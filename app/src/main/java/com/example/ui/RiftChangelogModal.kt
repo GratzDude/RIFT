@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 444
+const val CURRENT_RIFT_BUILD_VERSION = 445
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 445,
+      versionTag = "v1.0.445 // BUILD #445",
+      releaseDate = "Dec 29, 2026",
+      headline = "Helm Systems 3-Tab Layout, 8-Card Settings Grid, and Full Tactical Codex",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Promoted PATCH LOG into the Helm Systems top tab bar alongside SETTINGS and CODEX, paired PRACTICE / GUIDE beside PATCH LOG in the tab bar without auto-opening a modal, removed the stray back-button bar, and shifted CONTROLS, AUDIO, and SYSTEM cleanly upward.",
+          "Rebuilt Helm Settings onto an 8-card floating grid rhythm with >= 48dp touch targets, neutral high-contrast typography, and persisted Target Assist and Helm Background Brightness controls, plus an inline Patch Log release stage with Overwatch inspection and an explicit FULL LOG button.",
+          "Eliminated Tactical Codex clipping above the 5-bay bottom dock and repopulated all playfield and harnessed ship-core Rifts (Plasma, Phase, Gravity, Repulsor, Void, Chrono, Kinetic, Stasis, and Unstable Rift for Rift Frame) alongside arena obstacles and all eight 100-point parity ships, while keeping Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 444,
       versionTag = "v1.0.444 // BUILD #444",
       releaseDate = "Dec 29, 2026",
       headline = "Hangar Floating Ships, 3-Tab Compare Stage, and Cosmetics Card Cleanup",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HANGAR 3-TAB",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

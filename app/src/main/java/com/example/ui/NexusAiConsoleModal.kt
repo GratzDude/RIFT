@@ -6149,6 +6149,15 @@ private fun OrbitalHubSpatialStage(
                     } else {
                       null
                     },
+                  trailingActionLabel =
+                    if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY) "PRACTICE / GUIDE" else null,
+                  trailingActionTag =
+                    if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY) "helm_practice_guide_button" else null,
+                  trailingActionContentDescription =
+                    if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY) "Practice / Guide" else null,
+                  trailingActionAccent = subBayAccentPalette.primaryTrim,
+                  onTrailingAction =
+                    if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY) openPracticeOrGuidePrompt else null,
                   onSelectTab = { nextTab ->
                     if (sideBayMode == RiftHubSideBayMode.GAME_MODES_BAY) {
                       if (nextTab == 1) {
@@ -6216,6 +6225,25 @@ private fun OrbitalHubSpatialStage(
                             )
                           }
                         }
+                      }
+                    }
+                    if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY && nextTab == 2) {
+                      // Tab 3 PATCH LOG stays inline without auto-opening a modal; load latest release brief into Overwatch
+                      val latest = RIFT_FULL_CHANGELOG.firstOrNull()
+                      if (latest != null) {
+                        onChangeOverwatchPrompt(
+                          OverwatchCircularPrompt.InfoStageInspect(
+                            kicker = "PATCH LOG • ${latest.versionTag}",
+                            title = latest.headline.uppercase(Locale.US),
+                            badge = latest.badgeLabel,
+                            summary = latest.highlights.firstOrNull().orEmpty(),
+                            tacticalNote = latest.highlights.drop(1).joinToString(" ").ifBlank { "Released ${latest.releaseDate}." },
+                            accentHex = 0xFF00F5D4L,
+                            primaryActionLabel = "FULL PATCH LOG >>",
+                            primaryActionTestTag = "overwatch_patch_log_open_full_btn",
+                            onPrimaryAction = onOpenChangelogModal,
+                          )
+                        )
                       }
                     }
                     activeSubScreenTab = nextTab
@@ -6849,7 +6877,6 @@ private fun OrbitalHubSpatialStage(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                   HelmSystemsOpenStageLeftBay(
                     isTabletDeck = isTabletDeck,
-                    headerHeight = bayHeaderHeight,
                     wingStackGap = wingStackGap,
                     sfxEnabled = sfxEnabled,
                     musicEnabled = musicEnabled,
@@ -6865,7 +6892,6 @@ private fun OrbitalHubSpatialStage(
                     onChangeSfxVolume = onChangeSfxVolume,
                     onChangeCameraZoom = onChangeCameraZoom,
                     onChangePlayfieldTextScale = onChangePlayfieldTextScale,
-                    onOpenChangelogModal = onOpenChangelogModal,
                     onStartTutorial = triggerHubGuidedTourOrFlight,
                     isNetworkOnline = isNetworkOnline,
                     isGoogleAuthenticated = isGoogleAuthenticated,
@@ -6885,10 +6911,6 @@ private fun OrbitalHubSpatialStage(
                         )
                       )
                     },
-                    onBackToHub = {
-                      onChangeOverwatchPrompt(OverwatchCircularPrompt.None)
-                      onChangeSideBayMode(RiftHubSideBayMode.HUB_MAIN)
-                    },
                     onEnterHudDragArenaMode = onEnterHudDragArenaMode,
                     onOpenSliderWorkbench = { wb ->
                       onChangeOverwatchPrompt(wb)
@@ -6902,7 +6924,7 @@ private fun OrbitalHubSpatialStage(
                   )
                 }
 
-                // Open-stage Helm dock holding Practice / Guide + persisted Target Assist & Dynamic HUD Accents toggles (all >= 48dp, locked in place, zero opaque box)
+                // Single-row quick toggles dock (PRACTICE / GUIDE promoted beside PATCH LOG in top tab bar)
                 Column(
                   modifier =
                     Modifier.fillMaxWidth()
@@ -6924,59 +6946,14 @@ private fun OrbitalHubSpatialStage(
                   Row(
                     modifier =
                       Modifier.fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .activeRiftsTransparentModeTileBorder(
-                          accent = helmQuickPalette.primaryTrim,
-                          isSelected = true,
-                        )
-                        .semantics {
-                          contentDescription = "Practice / Guide"
-                          role = Role.Button
-                        }
-                        .clickable { openPracticeOrGuidePrompt() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .testTag("helm_practice_guide_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Text(
-                      text = "PRACTICE / GUIDE",
-                      color = Color(0xFFF8FAFC),
-                      fontSize = 10.0.sp,
-                      fontWeight = FontWeight.Black,
-                      fontFamily = FontFamily.Monospace,
-                      letterSpacing = 0.4.sp,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                      style = TextStyle(shadow = helmDockShadow),
-                      modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp),
-                    )
-                    Text(
-                      text = if (isInMatch) "FLIGHT GUIDE" else "RANGE & TUTORIAL",
-                      color = Color(0xFFCBD5E1),
-                      fontSize = 8.6.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      fontFamily = FontFamily.Monospace,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                      style = TextStyle(shadow = helmDockShadow),
-                    )
-                  }
-
-                  Row(
-                    modifier =
-                      Modifier.fillMaxWidth()
                         .height(48.dp)
                         .testTag(if (isInMatch) "in_rift_playfield_settings_bar" else "helm_quick_settings_bar"),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     val targetAssistBorder =
                       if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
-                    Column(
+                    Row(
                       modifier =
                         Modifier.weight(1f)
                           .minimumInteractiveComponentSize()
@@ -6988,15 +6965,15 @@ private fun OrbitalHubSpatialStage(
                           .clickable {
                             RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
                           }
-                          .padding(horizontal = 6.dp, vertical = 3.dp)
+                          .padding(horizontal = 10.dp, vertical = 4.dp)
                           .testTag(if (isInMatch) "in_rift_target_assist_toggle" else "helm_quick_target_assist_toggle"),
-                      verticalArrangement = Arrangement.Center,
-                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                       Text(
                         text = "TARGET ASSIST",
                         color = Color(0xFFF8FAFC),
-                        fontSize = 8.4.sp,
+                        fontSize = 9.2.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -7006,8 +6983,8 @@ private fun OrbitalHubSpatialStage(
                       )
                       Text(
                         text = if (targetAssistActive) "ON" else "OFF",
-                        color = if (targetAssistActive) Color(0xFFF8FAFC) else Color(0xFF94A3B8),
-                        fontSize = 9.4.sp,
+                        color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                        fontSize = 9.6.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -7019,7 +6996,7 @@ private fun OrbitalHubSpatialStage(
 
                     val dynamicAccentBorder =
                       if (dynamicAccentsActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
-                    Column(
+                    Row(
                       modifier =
                         Modifier.weight(1f)
                           .minimumInteractiveComponentSize()
@@ -7031,15 +7008,15 @@ private fun OrbitalHubSpatialStage(
                           .clickable {
                             HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
                           }
-                          .padding(horizontal = 4.dp, vertical = 3.dp)
+                          .padding(horizontal = 10.dp, vertical = 4.dp)
                           .testTag("helm_dynamic_hud_accents_toggle"),
-                      verticalArrangement = Arrangement.Center,
-                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                       Text(
                         text = "DYNAMIC HUD ACCENTS",
                         color = Color(0xFFF8FAFC),
-                        fontSize = 7.6.sp,
+                        fontSize = 9.2.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -7049,8 +7026,8 @@ private fun OrbitalHubSpatialStage(
                       )
                       Text(
                         text = if (dynamicAccentsActive) "ON" else "OFF",
-                        color = if (dynamicAccentsActive) Color(0xFFF8FAFC) else Color(0xFF94A3B8),
-                        fontSize = 9.2.sp,
+                        color = if (dynamicAccentsActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                        fontSize = 9.6.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -7162,6 +7139,13 @@ private fun OrbitalHubSpatialStage(
                           )
                         )
                       },
+                    )
+                  } else if (sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY && activeSubScreenTab == 2) {
+                    HelmSystemsOpenStagePatchLogBay(
+                      isTabletDeck = isTabletDeck,
+                      wingStackGap = wingStackGap,
+                      onOpenFullChangelogModal = onOpenChangelogModal,
+                      onInspectRelease = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
                     )
                   } else {
                     AnimatedContent(
@@ -7483,7 +7467,6 @@ private fun OrbitalHubSpatialStage(
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
               HelmSystemsOpenStageRightCodexBay(
                 isTabletDeck = isTabletDeck,
-                headerHeight = bayHeaderHeight,
                 wingStackGap = wingStackGap,
                 initialSubDeck = helmInitialSubDeck,
                 shipSpinDeg = shipSpinDeg,
@@ -12620,6 +12603,11 @@ internal object HubUnifiedLayoutPolicy {
   const val HANGAR_COMPARE_MAIN_STAGE_FIRST_ENABLED: Boolean = true
   const val HANGAR_COSMETICS_HEADER_BAR_REMOVED: Boolean = true
   const val HANGAR_COSMETICS_SHARDS_ON_TAB_ENABLED: Boolean = true
+  const val HELM_THREE_TAB_PATCH_LOG_ENABLED: Boolean = true
+  const val HELM_PRACTICE_GUIDE_PAIRED_IN_TAB_BAR: Boolean = true
+  const val HELM_STRAY_BACK_BUTTON_REMOVED: Boolean = true
+  const val HELM_SETTINGS_EIGHT_CARD_GRID_ENABLED: Boolean = true
+  const val HELM_CODEX_COMPLETE_RIFT_AND_SHIP_PARITY_ROSTER_ENABLED: Boolean = true
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -16996,18 +16984,43 @@ private fun OverwatchCircularGlassPromptOverlay(
               )
             }
             prompt.riftAnomalyId.isNotBlank() -> {
-              val animPhase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
-              Canvas(modifier = Modifier.size(72.dp)) {
-                drawIntoCanvas { canvas ->
-                  RiftSpriteBaker.drawAnimatedCodexRiftPreview(
-                    canvas = canvas.nativeCanvas,
-                    riftId = prompt.riftAnomalyId,
-                    cx = size.width * 0.5f,
-                    cy = size.height * 0.5f,
-                    radiusPx = min(size.width, size.height) * 0.40f,
-                    pulsePhase = animPhase,
-                    spinAngle = shipSpinDeg * 0.01745f,
+              when (prompt.riftAnomalyId) {
+                "void_rift" ->
+                  CodexHarnessedRiftVortexPreview(
+                    primaryColor = Color(HubHarnessedRiftType.VOID_RIFT.primaryFluxHex),
+                    secondaryColor = Color(HubHarnessedRiftType.VOID_RIFT.secondaryFluxHex),
+                    fluxOrbitRad = fluxOrbitRad,
+                    sizeDp = 72.dp,
                   )
+                "kinetic_rift" ->
+                  CodexHarnessedRiftVortexPreview(
+                    primaryColor = Color(HubHarnessedRiftType.KINETIC_RIFT.primaryFluxHex),
+                    secondaryColor = Color(HubHarnessedRiftType.KINETIC_RIFT.secondaryFluxHex),
+                    fluxOrbitRad = fluxOrbitRad,
+                    sizeDp = 72.dp,
+                  )
+                "stasis_rift" ->
+                  CodexHarnessedRiftVortexPreview(
+                    primaryColor = Color(HubHarnessedRiftType.STASIS_RIFT.primaryFluxHex),
+                    secondaryColor = Color(HubHarnessedRiftType.STASIS_RIFT.secondaryFluxHex),
+                    fluxOrbitRad = fluxOrbitRad,
+                    sizeDp = 72.dp,
+                  )
+                else -> {
+                  val animPhase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
+                  Canvas(modifier = Modifier.size(72.dp)) {
+                    drawIntoCanvas { canvas ->
+                      RiftSpriteBaker.drawAnimatedCodexRiftPreview(
+                        canvas = canvas.nativeCanvas,
+                        riftId = prompt.riftAnomalyId,
+                        cx = size.width * 0.5f,
+                        cy = size.height * 0.5f,
+                        radiusPx = min(size.width, size.height) * 0.40f,
+                        pulsePhase = animPhase,
+                        spinAngle = shipSpinDeg * 0.01745f,
+                      )
+                    }
+                  }
                 }
               }
             }
@@ -23536,52 +23549,59 @@ private fun RowScope.UnifiedFloatingStageTile(
       Modifier.weight(1f)
         .height(tileHeight.coerceAtLeast(48.dp))
         .minimumInteractiveComponentSize()
+        .clipToBounds()
         .activeRiftsTransparentModeTileBorder(accent = accent, isSelected = isSelected)
         .clickable { onClick() }
         .semantics {
           contentDescription = contentDescriptionText
           role = Role.Button
         }
-        .padding(horizontal = 5.dp, vertical = 5.dp)
+        .padding(horizontal = 5.dp, vertical = 4.dp)
         .testTag(testTag),
   ) {
-    Box(
-      modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      topVisual()
-    }
     Column(
-      modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+      modifier = Modifier.fillMaxSize(),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(1.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(
-        text = title,
-        color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
-        fontSize = 8.8.sp,
-        lineHeight = 10.0.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
-      Text(
-        text = badgeText,
-        color = badgeColor,
-        fontSize = 7.8.sp,
-        lineHeight = 9.0.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
+      Box(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+      ) {
+        topVisual()
+      }
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
+        Text(
+          text = title,
+          color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFE2E8F0),
+          fontSize = 9.0.sp,
+          lineHeight = 10.2.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+        Text(
+          text = badgeText,
+          color = badgeColor,
+          fontSize = 9.0.sp,
+          lineHeight = 10.0.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
     }
   }
 }
@@ -25761,7 +25781,6 @@ private fun sanitizeHelmCodexCopy(raw: String): String =
 @Composable
 private fun HelmSystemsOpenStageLeftBay(
   isTabletDeck: Boolean,
-  headerHeight: Dp,
   wingStackGap: Dp,
   sfxEnabled: Boolean,
   musicEnabled: Boolean,
@@ -25777,7 +25796,6 @@ private fun HelmSystemsOpenStageLeftBay(
   onChangeSfxVolume: (Float) -> Unit,
   onChangeCameraZoom: (Float) -> Unit,
   onChangePlayfieldTextScale: (Float) -> Unit,
-  onOpenChangelogModal: () -> Unit,
   onStartTutorial: () -> Unit,
   isNetworkOnline: Boolean,
   isGoogleAuthenticated: Boolean,
@@ -25786,7 +25804,6 @@ private fun HelmSystemsOpenStageLeftBay(
   hasUpdateAvailable: Boolean,
   onCheckOrApplyUpdate: () -> Unit,
   onOpenSwitchAccountPrompt: () -> Unit,
-  onBackToHub: () -> Unit,
   onEnterHudDragArenaMode: () -> Unit = {},
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   onDismissSliderWorkbench: () -> Unit = {},
@@ -25831,7 +25848,7 @@ private fun HelmSystemsOpenStageLeftBay(
   val activeSynth = RiftSoundSynthesizer.activeInstance
   val activeTrackIdx = RiftSoundSynthesizer.activeTrackSlotIndex.coerceIn(0, 2)
   val activeMusicArchetype = activeSynth?.currentMusicRecipe?.archetype ?: MusicSynthArchetype.DARK_SYNTHWAVE
-  val cardHeight = if (isTabletDeck) 86.dp else 78.dp
+  val cardHeight = if (isTabletDeck) 84.dp else 72.dp
 
   LaunchedEffect(capturingSlot) {
     if (capturingSlot != null) {
@@ -25878,18 +25895,7 @@ private fun HelmSystemsOpenStageLeftBay(
         .testTag("helm_left_systems_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap),
   ) {
-    OpenStageWingHeaderBar(
-      heightDp = headerHeight,
-      isRightSide = false,
-      isTabletDeck = isTabletDeck,
-      sectionTitle = "HELM SYSTEMS",
-      accent = Color(0xFF00F5D4),
-      trailingLabel = "PATCH LOG",
-      trailingTag = "helm_open_changelog",
-      onTrailingClick = onOpenChangelogModal,
-      onBackToHub = onBackToHub,
-    )
-
+    // Stray Helm Systems back-button header removed; CONTROLS | AUDIO | SYSTEM shifted directly under top tab bar
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -25916,7 +25922,7 @@ private fun HelmSystemsOpenStageLeftBay(
           Text(
             text = label,
             color = if (sel) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-            fontSize = 9.4.sp,
+            fontSize = 9.6.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -25935,6 +25941,7 @@ private fun HelmSystemsOpenStageLeftBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
+          .clipToBounds()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(tabScrollState)
           .padding(bottom = 12.dp)
@@ -26414,7 +26421,7 @@ private fun HelmSystemsOpenStageLeftBay(
                     .testTag("gamepad_cancel_capture_button"),
                 contentAlignment = Alignment.Center,
               ) {
-                Text(text = "CANCEL CAPTURE", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+                Text(text = "CANCEL CAPTURE", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
               }
             }
             Box(
@@ -26439,7 +26446,7 @@ private fun HelmSystemsOpenStageLeftBay(
                   .testTag("gamepad_reset_defaults_button"),
               contentAlignment = Alignment.Center,
             ) {
-              Text(text = "RESET GAMEPAD DEFAULTS", color = Color(0xFFCBD5E1), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "RESET GAMEPAD DEFAULTS", color = Color(0xFFCBD5E1), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
           }
         }
@@ -26633,14 +26640,14 @@ private fun HelmSystemsOpenStageLeftBay(
                 contentAlignment = Alignment.CenterStart,
               ) {
                 if (synthPromptDraft.isEmpty()) {
-                  Text(text = "Describe mood or tempo (e.g. fast industrial 145)...", color = Color(0xFF94A3B8), fontSize = 8.4.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+                  Text(text = "Describe mood or tempo (e.g. fast industrial 145)...", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
                 }
                 BasicTextField(
                   value = synthPromptDraft,
                   onValueChange = { synthPromptDraft = it.take(48) },
                   singleLine = true,
                   cursorBrush = SolidColor(Color(0xFF00F5D4)),
-                  textStyle = TextStyle(color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, shadow = hudShadow),
+                  textStyle = TextStyle(color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, shadow = hudShadow),
                   modifier = Modifier.fillMaxWidth().testTag("helm_synth_prompt_input"),
                 )
               }
@@ -26660,12 +26667,12 @@ private fun HelmSystemsOpenStageLeftBay(
                     .testTag("helm_synth_forge_btn"),
                 contentAlignment = Alignment.Center,
               ) {
-                Text(text = "FORGE", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+                Text(text = "FORGE", color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
               }
             }
 
             if (!synthStatusNotice.isNullOrBlank()) {
-              Text(text = synthStatusNotice!!, color = Color(0xFFCBD5E1), fontSize = 8.6.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+              Text(text = synthStatusNotice!!, color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -26674,14 +26681,14 @@ private fun HelmSystemsOpenStageLeftBay(
                 contentAlignment = Alignment.CenterStart,
               ) {
                 if (sfxPromptDraft.isEmpty()) {
-                  Text(text = "Describe SFX tone (e.g. heavy cannon, crystal)...", color = Color(0xFF94A3B8), fontSize = 8.4.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+                  Text(text = "Describe SFX tone (e.g. heavy cannon, crystal)...", color = Color(0xFF94A3B8), fontSize = 9.0.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
                 }
                 BasicTextField(
                   value = sfxPromptDraft,
                   onValueChange = { sfxPromptDraft = it.take(48) },
                   singleLine = true,
                   cursorBrush = SolidColor(Color(0xFFFB7185)),
-                  textStyle = TextStyle(color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, shadow = hudShadow),
+                  textStyle = TextStyle(color = Color(0xFFF8FAFC), fontSize = 9.4.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, shadow = hudShadow),
                   modifier = Modifier.fillMaxWidth().testTag("helm_sfx_prompt_input"),
                 )
               }
@@ -26931,7 +26938,7 @@ private fun HelmSystemsOpenStageLeftBay(
             }
           }
 
-          // Ship Art Set 3-Card Floating Row + Background Brightness
+          // Ship Art Set + Background Brightness 4-Card Floating Row + Persisted Direct Slider
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
               Triple(1, "SET 1 • ARCADE", Color(0xFF00F5D4)),
@@ -26946,7 +26953,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 isSelected = isSelected,
                 testTag = "helm_ship_art_set_$setId",
                 hudShadow = hudShadow,
-                tileHeight = 52.dp,
+                tileHeight = 56.dp,
                 onClick = {
                   activeShipArtSet = setId
                   RiftSpriteBaker.activeShipArtSet = setId
@@ -26968,6 +26975,41 @@ private fun HelmSystemsOpenStageLeftBay(
                 Text(text = "ART $setId", color = setAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
               }
             }
+            UnifiedFloatingStageTile(
+              title = "BG BRIGHTNESS",
+              badgeText = "TAP TO TUNE",
+              accent = Color(0xFF00F5D4),
+              isSelected = selectedSettingKey == "bg_brightness",
+              testTag = "helm_background_brightness_tile",
+              hudShadow = hudShadow,
+              tileHeight = 56.dp,
+              onClick = {
+                selectedSettingKey = "bg_brightness"
+                onOpenSliderWorkbench(
+                  OverwatchCircularPrompt.SliderWorkbench(
+                    key = "helm_bg_brightness",
+                    title = "BACKGROUND BRIGHTNESS",
+                    subtitle = "Dims or brightens the cosmic nebula backdrop behind the cockpit and playfield.",
+                    currentValue = bgBrightness,
+                    minValue = RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
+                    maxValue = RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
+                    stepSize = 0.05f,
+                    defaultValue = 1.0f,
+                    unitSuffix = "%",
+                    accentHex = 0xFF00F5D4L,
+                    presets = listOf("50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f, "125%" to 1.25f),
+                    valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
+                    onValueChange = { raw ->
+                      val clamped = raw.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS)
+                      bgBrightness = clamped
+                      RiftCalibrationState.setBackgroundBrightness(clamped, context)
+                    },
+                  )
+                )
+              },
+            ) {
+              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+            }
           }
 
           Column(
@@ -26977,8 +27019,8 @@ private fun HelmSystemsOpenStageLeftBay(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
           ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "BACKGROUND BRIGHTNESS", color = Color(0xFFCBD5E1), fontSize = 8.6.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 8.8.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "BACKGROUND BRIGHTNESS", color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
             Slider(
               value = bgBrightness.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS),
@@ -26999,9 +27041,206 @@ private fun HelmSystemsOpenStageLeftBay(
 }
 
 @Composable
+private fun CodexHarnessedRiftVortexPreview(
+  primaryColor: Color,
+  secondaryColor: Color,
+  fluxOrbitRad: Float,
+  sizeDp: Dp,
+) {
+  Box(
+    modifier =
+      Modifier.size(sizeDp).drawWithCache {
+        val minDim = size.minDimension
+        val centerPos = Offset(size.width * 0.5f, size.height * 0.5f)
+        val outerR = (minDim * 0.42f).coerceAtLeast(3f)
+        val midR = (minDim * 0.28f).coerceAtLeast(2f)
+        val coreR = (minDim * 0.14f).coerceAtLeast(1.5f)
+        val haloBrush =
+          Brush.radialGradient(
+            colors = listOf(primaryColor.copy(alpha = 0.62f), secondaryColor.copy(alpha = 0.30f), Color.Transparent),
+            center = centerPos,
+            radius = outerR,
+          )
+        val coreBrush =
+          Brush.radialGradient(
+            colors = listOf(Color(0xFFF8FAFC).copy(alpha = 0.88f), primaryColor.copy(alpha = 0.72f), Color.Transparent),
+            center = centerPos,
+            radius = coreR * 1.4f,
+          )
+        val outerTopLeft = Offset(centerPos.x - outerR * 0.86f, centerPos.y - outerR * 0.86f)
+        val outerSize = Size(outerR * 1.72f, outerR * 1.72f)
+        val midTopLeft = Offset(centerPos.x - midR, centerPos.y - midR)
+        val midSize = Size(midR * 2f, midR * 2f)
+        val outerStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        val midStroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round)
+        onDrawBehind {
+          if (minDim <= 6f) return@onDrawBehind
+          drawCircle(brush = haloBrush, radius = outerR, center = centerPos)
+          val deg = ((fluxOrbitRad * (180.0 / PI)).toFloat() * 0.55f) % 360f
+          drawArc(color = primaryColor.copy(alpha = 0.82f), startAngle = deg, sweepAngle = 110f, useCenter = false, topLeft = outerTopLeft, size = outerSize, style = outerStroke)
+          drawArc(color = secondaryColor.copy(alpha = 0.74f), startAngle = deg + 180f, sweepAngle = 100f, useCenter = false, topLeft = outerTopLeft, size = outerSize, style = outerStroke)
+          drawArc(color = primaryColor.copy(alpha = 0.66f), startAngle = -deg * 1.25f, sweepAngle = 130f, useCenter = false, topLeft = midTopLeft, size = midSize, style = midStroke)
+          drawCircle(brush = coreBrush, radius = coreR * 1.4f, center = centerPos)
+        }
+      },
+  )
+}
+
+@Composable
+private fun HelmSystemsOpenStagePatchLogBay(
+  isTabletDeck: Boolean,
+  wingStackGap: Dp,
+  onOpenFullChangelogModal: () -> Unit,
+  onInspectRelease: (OverwatchCircularPrompt.InfoStageInspect) -> Unit,
+) {
+  val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
+  var selectedBuildNumber by remember { mutableIntStateOf(RIFT_FULL_CHANGELOG.firstOrNull()?.buildNumber ?: CURRENT_RIFT_BUILD_VERSION) }
+  val scrollState = rememberScrollState()
+  val recentReleases = remember { RIFT_FULL_CHANGELOG.take(16) }
+  val tileHeight = if (isTabletDeck) 86.dp else 76.dp
+
+  Column(
+    modifier = Modifier.fillMaxSize().testTag("helm_patch_log_stage_bay"),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.Center,
+      ) {
+        Text(
+          text = "BUILD #$CURRENT_RIFT_BUILD_VERSION • CUMULATIVE PATCH LOG",
+          color = Color(0xFFF8FAFC),
+          fontSize = 9.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow),
+        )
+        Text(
+          text = "${RIFT_FULL_CHANGELOG.size} RELEASES LOGGED • TAP ANY BUILD TO INSPECT IN OVERWATCH",
+          color = Color(0xFFCBD5E1),
+          fontSize = 9.0.sp,
+          fontWeight = FontWeight.Bold,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow),
+        )
+      }
+      Box(
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .height(48.dp)
+            .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
+            .clickable { onOpenFullChangelogModal() }
+            .semantics {
+              contentDescription = "Open Full Patch Log"
+              role = Role.Button
+            }
+            .padding(horizontal = 12.dp)
+            .testTag("helm_open_changelog"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "FULL LOG >>",
+          color = Color(0xFFF8FAFC),
+          fontSize = 9.4.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow),
+        )
+      }
+    }
+
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .clipToBounds()
+          .padding(start = 4.dp, end = 2.dp)
+          .verticalScroll(scrollState)
+          .padding(bottom = 16.dp)
+          .testTag("helm_patch_log_grid_content"),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      recentReleases.chunked(4).forEach { rowEntries ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          rowEntries.forEach { entry ->
+            val isSel = selectedBuildNumber == entry.buildNumber
+            val isLatest = entry.badgeLabel == "LATEST RELEASE"
+            val entryAccent = if (isLatest) Color(0xFF00F5D4) else Color(0xFF38BDF8)
+            UnifiedFloatingStageTile(
+              title = "BUILD #${entry.buildNumber}",
+              badgeText = if (isLatest) "LATEST" else entry.releaseDate.uppercase(Locale.US),
+              accent = entryAccent,
+              isSelected = isSel,
+              testTag = "helm_patch_log_card_${entry.buildNumber}",
+              hudShadow = hudShadow,
+              tileHeight = tileHeight,
+              onClick = {
+                selectedBuildNumber = entry.buildNumber
+                onInspectRelease(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "PATCH LOG • ${entry.versionTag}",
+                    title = entry.headline.uppercase(Locale.US),
+                    badge = entry.badgeLabel,
+                    summary = entry.highlights.firstOrNull().orEmpty(),
+                    tacticalNote = entry.highlights.drop(1).joinToString(" ").ifBlank { "Released ${entry.releaseDate}." },
+                    accentHex = if (isLatest) 0xFF00F5D4L else 0xFF38BDF8L,
+                    primaryActionLabel = "FULL PATCH LOG >>",
+                    primaryActionTestTag = "overwatch_patch_log_open_full_btn",
+                    onPrimaryAction = onOpenFullChangelogModal,
+                  )
+                )
+              },
+            ) {
+              Text(
+                text = "v1.0.${entry.buildNumber}",
+                color = if (isLatest) Color(0xFF00F5D4) else Color(0xFFF8FAFC),
+                fontSize = 10.6.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = hudShadow),
+              )
+            }
+          }
+          if (rowEntries.size < 4) {
+            repeat(4 - rowEntries.size) { Spacer(modifier = Modifier.weight(1f)) }
+          }
+        }
+      }
+    }
+  }
+}
+
+private data class CodexExtendedRiftEntry(
+  val id: String,
+  val title: String,
+  val badge: String,
+  val kicker: String,
+  val summary: String,
+  val tacticalNote: String,
+  val accentColor: Color,
+  val accentHex: Long,
+  val isHarnessedCustomVortex: Boolean = false,
+  val secondaryFluxColor: Color = accentColor,
+)
+
+@Composable
 private fun HelmSystemsOpenStageRightCodexBay(
   isTabletDeck: Boolean,
-  headerHeight: Dp,
   wingStackGap: Dp,
   initialSubDeck: Int = 0,
   shipSpinDeg: Float,
@@ -27011,27 +27250,151 @@ private fun HelmSystemsOpenStageRightCodexBay(
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
   var selectedCategory by remember(initialSubDeck) { mutableIntStateOf(initialSubDeck.coerceIn(0, 3)) }
-  var selectedCardIndex by remember(selectedCategory) { mutableIntStateOf(0) }
+  var selectedCardKey by remember(selectedCategory) { mutableStateOf("0") }
   val categories = remember {
     listOf("BASICS" to Color(0xFF00F5D4), "MODES" to Color(0xFFFACC15), "BUFFS" to Color(0xFF34D399), "RIFTS" to Color(0xFF38BDF8))
   }
   val codexScrollState = rememberScrollState()
   LaunchedEffect(selectedCategory) { codexScrollState.scrollTo(0) }
-  val codexTileHeight = if (isTabletDeck) 98.dp else 88.dp
-  val codexVisualSize = if (isTabletDeck) 44.dp else 38.dp
+  val codexTileHeight = if (isTabletDeck) 90.dp else 80.dp
+  val codexVisualSize = if (isTabletDeck) 38.dp else 32.dp
+  val allEightShips = remember { RiftCodex.getAllTenShips() }
+  val allBasicsCards = remember {
+    TACTICAL_CODEX_BASICS_CARDS +
+      listOf(
+        CodexCardDescriptor(
+          heading = "BANK-SHOT MASTERY",
+          badge = "+10% DMG",
+          shortSubtitle = "Ricochet bonus off walls and cover",
+          fullSummary = "Every primary or secondary projectile that ricochets off an obstacle, Crystal Asteroid, Orbital Station, or arena wall gains a +10% Bank-Shot Damage Bonus on impact.",
+          tacticalNote = "Pair Pulsar's Rail-Laser, Eclipse's Ricochet Pulse, Chakram, or the Ricochet crate buff to punish enemies tucked behind cover.",
+          accentColor = Color(0xFF38BDF8),
+          accentHex = 0xFF38BDF8L,
+        ),
+        CodexCardDescriptor(
+          heading = "EMERGENCE SHIELD",
+          badge = "5.0S / 2.5S",
+          shortSubtitle = "Hexagonal respawn and exit immunity",
+          fullSummary = "Upon respawning or exiting Rift Station Sanctuary, ships receive a semi-opaque cyan-blue Hexagonal Emergence Shield lasting 5.0 seconds for pilots and 2.5 seconds for AI bots granting 100% weapon and collision immunity.",
+          tacticalNote = "Firing any weapon cancels your Emergence Shield early — use the full window to claim space before opening fire.",
+          accentColor = Color(0xFF00F5D4),
+          accentHex = 0xFF00F5D4L,
+        ),
+      )
+  }
+  val completeCodexRifts = remember {
+    val byId = RiftCodex.RIFT_ANOMALIES_CODEX.associateBy { it.id }
+    val plasma = byId["plasma_rift"]
+    val phase = byId["phase_rift"]
+    val gravity = byId["gravity_rift"]
+    val repulsor = byId["repulsor_rift"]
+    val chrono = byId["chrono_rift"]
+    val unstable = byId["unstable_rift"]
+    listOf(
+      CodexExtendedRiftEntry(
+        id = "plasma_rift",
+        title = plasma?.title ?: "PLASMA RIFT",
+        badge = "THERMAL • 8%/S",
+        kicker = "PLAYFIELD RIFT",
+        summary = sanitizeHelmCodexCopy(plasma?.effectSummary ?: "Superheated crimson event horizon searing 8% Max Flux/s on contact and incinerating Swarm Drones and Holo Phantoms."),
+        tacticalNote = sanitizeHelmCodexCopy(plasma?.tacticalNote ?: "Use Repel or knockback warheads to push low-Flux targets into the crimson core."),
+        accentColor = Color(0xFFEC4899),
+        accentHex = 0xFFEC4899L,
+      ),
+      CodexExtendedRiftEntry(
+        id = "phase_rift",
+        title = "PHASE RIFT",
+        badge = "PULSAR • A <-> B",
+        kicker = "PLAYFIELD & PULSAR CORE",
+        summary = sanitizeHelmCodexCopy(phase?.effectSummary ?: "Linked Paired Phase Rifts (A <-> B) that teleport ships, lasers, and warheads across quadrants with 100% momentum preserved. Harnessed inside Pulsar's interceptor core to power Phase Dash."),
+        tacticalNote = sanitizeHelmCodexCopy(phase?.tacticalNote ?: "Fire Siege Warheads or Chakrams through Phase Rift A to ambush targets near Phase Rift B."),
+        accentColor = Color(HubHarnessedRiftType.PHASE_RIFT.primaryFluxHex),
+        accentHex = HubHarnessedRiftType.PHASE_RIFT.primaryFluxHex,
+      ),
+      CodexExtendedRiftEntry(
+        id = "gravity_rift",
+        title = "GRAVITY RIFT",
+        badge = "QUASAR • 440PX",
+        kicker = "PLAYFIELD & QUASAR CORE",
+        summary = sanitizeHelmCodexCopy(gravity?.effectSummary ?: "Growing singularity absorbing weapons (+14px bolt, +32px warhead) up to 440px max radius; at >= 260px mass drags nearby cover into a 950/s tidal crush implosion. Harnessed in Quasar's heavy vanguard core."),
+        tacticalNote = sanitizeHelmCodexCopy(gravity?.tacticalNote ?: "Feed volleys into a Gravity Rift to swell it past 260px and implode enemy cover or trigger a Station Nova."),
+        accentColor = Color(0xFFA855F7),
+        accentHex = 0xFFA855F7L,
+      ),
+      CodexExtendedRiftEntry(
+        id = "repulsor_rift",
+        title = "REPULSOR RIFT",
+        badge = "ORION • 1.45X",
+        kicker = "PLAYFIELD & ORION CORE",
+        summary = sanitizeHelmCodexCopy(repulsor?.effectSummary ?: "Inverted gravimetric field deflecting hulls outward and slingshotting inner-rim passes at 1.45x Afterburner speed. Harnessed in Orion's assault striker core."),
+        tacticalNote = sanitizeHelmCodexCopy(repulsor?.tacticalNote ?: "Graze the inner ice-blue rim to catapult across the sector faster than standard Afterburner boost."),
+        accentColor = Color(0xFF38BDF8),
+        accentHex = 0xFF38BDF8L,
+      ),
+      CodexExtendedRiftEntry(
+        id = "void_rift",
+        title = "VOID RIFT",
+        badge = "UMBRA • STEALTH",
+        kicker = "HARNESSED RIFT • UMBRA",
+        summary = "Null-light stealth singularity harnessed inside Umbra's recon core. Bends sensor returns to power Stealth Cloak (36 Flux/s) and discharges a 0-Flux Decloak EMP (-25% Max Flux capped at 650, 2.0s recharge lock).",
+        tacticalNote = "Taking incoming fire breaks Void Cloak without firing Decloak EMP — pick flanking lines before engaging.",
+        accentColor = Color(HubHarnessedRiftType.VOID_RIFT.primaryFluxHex),
+        accentHex = HubHarnessedRiftType.VOID_RIFT.primaryFluxHex,
+        isHarnessedCustomVortex = true,
+        secondaryFluxColor = Color(HubHarnessedRiftType.VOID_RIFT.secondaryFluxHex),
+      ),
+      CodexExtendedRiftEntry(
+        id = "chrono_rift",
+        title = "CHRONO RIFT",
+        badge = "SOLARIS • 45% TIME",
+        kicker = "PLAYFIELD & SOLARIS CORE",
+        summary = sanitizeHelmCodexCopy(chrono?.effectSummary ?: "Amber-gold temporal dilation pocket slowing incoming projectiles and Swarm Drones to 45% velocity while ships fly at 100% speed and cycle Secondary cooldowns 1.5x faster. Harnessed in Solaris's support core."),
+        tacticalNote = sanitizeHelmCodexCopy(chrono?.tacticalNote ?: "Weave through slowed enemy volleys inside a Chrono Rift to rapid-cycle Tactical Secondaries."),
+        accentColor = Color(0xFFF59E0B),
+        accentHex = 0xFFF59E0BL,
+      ),
+      CodexExtendedRiftEntry(
+        id = "kinetic_rift",
+        title = "KINETIC RIFT",
+        badge = "MANTA • DENIAL",
+        kicker = "HARNESSED RIFT • MANTA",
+        summary = "High-impulse kinetic vortex harnessed inside Manta's area-denial core. Accelerates close-quarters Scatter Blaster spreads (4x46 DMG) and magnetizes Magnetic Proximity Mines (620 DMG, 165px lunge, max 6).",
+        tacticalNote = "Anchor Kinetic Rift mine webs across chokepoints and Fracture lanes alongside Manta's +1 starting Repel charge.",
+        accentColor = Color(HubHarnessedRiftType.KINETIC_RIFT.primaryFluxHex),
+        accentHex = HubHarnessedRiftType.KINETIC_RIFT.primaryFluxHex,
+        isHarnessedCustomVortex = true,
+        secondaryFluxColor = Color(HubHarnessedRiftType.KINETIC_RIFT.secondaryFluxHex),
+      ),
+      CodexExtendedRiftEntry(
+        id = "stasis_rift",
+        title = "STASIS RIFT",
+        badge = "ECLIPSE • VAULT",
+        kicker = "HARNESSED RIFT • ECLIPSE",
+        summary = "Containment-field anomaly harnessed inside Eclipse's interdictor core and Stasis Breach Vaults. Projects Eclipse's Two-Way Stasis Dome (275px, 6.0s, blocking fire both ways) and seals Detained pilots inside 6,000 Flux Stasis Vaults.",
+        tacticalNote = "Stasis Domes cannot anchor over Fracture Capacitors; use them to isolate carriers or protect Stasis Vault breakers.",
+        accentColor = Color(HubHarnessedRiftType.STASIS_RIFT.primaryFluxHex),
+        accentHex = HubHarnessedRiftType.STASIS_RIFT.primaryFluxHex,
+        isHarnessedCustomVortex = true,
+        secondaryFluxColor = Color(HubHarnessedRiftType.STASIS_RIFT.secondaryFluxHex),
+      ),
+      CodexExtendedRiftEntry(
+        id = "unstable_rift",
+        title = "UNSTABLE RIFT",
+        badge = "RIFT FRAME • 10.0S",
+        kicker = "CONVERGENCE & RIFT FRAME CORE",
+        summary = sanitizeHelmCodexCopy(unstable?.effectSummary ?: "Formed when any two overlapping Playfield Rifts touch, fusing into a 10.0s tear whose 1x core insta-kills ships at 0.0s while a 3x shockwave shatters nearby asteroids.") + " Stabilized at micro-scale inside Rift Frame's modular 100-Point reactor core.",
+        tacticalNote = sanitizeHelmCodexCopy(unstable?.tacticalNote ?: "Clear the 1x lethal core before 0.0s, and customize Rift Frame (Frames A–E) across 5 Hull Stat Dials, 9 Primaries, and 15 Secondaries."),
+        accentColor = Color(0xFFFACC15),
+        accentHex = 0xFFFACC15L,
+      ),
+    )
+  }
 
   Column(
     modifier = Modifier.fillMaxSize().testTag("helm_right_codex_bay"),
     verticalArrangement = Arrangement.spacedBy(wingStackGap),
   ) {
-    HubDigitizedReturnBar(
-      heightDp = headerHeight,
-      isRightSide = true,
-      isTabletDeck = isTabletDeck,
-      sectionTitle = "TACTICAL CODEX",
-      accent = Color(0xFFFFD700),
-    )
-
+    // Redundant TACTICAL CODEX bar removed so BASICS | MODES | BUFFS | RIFTS shift up cleanly with zero bottom-dock clipping
     Row(
       modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp).height(48.dp),
       horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -27058,7 +27421,7 @@ private fun HelmSystemsOpenStageRightCodexBay(
           Text(
             text = label,
             color = if (sel) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
-            fontSize = if (isTabletDeck) 9.4.sp else 8.8.sp,
+            fontSize = if (isTabletDeck) 9.8.sp else 9.2.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -27074,35 +27437,87 @@ private fun HelmSystemsOpenStageRightCodexBay(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
+          .clipToBounds()
           .padding(start = 4.dp, end = 2.dp)
           .verticalScroll(codexScrollState)
-          .padding(bottom = 12.dp)
+          .padding(bottom = 18.dp)
           .testTag("helm_open_stage_right_codex_content"),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       when (selectedCategory) {
         0 -> {
-          TACTICAL_CODEX_BASICS_CARDS.withIndex().toList().chunked(4).forEach { rowCards ->
+          allBasicsCards.withIndex().toList().chunked(4).forEach { rowCards ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               rowCards.forEach { (idx, card) ->
                 UnifiedFloatingStageTile(
                   title = card.heading,
                   badgeText = card.badge,
                   accent = card.accentColor,
-                  isSelected = selectedCardIndex == idx,
+                  isSelected = selectedCardKey == "basic_$idx",
                   testTag = "codex_basics_card_$idx",
                   hudShadow = hudShadow,
                   tileHeight = codexTileHeight,
                   onClick = {
-                    selectedCardIndex = idx
-                    onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • FLIGHT BASICS", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, showStationPreview = idx == 2, codexBasicIndex = idx))
+                    selectedCardKey = "basic_$idx"
+                    onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • FLIGHT BASICS", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, showStationPreview = idx == 2, codexBasicIndex = idx.coerceAtMost(5)))
                   },
                 ) {
-                  CodexBasicEmblem(basicIndex = idx, sizeDp = codexVisualSize)
+                  CodexBasicEmblem(basicIndex = idx.coerceAtMost(5), sizeDp = codexVisualSize)
                 }
               }
               if (rowCards.size < 4) {
                 repeat(4 - rowCards.size) { Spacer(modifier = Modifier.weight(1f)) }
+              }
+            }
+          }
+
+          // 8-Ship 100-Point Parity Roster (all 8 hulls selectable for Overwatch parity inspection)
+          allEightShips.chunked(4).forEach { shipRow ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              shipRow.forEach { ship ->
+                val cleanName =
+                  if (ship.id == 10) "RIFT FRAME"
+                  else ship.name.replace(Regex("^[0-9]+-"), "").trim().uppercase(Locale.US)
+                val harnessedRift = HubRiftCoreFluxResolver.resolveHarnessedRiftForShip(ship.id)
+                val riftAccent = Color(harnessedRift.primaryFluxHex)
+                UnifiedFloatingStageTile(
+                  title = cleanName,
+                  badgeText = "100-PT • ${harnessedRift.displayName.replace(" Rift", "").uppercase(Locale.US)}",
+                  accent = riftAccent,
+                  isSelected = selectedCardKey == "ship_${ship.id}",
+                  testTag = "codex_ship_parity_card_${ship.id}",
+                  hudShadow = hudShadow,
+                  tileHeight = codexTileHeight,
+                  onClick = {
+                    selectedCardKey = "ship_${ship.id}"
+                    onInspectCodexStage(
+                      OverwatchCircularPrompt.InfoStageInspect(
+                        kicker = "8-SHIP 100-POINT PARITY • ${harnessedRift.displayName.uppercase(Locale.US)}",
+                        title = "$cleanName (100-PT PARITY)",
+                        badge = "OPEN AT 0 RESONANCE",
+                        summary = "${ship.role}: Primary ${ship.primaryShortLabel} • Secondary ${ship.secondaryShortLabel}. Balanced to an exact 100-Point stat & weapon budget with zero pay-to-win locks.",
+                        tacticalNote = "Core Reactor: ${harnessedRift.displayName}. All 8 cosmic hulls share 100-Point competitive parity across every ranked sector.",
+                        accentHex = harnessedRift.primaryFluxHex,
+                        shipId = ship.id,
+                      )
+                    )
+                  },
+                ) {
+                  Spinning25dShipWithOrbitingFlux(
+                    shipId = ship.id,
+                    shipSpinDeg = 0f,
+                    fluxOrbitRad = fluxOrbitRad,
+                    isCharged = false,
+                    isBestShip = false,
+                    isSelected = selectedCardKey == "ship_${ship.id}",
+                    sizeDp = codexVisualSize,
+                    showBackingPlate = false,
+                    staticFacingDeg = 0f,
+                  )
+                }
+              }
+              if (shipRow.size < 4) {
+                repeat(4 - shipRow.size) { Spacer(modifier = Modifier.weight(1f)) }
               }
             }
           }
@@ -27115,12 +27530,12 @@ private fun HelmSystemsOpenStageRightCodexBay(
                   title = card.heading,
                   badgeText = card.badge,
                   accent = card.accentColor,
-                  isSelected = selectedCardIndex == idx,
+                  isSelected = selectedCardKey == "mode_$idx",
                   testTag = "codex_modes_card_$idx",
                   hudShadow = hudShadow,
                   tileHeight = codexTileHeight,
                   onClick = {
-                    selectedCardIndex = idx
+                    selectedCardKey = "mode_$idx"
                     onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("CODEX • GAME MODES", card.heading, card.badge, card.fullSummary, card.tacticalNote, card.accentHex, codexModeIndex = idx))
                   },
                 ) {
@@ -27142,16 +27557,16 @@ private fun HelmSystemsOpenStageRightCodexBay(
                   title = cleanTitle,
                   badgeText = "${buff.dropRatePercent}% DROP",
                   accent = Color(0xFF34D399),
-                  isSelected = selectedCardIndex == idx,
+                  isSelected = selectedCardKey == "buff_$idx",
                   testTag = "codex_buff_card_${buff.buffTypeIndex}",
                   hudShadow = hudShadow,
                   tileHeight = codexTileHeight,
                   onClick = {
-                    selectedCardIndex = idx
+                    selectedCardKey = "buff_$idx"
                     onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("SUPPLY CRATE BUFF", cleanTitle, "${buff.dropRatePercent}% DROP", sanitizeHelmCodexCopy(buff.effectSummary), sanitizeHelmCodexCopy(buff.tacticalNote), 0xFF34D399L, buffTypeIndex = buff.buffTypeIndex))
                   },
                 ) {
-                  BuffIconPreview(buffType = buff.buffTypeIndex, sizeDp = codexVisualSize.value.roundToInt().coerceAtLeast(32), accentColor = Color(0xFF34D399))
+                  BuffIconPreview(buffType = buff.buffTypeIndex, sizeDp = codexVisualSize.value.roundToInt().coerceAtLeast(30), accentColor = Color(0xFF34D399))
                 }
               }
               if (rowBuffs.size < 4) {
@@ -27163,64 +27578,64 @@ private fun HelmSystemsOpenStageRightCodexBay(
         else -> {
           val crystalBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.CRYSTAL_ASTEROID, 0).asImageBitmap() }
           val orbitalStationBmp = remember(RiftSpriteBaker.spriteVisualRevision, RiftSpriteBaker.customShip9Version, RiftVisualForgeState.visualRevision) { RiftSpriteBaker.getSpaceObstacleBitmap(SpaceObstacleStyle.ORBITAL_STATION, 0).asImageBitmap() }
-          val totalEntries = RiftCodex.RIFT_ANOMALIES_CODEX.size + 2
+          val totalEntries = completeCodexRifts.size + 2
           (0 until totalEntries).toList().chunked(4).forEach { idxRow ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               idxRow.forEach { entryIdx ->
                 when {
-                  entryIdx < RiftCodex.RIFT_ANOMALIES_CODEX.size -> {
-                    val rift = RiftCodex.RIFT_ANOMALIES_CODEX[entryIdx]
-                    val riftAccent =
-                      when (rift.id) {
-                        "plasma_rift" -> Color(0xFFEC4899)
-                        "repulsor_rift" -> Color(0xFF38BDF8)
-                        "gravity_rift" -> Color(0xFFA855F7)
-                        "unstable_rift" -> Color(0xFFFACC15)
-                        "chrono_rift" -> Color(0xFFF59E0B)
-                        else -> Color(0xFF00F5D4)
-                      }
+                  entryIdx < completeCodexRifts.size -> {
+                    val rift = completeCodexRifts[entryIdx]
                     UnifiedFloatingStageTile(
-                      title = rift.title.uppercase(Locale.US),
-                      badgeText = rift.specBadge.uppercase(Locale.US),
-                      accent = riftAccent,
-                      isSelected = selectedCardIndex == entryIdx,
+                      title = rift.title,
+                      badgeText = rift.badge,
+                      accent = rift.accentColor,
+                      isSelected = selectedCardKey == "rift_${rift.id}",
                       testTag = "codex_rift_card_${rift.id}",
                       hudShadow = hudShadow,
                       tileHeight = codexTileHeight,
                       onClick = {
-                        selectedCardIndex = entryIdx
+                        selectedCardKey = "rift_${rift.id}"
                         onInspectCodexStage(
                           OverwatchCircularPrompt.InfoStageInspect(
-                            kicker = "PLAYFIELD RIFT",
-                            title = rift.title.uppercase(Locale.US),
-                            badge = rift.specBadge.uppercase(Locale.US),
-                            summary = sanitizeHelmCodexCopy(rift.effectSummary),
-                            tacticalNote = sanitizeHelmCodexCopy(rift.tacticalNote),
-                            accentHex = when (rift.id) { "plasma_rift" -> 0xFFEC4899L; "repulsor_rift" -> 0xFF38BDF8L; "gravity_rift" -> 0xFFA855F7L; "unstable_rift" -> 0xFFFACC15L; "chrono_rift" -> 0xFFF59E0BL; else -> 0xFF00F5D4L },
+                            kicker = rift.kicker,
+                            title = rift.title,
+                            badge = rift.badge,
+                            summary = rift.summary,
+                            tacticalNote = rift.tacticalNote,
+                            accentHex = rift.accentHex,
                             riftAnomalyId = rift.id,
                           )
                         )
                       },
                     ) {
-                      val phase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
-                      Canvas(modifier = Modifier.size(codexVisualSize)) {
-                        drawIntoCanvas { canvas ->
-                          RiftSpriteBaker.drawAnimatedCodexRiftPreview(canvas.nativeCanvas, rift.id, size.width * 0.5f, size.height * 0.5f, min(size.width, size.height) * 0.42f, phase, shipSpinDeg * 0.01745f)
+                      if (rift.isHarnessedCustomVortex) {
+                        CodexHarnessedRiftVortexPreview(
+                          primaryColor = rift.accentColor,
+                          secondaryColor = rift.secondaryFluxColor,
+                          fluxOrbitRad = fluxOrbitRad,
+                          sizeDp = codexVisualSize,
+                        )
+                      } else {
+                        val phase = ((fluxOrbitRad / (2.0 * PI)).toFloat() % 1f).let { if (it < 0f) it + 1f else it }
+                        Canvas(modifier = Modifier.size(codexVisualSize)) {
+                          drawIntoCanvas { canvas ->
+                            RiftSpriteBaker.drawAnimatedCodexRiftPreview(canvas.nativeCanvas, rift.id, size.width * 0.5f, size.height * 0.5f, min(size.width, size.height) * 0.42f, phase, shipSpinDeg * 0.01745f)
+                          }
                         }
                       }
                     }
                   }
-                  entryIdx == RiftCodex.RIFT_ANOMALIES_CODEX.size -> {
+                  entryIdx == completeCodexRifts.size -> {
                     UnifiedFloatingStageTile(
                       title = "CRYSTAL ASTEROIDS",
                       badgeText = "1,800 HP",
                       accent = Color(0xFF38BDF8),
-                      isSelected = selectedCardIndex == entryIdx,
+                      isSelected = selectedCardKey == "obstacle_crystal",
                       testTag = "codex_obstacle_crystal_asteroid",
                       hudShadow = hudShadow,
                       tileHeight = codexTileHeight,
                       onClick = {
-                        selectedCardIndex = entryIdx
+                        selectedCardKey = "obstacle_crystal"
                         onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "CRYSTAL ASTEROIDS", "1,800 HP", "Shatters after 1,800 HP damage to drop a guaranteed Supply Pod and respawns 20.0 seconds later. Gravity Rifts at 260px radius or larger pull nearby Crystal Asteroids inward.", "Break intact Crystal Asteroids between skirmishes for guaranteed Supply Pods, or force rivals near Gravity Rifts as asteroids implode.", 0xFF38BDF8L, obstacleStyleOrdinal = SpaceObstacleStyle.CRYSTAL_ASTEROID.ordinal))
                       },
                     ) {
@@ -27232,12 +27647,12 @@ private fun HelmSystemsOpenStageRightCodexBay(
                       title = "ORBITAL STATIONS",
                       badgeText = "16-BOLT NOVA",
                       accent = Color(0xFFFACC15),
-                      isSelected = selectedCardIndex == entryIdx,
+                      isSelected = selectedCardKey == "obstacle_station",
                       testTag = "codex_obstacle_orbital_station",
                       hudShadow = hudShadow,
                       tileHeight = codexTileHeight,
                       onClick = {
-                        selectedCardIndex = entryIdx
+                        selectedCardKey = "obstacle_station"
                         onInspectCodexStage(OverwatchCircularPrompt.InfoStageInspect("ARENA HAZARD", "ARMED ORBITAL STATIONS", "10-HIT NOVA", "Absorbs 10 weapon hits or triggers immediately on Gravity Rift implosion to unleash a 16-bolt 360-degree Defense Nova.", "Eliminating an opponent with a triggered Defense Nova awards +10% Resonance credit; catching yourself in your own trigger incurs a -15% self-backfire penalty.", 0xFFFACC15L, obstacleStyleOrdinal = SpaceObstacleStyle.ORBITAL_STATION.ordinal))
                       },
                     ) {
@@ -27295,6 +27710,7 @@ internal fun resolveSubScreenTabLabels(sideBayMode: RiftHubSideBayMode): List<St
   when (sideBayMode) {
     RiftHubSideBayMode.HANGAR_BAY -> listOf("SHIPS", "COSMETICS", "COMPARE")
     RiftHubSideBayMode.GAME_MODES_BAY -> listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS")
+    RiftHubSideBayMode.HELM_CODEX_BAY -> listOf("SETTINGS", "CODEX", "PATCH LOG")
     else -> resolveSubScreenTwoTabLabels(sideBayMode).let { (first, second) -> listOf(first, second) }
   }
 
@@ -27305,17 +27721,23 @@ private fun SubScreenTwoTabBar(
   accent: Color,
   isTabletDeck: Boolean,
   cosmeticsTabShardText: String? = null,
+  trailingActionLabel: String? = null,
+  trailingActionTag: String? = null,
+  trailingActionContentDescription: String? = null,
+  trailingActionAccent: Color = accent,
+  onTrailingAction: (() -> Unit)? = null,
   onSelectTab: (Int) -> Unit,
 ) {
   val hudShadow = remember { Shadow(color = Color(0xE6020617), offset = Offset(0f, 1f), blurRadius = 5f) }
-  val isThreeTab = tabLabels.size >= 3
+  val hasTrailingAction = !trailingActionLabel.isNullOrBlank() && onTrailingAction != null
+  val isThreeTab = tabLabels.size >= 3 || hasTrailingAction
   Row(
     modifier =
       Modifier.fillMaxWidth()
         .padding(start = 4.dp, end = 2.dp)
         .height(48.dp)
         .testTag("sub_screen_two_tab_bar"),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (hasTrailingAction) 5.dp else 6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     tabLabels.forEachIndexed { tabIdx, label ->
@@ -27378,7 +27800,7 @@ private fun SubScreenTwoTabBar(
               role = Role.Tab
               selected = isSelected
             }
-            .padding(horizontal = if (isThreeTab) 5.dp else 8.dp)
+            .padding(horizontal = if (isThreeTab) 4.dp else 8.dp)
             .testTag("sub_screen_tab_$tabIdx"),
         contentAlignment = Alignment.Center,
       ) {
@@ -27410,8 +27832,8 @@ private fun SubScreenTwoTabBar(
               Text(
                 text = cosmeticsTabShardText.orEmpty(),
                 color = Color(0xFFFFD700),
-                fontSize = if (isTabletDeck) 9.8.sp else 8.8.sp,
-                lineHeight = if (isTabletDeck) 11.0.sp else 10.0.sp,
+                fontSize = if (isTabletDeck) 9.8.sp else 9.0.sp,
+                lineHeight = if (isTabletDeck) 11.0.sp else 10.2.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -27426,6 +27848,8 @@ private fun SubScreenTwoTabBar(
             color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
             fontSize =
               when {
+                hasTrailingAction && isTabletDeck -> 10.0.sp
+                hasTrailingAction -> 9.2.sp
                 isThreeTab && isTabletDeck -> 10.6.sp
                 isThreeTab -> 9.6.sp
                 isTabletDeck -> 11.2.sp
@@ -27433,6 +27857,8 @@ private fun SubScreenTwoTabBar(
               },
             lineHeight =
               when {
+                hasTrailingAction && isTabletDeck -> 11.4.sp
+                hasTrailingAction -> 10.6.sp
                 isThreeTab && isTabletDeck -> 12.0.sp
                 isThreeTab -> 11.0.sp
                 isTabletDeck -> 12.6.sp
@@ -27440,7 +27866,7 @@ private fun SubScreenTwoTabBar(
               },
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = if (isThreeTab) 0.45.sp else 0.7.sp,
+            letterSpacing = if (isThreeTab) 0.35.sp else 0.7.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
@@ -27449,6 +27875,38 @@ private fun SubScreenTwoTabBar(
             modifier = Modifier.testTag("sub_screen_tab_${tabIdx}_label"),
           )
         }
+      }
+    }
+    if (hasTrailingAction) {
+      Box(
+        modifier =
+          Modifier.weight(1.22f)
+            .fillMaxHeight()
+            .minimumInteractiveComponentSize()
+            .activeRiftsTransparentModeTileBorder(accent = trailingActionAccent, isSelected = true)
+            .clickable { onTrailingAction.invoke() }
+            .semantics {
+              contentDescription = trailingActionContentDescription ?: trailingActionLabel.orEmpty()
+              role = Role.Button
+            }
+            .padding(horizontal = 5.dp)
+            .then(if (!trailingActionTag.isNullOrBlank()) Modifier.testTag(trailingActionTag) else Modifier),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = trailingActionLabel.orEmpty(),
+          color = Color(0xFFF8FAFC),
+          fontSize = if (isTabletDeck) 9.8.sp else 9.2.sp,
+          lineHeight = if (isTabletDeck) 11.2.sp else 10.4.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          letterSpacing = 0.25.sp,
+          textAlign = TextAlign.Center,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
       }
     }
   }
