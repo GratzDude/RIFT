@@ -1937,7 +1937,7 @@ class RiftViewportSmokeTest {
         "hangar_bay_ship_8",
         "hangar_bay_ship_9",
         "hangar_bay_ship_10",
-        "hangar_compare_button",
+        "sub_screen_tab_2",
         "overwatch_ship_charge_button",
       ) + allFiveStatTags + hangarSocketAndPreviewTags,
     )
@@ -2033,23 +2033,23 @@ class RiftViewportSmokeTest {
     clickFirstTag("hangar_cosmetic_tab_skins")
     clickFirstTag("sub_screen_tab_0")
 
-    // 1e. Unified 3-Tab Overwatch Compare Workbench (SHIPS / PRIMARY / SECONDARY) -> Pick 2 -> Compare -> PICK AGAIN -> DONE
-    clickFirstTag("hangar_compare_button")
+    // 1e. Promoted Tab 3 COMPARE opens main-stage compare-selection first -> Pick 2 -> Overwatch ShipCompare -> DONE -> Tab 1 SHIPS
+    clickFirstTag("sub_screen_tab_2")
     assertAllVisibleTagsInsideRoot(
       listOf(
+        "hangar_compare_stage_bay",
         "overwatch_compare_launch_btn",
         "overwatch_compare_tab_ships",
         "overwatch_compare_tab_primary",
         "overwatch_compare_tab_secondary",
-        "overwatch_bottom_scoop_done_btn",
       ),
     )
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_compare_tab_primary")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_compare_launch_btn", "overwatch_bottom_scoop_done_btn"))
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_stage_bay", "overwatch_compare_launch_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_compare_tab_secondary")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_compare_launch_btn", "overwatch_bottom_scoop_done_btn"))
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_stage_bay", "overwatch_compare_launch_btn"))
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_compare_tab_ships")
     clickFirstTag("overwatch_compare_pick_ship_1", scrollFirst = true)
@@ -2064,6 +2064,7 @@ class RiftViewportSmokeTest {
     )
     assertNoBannedCopyOrEmojis()
     clickFirstTag("overwatch_bottom_scoop_done_btn")
+    clickFirstTag("sub_screen_tab_0")
 
     // 1f. Ship 10 (unified 5 stat tiles + sockets + CUSTOMIZE button inside bounds) -> Rift Frame Drydock
     clickFirstTag("hangar_bay_ship_10")
@@ -2132,7 +2133,7 @@ class RiftViewportSmokeTest {
 
     // Top scoop in Rift Frame returns to Hangar Deck, then second tap returns to Rift Hub
     clickFirstTag("nexus_scoop_window_identifier")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_bay_ship_1", "hangar_compare_button"))
+    assertAllVisibleTagsInsideRoot(listOf("hangar_bay_ship_1", "sub_screen_tab_2"))
     clickFirstTag("nexus_scoop_window_identifier")
     assertAllVisibleTagsInsideRoot(HUB_MAIN_CORE_TAGS)
 
@@ -3746,7 +3747,7 @@ class RiftViewportSmokeTest {
     // 2. Sweep non-Comms Hub sub-bays and verify unified full-width 2-tab stage framing and locked return/action buttons
     val bayTriggers =
       listOf(
-        Triple(listOf("hub_charged_ship_showcase"), listOf("overwatch_ship_charge_button", "hangar_compare_button"), listOf("rift_frame_right_cosmetics_bay")),
+        Triple(listOf("hub_charged_ship_showcase"), listOf("overwatch_ship_charge_button", "sub_screen_tab_2"), listOf("rift_frame_right_cosmetics_bay")),
         Triple(listOf("nexus_node_resonance"), emptyList(), listOf("conduit_rank_track_bay")),
         Triple(listOf("nexus_top_wing"), emptyList(), listOf("squadron_right_formation_bay")),
         Triple(listOf("nexus_top_syn"), emptyList(), listOf("syndicate_right_citadel_bay")),
@@ -5511,7 +5512,7 @@ class RiftViewportSmokeTest {
         "hangar_left_roster_bay",
         "hangar_open_stage_left_content",
         "hangar_hero_charged_ship_card",
-        "hangar_compare_button",
+        "sub_screen_tab_2",
         "overwatch_preview_toggle_closeup",
         "overwatch_ship_primary_socket",
         "overwatch_ship_secondary_socket",
@@ -5545,7 +5546,7 @@ class RiftViewportSmokeTest {
       "sub_screen_tab_1",
       "hangar_top_active_rifts_btn",
       "hangar_hero_charged_ship_card",
-      "hangar_compare_button",
+      "sub_screen_tab_2",
       "overwatch_preview_toggle_closeup",
       "overwatch_ship_primary_socket",
       "overwatch_ship_secondary_socket",
@@ -5603,13 +5604,15 @@ class RiftViewportSmokeTest {
     clickFirstTag("hangar_cosmetic_tab_halos")
     clickFirstTag("hangar_cosmetic_tab_skins")
 
-    // Switch back to Tab 1 SHIPS to exercise Compare workbench
-    clickFirstTag("sub_screen_tab_0")
-    clickFirstTag("hangar_compare_button")
-    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_button"))
-    // Return from Compare Workbench to Hangar Deck, then back to Rift Hub via < RIFT HUB / HANGAR DECK scoop
+    // Switch to Tab 3 COMPARE main-stage selection -> pick 2 ships -> Overwatch ShipCompare -> return to Hangar Deck
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_stage_bay", "overwatch_compare_launch_btn"))
+    clickFirstTag("overwatch_compare_pick_ship_1", scrollFirst = true)
+    clickFirstTag("overwatch_compare_pick_ship_5", scrollFirst = true)
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_ship_compare", "overwatch_bottom_scoop_done_btn"))
+    // Return from Overwatch ShipCompare to Hangar ShipInspect, then back to Rift Hub via < RIFT HUB / HANGAR DECK scoop
     clickFirstTag("nexus_scoop_window_identifier")
-    assertAllVisibleTagsInsideRoot(listOf("overwatch_ship_charge_button", "hangar_compare_button"))
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_ship_charge_button", "sub_screen_tab_2"))
 
     // 4. Return cleanly to Rift Hub via < RIFT HUB / HANGAR DECK scoop
     clickFirstTag("nexus_scoop_window_identifier")
@@ -6040,7 +6043,7 @@ class RiftViewportSmokeTest {
         "sub_screen_two_tab_bar",
         "hangar_left_roster_bay",
         "hangar_hero_charged_ship_card",
-        "hangar_compare_button",
+        "sub_screen_tab_2",
         "hub_overwatch_portal_ring",
         "overwatch_preview_toggle_closeup",
         "overwatch_ship_primary_socket",
@@ -7117,8 +7120,10 @@ class RiftViewportSmokeTest {
       ),
     )
     assertTrue(
-      "Hangar Tab 2 COSMETICS must open cosmetics for the currently charged ship (QUASAR)",
-      composeTestRule.onAllNodesWithText("QUASAR COSMETICS", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      "Hangar Tab 2 COSMETICS must target the currently charged ship (QUASAR) with Shards on the COSMETICS tab and no redundant header bar",
+      composeTestRule.onAllNodesWithText("QUASAR", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+        composeTestRule.onAllNodesWithText("QUASAR COSMETICS", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hangar_cosmetics_tab_shards", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
     )
 
     // 3. Resonance: DIRECTIVES | CONDUIT TRACK
@@ -10374,6 +10379,249 @@ class RiftViewportSmokeTest {
     assertStageCardSyncsOverwatchInspector("Active Rifts CUSTOM RIFTS", "custom_public_room_custom_443_room_1")
 
     // 9. Subspace Comms remains 100% untouched & zero banned copy/emojis
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun hangarFloatingShipsThreeTabCompareAndCosmeticsCleanup_build444() {
+    // 1. Version lockstep, changelog integrity, and Build #444 Hangar policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 444 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 444,
+    )
+    assertEquals(
+      "Top changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1, BUILD #443, and BUILD #444",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 443 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 444 },
+    )
+    assertTrue(
+      "Build #444 Hangar floating ship, 3-tab Compare stage, and Cosmetics cleanup policy flags must be enabled",
+      HubUnifiedLayoutPolicy.HANGAR_THREE_TAB_COMPARE_ENABLED &&
+        HubUnifiedLayoutPolicy.HANGAR_SHIP_SPIN_DISABLED_STEADY_RIGHT &&
+        HubUnifiedLayoutPolicy.HANGAR_SHIP_BACKING_PLATES_REMOVED &&
+        HubUnifiedLayoutPolicy.HANGAR_INLINE_BOTTOM_COMPARE_STRIP_REMOVED &&
+        HubUnifiedLayoutPolicy.HANGAR_COMPARE_MAIN_STAGE_FIRST_ENABLED &&
+        HubUnifiedLayoutPolicy.HANGAR_COSMETICS_HEADER_BAR_REMOVED &&
+        HubUnifiedLayoutPolicy.HANGAR_COSMETICS_SHARDS_ON_TAB_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertEquals(
+      "Hangar top tabs must be SHIPS, COSMETICS, COMPARE",
+      listOf("SHIPS", "COSMETICS", "COMPARE"),
+      resolveSubScreenTabLabels(RiftHubSideBayMode.HANGAR_BAY),
+    )
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "MANTA",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_444",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 8,
+            bestShipId = 8,
+            riftShards = 999L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val dockBounds =
+      composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    // 2. Open Hangar Deck: verify 3 top tabs (SHIPS, COSMETICS, COMPARE) >= 48dp, Shards on COSMETICS tab, and inline compare strip removed
+    clickFirstTag("nexus_node_hangar_deck")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "sub_screen_two_tab_bar",
+        "sub_screen_tab_0",
+        "sub_screen_tab_1",
+        "sub_screen_tab_2",
+        "hangar_cosmetics_tab_shards",
+        "hangar_left_roster_bay",
+        "hangar_hero_charged_ship_card",
+        "hangar_bay_ship_1",
+        "hangar_bay_ship_4",
+        "hangar_bay_ship_5",
+        "hangar_bay_ship_6",
+        "hangar_bay_ship_7",
+        "hangar_bay_ship_8",
+        "hangar_bay_ship_9",
+        "hangar_bay_ship_10",
+        "overwatch_ship_charge_button",
+      ),
+    )
+    assertTrue(
+      "Old inline bottom hangar_compare_button strip must be completely removed",
+      composeTestRule.onAllNodesWithTag("hangar_compare_button", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    listOf("sub_screen_tab_0", "sub_screen_tab_1", "sub_screen_tab_2", "hangar_hero_charged_ship_card").forEach { tag ->
+      val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+      val wDp = node.size.width / dens
+      val hDp = node.size.height / dens
+      assertTrue("Hangar control '$tag' must meet >= 48dp touch bounds (was ${wDp}x${hDp}dp)", wDp >= 47.5f && hDp >= 47.5f)
+    }
+
+    // 3. SHIPS layout order: 8-ship grid sits ABOVE condensed Charged Ship block, unclipped above 5-bay bottom dock
+    val row2ShipBounds =
+      composeTestRule.onAllNodesWithTag("hangar_bay_ship_10", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val chargedBlockBounds =
+      composeTestRule.onAllNodesWithTag("hangar_hero_charged_ship_card", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "Condensed Charged Ship block must render below the 8-ship grid (row2Bottom=${row2ShipBounds.bottom}, chargedTop=${chargedBlockBounds.top})",
+      chargedBlockBounds.top >= row2ShipBounds.bottom - 2f * capturedDensity,
+    )
+    assertTrue(
+      "Condensed Charged Ship block must stay cleanly above the 5-bay bottom dock (chargedBottom=${chargedBlockBounds.bottom}, dockTop=${dockBounds.top})",
+      chargedBlockBounds.bottom <= dockBounds.top + 2f * capturedDensity,
+    )
+
+    // 4. COSMETICS tab: redundant "MANTA COSMETICS / LIVE" header bar removed, Shards on COSMETICS tab, Skins/Finishes/Halos cards shifted up cleanly
+    clickFirstTag("sub_screen_tab_1")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "rift_frame_right_cosmetics_bay",
+        "hangar_cosmetics_tab_shards",
+        "hangar_cosmetic_tab_skins",
+        "hangar_cosmetic_tab_finish",
+        "hangar_cosmetic_tab_halos",
+        "hangar_cosmetic_item_hull_trim_0",
+        "hangar_cosmetic_action_hull_trim_0",
+      ),
+    )
+    assertTrue(
+      "Redundant '<SHIP> COSMETICS' header bar must be removed from Hangar Cosmetics tab",
+      composeTestRule.onAllNodesWithText("MANTA COSMETICS", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithText("PULSAR COSMETICS", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    val tabBarBounds =
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val skinsTabBounds =
+      composeTestRule.onAllNodesWithTag("hangar_cosmetic_tab_skins", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "Skins/Finish/Halos row must shift directly under the top tab bar without a redundant header bar (gap=${(skinsTabBounds.top - tabBarBounds.bottom) / capturedDensity}dp)",
+      skinsTabBounds.top - tabBarBounds.bottom <= 22f * capturedDensity,
+    )
+    clickFirstTag("hangar_cosmetic_tab_finish")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_kill_finisher_0", "hangar_cosmetic_action_kill_finisher_0"))
+    clickFirstTag("hangar_cosmetic_tab_halos")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_cosmetic_item_hvt_halo_0", "hangar_cosmetic_action_hvt_halo_0"))
+
+    // 5. COMPARE tab: opens main-stage compare-selection first, selecting 2 items sends matchup into right-side Overwatch ring
+    clickFirstTag("sub_screen_tab_2")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hangar_compare_stage_bay",
+        "overwatch_compare_tab_ships",
+        "overwatch_compare_tab_primary",
+        "overwatch_compare_tab_secondary",
+        "overwatch_compare_launch_btn",
+        "overwatch_compare_pick_ship_1",
+        "overwatch_compare_pick_ship_5",
+      ),
+    )
+    clickFirstTag("overwatch_compare_pick_ship_1")
+    clickFirstTag("overwatch_compare_pick_ship_5")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "overwatch_ship_compare",
+        "overwatch_compare_pick_again_btn",
+        "overwatch_bottom_scoop_done_btn",
+      ),
+    )
+    val compareStageBounds =
+      composeTestRule.onAllNodesWithTag("hangar_compare_stage_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val overwatchCompareBounds =
+      composeTestRule.onAllNodesWithTag("overwatch_ship_compare", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    assertTrue(
+      "Main-stage Compare selection bay must stay strictly left of right-side Overwatch matchup ring",
+      compareStageBounds.right <= overwatchCompareBounds.left + 8f * capturedDensity,
+    )
+    clickFirstTag("overwatch_compare_tab_primary")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_stage_bay", "overwatch_compare_launch_btn"))
+    clickFirstTag("overwatch_compare_tab_secondary")
+    assertAllVisibleTagsInsideRoot(listOf("hangar_compare_stage_bay", "overwatch_compare_launch_btn"))
+
+    // 6. Verify 5-bay bottom dock order/position unshifted and Subspace Comms untouched
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "5-bay bottom dock '$dockTag' must remain unshifted on Build #444 Hangar tabs",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
     clickFirstTag("nexus_node_subspace_comms")
     assertTrue(
       "Subspace Comms must remain completely untouched",

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 443
+const val CURRENT_RIFT_BUILD_VERSION = 444
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 444,
+      versionTag = "v1.0.444 // BUILD #444",
+      releaseDate = "Dec 29, 2026",
+      headline = "Hangar Floating Ships, 3-Tab Compare Stage, and Cosmetics Card Cleanup",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Held every Hangar ship steady facing nose-right (3 o'clock) with a calm core energy swirl and removed the circular backing plates behind ships so all eight cosmic hulls float cleanly over the dimmed nebula.",
+          "Promoted COMPARE into the Hangar top tab bar alongside SHIPS and COSMETICS, removing the old inline bottom Compare strip; tapping COMPARE now opens the compare-selection stage in the main area first and sends selected ship, primary, or secondary matchups directly into the right-side Overwatch ring.",
+          "Reorganized SHIPS with the 8-hull grid above a condensed Charged Ship block, removed the redundant Cosmetics header bar above Skins, Finishes, and Halos, moved the Rift Shards indicator directly onto the COSMETICS tab so the cosmetic cards shift up cleanly, and kept Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 443,
       versionTag = "v1.0.443 // BUILD #443",
       releaseDate = "Dec 27, 2026",
       headline = "Unified Floating Card Stage and Overwatch Inspector Across Every Non-Comms Screen",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "8-CARD OVERWATCH",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
