@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 445
+const val CURRENT_RIFT_BUILD_VERSION = 446
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,25 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 446,
+      versionTag = "v1.0.446 // BUILD #446",
+      releaseDate = "Dec 31, 2026",
+      headline = "Rift Frame Creation Shard-Forge with Two-Layer Local Cache and Procedural Fallback",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Added a creation-only FORGE HULL tab inside the Rift Frame drydock with explicit Rift Shards cost (25 Shards), two-step Shard confirmation, client-side cooldown and hourly rate-limit guards, and strict mid-match blocking so hulls are never generated during live combat.",
+          "Built an attribute-injected prompt template fed by Frame variant (A-E), primary weapon, secondary system, derived stat focus, and chosen Rift core type, enforcing nose-right (3 o'clock) alignment, chunky hitbox fill, a 1/3 open core socket, 2-3 high-contrast colors, calm non-strobing flux conduits, and zero text or emojis routed through a zero-key server proxy config hook.",
+          "Wired local two-layer PNG caching (base hull plus calm flux conduits layer) with zero per-frame draw allocations and automatic fallback to the procedural Low Graphics Rift Frame hull whenever offline, uncached, or Low Graphics is active, keeping 100-Point combat parity and Subspace Comms untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 445,
       versionTag = "v1.0.445 // BUILD #445",
       releaseDate = "Dec 29, 2026",
       headline = "Helm Systems 3-Tab Layout, 8-Card Settings Grid, and Full Tactical Codex",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "HELM 3-TAB",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

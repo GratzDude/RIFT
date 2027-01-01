@@ -67,16 +67,26 @@ import com.example.ui.RiftCalibrationDialog
 import com.example.ui.RiftChangelogModal
 import com.example.ui.RiftHubSideBayMode
 import com.example.ui.RiftHudOverlay
+import android.graphics.Bitmap
+import com.example.engine.CustomShipLoadoutSlot
+import com.example.ui.HttpProxyRiftFrameForgeClient
+import com.example.ui.RiftFrameForgeClientHook
+import com.example.ui.RiftFrameForgeLayerBytes
+import com.example.ui.RiftFrameForgeOutcome
+import com.example.ui.RiftFrameForgedHullCache
+import com.example.ui.RiftFrameShardForgeService
 import com.example.ui.SKIRMISH_BRACKET_OPTIONS
 import com.example.ui.activeRiftsModeDisplayTitle
 import com.example.ui.activeRiftsModeDrawableName
 import com.example.ui.resolveSubScreenTabLabels
 import com.example.ui.theme.MyApplicationTheme
+import java.io.ByteArrayOutputStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10949,6 +10959,454 @@ class RiftViewportSmokeTest {
       assertNoBannedCopyOrEmojis()
     } finally {
       RiftCalibrationState.targetAssistEnabled = previousTargetAssist
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun riftFrameCreationShardForgeTwoLayerCacheAndFallback_build446() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousLowGraphics = RiftSpriteBaker.lowGraphicsMode
+
+    fun makeValidLayerPngBytes(argbColor: Int): ByteArray {
+      val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+      bmp.eraseColor(argbColor)
+      val out = ByteArrayOutputStream()
+      bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+      bmp.recycle()
+      return out.toByteArray()
+    }
+
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#446), and Build #446 policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 446 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 446,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1, BUILD #445, and BUILD #446",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 445 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 446 },
+    )
+    assertTrue(
+      "Build #446 Rift Frame Shard-Forge policy flags must be enabled",
+      HubUnifiedLayoutPolicy.RIFT_FRAME_SHARD_FORGE_ENABLED &&
+        HubUnifiedLayoutPolicy.RIFT_FRAME_FORGE_BLOCKED_MID_MATCH &&
+        HubUnifiedLayoutPolicy.RIFT_FRAME_FORGE_TWO_LAYER_CACHE_ENABLED &&
+        HubUnifiedLayoutPolicy.RIFT_FRAME_FORGE_LOW_GFX_PROCEDURAL_FALLBACK_ENABLED &&
+        HubUnifiedLayoutPolicy.RIFT_FRAME_FORGE_ZERO_CLIENT_API_KEYS &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+    assertEquals(
+      "Rift Frame top tabs must be LOADOUT, COSMETICS, FORGE HULL",
+      listOf("LOADOUT", "COSMETICS", "FORGE HULL"),
+      resolveSubScreenTabLabels(RiftHubSideBayMode.RIFT_FRAME_BAY),
+    )
+    assertFalse(
+      "Client BuildConfig forge proxy hook must never embed a raw Google API key",
+      BuildConfig.RIFT_FRAME_FORGE_PROXY_URL.contains("AIza"),
+    )
+
+    // 2. Verify attribute-injected prompt template (Frame variant A-E, primary, secondary, stat focus, Rift type, art invariants)
+    val heavyFluxSlot =
+      CustomShipLoadoutSlot(
+        slotId = "Frame B",
+        customName = "BASTION",
+        maxFluxPts = 28,
+        rechargePts = 12,
+        speedPts = 10,
+        thrustPts = 8,
+        turnPts = 8,
+        primaryArchetype = "HEAVY_PLASMA",
+        secondaryType = "STASIS_DOME",
+      )
+    assertTrue("100-Point combat parity budget must stay intact", heavyFluxSlot.totalAllocatedPoints() <= 100)
+    val specB = RiftFrameShardForgeService.buildSpec("Frame B", heavyFluxSlot, HubHarnessedRiftType.VOID_RIFT)
+    val promptB = RiftFrameShardForgeService.buildPromptPayload(specB)
+    assertEquals("Frame B", specB.frameVariant)
+    assertEquals("HEAVY FLUX VANGUARD", specB.statFocus)
+    assertTrue("Base prompt must inject Frame B", promptB.baseHullPrompt.contains("Frame B"))
+    assertTrue("Base prompt must inject primary weapon", promptB.baseHullPrompt.contains(specB.primaryTitle))
+    assertTrue("Base prompt must inject secondary system", promptB.baseHullPrompt.contains(specB.secondaryTitle))
+    assertTrue("Base prompt must inject stat focus", promptB.baseHullPrompt.contains("HEAVY FLUX VANGUARD"))
+    assertTrue("Base prompt must inject Rift type", promptB.baseHullPrompt.contains("Void Rift"))
+    assertTrue(
+      "Base prompt must enforce nose-right 3 o'clock, chunky hitbox fill, 1/3 open core socket, 2-3 colors, and zero text",
+      promptB.baseHullPrompt.contains("nose-right (3 o'clock", ignoreCase = true) &&
+        promptB.baseHullPrompt.contains("hitbox fill", ignoreCase = true) &&
+        promptB.baseHullPrompt.contains("1/3") &&
+        promptB.baseHullPrompt.contains("2-3 high-contrast colors") &&
+        promptB.baseHullPrompt.contains("Zero text", ignoreCase = true) &&
+        promptB.paletteHexes.size in 2..3,
+    )
+    assertTrue(
+      "Flux layer prompt must enforce calm non-strobing internal conduits and zero text/emojis",
+      promptB.fluxLayerPrompt.contains("calm non-strobing", ignoreCase = true) &&
+        promptB.fluxLayerPrompt.contains("nose-right (3 o'clock)", ignoreCase = true) &&
+        promptB.fluxLayerPrompt.contains("zero text", ignoreCase = true) &&
+        promptB.fluxLayerPrompt.contains("zero emojis", ignoreCase = true),
+    )
+
+    // 3. Service guards: mid-match block, offline fallback, balance guard, unconfigured proxy fallback,
+    //    real 2-layer disk cache persistence & reload, repeat cache hit (0 Shards), rate limit, and Low Graphics fallback
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameShardForgeService.resetForTests()
+
+      var fakeClockMs = 1_000_000L
+      RiftFrameShardForgeService.nowMsProvider = { fakeClockMs }
+      var backendCalls = 0
+      val validBaseBytes = makeValidLayerPngBytes(0xFF1E293B.toInt())
+      val validFluxBytes = makeValidLayerPngBytes(0xCC00F5D4.toInt())
+      val testHook =
+        RiftFrameForgeClientHook { _, _, _ ->
+          backendCalls += 1
+          Result.success(RiftFrameForgeLayerBytes(validBaseBytes, validFluxBytes, "TEST_PROXY"))
+        }
+
+      val slotA = CustomShipLoadoutSlot(slotId = "Frame A", maxFluxPts = 14, rechargePts = 14, speedPts = 24, thrustPts = 10, turnPts = 10)
+      runBlocking {
+        // Mid-match block -> 0 backend calls, 0 Shards spent
+        val midMatch =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = true,
+            isNetworkOnline = true,
+            availableShards = 200L,
+            clientHook = testHook,
+          )
+        assertTrue("Mid-match forge must be blocked", midMatch is RiftFrameForgeOutcome.Blocked && midMatch.reasonCode == "MID_MATCH_BLOCKED")
+        assertEquals(0, backendCalls)
+
+        // Offline block -> 0 backend calls, procedural fallback stays active
+        val offline =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = false,
+            availableShards = 200L,
+            clientHook = testHook,
+          )
+        assertTrue("Offline forge must fall back cleanly", offline is RiftFrameForgeOutcome.Blocked && offline.reasonCode == "OFFLINE_FALLBACK")
+        assertEquals(0, backendCalls)
+
+        // Balance guard (< 25 Shards) -> 0 backend calls
+        val lowShards =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = true,
+            availableShards = 10L,
+            clientHook = testHook,
+          )
+        assertTrue(
+          "Insufficient Shards must block before backend call",
+          lowShards is RiftFrameForgeOutcome.Blocked && lowShards.reasonCode == "INSUFFICIENT_SHARDS",
+        )
+        assertEquals(0, backendCalls)
+
+        // Unconfigured default proxy -> graceful fallback, 0 Shards spent
+        val unconfigured =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = true,
+            availableShards = 100L,
+            proxyUrl = "",
+            clientHook = HttpProxyRiftFrameForgeClient,
+          )
+        assertTrue(
+          "Unconfigured proxy must fall back cleanly with 0 Shards spent",
+          unconfigured is RiftFrameForgeOutcome.Blocked && unconfigured.reasonCode == "PROXY_UNAVAILABLE",
+        )
+
+        // Successful forge -> 1 backend call, 25 Shards spent, 2-layer PNGs persisted to local disk
+        val okForge =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = true,
+            availableShards = 100L,
+            clientHook = testHook,
+          )
+        assertTrue("Forge via backend hook must succeed", okForge is RiftFrameForgeOutcome.Success)
+        val okSuccess = okForge as RiftFrameForgeOutcome.Success
+        assertEquals(1, backendCalls)
+        assertEquals(RiftFrameShardForgeService.FORGE_SHARD_COST, okSuccess.shardsSpent)
+        assertEquals(75L, okSuccess.remainingShards)
+        assertFalse(okSuccess.fromCache)
+
+        // Cold-start disk reload: clear memory cache, verify 2-layer PNGs reload from filesDir
+        RiftFrameForgedHullCache.clearMemoryOnlyForTests()
+        val diskReloaded = RiftFrameForgedHullCache.resolveCachedLayersForSlot(context, "Frame A")
+        assertTrue("Both base hull and flux layers must reload cleanly from disk cache", diskReloaded != null)
+
+        // Repeat forge for identical spec -> instant cache hit, 0 Shards, 0 extra backend calls
+        val cachedHit =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = true,
+            availableShards = 75L,
+            clientHook = testHook,
+          )
+        assertTrue("Repeat forge must hit local cache with 0 Shards spent", cachedHit is RiftFrameForgeOutcome.Success && cachedHit.fromCache && cachedHit.shardsSpent == 0L)
+        assertEquals(1, backendCalls)
+
+        // Rate-limit guard for a brand-new spec within 15s cooldown -> blocked before backend call
+        fakeClockMs += 2_000L
+        val rateLimited =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = slotA,
+            riftType = HubHarnessedRiftType.GRAVITY_RIFT,
+            isInMatch = false,
+            isNetworkOnline = true,
+            availableShards = 75L,
+            clientHook = testHook,
+          )
+        assertTrue(
+          "Immediate second forge within cooldown must be rate-limited",
+          rateLimited is RiftFrameForgeOutcome.Blocked && rateLimited.reasonCode == "RATE_LIMITED",
+        )
+        assertEquals(1, backendCalls)
+
+        // Low Graphics fallback -> resolveCachedLayersForSlot returns null immediately
+        RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+        assertEquals(
+          "Low Graphics mode must automatically fall back to procedural hull (null cached layers)",
+          null,
+          RiftFrameForgedHullCache.resolveCachedLayersForSlot(context, "Frame A"),
+        )
+        RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      }
+
+      // 4. Full 960x540 Compose UI verification of Rift Frame FORGE HULL tab, explicit confirmation,
+      //    cached two-layer rendering, Low Graphics fallback toggle, >= 48dp targets, and Subspace Comms untouched
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameShardForgeService.resetForTests()
+      RiftFrameShardForgeService.enforceStrictShardBalanceForTests = true
+      RiftFrameShardForgeService.clientHookOverrideForTests = testHook
+      RiftFrameShardForgeService.nowMsProvider = { fakeClockMs + 60_000L }
+
+      val sampleInstances = buildSampleOverwatchInstances()
+      val samplePilots = buildSamplePilots()
+      val sampleSyndicates = buildSampleSyndicates()
+      val sampleLeaderboard = buildSampleLeaderboard()
+      var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+      var capturedDensity = 1f
+
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "RIFT FRAME",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "1820",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_446",
+              syndicateTag = "VEX",
+              syndicateName = "VEX VANGUARD",
+              activeShipId = 10,
+              bestShipId = 10,
+              riftShards = 100L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_1",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              liveResonance = 1820,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = true,
+              cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+          val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+
+      // Open Hangar -> Ship 10 -> Rift Frame Drydock -> Tab 2 FORGE HULL
+      clickFirstTag("nexus_node_hangar_deck")
+      clickFirstTag("hangar_bay_ship_10")
+      clickFirstTag("overwatch_customize_rift_frame_btn")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "sub_screen_tab_0",
+          "sub_screen_tab_1",
+          "sub_screen_tab_2",
+          "overwatch_rift_frame_drydock",
+          "rift_frame_procedural_fallback_layer",
+        ),
+      )
+
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "rift_frame_forge_stage_bay",
+          "rift_frame_forge_layer_badge",
+          "rift_frame_forge_rift_VOID_RIFT",
+          "rift_frame_forge_rift_UNSTABLE_RIFT",
+          "rift_frame_forge_blueprint_summary",
+          "rift_frame_forge_balance_chip",
+          "rift_frame_forge_hull_btn",
+          "rift_frame_forge_status_banner",
+        ),
+      )
+      val dockBounds =
+        composeTestRule.onAllNodesWithTag("hub_bottom_utility_dock", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      val forgeStageBounds =
+        composeTestRule.onAllNodesWithTag("rift_frame_forge_stage_bay", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+      assertTrue(
+        "Rift Frame Forge stage must stay cleanly above the 5-bay bottom dock with zero clipping",
+        forgeStageBounds.bottom <= dockBounds.top - 12f * capturedDensity + 1f,
+      )
+
+      // Verify >= 48dp touch heights on Forge Hull action controls
+      listOf("sub_screen_tab_2", "rift_frame_forge_rift_VOID_RIFT", "rift_frame_forge_hull_btn").forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        assertTrue(
+          "Rift Frame Forge control '$tag' must meet >= 48dp touch height (was ${node.size.height / dens}dp)",
+          node.size.height / dens >= 47.5f,
+        )
+      }
+
+      // Select Void Rift -> tap FORGE HULL -> explicit 2-step confirmation -> CONFIRM -25 SHARDS
+      clickFirstTag("rift_frame_forge_rift_VOID_RIFT")
+      clickFirstTag("rift_frame_forge_hull_btn")
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_forge_confirm_btn", "rift_frame_forge_cancel_btn"))
+      listOf("rift_frame_forge_confirm_btn", "rift_frame_forge_cancel_btn").forEach { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val dens = node.layoutInfo.density.density.coerceAtLeast(0.5f)
+        assertTrue(
+          "Forge confirmation button '$tag' must meet >= 48dp touch height",
+          node.size.height / dens >= 47.5f,
+        )
+      }
+
+      clickFirstTag("rift_frame_forge_confirm_btn")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "rift_frame_forged_base_layer",
+          "rift_frame_forged_flux_layer",
+          "rift_frame_forge_clear_cache_btn",
+        ),
+      )
+      assertTrue(
+        "Shard balance chip must deduct 25 Shards after confirmed forge (100 -> 75)",
+        composeTestRule.onAllNodesWithText("SHARDS: 75", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+      )
+
+      // Toggle Low Graphics ON -> cached forged layers cleanly fall back to procedural Rift Frame hull
+      composeTestRule.runOnUiThread {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_procedural_fallback_layer"))
+      assertTrue(
+        "Low Graphics active must hide forged bitmap layers and display procedural fallback",
+        composeTestRule.onAllNodesWithTag("rift_frame_forged_base_layer", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Restore Normal Graphics -> cached 2-layer forged hull immediately returns
+      composeTestRule.runOnUiThread {
+        RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_forged_base_layer", "rift_frame_forged_flux_layer"))
+
+      // 5. Verify 5-bay bottom dock unshifted and Subspace Comms 100% untouched
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted on Build #446 Rift Frame Forge",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameShardForgeService.resetForTests()
     }
   }
 

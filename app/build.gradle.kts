@@ -18,13 +18,15 @@ android {
     applicationId = "com.game.rift"
     minSdk = 24
     targetSdk = 36
-    versionCode = 445
-    versionName = "1.0.445"
+    versionCode = 446
+    versionName = "1.0.446"
 
     val telemetryWebhookUrl = (System.getenv("RIFT_TELEMETRY_WEBHOOK_URL") ?: "").trim().replace("\"", "\\\"")
     val telemetryToken = (System.getenv("RIFT_TELEMETRY_TOKEN") ?: "").trim().replace("\"", "\\\"")
+    val riftFrameForgeProxyUrl = (System.getenv("RIFT_FRAME_FORGE_PROXY_URL") ?: "").trim().replace("\"", "\\\"")
     buildConfigField("String", "RIFT_TELEMETRY_WEBHOOK_URL", "\"$telemetryWebhookUrl\"")
     buildConfigField("String", "RIFT_TELEMETRY_TOKEN", "\"$telemetryToken\"")
+    buildConfigField("String", "RIFT_FRAME_FORGE_PROXY_URL", "\"$riftFrameForgeProxyUrl\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

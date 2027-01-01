@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.util.Base64
 import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -212,6 +213,10 @@ import com.example.engine.RiftVisualForgeState
 import com.example.engine.ShipSpec
 import com.example.engine.SpaceObstacleStyle
 import com.example.engine.SyndicateCrestRecipe
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -224,8 +229,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private val NEXUS_STARTER_CHIPS =
@@ -560,13 +567,30 @@ internal fun Spinning25dShipWithOrbitingFlux(
   previewHaloStyleId: Int? = null,
   showBackingPlate: Boolean = true,
   staticFacingDeg: Float? = null,
+  forgedSlotId: String? = null,
+  forgedCacheKey: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val clampedId = shipId.coerceIn(1, 10)
+  val shipContext = LocalContext.current
   val spriteRev = RiftSpriteBaker.spriteVisualRevision
   val customRev = RiftSpriteBaker.customShip9Version
   val effectiveTrim = (trimStyleOverride ?: RiftSpriteBaker.activeHullTrimStyle).coerceIn(0, 5)
   val visualRev = RiftVisualForgeState.visualRevision
+  val lowGraphicsActive = RiftSpriteBaker.lowGraphicsMode
+  val forgeCacheRev = RiftFrameForgedHullCache.cacheRevision
+  val forgedLayers =
+    remember(clampedId, forgedSlotId, forgedCacheKey, forgeCacheRev, lowGraphicsActive) {
+      if (clampedId == 10 && !lowGraphicsActive) {
+        RiftFrameForgedHullCache.resolveCachedLayersForSlot(
+          context = shipContext,
+          slotId = forgedSlotId,
+          expectedCacheKey = forgedCacheKey,
+        )
+      } else {
+        null
+      }
+    }
   val shipBmp =
     remember(clampedId, spriteRev, customRev, effectiveTrim, visualRev) {
       RiftSpriteBaker.getShipSprite(
@@ -726,16 +750,46 @@ internal fun Spinning25dShipWithOrbitingFlux(
         isCharged -> 0.82f
         else -> 0.85f
       }
-    Image(
-      bitmap = shipBmp,
-      contentDescription = null,
-      contentScale = ContentScale.Fit,
-      modifier =
-        Modifier.fillMaxSize(hullFraction)
-          .graphicsLayer {
-            rotationZ = staticFacingDeg ?: ((shipSpinDeg + clampedId * 27f) % 360f)
-          },
-    )
+    val shipFacingDeg = staticFacingDeg ?: ((shipSpinDeg + clampedId * 27f) % 360f)
+    if (forgedLayers != null && clampedId == 10 && !lowGraphicsActive) {
+      // Two-layer locally cached Rift Frame hull (Layer 1: Base Hull, Layer 2: Calm non-strobing Flux Conduits)
+      val calmFluxAlpha = (0.76f + 0.14f * sin(fluxOrbitRad * 0.45f)).coerceIn(0.62f, 0.90f)
+      Image(
+        bitmap = forgedLayers.baseHull,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer {
+              rotationZ = shipFacingDeg
+            }
+            .testTag("rift_frame_forged_base_layer"),
+      )
+      Image(
+        bitmap = forgedLayers.fluxLayer,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer {
+              rotationZ = shipFacingDeg
+              alpha = calmFluxAlpha
+            }
+            .testTag("rift_frame_forged_flux_layer"),
+      )
+    } else {
+      Image(
+        bitmap = shipBmp,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer {
+              rotationZ = shipFacingDeg
+            }
+            .then(if (clampedId == 10) Modifier.testTag("rift_frame_procedural_fallback_layer") else Modifier),
+      )
+    }
 
     // 4. Live Animated Overwatch Preview FX (Resonance Leader Halos 0..3, Warp Signatures 0..3, Kill Finishers 0..4)
     if (hasCosmeticFx) {
@@ -7147,6 +7201,37 @@ private fun OrbitalHubSpatialStage(
                       onOpenFullChangelogModal = onOpenChangelogModal,
                       onInspectRelease = { infoPrompt -> onChangeOverwatchPrompt(infoPrompt) },
                     )
+                  } else if (sideBayMode == RiftHubSideBayMode.RIFT_FRAME_BAY && activeSubScreenTab == 2) {
+                    val effectiveForgeShards =
+                      if (
+                        RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE &&
+                          !RiftFrameShardForgeService.enforceStrictShardBalanceForTests
+                      ) {
+                        RiftBillingManager.TESTER_INFINITE_SHARD_BALANCE
+                      } else {
+                        (riftShards + liveShardsBonus).coerceAtLeast(0L)
+                      }
+                    RiftFrameOpenStageShardForgeBay(
+                      isTabletDeck = isTabletDeck,
+                      wingStackGap = wingStackGap,
+                      activeCustomSlot = activeCustomSlot,
+                      activeCustomSlotId = activeCustomSlotId,
+                      pointBudget = pointBudget.coerceAtLeast(100),
+                      isInMatch = isInMatch,
+                      isNetworkOnline = isNetworkOnline,
+                      availableShards = effectiveForgeShards,
+                      onShardsSpent = { spent ->
+                        if (
+                          spent > 0L &&
+                            (!RiftBillingManager.TESTER_INFINITE_SHARDS_ACTIVE ||
+                              RiftFrameShardForgeService.enforceStrictShardBalanceForTests)
+                        ) {
+                          val nextBalance = (riftShards + liveShardsBonus - spent).coerceAtLeast(0L)
+                          engine?.riftShards = nextBalance
+                          liveShardsBonus = nextBalance - riftShards
+                        }
+                      },
+                    )
                   } else {
                     AnimatedContent(
                       targetState = sideBayMode,
@@ -12608,6 +12693,11 @@ internal object HubUnifiedLayoutPolicy {
   const val HELM_STRAY_BACK_BUTTON_REMOVED: Boolean = true
   const val HELM_SETTINGS_EIGHT_CARD_GRID_ENABLED: Boolean = true
   const val HELM_CODEX_COMPLETE_RIFT_AND_SHIP_PARITY_ROSTER_ENABLED: Boolean = true
+  const val RIFT_FRAME_SHARD_FORGE_ENABLED: Boolean = true
+  const val RIFT_FRAME_FORGE_BLOCKED_MID_MATCH: Boolean = true
+  const val RIFT_FRAME_FORGE_TWO_LAYER_CACHE_ENABLED: Boolean = true
+  const val RIFT_FRAME_FORGE_LOW_GFX_PROCEDURAL_FALLBACK_ENABLED: Boolean = true
+  const val RIFT_FRAME_FORGE_ZERO_CLIENT_API_KEYS: Boolean = true
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -18364,6 +18454,9 @@ private fun OverwatchRiftFrameDrydockView(
           isBestShip = false,
           isSelected = true,
           sizeDp = if (isTabletDeck) 50.dp else 44.dp,
+          showBackingPlate = false,
+          staticFacingDeg = 0f,
+          forgedSlotId = activeCustomSlotId,
         )
       }
 
@@ -23065,6 +23158,1067 @@ internal object ActiveRiftsModeEmblemArtworkCache {
   }
 }
 
+internal data class RiftFrameForgeSpec(
+  val slotId: String,
+  val frameVariant: String,
+  val primaryId: String,
+  val primaryTitle: String,
+  val secondaryId: String,
+  val secondaryTitle: String,
+  val statFocus: String,
+  val riftType: HubHarnessedRiftType,
+  val maxFluxPts: Int,
+  val rechargePts: Int,
+  val speedPts: Int,
+  val thrustPts: Int,
+  val turnPts: Int,
+  val cacheKey: String,
+)
+
+internal data class RiftFrameForgePromptPayload(
+  val cacheKey: String,
+  val frameVariant: String,
+  val baseHullPrompt: String,
+  val fluxLayerPrompt: String,
+  val negativeConstraints: String,
+  val paletteHexes: List<String>,
+  val attributes: Map<String, String>,
+)
+
+internal class RiftFrameForgeLayerBytes(
+  val baseHullPngBytes: ByteArray,
+  val fluxLayerPngBytes: ByteArray,
+  val providerTag: String = "BACKEND_PROXY",
+)
+
+internal data class RiftFrameForgeCachedLayers(
+  val cacheKey: String,
+  val slotId: String,
+  val baseHull: ImageBitmap,
+  val fluxLayer: ImageBitmap,
+  val specSummary: String,
+  val riftType: HubHarnessedRiftType,
+)
+
+internal fun interface RiftFrameForgeClientHook {
+  suspend fun requestForgedLayers(
+    spec: RiftFrameForgeSpec,
+    prompt: RiftFrameForgePromptPayload,
+    proxyUrl: String,
+  ): Result<RiftFrameForgeLayerBytes>
+}
+
+internal sealed interface RiftFrameForgeOutcome {
+  data class Success(
+    val layers: RiftFrameForgeCachedLayers,
+    val shardsSpent: Long,
+    val remainingShards: Long,
+    val fromCache: Boolean,
+    val statusMessage: String,
+  ) : RiftFrameForgeOutcome
+
+  data class Blocked(
+    val reasonCode: String,
+    val message: String,
+  ) : RiftFrameForgeOutcome
+}
+
+internal object HttpProxyRiftFrameForgeClient : RiftFrameForgeClientHook {
+  private const val CONNECT_TIMEOUT_MS = 8_000
+  private const val READ_TIMEOUT_MS = 15_000
+
+  override suspend fun requestForgedLayers(
+    spec: RiftFrameForgeSpec,
+    prompt: RiftFrameForgePromptPayload,
+    proxyUrl: String,
+  ): Result<RiftFrameForgeLayerBytes> =
+    withContext(Dispatchers.IO) {
+      val cleanUrl = proxyUrl.trim()
+      if (cleanUrl.isBlank()) {
+        return@withContext Result.failure(IllegalStateException("FORGE_PROXY_UNCONFIGURED"))
+      }
+      val isAllowedScheme =
+        cleanUrl.startsWith("https://") ||
+          cleanUrl.startsWith("http://127.0.0.1") ||
+          cleanUrl.startsWith("http://localhost")
+      if (!isAllowedScheme) {
+        return@withContext Result.failure(IllegalArgumentException("FORGE_PROXY_INSECURE_SCHEME"))
+      }
+      var connection: HttpURLConnection? = null
+      try {
+        connection =
+          (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Rift-Client-Build", CURRENT_RIFT_BUILD_VERSION.toString())
+          }
+        val bodyJson =
+          JSONObject().apply {
+            put("cacheKey", prompt.cacheKey)
+            put("frameVariant", prompt.frameVariant)
+            put("baseHullPrompt", prompt.baseHullPrompt)
+            put("fluxLayerPrompt", prompt.fluxLayerPrompt)
+            put("negativeConstraints", prompt.negativeConstraints)
+            put("riftType", spec.riftType.name)
+            put(
+              "attributes",
+              JSONObject().apply {
+                prompt.attributes.forEach { (k, v) -> put(k, v) }
+              },
+            )
+          }
+        connection.outputStream.use { out ->
+          out.write(bodyJson.toString().toByteArray(Charsets.UTF_8))
+        }
+        val statusCode = connection.responseCode
+        if (statusCode !in 200..299) {
+          return@withContext Result.failure(IllegalStateException("FORGE_PROXY_HTTP_$statusCode"))
+        }
+        val rawResp = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val respJson = JSONObject(rawResp)
+        val baseB64 = respJson.optString("baseHullPngBase64", "").trim()
+        val fluxB64 = respJson.optString("fluxLayerPngBase64", "").trim()
+        if (baseB64.isEmpty() || fluxB64.isEmpty()) {
+          return@withContext Result.failure(IllegalStateException("FORGE_PROXY_EMPTY_LAYERS"))
+        }
+        val baseBytes = Base64.decode(baseB64, Base64.DEFAULT)
+        val fluxBytes = Base64.decode(fluxB64, Base64.DEFAULT)
+        if (baseBytes.isEmpty() || fluxBytes.isEmpty()) {
+          return@withContext Result.failure(IllegalStateException("FORGE_PROXY_INVALID_BASE64"))
+        }
+        Result.success(
+          RiftFrameForgeLayerBytes(
+            baseHullPngBytes = baseBytes,
+            fluxLayerPngBytes = fluxBytes,
+            providerTag = respJson.optString("provider", "BACKEND_PROXY").ifBlank { "BACKEND_PROXY" },
+          )
+        )
+      } catch (t: Throwable) {
+        Result.failure(t)
+      } finally {
+        connection?.disconnect()
+      }
+    }
+}
+
+internal object RiftFrameForgedHullCache {
+  private const val CACHE_DIR_NAME = "rift_frame_forge_cache"
+  private const val PREFS_NAME = "rift_frame_forge_cache_prefs"
+  private const val KEY_ACTIVE_SLOT = "active_forged_slot_id"
+  private val cacheLock = Any()
+  private val memoryLayersByKey = HashMap<String, RiftFrameForgeCachedLayers>(16)
+  private val slotKeyMemoryMap = HashMap<String, String>(8)
+
+  internal var cacheRevision by mutableIntStateOf(0)
+    private set
+
+  private fun normalizeSlotKey(slotId: String?): String {
+    val clean = slotId?.trim().orEmpty().uppercase(Locale.US)
+    return when {
+      clean == "A" || clean == "FRAME A" -> "Frame A"
+      clean == "B" || clean == "FRAME B" -> "Frame B"
+      clean == "C" || clean == "FRAME C" -> "Frame C"
+      clean == "D" || clean == "FRAME D" -> "Frame D"
+      clean == "E" || clean == "FRAME E" -> "Frame E"
+      clean.isNotBlank() -> clean
+      else -> "Frame A"
+    }
+  }
+
+  private fun sanitizeKey(cacheKey: String): String =
+    cacheKey.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(48).ifBlank { "default" }
+
+  private fun cacheDir(context: Context): File = File(context.filesDir, CACHE_DIR_NAME)
+
+  private fun baseFile(context: Context, cacheKey: String): File =
+    File(cacheDir(context), "${sanitizeKey(cacheKey)}_base.png")
+
+  private fun fluxFile(context: Context, cacheKey: String): File =
+    File(cacheDir(context), "${sanitizeKey(cacheKey)}_flux.png")
+
+  private fun decodeArgbImageBitmap(bytes: ByteArray): ImageBitmap? {
+    if (bytes.isEmpty()) return null
+    val opts =
+      BitmapFactory.Options().apply {
+        inScaled = false
+        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        inMutable = false
+      }
+    val raw = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull() ?: return null
+    if (raw.width <= 0 || raw.height <= 0) {
+      raw.recycle()
+      return null
+    }
+    val argb =
+      if (raw.config == android.graphics.Bitmap.Config.ARGB_8888) {
+        raw
+      } else {
+        val copied = raw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        if (copied != null) {
+          raw.recycle()
+          copied
+        } else {
+          raw
+        }
+      }
+    return argb.asImageBitmap()
+  }
+
+  private fun decodeArgbFile(file: File): ImageBitmap? {
+    if (!file.exists() || !file.isFile || file.length() <= 0L) return null
+    return runCatching { decodeArgbImageBitmap(file.readBytes()) }.getOrNull()
+  }
+
+  internal fun saveForgedLayers(
+    context: Context,
+    slotId: String,
+    spec: RiftFrameForgeSpec,
+    bytes: RiftFrameForgeLayerBytes,
+  ): RiftFrameForgeCachedLayers? {
+    val baseImg = decodeArgbImageBitmap(bytes.baseHullPngBytes) ?: return null
+    val fluxImg = decodeArgbImageBitmap(bytes.fluxLayerPngBytes) ?: return null
+    val normSlot = normalizeSlotKey(slotId)
+    val safeKey = sanitizeKey(spec.cacheKey)
+    val dir = cacheDir(context)
+    if (!dir.exists()) {
+      dir.mkdirs()
+    }
+    val writeOk =
+      runCatching {
+        baseFile(context, safeKey).writeBytes(bytes.baseHullPngBytes)
+        fluxFile(context, safeKey).writeBytes(bytes.fluxLayerPngBytes)
+      }.isSuccess
+    if (!writeOk) return null
+    val layers =
+      RiftFrameForgeCachedLayers(
+        cacheKey = safeKey,
+        slotId = normSlot,
+        baseHull = baseImg,
+        fluxLayer = fluxImg,
+        specSummary = "${spec.frameVariant} • ${spec.statFocus} • ${spec.riftType.displayName}",
+        riftType = spec.riftType,
+      )
+    synchronized(cacheLock) {
+      memoryLayersByKey[safeKey] = layers
+      slotKeyMemoryMap[normSlot] = safeKey
+    }
+    runCatching {
+      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString("slot_key_$normSlot", safeKey)
+        .putString("key_rift_$safeKey", spec.riftType.name)
+        .putString("key_summary_$safeKey", layers.specSummary)
+        .putString(KEY_ACTIVE_SLOT, normSlot)
+        .apply()
+    }
+    cacheRevision += 1
+    return layers
+  }
+
+  internal fun activateExistingCachedKeyForSlot(
+    context: Context,
+    slotId: String,
+    spec: RiftFrameForgeSpec,
+  ): RiftFrameForgeCachedLayers? {
+    val resolved = resolveCachedLayersByKey(context, slotId, spec.cacheKey, spec.riftType) ?: return null
+    val normSlot = normalizeSlotKey(slotId)
+    synchronized(cacheLock) {
+      slotKeyMemoryMap[normSlot] = resolved.cacheKey
+    }
+    runCatching {
+      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString("slot_key_$normSlot", resolved.cacheKey)
+        .putString(KEY_ACTIVE_SLOT, normSlot)
+        .apply()
+    }
+    cacheRevision += 1
+    return resolved
+  }
+
+  internal fun hasCachedLayersForKey(context: Context, cacheKey: String): Boolean {
+    val safeKey = sanitizeKey(cacheKey)
+    synchronized(cacheLock) {
+      if (safeKey in memoryLayersByKey) return true
+    }
+    val b = baseFile(context, safeKey)
+    val f = fluxFile(context, safeKey)
+    return b.exists() && b.length() > 0L && f.exists() && f.length() > 0L
+  }
+
+  internal fun resolveCachedLayersByKey(
+    context: Context,
+    slotId: String,
+    cacheKey: String,
+    fallbackRiftType: HubHarnessedRiftType = HubHarnessedRiftType.UNSTABLE_RIFT,
+  ): RiftFrameForgeCachedLayers? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val safeKey = sanitizeKey(cacheKey)
+    synchronized(cacheLock) {
+      memoryLayersByKey[safeKey]?.let { return it }
+    }
+    val baseImg = decodeArgbFile(baseFile(context, safeKey)) ?: return null
+    val fluxImg = decodeArgbFile(fluxFile(context, safeKey)) ?: return null
+    val prefs = runCatching { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    val savedRiftName = prefs?.getString("key_rift_$safeKey", null)
+    val riftType =
+      HubHarnessedRiftType.entries.firstOrNull { it.name == savedRiftName } ?: fallbackRiftType
+    val summary = prefs?.getString("key_summary_$safeKey", null) ?: "${normalizeSlotKey(slotId)} • ${riftType.displayName}"
+    val layers =
+      RiftFrameForgeCachedLayers(
+        cacheKey = safeKey,
+        slotId = normalizeSlotKey(slotId),
+        baseHull = baseImg,
+        fluxLayer = fluxImg,
+        specSummary = summary,
+        riftType = riftType,
+      )
+    synchronized(cacheLock) {
+      memoryLayersByKey[safeKey] = layers
+    }
+    return layers
+  }
+
+  internal fun resolveCachedLayersForSlot(
+    context: Context,
+    slotId: String? = null,
+    expectedCacheKey: String? = null,
+  ): RiftFrameForgeCachedLayers? {
+    if (RiftSpriteBaker.lowGraphicsMode) return null
+    val prefs = runCatching { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    val normSlot =
+      if (!slotId.isNullOrBlank()) {
+        normalizeSlotKey(slotId)
+      } else {
+        normalizeSlotKey(prefs?.getString(KEY_ACTIVE_SLOT, "Frame A"))
+      }
+    val targetKey =
+      expectedCacheKey?.takeIf { it.isNotBlank() }
+        ?: synchronized(cacheLock) { slotKeyMemoryMap[normSlot] }
+        ?: prefs?.getString("slot_key_$normSlot", null)
+        ?: return null
+    return resolveCachedLayersByKey(context, normSlot, targetKey)
+  }
+
+  internal fun clearSlotCache(context: Context, slotId: String) {
+    val normSlot = normalizeSlotKey(slotId)
+    val prefs = runCatching { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    val removedKey =
+      synchronized(cacheLock) {
+        slotKeyMemoryMap.remove(normSlot)
+      } ?: prefs?.getString("slot_key_$normSlot", null)
+    if (!removedKey.isNullOrBlank()) {
+      synchronized(cacheLock) {
+        memoryLayersByKey.remove(removedKey)
+      }
+      runCatching {
+        baseFile(context, removedKey).delete()
+        fluxFile(context, removedKey).delete()
+      }
+    }
+    prefs?.edit()?.remove("slot_key_$normSlot")?.apply()
+    cacheRevision += 1
+  }
+
+  internal fun clearMemoryOnlyForTests() {
+    synchronized(cacheLock) {
+      memoryLayersByKey.clear()
+      slotKeyMemoryMap.clear()
+    }
+    cacheRevision += 1
+  }
+
+  internal fun clearAllForTests(context: Context) {
+    synchronized(cacheLock) {
+      memoryLayersByKey.clear()
+      slotKeyMemoryMap.clear()
+    }
+    runCatching {
+      cacheDir(context).listFiles()?.forEach { it.delete() }
+      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+    cacheRevision += 1
+  }
+}
+
+internal object RiftFrameShardForgeService {
+  const val FORGE_SHARD_COST: Long = 25L
+  const val RATE_LIMIT_COOLDOWN_MS: Long = 15_000L
+  const val RATE_LIMIT_WINDOW_MS: Long = 3_600_000L
+  const val RATE_LIMIT_MAX_PER_HOUR: Int = 12
+
+  private val rateLock = Any()
+  private val recentForgeTimestampsMs = ArrayDeque<Long>()
+
+  internal var clientHookOverrideForTests: RiftFrameForgeClientHook? = null
+  internal var proxyUrlOverrideForTests: String? = null
+  internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
+  internal var enforceStrictShardBalanceForTests: Boolean = false
+
+  internal fun resetForTests() {
+    synchronized(rateLock) {
+      recentForgeTimestampsMs.clear()
+    }
+    clientHookOverrideForTests = null
+    proxyUrlOverrideForTests = null
+    nowMsProvider = { System.currentTimeMillis() }
+    enforceStrictShardBalanceForTests = false
+  }
+
+  internal fun normalizeFrameVariant(slotId: String): String {
+    val upper = slotId.trim().uppercase(Locale.US)
+    return when {
+      upper == "B" || upper == "FRAME B" -> "Frame B"
+      upper == "C" || upper == "FRAME C" -> "Frame C"
+      upper == "D" || upper == "FRAME D" -> "Frame D"
+      upper == "E" || upper == "FRAME E" -> "Frame E"
+      else -> "Frame A"
+    }
+  }
+
+  internal fun deriveStatFocus(slot: CustomShipLoadoutSlot): String {
+    val stats =
+      listOf(
+        "MAX_FLUX" to slot.maxFluxPts,
+        "REGEN" to slot.rechargePts,
+        "SPEED" to slot.speedPts,
+        "THRUST" to slot.thrustPts,
+        "TURN" to slot.turnPts,
+      )
+    val maxPts = stats.maxOfOrNull { it.second } ?: 0
+    val minPts = stats.minOfOrNull { it.second } ?: 0
+    if (maxPts <= 0 || maxPts - minPts <= 2) return "BALANCED 100-POINT CHASSIS"
+    return when (stats.maxByOrNull { it.second }?.first) {
+      "MAX_FLUX" -> "HEAVY FLUX VANGUARD"
+      "REGEN" -> "RAPID REGEN CONDUIT"
+      "SPEED" -> "HIGH-VELOCITY INTERCEPTOR"
+      "THRUST" -> "BURST THRUST STRIKER"
+      "TURN" -> "AGILE VECTOR SKIRMISHER"
+      else -> "BALANCED 100-POINT CHASSIS"
+    }
+  }
+
+  private fun sha256ShortHex(input: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+    return digest.take(12).joinToString("") { b -> String.format(Locale.US, "%02x", b.toInt() and 0xFF) }
+  }
+
+  private fun formatHexColor(argbLong: Long): String =
+    String.format(Locale.US, "#%06X", argbLong.toInt() and 0xFFFFFF)
+
+  internal fun buildSpec(
+    slotId: String,
+    slot: CustomShipLoadoutSlot,
+    riftType: HubHarnessedRiftType = HubHarnessedRiftType.UNSTABLE_RIFT,
+  ): RiftFrameForgeSpec {
+    val frameVariant = normalizeFrameVariant(slotId)
+    val primaryOpt =
+      CustomShipLoadoutSlot.PRIMARY_OPTIONS.firstOrNull {
+        it.id.equals(slot.primaryArchetype, ignoreCase = true)
+      } ?: CustomShipLoadoutSlot.PRIMARY_OPTIONS.first()
+    val secondaryOpt =
+      CustomShipLoadoutSlot.getAllAvailableSecondaryOptions().firstOrNull {
+        it.id.equals(slot.secondaryType, ignoreCase = true)
+      } ?: CustomShipLoadoutSlot.getAllAvailableSecondaryOptions().first()
+    val statFocus = deriveStatFocus(slot)
+    val signature =
+      "v1|$frameVariant|${primaryOpt.id}|${secondaryOpt.id}|$statFocus|${riftType.name}|" +
+        "${slot.maxFluxPts}_${slot.rechargePts}_${slot.speedPts}_${slot.thrustPts}_${slot.turnPts}"
+    return RiftFrameForgeSpec(
+      slotId = frameVariant,
+      frameVariant = frameVariant,
+      primaryId = primaryOpt.id,
+      primaryTitle = primaryOpt.title,
+      secondaryId = secondaryOpt.id,
+      secondaryTitle = secondaryOpt.title,
+      statFocus = statFocus,
+      riftType = riftType,
+      maxFluxPts = slot.maxFluxPts,
+      rechargePts = slot.rechargePts,
+      speedPts = slot.speedPts,
+      thrustPts = slot.thrustPts,
+      turnPts = slot.turnPts,
+      cacheKey = "rf_${sha256ShortHex(signature)}",
+    )
+  }
+
+  internal fun buildPromptPayload(spec: RiftFrameForgeSpec): RiftFrameForgePromptPayload {
+    val frameGeometry =
+      when (spec.frameVariant) {
+        "Frame B" -> "angular hammerhead vanguard silhouette with reinforced bow plates"
+        "Frame C" -> "swept delta wedge chassis with articulated wing pylons"
+        "Frame D" -> "split-prow twin-boom catamaran frame with central conduit bridge"
+        "Frame E" -> "heavy crucible bastion frame with beveled armored flank bulkheads"
+        else -> "twin-spear modular interceptor silhouette with compact armored cowling"
+      }
+    val primaryHex = formatHexColor(spec.riftType.primaryFluxHex)
+    val secondaryHex = formatHexColor(spec.riftType.secondaryFluxHex)
+    val armorHex = "#1E293B"
+    val palette = listOf(armorHex, primaryHex, secondaryHex).distinct()
+    val baseHullPrompt =
+      "Top-down 2.5D orthometric spacecraft hull for RIFT ${spec.frameVariant} ($frameGeometry), " +
+        "facing strictly nose-right (3 o'clock / 0 degrees east) centered on transparent alpha background. " +
+        "Chunky compact hitbox fill occupying ~78% of circular collision footprint with crisp metallic bevels. " +
+        "Carved open recessed central core socket occupying ~1/3 (~33%) of hull diameter. " +
+        "Hardware cues: primary weapon mount styled for ${spec.primaryTitle}, secondary system bay for ${spec.secondaryTitle}, " +
+        "structural proportions tuned for ${spec.statFocus}, core housing keyed to ${spec.riftType.displayName}. " +
+        "Strictly 2-3 high-contrast colors (${palette.joinToString(", ")}) with clean gunmetal armor shading. " +
+        "Zero text, zero labels, zero numbers, zero emojis, zero backing plates."
+    val fluxLayerPrompt =
+      "Separate transparent alpha overlay layer aligned 1:1 with the nose-right (3 o'clock) ${spec.frameVariant} hull. " +
+        "Render ONLY calm non-strobing internal flux conduits and soft energy channels flowing out of the ~1/3 open core socket " +
+        "tuned to ${spec.riftType.displayName} in $primaryHex and $secondaryHex, feeding ${spec.primaryTitle} and ${spec.secondaryTitle} ports. " +
+        "Smooth steady luminescence with zero harsh bloom, zero strobing flashes, zero hull metal, zero text, zero labels, zero emojis."
+    val negativeConstraints =
+      "no text, no letters, no digits, no labels, no logos, no watermarks, no emojis, no circular backing plate, no background nebula, no rotated facing, no strobing glare"
+    val attrs =
+      linkedMapOf(
+        "frameVariant" to spec.frameVariant,
+        "primaryWeapon" to spec.primaryTitle,
+        "secondarySystem" to spec.secondaryTitle,
+        "statFocus" to spec.statFocus,
+        "riftType" to spec.riftType.displayName,
+        "orientation" to "NOSE_RIGHT_3_OCLOCK",
+        "coreSocketRatio" to "ONE_THIRD_OPEN",
+        "palette" to palette.joinToString(","),
+      )
+    return RiftFrameForgePromptPayload(
+      cacheKey = spec.cacheKey,
+      frameVariant = spec.frameVariant,
+      baseHullPrompt = baseHullPrompt,
+      fluxLayerPrompt = fluxLayerPrompt,
+      negativeConstraints = negativeConstraints,
+      paletteHexes = palette,
+      attributes = attrs,
+    )
+  }
+
+  internal fun evaluateRateLimit(nowMs: Long = nowMsProvider()): RiftFrameForgeOutcome.Blocked? {
+    synchronized(rateLock) {
+      while (recentForgeTimestampsMs.isNotEmpty() && nowMs - recentForgeTimestampsMs.first() > RATE_LIMIT_WINDOW_MS) {
+        recentForgeTimestampsMs.removeFirst()
+      }
+      val lastTs = recentForgeTimestampsMs.lastOrNull()
+      if (lastTs != null && nowMs - lastTs < RATE_LIMIT_COOLDOWN_MS) {
+        val waitSec = (((RATE_LIMIT_COOLDOWN_MS - (nowMs - lastTs)) + 999L) / 1_000L).coerceAtLeast(1L)
+        return RiftFrameForgeOutcome.Blocked(
+          reasonCode = "RATE_LIMITED",
+          message = "Forge conduit cooling down — retry in ${waitSec}s.",
+        )
+      }
+      if (recentForgeTimestampsMs.size >= RATE_LIMIT_MAX_PER_HOUR) {
+        return RiftFrameForgeOutcome.Blocked(
+          reasonCode = "RATE_LIMITED_HOURLY",
+          message = "Hourly forge limit reached ($RATE_LIMIT_MAX_PER_HOUR/hr) — using cached or procedural hull.",
+        )
+      }
+    }
+    return null
+  }
+
+  internal fun evaluateForgeEligibility(
+    isInMatch: Boolean,
+    isNetworkOnline: Boolean,
+    availableShards: Long,
+    isAlreadyCached: Boolean,
+    nowMs: Long = nowMsProvider(),
+  ): RiftFrameForgeOutcome.Blocked? {
+    if (isInMatch) {
+      return RiftFrameForgeOutcome.Blocked(
+        reasonCode = "MID_MATCH_BLOCKED",
+        message = "Hull forging is disabled mid-match. Return to Rift Hub drydock to forge.",
+      )
+    }
+    if (isAlreadyCached) return null
+    if (!isNetworkOnline) {
+      return RiftFrameForgeOutcome.Blocked(
+        reasonCode = "OFFLINE_FALLBACK",
+        message = "Offline — using procedural Rift Frame fallback (0 Shards charged).",
+      )
+    }
+    if (availableShards < FORGE_SHARD_COST) {
+      return RiftFrameForgeOutcome.Blocked(
+        reasonCode = "INSUFFICIENT_SHARDS",
+        message = "Need $FORGE_SHARD_COST Rift Shards to forge (balance: $availableShards).",
+      )
+    }
+    return evaluateRateLimit(nowMs)
+  }
+
+  internal suspend fun executeForge(
+    context: Context,
+    slotId: String,
+    slot: CustomShipLoadoutSlot,
+    riftType: HubHarnessedRiftType,
+    isInMatch: Boolean,
+    isNetworkOnline: Boolean,
+    availableShards: Long,
+    proxyUrl: String = proxyUrlOverrideForTests ?: com.example.BuildConfig.RIFT_FRAME_FORGE_PROXY_URL,
+    clientHook: RiftFrameForgeClientHook = clientHookOverrideForTests ?: HttpProxyRiftFrameForgeClient,
+  ): RiftFrameForgeOutcome {
+    val spec = buildSpec(slotId, slot, riftType)
+    val nowMs = nowMsProvider()
+    val hasCache = RiftFrameForgedHullCache.hasCachedLayersForKey(context, spec.cacheKey)
+    evaluateForgeEligibility(
+      isInMatch = isInMatch,
+      isNetworkOnline = isNetworkOnline,
+      availableShards = availableShards,
+      isAlreadyCached = hasCache,
+      nowMs = nowMs,
+    )?.let { return it }
+
+    if (hasCache) {
+      val cached = RiftFrameForgedHullCache.activateExistingCachedKeyForSlot(context, slotId, spec)
+      if (cached != null) {
+        return RiftFrameForgeOutcome.Success(
+          layers = cached,
+          shardsSpent = 0L,
+          remainingShards = availableShards,
+          fromCache = true,
+          statusMessage = "Loaded cached 2-layer hull for ${spec.frameVariant} (0 Shards charged).",
+        )
+      }
+      // If Low Graphics is active, keep procedural fallback clean without charging Shards
+      if (RiftSpriteBaker.lowGraphicsMode) {
+        return RiftFrameForgeOutcome.Blocked(
+          reasonCode = "LOW_GRAPHICS_FALLBACK",
+          message = "Low Graphics active — procedural Rift Frame hull active (0 Shards charged).",
+        )
+      }
+    }
+
+    val prompt = buildPromptPayload(spec)
+    val result = clientHook.requestForgedLayers(spec, prompt, proxyUrl)
+    val layerBytes =
+      result.getOrElse { err ->
+        val msg =
+          if (err.message == "FORGE_PROXY_UNCONFIGURED") {
+            "Forge proxy not configured — using procedural Rift Frame fallback (0 Shards charged)."
+          } else {
+            "Forge backend unreachable — using procedural Rift Frame fallback (0 Shards charged)."
+          }
+        return RiftFrameForgeOutcome.Blocked(reasonCode = "PROXY_UNAVAILABLE", message = msg)
+      }
+    val savedLayers =
+      RiftFrameForgedHullCache.saveForgedLayers(context, slotId, spec, layerBytes)
+        ?: return RiftFrameForgeOutcome.Blocked(
+          reasonCode = "CORRUPT_LAYER_FALLBACK",
+          message = "Generated layers invalid — kept procedural Rift Frame fallback (0 Shards charged).",
+        )
+    synchronized(rateLock) {
+      recentForgeTimestampsMs.addLast(nowMs)
+    }
+    val nextBalance = (availableShards - FORGE_SHARD_COST).coerceAtLeast(0L)
+    return RiftFrameForgeOutcome.Success(
+      layers = savedLayers,
+      shardsSpent = FORGE_SHARD_COST,
+      remainingShards = nextBalance,
+      fromCache = false,
+      statusMessage = "Forged 2-layer ${spec.frameVariant} hull cached locally (-$FORGE_SHARD_COST Shards).",
+    )
+  }
+}
+
+@Composable
+private fun RiftFrameOpenStageShardForgeBay(
+  isTabletDeck: Boolean,
+  wingStackGap: Dp,
+  activeCustomSlot: CustomShipLoadoutSlot,
+  activeCustomSlotId: String,
+  pointBudget: Int,
+  isInMatch: Boolean,
+  isNetworkOnline: Boolean,
+  availableShards: Long,
+  onShardsSpent: (Long) -> Unit,
+) {
+  val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
+  val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
+  val lowGraphics = RiftSpriteBaker.lowGraphicsMode
+  val cacheRev = RiftFrameForgedHullCache.cacheRevision
+  var selectedRiftType by remember(activeCustomSlotId) { mutableStateOf(HubHarnessedRiftType.UNSTABLE_RIFT) }
+  var pendingConfirmForge by remember(activeCustomSlotId, selectedRiftType) { mutableStateOf(false) }
+  var isForging by remember { mutableStateOf(false) }
+  var forgeStatusMessage by remember(activeCustomSlotId) {
+    mutableStateOf(
+      if (isInMatch) {
+        "Hull forging is disabled mid-match. Return to Rift Hub drydock to forge."
+      } else {
+        "Visual-only 2-layer hull forge. 100-Point combat parity and hitboxes stay unchanged."
+      }
+    )
+  }
+
+  val forgeSpec =
+    remember(activeCustomSlotId, activeCustomSlot, selectedRiftType) {
+      RiftFrameShardForgeService.buildSpec(activeCustomSlotId, activeCustomSlot, selectedRiftType)
+    }
+  val promptPayload = remember(forgeSpec) { RiftFrameShardForgeService.buildPromptPayload(forgeSpec) }
+  val isExactSpecCached =
+    remember(forgeSpec.cacheKey, cacheRev) {
+      RiftFrameForgedHullCache.hasCachedLayersForKey(context, forgeSpec.cacheKey)
+    }
+  val activeSlotHasCachedLayers =
+    remember(activeCustomSlotId, cacheRev, lowGraphics) {
+      RiftFrameForgedHullCache.resolveCachedLayersForSlot(context, activeCustomSlotId) != null
+    }
+  val layerStatusLabel =
+    when {
+      isInMatch -> "LOCKED MID-MATCH"
+      lowGraphics -> "LOW GFX PROCEDURAL"
+      activeSlotHasCachedLayers -> "CACHED 2-LAYER"
+      else -> "PROCEDURAL FALLBACK"
+    }
+  val layerStatusColor =
+    when {
+      isInMatch -> Color(0xFFF87171)
+      lowGraphics -> Color(0xFFFACC15)
+      activeSlotHasCachedLayers -> Color(0xFF00F5D4)
+      else -> Color(0xFF38BDF8)
+    }
+  val canAffordForge = availableShards >= RiftFrameShardForgeService.FORGE_SHARD_COST
+  val usedPts = activeCustomSlot.totalAllocatedPoints()
+  val effectiveBudget = pointBudget.coerceAtLeast(100)
+
+  fun launchForgeNow() {
+    if (isForging) return
+    pendingConfirmForge = false
+    isForging = true
+    coroutineScope.launch {
+      val outcome =
+        RiftFrameShardForgeService.executeForge(
+          context = context,
+          slotId = activeCustomSlotId,
+          slot = activeCustomSlot,
+          riftType = selectedRiftType,
+          isInMatch = isInMatch,
+          isNetworkOnline = isNetworkOnline,
+          availableShards = availableShards,
+        )
+      isForging = false
+      when (outcome) {
+        is RiftFrameForgeOutcome.Success -> {
+          if (outcome.shardsSpent > 0L) {
+            onShardsSpent(outcome.shardsSpent)
+          }
+          forgeStatusMessage = outcome.statusMessage
+        }
+        is RiftFrameForgeOutcome.Blocked -> {
+          forgeStatusMessage = outcome.message
+        }
+      }
+    }
+  }
+
+  Column(
+    modifier =
+      Modifier.fillMaxSize()
+        .clipToBounds()
+        .verticalScroll(rememberScrollState())
+        .padding(bottom = 18.dp)
+        .testTag("rift_frame_forge_stage_bay"),
+    verticalArrangement = Arrangement.spacedBy(wingStackGap),
+  ) {
+    // 1. Compact Header Telemetry Bar (Frame Variant, Stat Focus, Layer Mode)
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .activeRiftsTransparentModeTileBorder(accent = Color(selectedRiftType.primaryFluxHex), isSelected = true)
+          .padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(
+          text = "${forgeSpec.frameVariant.uppercase(Locale.US)} SHARD-FORGE • $usedPts/$effectiveBudget PTS",
+          color = Color(0xFFF8FAFC),
+          fontSize = if (isTabletDeck) 10.6.sp else 9.8.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow),
+        )
+        Text(
+          text = "FOCUS: ${forgeSpec.statFocus}",
+          color = Color(0xFFCBD5E1),
+          fontSize = 9.0.sp,
+          fontWeight = FontWeight.Bold,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = TextStyle(shadow = hudShadow),
+        )
+      }
+      Text(
+        text = layerStatusLabel,
+        color = layerStatusColor,
+        fontSize = 9.0.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.padding(start = 6.dp).testTag("rift_frame_forge_layer_badge"),
+        style = TextStyle(shadow = hudShadow),
+      )
+    }
+
+    // 2. 2x4 Floating Rift Core Selector Grid (injects Rift Type + 2-3 high-contrast colors into Forge prompt)
+    val tileHeight = if (isTabletDeck) 60.dp else 52.dp
+    HubHarnessedRiftType.entries.chunked(4).forEach { riftRow ->
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        riftRow.forEach { riftOpt ->
+          val accent = Color(riftOpt.primaryFluxHex)
+          val shortRiftTitle = riftOpt.displayName.replace(" Rift", "").uppercase(Locale.US)
+          val isPicked = selectedRiftType == riftOpt
+          UnifiedFloatingStageTile(
+            title = shortRiftTitle,
+            badgeText = if (isPicked) "SELECTED" else "RIFT CORE",
+            accent = accent,
+            isSelected = isPicked,
+            testTag = "rift_frame_forge_rift_${riftOpt.name}",
+            hudShadow = hudShadow,
+            tileHeight = tileHeight,
+            onClick = {
+              selectedRiftType = riftOpt
+              pendingConfirmForge = false
+            },
+          ) {
+            Box(
+              modifier =
+                Modifier.size(if (isTabletDeck) 18.dp else 14.dp)
+                  .drawWithCache {
+                    val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val r = size.minDimension * 0.45f
+                    val ringBrush =
+                      Brush.radialGradient(
+                        colors = listOf(Color(riftOpt.secondaryFluxHex), accent, Color.Transparent),
+                        center = c,
+                        radius = r.coerceAtLeast(1f),
+                      )
+                    onDrawBehind {
+                      drawCircle(brush = ringBrush, radius = r, center = c)
+                    }
+                  },
+            )
+          }
+        }
+        if (riftRow.size < 4) {
+          repeat(4 - riftRow.size) { Spacer(modifier = Modifier.weight(1f)) }
+        }
+      }
+    }
+
+    // 3. Attribute-Injected Prompt Blueprint Strip (neutral high-contrast text, zero emojis)
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .activeRiftsTransparentModeTileBorder(accent = Color(0xFF38BDF8), isSelected = false)
+          .padding(horizontal = 8.dp, vertical = 6.dp)
+          .testTag("rift_frame_forge_blueprint_summary"),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = "PRI: ${forgeSpec.primaryTitle.uppercase(Locale.US)}  •  SEC: ${forgeSpec.secondaryTitle.uppercase(Locale.US)}",
+        color = Color(0xFFF8FAFC),
+        fontSize = 9.2.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(shadow = hudShadow),
+      )
+      Text(
+        text = "NOSE-RIGHT 3:00 • 1/3 OPEN CORE • ${promptPayload.paletteHexes.joinToString("/")} • 0 TEXT",
+        color = Color(0xFFCBD5E1),
+        fontSize = 9.0.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(shadow = hudShadow),
+      )
+    }
+
+    // 4. Explicit Creation-Only Shard-Cost Forge Action Bar (>= 48dp touch targets)
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier =
+          Modifier.height(48.dp)
+            .activeRiftsTransparentModeTileBorder(
+              accent = if (canAffordForge) Color(0xFFFFD700) else Color(0xFFF87171),
+              isSelected = false,
+            )
+            .padding(horizontal = 10.dp)
+            .testTag("rift_frame_forge_balance_chip"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "SHARDS: $availableShards",
+          color = if (canAffordForge) Color(0xFFFFD700) else Color(0xFFF87171),
+          fontSize = 9.4.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
+          style = TextStyle(shadow = hudShadow),
+        )
+      }
+
+      if (!pendingConfirmForge) {
+        val primaryBtnLabel =
+          when {
+            isInMatch -> "BLOCKED MID-MATCH"
+            isForging -> "FORGING HULL..."
+            isExactSpecCached -> "APPLY CACHED (0 SHARDS)"
+            else -> "FORGE HULL • ${RiftFrameShardForgeService.FORGE_SHARD_COST} SHARDS"
+          }
+        val primaryAccent =
+          when {
+            isInMatch -> Color(0xFFF87171)
+            isExactSpecCached -> Color(0xFF00F5D4)
+            canAffordForge -> Color(0xFFFFD700)
+            else -> Color(0xFF94A3B8)
+          }
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .activeRiftsTransparentModeTileBorder(accent = primaryAccent, isSelected = !isInMatch)
+              .clickable(enabled = !isForging) {
+                val blocked =
+                  RiftFrameShardForgeService.evaluateForgeEligibility(
+                    isInMatch = isInMatch,
+                    isNetworkOnline = isNetworkOnline,
+                    availableShards = availableShards,
+                    isAlreadyCached = isExactSpecCached,
+                  )
+                if (blocked != null) {
+                  forgeStatusMessage = blocked.message
+                } else if (isExactSpecCached) {
+                  launchForgeNow()
+                } else {
+                  pendingConfirmForge = true
+                  forgeStatusMessage =
+                    "Confirm forging ${forgeSpec.frameVariant} (${selectedRiftType.displayName}) for ${RiftFrameShardForgeService.FORGE_SHARD_COST} Rift Shards."
+                }
+              }
+              .padding(horizontal = 10.dp)
+              .testTag("rift_frame_forge_hull_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = primaryBtnLabel,
+            color = Color(0xFFF8FAFC),
+            fontSize = 9.6.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
+      } else {
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = true)
+              .clickable(enabled = !isForging) { launchForgeNow() }
+              .padding(horizontal = 8.dp)
+              .testTag("rift_frame_forge_confirm_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "CONFIRM -${RiftFrameShardForgeService.FORGE_SHARD_COST} SHARDS",
+            color = Color(0xFF00F5D4),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF94A3B8), isSelected = false)
+              .clickable {
+                pendingConfirmForge = false
+                forgeStatusMessage = "Forge cancelled — 0 Shards charged."
+              }
+              .padding(horizontal = 10.dp)
+              .testTag("rift_frame_forge_cancel_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "CANCEL",
+            color = Color(0xFFE2E8F0),
+            fontSize = 9.4.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
+      }
+
+      if (activeSlotHasCachedLayers) {
+        Box(
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .height(48.dp)
+              .activeRiftsTransparentModeTileBorder(accent = Color(0xFF38BDF8), isSelected = false)
+              .clickable {
+                RiftFrameForgedHullCache.clearSlotCache(context, activeCustomSlotId)
+                forgeStatusMessage = "Reverted ${forgeSpec.frameVariant} to procedural hull fallback."
+              }
+              .padding(horizontal = 8.dp)
+              .testTag("rift_frame_forge_clear_cache_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "PROCEDURAL",
+            color = Color(0xFFE2E8F0),
+            fontSize = 9.0.sp,
+            fontWeight = FontWeight.Black,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(shadow = hudShadow),
+          )
+        }
+      }
+    }
+
+    // 5. Live Status / Guard Feedback Banner
+    Text(
+      text = forgeStatusMessage,
+      color = Color(0xFFE2E8F0),
+      fontSize = 9.2.sp,
+      fontWeight = FontWeight.SemiBold,
+      fontFamily = FontFamily.Monospace,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("rift_frame_forge_status_banner"),
+      style = TextStyle(shadow = hudShadow),
+    )
+  }
+}
+
 @Composable
 private fun ActiveRiftsModeEmblem(
   mode: RankedGameMode,
@@ -27709,6 +28863,7 @@ internal fun resolveSubScreenTwoTabLabels(sideBayMode: RiftHubSideBayMode): Pair
 internal fun resolveSubScreenTabLabels(sideBayMode: RiftHubSideBayMode): List<String> =
   when (sideBayMode) {
     RiftHubSideBayMode.HANGAR_BAY -> listOf("SHIPS", "COSMETICS", "COMPARE")
+    RiftHubSideBayMode.RIFT_FRAME_BAY -> listOf("LOADOUT", "COSMETICS", "FORGE HULL")
     RiftHubSideBayMode.GAME_MODES_BAY -> listOf("MODES", "THE CONDUIT", "CUSTOM RIFTS")
     RiftHubSideBayMode.HELM_CODEX_BAY -> listOf("SETTINGS", "CODEX", "PATCH LOG")
     else -> resolveSubScreenTwoTabLabels(sideBayMode).let { (first, second) -> listOf(first, second) }
