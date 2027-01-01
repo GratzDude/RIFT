@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 452
+const val CURRENT_RIFT_BUILD_VERSION = 453
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 453,
+      versionTag = "v1.0.453 // BUILD #453",
+      releaseDate = "Jan 1, 2027",
+      headline = "Animated Top-Left Armored Helm Gear Ring and Swirling Green Rift Portal",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Removed Stray Side Gear & Tiny Chevron: Eliminated the separate small purple/blue floating gear and downward chevron sitting beside the top-left Rift Hub gear housing so the corner reads as one unified armored Helm Systems portal.",
+          "Animated Armored 8-Tooth Gear Ring: Replaced the static baked top-left gear overlay with a continuously rotating sculpted 8-tooth armored bronze/gold and gunmetal gear ring anchored directly onto the top-left circular housing (28.0s smooth monotonic revolution, zero wrap snap, zero strobing).",
+          "Live Swirling Green Rift Portal Core: Added a calm, counter-rotating emerald/mint green swirling Rift vortex clipped inside the open circular portal aperture (11.5s continuous swirl with gentle low-amplitude breathing) so pilots immediately recognize the top-left portal as an interactive Helm Systems control.",
+          "Zero-Allocation Draw Cache & Preserved Cockpit Invariants: Pre-allocated all Path, Brush, Stroke, Offset, Size, and Rect geometry inside drawWithCache while preserving the full >= 48dp cutout-safe tap target, zero HELM/HELI text label, 960x540 viewport lock, 5-bay bottom dock order, instant pause/stop audio and render silence, and untouched Subspace Comms.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 452,
       versionTag = "v1.0.452 // BUILD #452",
       releaseDate = "Jan 1, 2027",
       headline = "Rift Frame Dedicated Hull Mapping, Multi-Tone Skinning, and Drydock Preview Sync",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "DEDICATED HULLS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

@@ -4411,6 +4411,42 @@ private fun OrbitalHubSpatialStage(
         )
       rad
     }
+  val helmGearRotationDeg =
+    if (headless) {
+      14f
+    } else {
+      val transition = rememberInfiniteTransition(label = "hub_top_left_helm_gear_spin")
+      val deg by
+        transition.animateFloat(
+          initialValue = 0f,
+          targetValue = 360f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(durationMillis = HubUnifiedLayoutPolicy.TOP_LEFT_HELM_GEAR_ROTATION_DURATION_MS, easing = LinearEasing),
+              repeatMode = RepeatMode.Restart,
+            ),
+          label = "hub_top_left_helm_gear_deg",
+        )
+      deg
+    }
+  val helmPortalRiftSwirlDeg =
+    if (headless) {
+      42f
+    } else {
+      val transition = rememberInfiniteTransition(label = "hub_top_left_helm_rift_swirl")
+      val deg by
+        transition.animateFloat(
+          initialValue = 0f,
+          targetValue = 360f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(durationMillis = HubUnifiedLayoutPolicy.TOP_LEFT_HELM_PORTAL_RIFT_SWIRL_DURATION_MS, easing = LinearEasing),
+              repeatMode = RepeatMode.Restart,
+            ),
+          label = "hub_top_left_helm_rift_swirl_deg",
+        )
+      deg
+    }
 
   // Digitizing laser scanline sweep whenever side-bay mode dissolves
   val digitizeScanProgress = remember { Animatable(1f) }
@@ -6007,12 +6043,13 @@ private fun OrbitalHubSpatialStage(
             contentAlignment = Alignment.Center,
           ) {
             TopLeftHelmCornerCue(
-              cutoutLeftDp = hubCutoutLeftDp,
+              hitbox = topLeftHelmHitbox,
               accentColor =
                 if (hubAccentPalette.isDynamicActive) hubAccentPalette.primaryTrim
                 else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
               isSelected = false,
-              gearRotationDeg = if (RiftSpriteBaker.lowGraphicsMode) 0f else (shipSpinDeg * 0.38f) % 360f,
+              gearRotationDeg = helmGearRotationDeg,
+              riftSwirlDeg = helmPortalRiftSwirlDeg,
               showProceduralBackdrop = !hasActiveIntegratedOverwatchFrame,
             )
           }
@@ -8042,12 +8079,13 @@ private fun OrbitalHubSpatialStage(
           contentAlignment = Alignment.Center,
         ) {
           TopLeftHelmCornerCue(
-            cutoutLeftDp = subBayCutoutLeftDp,
+            hitbox = subBayTopLeftHelmHitbox,
             accentColor =
               if (subBayAccentPalette.isDynamicActive) subBayAccentPalette.primaryTrim
               else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
             isSelected = sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY,
-            gearRotationDeg = if (RiftSpriteBaker.lowGraphicsMode) 0f else (shipSpinDeg * 0.38f) % 360f,
+            gearRotationDeg = helmGearRotationDeg,
+            riftSwirlDeg = helmPortalRiftSwirlDeg,
             showProceduralBackdrop = !hasActiveIntegratedOverwatchFrame,
           )
         }
@@ -12938,6 +12976,11 @@ internal object HubUnifiedLayoutPolicy {
   const val RIFT_FRAME_DEDICATED_HULL_MAPPING_ALL_SURFACES_ENABLED: Boolean = true
   const val RIFT_FRAME_DRYDOCK_STALE_FRAME_B_LOCK_FIXED: Boolean = true
   const val RIFT_FRAME_MULTITONE_STAT_HULL_SKINNING_ENABLED: Boolean = true
+  const val TOP_LEFT_HELM_STRAY_SIDE_GEAR_REMOVED: Boolean = true
+  const val TOP_LEFT_HELM_ANIMATED_ARMORED_GEAR_RING_ENABLED: Boolean = true
+  const val TOP_LEFT_HELM_ANIMATED_GREEN_RIFT_PORTAL_ENABLED: Boolean = true
+  const val TOP_LEFT_HELM_GEAR_ROTATION_DURATION_MS: Int = 28_000
+  const val TOP_LEFT_HELM_PORTAL_RIFT_SWIRL_DURATION_MS: Int = 11_500
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -14622,99 +14665,300 @@ internal object HubDynamicHudAccentPolicy {
 
 @Composable
 private fun TopLeftHelmCornerCue(
-  cutoutLeftDp: androidx.compose.ui.unit.Dp,
+  hitbox: HubResponsiveStageLayout.HubTopLeftHelmHitbox,
   accentColor: Color,
   isSelected: Boolean,
   gearRotationDeg: Float,
+  riftSwirlDeg: Float,
   showProceduralBackdrop: Boolean,
 ) {
   val smoothAccentColor by
     animateColorAsState(
-      targetValue = accentColor.copy(alpha = if (isSelected) 0.94f else 0.78f),
+      targetValue = accentColor.copy(alpha = if (isSelected) 0.88f else 0.56f),
       animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
       label = "top_left_helm_cue_accent",
     )
   Box(
     modifier =
       Modifier.fillMaxSize()
-        .padding(start = cutoutLeftDp.coerceAtLeast(4.dp), end = 4.dp, top = 2.dp, bottom = 4.dp)
         .drawWithCache {
+          val w = size.width
+          val h = size.height
           val minDim = size.minDimension
-          val cx = size.width * 0.5f
-          val gearCy = size.height * 0.43f
-          val gearCenter = Offset(cx, gearCy)
-          val gearR = (minDim * 0.25f).coerceIn(8.dp.toPx(), 15.dp.toPx())
-          val innerR = gearR * 0.52f
-          val toothInnerR = gearR * 0.78f
-          val toothOuterR = gearR * 1.08f
-          val backdropR = gearR * 1.24f
-          val backdropColor =
-            when {
-              isSelected -> Color(0xCC0A182D)
-              showProceduralBackdrop -> Color(0xCC081220)
-              else -> Color(0x88060D1A)
-            }
-          val rimStroke = Stroke(width = 1.45.dp.toPx(), cap = StrokeCap.Round)
-          val innerStroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round)
-          val toothStrokeWidth = 1.75.dp.toPx()
-          val chevronStroke = Stroke(width = 1.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-          val visorColor = Color(0xFFF8FAFC).copy(alpha = if (isSelected) 0.92f else 0.78f)
-          val chevronColor = Color(0xFFF8FAFC).copy(alpha = if (isSelected) 0.94f else 0.76f)
-          val toothStarts =
-            Array(8) { idx ->
-              val rad = idx * (PI / 4.0)
-              Offset(
-                x = cx + (cos(rad) * toothInnerR).toFloat(),
-                y = gearCy + (sin(rad) * toothInnerR).toFloat(),
-              )
-            }
-          val toothEnds =
-            Array(8) { idx ->
-              val rad = idx * (PI / 4.0)
-              Offset(
-                x = cx + (cos(rad) * toothOuterR).toFloat(),
-                y = gearCy + (sin(rad) * toothOuterR).toFloat(),
-              )
-            }
-          val visorTopLeft = Offset(cx - innerR, gearCy - innerR)
-          val visorSize = Size(innerR * 2f, innerR * 2f)
-          val chevronTopY = (gearCy + gearR * 1.16f).coerceAtMost(size.height - 6.dp.toPx())
-          val chevronHalfW = (gearR * 0.44f).coerceIn(3.5.dp.toPx(), 6.dp.toPx())
-          val chevronDrop = (gearR * 0.30f).coerceIn(2.5.dp.toPx(), 4.2.dp.toPx())
-          val chevronPath =
+          val desiredCx = (hitbox.iconCenterXDp - hitbox.leftDp).dp.toPx()
+          val desiredCy = (hitbox.iconCenterYDp - hitbox.topDp).dp.toPx()
+          val cx = desiredCx.coerceIn(w * 0.24f, w * 0.76f)
+          val cy = desiredCy.coerceIn(h * 0.24f, h * 0.76f)
+          val centerPt = Offset(cx, cy)
+          val maxFitR = minOf(cx, cy, w - cx, h - cy).coerceAtLeast(16.dp.toPx()) - 1.dp.toPx()
+          val outerGearR =
+            (hitbox.iconRadiusDp * (59.5f / 43.92f)).dp.toPx().coerceIn(18.dp.toPx(), maxFitR.coerceAtLeast(18.dp.toPx()))
+          val socketWellR = outerGearR * 0.96f
+          val gearRootR = outerGearR * 0.77f
+          val gearTipR = outerGearR
+          val gearMidR = outerGearR * 0.65f
+          val portalR = outerGearR * 0.50f
+          val gearInnerCutoutR = portalR * 0.98f
+
+          // 1. Recessed dark armored socket well cleanly masking the static baked shell gear underneath (zero ghost double-teeth)
+          val socketWellBrush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFF0A1422),
+                  if (showProceduralBackdrop) Color(0xEE050C17) else Color(0xF5040912),
+                  Color(0xFF020409),
+                ),
+              center = centerPt,
+              radius = socketWellR.coerceAtLeast(2f),
+            )
+          val socketRimColor = Color(0xAA293648)
+          val socketRimStroke = Stroke(width = 1.4.dp.toPx())
+
+          // 2. Swirling green Rift portal clip & pre-allocated multi-arm emerald plasma vortex geometry (zero per-frame allocations)
+          val portalClipPath =
             Path().apply {
-              moveTo(cx - chevronHalfW, chevronTopY)
-              lineTo(cx, chevronTopY + chevronDrop)
-              lineTo(cx + chevronHalfW, chevronTopY)
+              addOval(Rect(center = centerPt, radius = portalR))
             }
-          onDrawBehind {
-            if (minDim <= 8f) return@onDrawBehind
-            drawCircle(color = backdropColor, radius = backdropR, center = gearCenter)
-            rotate(degrees = gearRotationDeg, pivot = gearCenter) {
-              drawCircle(color = smoothAccentColor, radius = gearR, center = gearCenter, style = rimStroke)
-              for (i in 0 until 8) {
-                drawLine(
-                  color = smoothAccentColor,
-                  start = toothStarts[i],
-                  end = toothEnds[i],
-                  strokeWidth = toothStrokeWidth,
-                  cap = StrokeCap.Round,
-                )
+          val portalAbyssBrush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFF065F46),
+                  Color(0xFF043927),
+                  Color(0xFF021D16),
+                  Color(0xFF010B0A),
+                ),
+              center = centerPt,
+              radius = portalR.coerceAtLeast(2f),
+            )
+          val portalEyeBrush =
+            Brush.radialGradient(
+              colors =
+                listOf(
+                  Color(0xFFA7F3D0),
+                  Color(0xFF34D399),
+                  Color(0xAA10B981),
+                  Color.Transparent,
+                ),
+              center = centerPt,
+              radius = (portalR * 0.62f).coerceAtLeast(2f),
+            )
+          val swirlArmPaths =
+            Array(4) { armIdx ->
+              val baseAngle = armIdx * (PI * 0.5)
+              Path().apply {
+                for (step in 0..14) {
+                  val t = step / 14f
+                  val r = portalR * (0.14f + 0.80f * t)
+                  val angle = baseAngle + t * 2.15
+                  val px = cx + (cos(angle) * r).toFloat()
+                  val py = cy + (sin(angle) * r).toFloat()
+                  if (step == 0) moveTo(px, py) else lineTo(px, py)
+                }
               }
             }
-            // Steady inner helmet/visor arc + subtle downward chevron cue (zero HELM/HELI text)
-            drawArc(
-              color = visorColor,
-              startAngle = 200f,
-              sweepAngle = 140f,
-              useCenter = false,
-              topLeft = visorTopLeft,
-              size = visorSize,
-              style = innerStroke,
+          val swirlOuterStroke = Stroke(width = (portalR * 0.22f).coerceIn(2.2f, 5.2f), cap = StrokeCap.Round)
+          val swirlInnerStroke = Stroke(width = (portalR * 0.10f).coerceIn(1.2f, 2.5f), cap = StrokeCap.Round)
+          val swirlSoftColor = Color(0x6610B981)
+          val swirlBrightColor = Color(0xCC6EE7B7)
+          val portalOuterArcR = portalR * 0.78f
+          val portalOuterArcTopLeft = Offset(cx - portalOuterArcR, cy - portalOuterArcR)
+          val portalOuterArcSize = Size(portalOuterArcR * 2f, portalOuterArcR * 2f)
+          val portalInnerArcR = portalR * 0.44f
+          val portalInnerArcTopLeft = Offset(cx - portalInnerArcR, cy - portalInnerArcR)
+          val portalInnerArcSize = Size(portalInnerArcR * 2f, portalInnerArcR * 2f)
+          val portalOuterArcStroke = Stroke(width = (portalR * 0.13f).coerceIn(1.4f, 3.0f), cap = StrokeCap.Round)
+          val portalInnerArcStroke = Stroke(width = (portalR * 0.09f).coerceIn(1.1f, 2.2f), cap = StrokeCap.Round)
+          val portalOuterArcColor = Color(0x9934D399)
+          val portalInnerArcColor = Color(0xCCA7F3D0)
+
+          // 3. Sculpted 8-tooth armored bronze/gold & gunmetal gear ring (EvenOdd fill leaves circular green Rift center 100% open)
+          val gearRingPath =
+            Path().apply {
+              fillType = PathFillType.EvenOdd
+              val toothCount = 8
+              val stepRad = (2.0 * PI) / toothCount
+              val halfRootWidth = stepRad * 0.25
+              val halfTipWidth = stepRad * 0.155
+              for (i in 0 until toothCount) {
+                val centerRad = i * stepRad
+                val a0 = centerRad - halfRootWidth
+                val a1 = centerRad - halfTipWidth
+                val a2 = centerRad + halfTipWidth
+                val a3 = centerRad + halfRootWidth
+                val nextRootStart = (i + 1) * stepRad - halfRootWidth
+                val p0x = cx + (cos(a0) * gearRootR).toFloat()
+                val p0y = cy + (sin(a0) * gearRootR).toFloat()
+                val p1x = cx + (cos(a1) * gearTipR).toFloat()
+                val p1y = cy + (sin(a1) * gearTipR).toFloat()
+                val p2x = cx + (cos(a2) * gearTipR).toFloat()
+                val p2y = cy + (sin(a2) * gearTipR).toFloat()
+                val p3x = cx + (cos(a3) * gearRootR).toFloat()
+                val p3y = cy + (sin(a3) * gearRootR).toFloat()
+                val pMidGapRad = (a3 + nextRootStart) * 0.5
+                val pGapX = cx + (cos(pMidGapRad) * (gearRootR * 0.985f)).toFloat()
+                val pGapY = cy + (sin(pMidGapRad) * (gearRootR * 0.985f)).toFloat()
+                if (i == 0) moveTo(p0x, p0y) else lineTo(p0x, p0y)
+                lineTo(p1x, p1y)
+                lineTo(p2x, p2y)
+                lineTo(p3x, p3y)
+                lineTo(pGapX, pGapY)
+              }
+              close()
+              addOval(Rect(center = centerPt, radius = gearInnerCutoutR))
+            }
+          val gearMetalBrush =
+            Brush.sweepGradient(
+              colorStops =
+                arrayOf(
+                  0.00f to Color(0xFFD9AE58),
+                  0.14f to Color(0xFF9C7636),
+                  0.28f to Color(0xFF6B532B),
+                  0.44f to Color(0xFFCFA24E),
+                  0.58f to Color(0xFF8C6931),
+                  0.74f to Color(0xFF5A4829),
+                  0.88f to Color(0xFFE0B862),
+                  1.00f to Color(0xFFD9AE58),
+                ),
+              center = centerPt,
             )
-            drawCircle(color = smoothAccentColor.copy(alpha = 0.85f), radius = innerR * 0.28f, center = gearCenter)
-            drawPath(path = chevronPath, color = chevronColor, style = chevronStroke)
+          val gearBevelSheenBrush =
+            Brush.radialGradient(
+              colorStops =
+                arrayOf(
+                  0.48f to Color(0x5534D399),
+                  0.58f to Color(0x44FEF3C7),
+                  0.78f to Color(0x220F172A),
+                  0.92f to Color(0x38FDE68A),
+                  1.00f to Color(0x44090D16),
+                ),
+              center = centerPt,
+              radius = outerGearR.coerceAtLeast(2f),
+            )
+          val gearOutlineColor = Color(0xEE070B12)
+          val gearOutlineStroke = Stroke(width = 1.35.dp.toPx(), join = StrokeJoin.Round)
+          val gearTrackColor = Color(0x881A2433)
+          val gearTrackStroke = Stroke(width = 1.15.dp.toPx())
+          val gearAccentBevelColor = smoothAccentColor.copy(alpha = if (isSelected) 0.56f else 0.24f)
+          val gearAccentBevelStroke = Stroke(width = 1.1.dp.toPx())
+          val rivetCenters =
+            Array(8) { idx ->
+              val rad = (idx * (PI / 4.0)) + (PI / 8.0)
+              Offset(
+                x = cx + (cos(rad) * gearMidR).toFloat(),
+                y = cy + (sin(rad) * gearMidR).toFloat(),
+              )
+            }
+          val rivetOuterR = (outerGearR * 0.062f).coerceIn(1.8f, 3.2f)
+          val rivetInnerR = (rivetOuterR * 0.52f).coerceAtLeast(0.9f)
+          val rivetDarkColor = Color(0xE60B111C)
+          val rivetHighlightColor = Color(0xAA94A3B8)
+
+          // 4. Calm inner emerald portal collar sheen & subtle selection ring
+          val innerCollarRimR = portalR * 1.03f
+          val innerCollarRimColor = if (isSelected) Color(0xCC6EE7B7) else Color(0x8034D399)
+          val innerCollarRimStroke = Stroke(width = if (isSelected) 1.8.dp.toPx() else 1.25.dp.toPx())
+          val outerSelectionRingR = outerGearR * 1.03f
+          val outerSelectionRingStroke = Stroke(width = 1.5.dp.toPx())
+
+          onDrawBehind {
+            if (minDim <= 8f) return@onDrawBehind
+            // Layer 1: Recessed dark circular armored socket well covering the static baked gear
+            drawCircle(brush = socketWellBrush, radius = socketWellR, center = centerPt)
+            drawCircle(color = socketRimColor, radius = socketWellR, center = centerPt, style = socketRimStroke)
+
+            // Layer 2: Calmly animated swirling green Rift portal inside the circular center
+            val calmBreathAlpha =
+              (0.86f + 0.12f * sin(riftSwirlDeg * (PI / 180.0)).toFloat()).coerceIn(0.74f, 0.98f)
+            clipPath(portalClipPath) {
+              drawCircle(brush = portalAbyssBrush, radius = portalR, center = centerPt)
+              rotate(degrees = -riftSwirlDeg, pivot = centerPt) {
+                for (i in 0 until 4) {
+                  drawPath(path = swirlArmPaths[i], color = swirlSoftColor, style = swirlOuterStroke)
+                  drawPath(path = swirlArmPaths[i], color = swirlBrightColor, style = swirlInnerStroke)
+                }
+                drawArc(
+                  color = portalOuterArcColor,
+                  startAngle = 12f,
+                  sweepAngle = 112f,
+                  useCenter = false,
+                  topLeft = portalOuterArcTopLeft,
+                  size = portalOuterArcSize,
+                  style = portalOuterArcStroke,
+                )
+                drawArc(
+                  color = portalOuterArcColor,
+                  startAngle = 192f,
+                  sweepAngle = 112f,
+                  useCenter = false,
+                  topLeft = portalOuterArcTopLeft,
+                  size = portalOuterArcSize,
+                  style = portalOuterArcStroke,
+                )
+              }
+              rotate(degrees = riftSwirlDeg * 0.5f, pivot = centerPt) {
+                drawArc(
+                  color = portalInnerArcColor,
+                  startAngle = 35f,
+                  sweepAngle = 92f,
+                  useCenter = false,
+                  topLeft = portalInnerArcTopLeft,
+                  size = portalInnerArcSize,
+                  style = portalInnerArcStroke,
+                )
+                drawArc(
+                  color = portalInnerArcColor,
+                  startAngle = 215f,
+                  sweepAngle = 92f,
+                  useCenter = false,
+                  topLeft = portalInnerArcTopLeft,
+                  size = portalInnerArcSize,
+                  style = portalInnerArcStroke,
+                )
+              }
+              drawCircle(
+                brush = portalEyeBrush,
+                radius = portalR * 0.60f,
+                center = centerPt,
+                alpha = calmBreathAlpha,
+              )
+            }
+
+            // Layer 3: Slowly rotating armored 8-tooth gear ring framing the swirling green Rift portal
+            rotate(degrees = gearRotationDeg, pivot = centerPt) {
+              drawPath(path = gearRingPath, brush = gearMetalBrush)
+              drawPath(path = gearRingPath, brush = gearBevelSheenBrush)
+              drawPath(path = gearRingPath, color = gearOutlineColor, style = gearOutlineStroke)
+              drawCircle(color = gearTrackColor, radius = gearMidR, center = centerPt, style = gearTrackStroke)
+              drawCircle(color = gearAccentBevelColor, radius = gearRootR * 0.94f, center = centerPt, style = gearAccentBevelStroke)
+              for (i in 0 until 8) {
+                drawCircle(color = rivetDarkColor, radius = rivetOuterR, center = rivetCenters[i])
+                drawCircle(color = rivetHighlightColor, radius = rivetInnerR, center = rivetCenters[i])
+              }
+            }
+
+            // Layer 4: Subtle emerald inner portal reflection & active selection ring
+            drawCircle(
+              color = innerCollarRimColor,
+              radius = innerCollarRimR,
+              center = centerPt,
+              style = innerCollarRimStroke,
+              alpha = calmBreathAlpha,
+            )
+            if (isSelected) {
+              drawCircle(
+                color = smoothAccentColor,
+                radius = outerSelectionRingR,
+                center = centerPt,
+                style = outerSelectionRingStroke,
+              )
+            }
           }
+        }
+        .semantics {
+          stateDescription =
+            "HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|gearDeg=${gearRotationDeg.roundToInt()}|riftDeg=${riftSwirlDeg.roundToInt()}"
         }
         .testTag("hub_top_left_helm_cue"),
   )

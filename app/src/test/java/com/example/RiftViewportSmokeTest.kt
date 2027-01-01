@@ -13206,6 +13206,199 @@ class RiftViewportSmokeTest {
     }
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xxhdpi")
+  fun animatedTopLeftHelmGearRingAndGreenRiftPortal_build453() {
+    // 1. Dynamic version lockstep & changelog completeness
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 453", CURRENT_RIFT_BUILD_VERSION >= 453)
+    assertEquals(CURRENT_RIFT_BUILD_VERSION, RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals("LATEST RELEASE", RIFT_FULL_CHANGELOG.first().badgeLabel)
+    assertEquals(
+      "Only one entry may carry LATEST RELEASE badge",
+      1,
+      RIFT_FULL_CHANGELOG.count { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Complete changelog history down to BUILD #1 must remain preserved",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } && RIFT_FULL_CHANGELOG.any { it.buildNumber == 452 },
+    )
+
+    // 2. Policy flags & calm non-strobing continuous rotation timings
+    assertTrue(
+      "Stray side gear beside top-left Rift Hub gear housing must be removed",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_STRAY_SIDE_GEAR_REMOVED,
+    )
+    assertTrue(
+      "Top-left armored toothed gear ring must be animated",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_ANIMATED_ARMORED_GEAR_RING_ENABLED,
+    )
+    assertTrue(
+      "Top-left swirling green Rift portal inside the gear ring must be animated",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_ANIMATED_GREEN_RIFT_PORTAL_ENABLED,
+    )
+    assertTrue(
+      "Gear ring rotation must be calm and non-strobing (>= 16s per revolution)",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_GEAR_ROTATION_DURATION_MS >= 16_000,
+    )
+    assertTrue(
+      "Green Rift portal swirl must be calm and non-strobing (>= 8s per revolution)",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_PORTAL_RIFT_SWIRL_DURATION_MS >= 8_000,
+    )
+    assertTrue(
+      "HELM/HELI text label must remain removed",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_TEXT_LABEL_REMOVED,
+    )
+    assertTrue(
+      "Subspace Comms must remain excluded from unified layout",
+      HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    // 3. Cutout-safe >= 48dp hitbox geometry on 960x540 landscape viewport
+    val phoneGeom = HubResponsiveStageLayout.computeOverwatchShellGeometry(960f, 540f)
+    val helmHitbox =
+      HubResponsiveStageLayout.computeTopLeftHelmHitbox(
+        shellGeom = phoneGeom,
+        topBarHeightDp = 65f,
+        cutoutLeftDp = 28f,
+      )
+    assertTrue("Top-left Helm hitbox width must be >= cutout + 48dp (76dp)", helmHitbox.widthDp >= 76f)
+    assertTrue("Top-left Helm hitbox height must be >= 48dp", helmHitbox.heightDp >= 48f)
+    assertTrue(
+      "Top-left Helm hitbox must remain strictly clear of Pilot Dossier pocket",
+      helmHitbox.rightDp <= phoneGeom.topLeftPocketLeftDp,
+    )
+
+    // 4. Live 960x540 Compose render: verify unified gear-and-rift portal, zero stray side gear,
+    //    zero HELM/HELI text, tap-to-open Helm Systems, unshifted 5-bay bottom dock, and untouched Subspace Comms
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "PULSAR",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1800",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_453",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 60L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_453",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1800,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = false,
+            cloudSyncHealth = CloudSyncHealth(isConnected = false, statusLabel = "OFFLINE"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    // Capture Main Hub 5-bay bottom dock baseline
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { dockTag ->
+        val node = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val minTouchPx = 47.5f * capturedDensity
+
+    // Verify Main Hub top-left animated armored gear ring + swirling green Rift portal
+    assertAllVisibleTagsInsideRoot(listOf("nexus_node_helm_systems", "hub_top_left_helm_cue"))
+    val helmButtonNode =
+      composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val helmCueNode =
+      composeTestRule.onAllNodesWithTag("hub_top_left_helm_cue", useUnmergedTree = true).fetchSemanticsNodes().first()
+    assertTrue(
+      "Top-left Helm gear/portal touch target must be >= 48dp x 48dp",
+      helmButtonNode.size.width >= minTouchPx && helmButtonNode.size.height >= minTouchPx,
+    )
+    assertTrue(
+      "Animated gear/portal canvas must fill the top-left Helm housing without a stray offset side box",
+      abs(helmCueNode.size.width - helmButtonNode.size.width) <= 2f * capturedDensity &&
+        abs(helmCueNode.size.height - helmButtonNode.size.height) <= 2f * capturedDensity,
+    )
+    val mainPortalState = helmCueNode.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+    assertTrue(
+      "Main Hub top-left cue must expose rotating armored gear + swirling green rift + no side gear (got '$mainPortalState')",
+      mainPortalState.contains("HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|"),
+    )
+    assertTrue(
+      "Top-left trigger must NOT render HELM/HELI text label or legacy label tag",
+      composeTestRule.onAllNodesWithTag("hub_top_left_helm_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithText("HELM", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithText("HELI", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    // Tapping the top-left animated gear-and-rift portal opens Helm Systems
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(
+      listOf("helm_left_systems_bay", "sub_screen_tab_0", "hub_top_left_helm_cue"),
+    )
+    val subBayPortalState =
+      composeTestRule
+        .onAllNodesWithTag("hub_top_left_helm_cue", useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .first()
+        .config
+        .getOrNull(SemanticsProperties.StateDescription)
+        .orEmpty()
+    assertTrue(
+      "Sub-bay top-left portal must keep rotating armored gear + swirling green rift + no side gear (got '$subBayPortalState')",
+      subBayPortalState.contains("HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|"),
+    )
+
+    // Verify 5-bay bottom dock unshifted & Subspace Comms completely untouched
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "5-bay bottom dock '$dockTag' must remain unshifted on Build #453",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(
