@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 449
+const val CURRENT_RIFT_BUILD_VERSION = 451
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,41 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 451,
+      versionTag = "v1.0.451 // BUILD #451",
+      releaseDate = "Jan 1, 2027",
+      headline = "Rift Frame Live Art Sync, Hangar Slot Stat-Hull Fix, and 8-Rift Core Switching",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Hangar Rift Frame Slot Fix: Removed unrelated roster ship fallbacks from the 5 Option 1 stat-hull archetypes so the Hangar deck Rift Frame slot and Charged Ship bar always render pure Rift Frame stat-hull artwork (Max Flux, Regen, Max Speed, Thrust, Turn) nose-right at 3 o'clock with calm non-strobing motion.",
+          "Main Hub Stage & Preview Option 1 Hull Replacement: Eliminated the legacy stitched ship-7 patchwork swap on ship 10 inside HubStageShipArtworkCache and wired Main Hub, Overwatch closeup, and live Mini-Rift previews to the active Option 1 stat-based hull with multi-tone armor skinning and Low Graphics procedural fallback.",
+          "Reactive Weapon, Stat & 8-Rift Core Switching: Added live reactive Rift Core state (Phase, Gravity, Repulsor, Void, Chrono, Kinetic, Stasis, Unstable) plus a dedicated CORE selector tab and Forge bay sync that immediately update the open 40% central Rift Core socket, nose-right Primary/Secondary hardpoint conduits, and Overwatch contrast guard.",
+          "Locked Cockpit Shell & Zero-Allocation Render Discipline: Preserved 960x540 framing, 5-bay bottom dock order, instant pause/stop audio and render silence, zero per-frame Canvas allocations, and kept Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 450,
+      versionTag = "v1.0.450 // BUILD #450",
+      releaseDate = "Jan 1, 2027",
+      headline = "Rift Frame Visible 7-Weapon Picker, Option 1 Stat-Hull Mapping, and Calm Top-Left Helm Cue",
+      badgeLabel = "WEAPON PICKER",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Rift Frame Visible Weapon Selector: Replaced buried per-slot weapon reveals with a compact, frameless 4-column selector displaying all 7 roster Primary and Secondary weapons up front with point costs, short role tags, clear remaining 100-point budget readout, zero hover boxes, and >= 48dp touch targets.",
+          "Option 1 Stat-Hull Wiring (Frames A-E & Highest Stat): Mapped Frame A-E defaults and highest allocated stat cleanly to the pre-made Max Flux, Regen, Max Speed, Thrust, and Turn hulls with instant local loading, calm core and exhaust motion, 0 Shards charged on offline fallback, zero proxy-error dead ends, and Low Graphics procedural fallback.",
+          "Calm Top-Left Helm Cue & Overwatch Contrast Guard: Removed the HELM/HELI text label from the top-left corner trigger and replaced it with a calm, slow-rotating gear/visor emblem and subtle downward chevron inside a >= 48dp cutout-safe touch target while keeping Rift Frame and Overwatch flux accents clearly separated.",
+          "Locked Cockpit Shell & Subspace Comms Stability: Kept 960x540 framing, 5-bay bottom dock order, instant pause/stop audio and render silence, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 449,
       versionTag = "v1.0.449 // BUILD #449",
       releaseDate = "Dec 31, 2026",
       headline = "Rift Frame Pre-Made Stat Hulls, Offline Zero-Shard Fallback, HELM Label, and Overwatch Contrast Guard",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "STAT HULLS",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
