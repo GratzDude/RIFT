@@ -12798,6 +12798,414 @@ class RiftViewportSmokeTest {
     }
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xxhdpi")
+  fun riftFrameDedicatedHullMappingAndPreviewSync_build452() {
+    assertTrue(
+      "Build #452 version lockstep must be >= 452 (got $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 452,
+    )
+    assertEquals(CURRENT_RIFT_BUILD_VERSION, RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals(1, RIFT_FULL_CHANGELOG.count { it.badgeLabel == "LATEST RELEASE" })
+    assertTrue("BUILD #1 must remain preserved in changelog", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_DEDICATED_HULL_MAPPING_ALL_SURFACES_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_DRYDOCK_STALE_FRAME_B_LOCK_FIXED)
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_MULTITONE_STAT_HULL_SKINNING_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_CALM_ROTATING_CUE_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_TEXT_LABEL_REMOVED)
+    assertTrue(HubUnifiedLayoutPolicy.OVERWATCH_RIFT_FRAME_ACCENT_CONTRAST_GUARD_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT)
+
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousLowGraphics = RiftSpriteBaker.lowGraphicsMode
+    RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+    RiftFrameForgedHullCache.clearAllForTests(context)
+    RiftFrameStatHullResolver.clearCacheForTests()
+    HubStageShipArtworkCache.clearForTests()
+    RiftFrameShardForgeService.resetForTests()
+
+    try {
+      // 1. Verify all 5 dedicated Option 1 stat-hull archetypes resolve pure ship_rift_frame_* drawables,
+      //    apply multi-tone armor skinning cleanly (distinct trim 0 vs trim 2, zero flat wash), and return null in Low Graphics
+      val unrelatedRosterTokens = listOf("pulsar", "quasar", "orion", "umbra", "solaris", "manta", "eclipse")
+      RiftFrameStatHullArchetype.entries.forEach { archetype ->
+        val resolvedName =
+          RiftFrameStatHullResolver.resolveBestResourceName(context, archetype.baseDrawableCandidates).orEmpty()
+        assertTrue(
+          "Archetype ${archetype.name} must resolve dedicated ship_rift_frame_* asset (got '$resolvedName')",
+          resolvedName.startsWith("ship_rift_frame_"),
+        )
+        unrelatedRosterTokens.forEach { token ->
+          assertFalse(
+            "Archetype ${archetype.name} must never resolve signature ship '$token'",
+            resolvedName.contains(token, ignoreCase = true),
+          )
+        }
+        val trim0 =
+          RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+            context = context,
+            archetype = archetype,
+            slotId = "Frame A",
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            lowGraphics = false,
+            trimStyleOverride = 0,
+          )
+        val trim2 =
+          RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+            context = context,
+            archetype = archetype,
+            slotId = "Frame A",
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            lowGraphics = false,
+            trimStyleOverride = 2,
+          )
+        assertNotNull("Trim 0 local stat hull must load for ${archetype.name}", trim0)
+        assertNotNull("Trim 2 multi-tone local stat hull must load for ${archetype.name}", trim2)
+        assertTrue("Trim 0 and Trim 2 cache keys must differ", trim0!!.cacheKey != trim2!!.cacheKey)
+        assertNull(
+          "Low Graphics must return null for procedural fallback on ${archetype.name}",
+          RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+            context = context,
+            archetype = archetype,
+            slotId = "Frame A",
+            lowGraphics = true,
+            trimStyleOverride = 2,
+          ),
+        )
+      }
+
+      // 2. Verify Main Hub artwork cache uses dedicated pure Rift Frame hull with ~40% open core socket (radiusFrac >= 0.18f)
+      val stageArt = HubStageShipArtworkCache.resolveStageArtwork(context, shipId = 10, trimStyleOverride = 2, lowGraphics = false)
+      assertNotNull("Rift Frame Main Hub stage artwork must load cleanly", stageArt)
+      assertTrue(
+        "Rift Frame stage artwork must resolve pure ship_rift_frame_* drawable (got '${stageArt!!.resolvedDrawableName}')",
+        stageArt.resolvedDrawableName.startsWith("ship_rift_frame_"),
+      )
+      assertTrue(
+        "Rift Frame stage artwork must preserve ~40% open central core socket (radiusFrac=${stageArt.coreSocket.radiusFrac})",
+        stageArt.coreSocket.radiusFrac >= 0.18f,
+      )
+
+      // 3. Seed a stale FRAME B local cache entry in RiftFrameForgedHullCache (reproducing the historical stale Frame B lock!)
+      val frameBSlot =
+        CustomShipLoadoutSlot(
+          slotId = "Frame B",
+          maxFluxPts = 26,
+          rechargePts = 12,
+          speedPts = 10,
+          thrustPts = 10,
+          turnPts = 10,
+          primaryArchetype = "HEAVY_PLASMA",
+          secondaryType = "SIEGE_WARHEAD",
+        )
+      val frameBSpec = RiftFrameShardForgeService.buildSpec("Frame B", frameBSlot, HubHarnessedRiftType.GRAVITY_RIFT)
+      val frameBLayers =
+        RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+          context = context,
+          archetype = RiftFrameStatHullArchetype.MAX_FLUX,
+          slotId = "Frame B",
+          riftType = HubHarnessedRiftType.GRAVITY_RIFT,
+          lowGraphics = false,
+          trimStyleOverride = 0,
+        )!!
+      RiftFrameForgedHullCache.activateLocalStatHullForSlot(context, "Frame B", frameBSpec, frameBLayers)
+
+      // Also verify offline / unconfigured proxy forge succeeds locally with 0 Shards charged and zero dead ends
+      RiftFrameShardForgeService.proxyUrlOverrideForTests = ""
+      val frameASlot =
+        CustomShipLoadoutSlot(
+          slotId = "Frame A",
+          maxFluxPts = 12,
+          rechargePts = 12,
+          speedPts = 24,
+          thrustPts = 10,
+          turnPts = 10,
+          primaryArchetype = "RAIL_LASER",
+          secondaryType = "BLINK",
+        )
+      val offlineOutcome =
+        kotlinx.coroutines.runBlocking {
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = frameASlot,
+            riftType = HubHarnessedRiftType.UNSTABLE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = false,
+            availableShards = 50L,
+          )
+        }
+      assertTrue("Offline forge must succeed via local stat hull without proxy dead end", offlineOutcome is RiftFrameForgeOutcome.Success)
+      val offlineSuccess = offlineOutcome as RiftFrameForgeOutcome.Success
+      assertEquals("Offline stat-hull fallback must charge 0 Shards", 0L, offlineSuccess.shardsSpent)
+      assertTrue("Offline stat-hull fallback must report usedLocalStatHull=true", offlineSuccess.usedLocalStatHull)
+
+      // 4. Verify Overwatch contrast guard maintains clear hue/luminance separation across Rift Cores
+      HubHarnessedRiftType.entries.forEach { coreOpt ->
+        RiftFrameStatHullResolver.selectRiftCoreForSlot("Frame A", coreOpt)
+        val palette = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = 10, trimStyleId = 2, dynamicEnabled = true)
+        assertFalse(
+          "Overwatch contrast guard must separate colliding accents for ${coreOpt.name}",
+          HubOverwatchAccentContrastGuard.isClashingWithFlux(
+            palette.primaryTrim,
+            palette.fluxTubePrimaryColor,
+            palette.fluxTubeSecondaryColor,
+          ),
+        )
+      }
+      RiftFrameStatHullResolver.clearCacheForTests()
+
+      // 5. Render full 960x540 NexusAiConsoleModal and verify live preview sync across Main Hub, Hangar, Loadout, Forge Hull & Drydock
+      val localPrefs = com.example.data.LocalPilotPrefs(context)
+      localPrefs.setCustomSlotUnlocked("Frame B", true, "pilot_452")
+      localPrefs.setEquippedShipCosmeticId("HULL_TRIM", 10, 2, "pilot_452")
+
+      val sampleInstances = buildSampleOverwatchInstances()
+      val samplePilots = buildSamplePilots()
+      val sampleSyndicates = buildSampleSyndicates()
+      val sampleLeaderboard = buildSampleLeaderboard()
+      var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+      var activeSlotId by mutableStateOf("Frame A")
+      var slotMap by
+        mutableStateOf(
+          mapOf(
+            "Frame A" to frameASlot,
+            "Frame B" to frameBSlot,
+          ),
+        )
+      var capturedDensity = 1f
+
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        val currentSlot = slotMap[activeSlotId] ?: frameASlot
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "RIFT FRAME",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "2500",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_452",
+              syndicateTag = "NOVA",
+              syndicateName = "SOLAR NOVA",
+              activeShipId = 10,
+              bestShipId = 10,
+              riftShards = 60L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_452",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              activeCustomSlotId = activeSlotId,
+              activeCustomSlot = currentSlot,
+              onUnlockOrSelectFrameSlotId = { targetSlot ->
+                val norm = localPrefs.normalizeCustomSlotId(targetSlot)
+                activeSlotId = norm
+                true to "Switched to $norm"
+              },
+              onSaveCustomSlot = { updated ->
+                val norm = localPrefs.normalizeCustomSlotId(updated.slotId)
+                slotMap = slotMap + (norm to updated.copy(slotId = norm))
+              },
+              liveResonance = 2500,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = false,
+              cloudSyncHealth = CloudSyncHealth(isConnected = false, statusLabel = "OFFLINE"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      // Capture Main Hub 5-bay bottom dock baseline
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { dockTag ->
+          val node = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+      val dockDriftTolPx = 1.5f * capturedDensity
+
+      // Verify calm top-left Helm cue (no HELM/HELI text label, >= 48dp touch target)
+      assertAllVisibleTagsInsideRoot(listOf("hub_top_left_helm_cue"))
+      val helmCueNode =
+        composeTestRule.onAllNodesWithTag("hub_top_left_helm_cue", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val minTouchPx = 47.5f * capturedDensity
+      assertTrue(
+        "Top-left Helm cue must keep >= 48dp touch target",
+        helmCueNode.size.width >= minTouchPx && helmCueNode.size.height >= minTouchPx,
+      )
+      assertTrue(
+        "Top-left Helm cue must NOT show HELM or HELI text label",
+        composeTestRule.onAllNodesWithText("HELM", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithText("HELI", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Main Hub must reflect Frame A (MAX_SPEED), NEVER locked to stale Frame B!
+      val mainCanvas1 =
+        composeTestRule.onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val mainState1 = mainCanvas1.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+      assertTrue(
+        "Main Hub stage must show Frame A|MAX_SPEED|UNSTABLE_RIFT|RAIL_LASER|BLINK (got '$mainState1')",
+        mainState1.contains("Frame A|MAX_SPEED|UNSTABLE_RIFT|RAIL_LASER|BLINK"),
+      )
+
+      // Open Hangar Deck -> Hangar Rift Frame slot must reflect Frame A|MAX_SPEED (never stale Frame B!)
+      clickFirstTag("nexus_node_hangar_deck")
+      assertAllVisibleTagsInsideRoot(listOf("hangar_bay_ship_10", "rift_frame_stat_hull_MAX_SPEED"))
+      val hangarSlotState1 =
+        composeTestRule
+          .onAllNodesWithTag("rift_frame_stat_hull_MAX_SPEED", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Hangar Rift Frame slot must show Frame A|MAX_SPEED (never stale Frame B) (got '$hangarSlotState1')",
+        hangarSlotState1.contains("Frame A|MAX_SPEED|UNSTABLE_RIFT|RAIL_LASER|BLINK"),
+      )
+
+      // Open Rift Frame Customizer -> right-hand Overwatch drydock must start on Frame A (NEVER locked to stale Frame B!)
+      clickFirstTag("hangar_bay_ship_10")
+      clickFirstTag("overwatch_customize_rift_frame_btn")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "overwatch_rift_frame_drydock",
+          "overwatch_drydock_frame_title",
+          "overwatch_drydock_hull_sync_badge",
+          "overwatch_drydock_ship_preview",
+        ),
+      )
+      val drydockStateA =
+        composeTestRule
+          .onAllNodesWithTag("overwatch_rift_frame_drydock", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Right-hand Overwatch drydock must show Frame A|MAX_SPEED|UNSTABLE_RIFT|RAIL_LASER|BLINK (got '$drydockStateA')",
+        drydockStateA.contains("DRYDOCK|Frame A|MAX_SPEED|UNSTABLE_RIFT|RAIL_LASER|BLINK"),
+      )
+
+      // Switch to Frame B -> right-hand drydock must dynamically update to Frame B|MAX_FLUX|HEAVY_PLASMA|SIEGE_WARHEAD
+      clickFirstTag("rift_frame_slot_B")
+      val drydockStateB =
+        composeTestRule
+          .onAllNodesWithTag("overwatch_rift_frame_drydock", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Right-hand drydock must update to Frame B|MAX_FLUX|HEAVY_PLASMA|SIEGE_WARHEAD (got '$drydockStateB')",
+        drydockStateB.contains("DRYDOCK|Frame B|MAX_FLUX|") &&
+          drydockStateB.contains("|HEAVY_PLASMA|SIEGE_WARHEAD"),
+      )
+
+      // Switch back to Frame A -> switch Core to CHRONO_RIFT -> update weapons & stats -> verify Forge Hull, Drydock, Hangar & Main Hub sync!
+      clickFirstTag("rift_frame_slot_A")
+      clickFirstTag("rift_frame_weapon_tab_core")
+      clickFirstTag("rift_frame_loadout_core_CHRONO_RIFT")
+      slotMap =
+        slotMap + (
+          "Frame A" to
+            frameASlot.copy(
+              maxFluxPts = 28,
+              speedPts = 8,
+              primaryArchetype = "NANITES",
+              secondaryType = "MINE",
+            )
+          )
+      settleUi()
+
+      // Switch to Forge Hull tab (tab 2) -> verify right-hand drydock stays synced to Frame A|MAX_FLUX|CHRONO_RIFT|NANITES|MINE
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_forge_stage_bay", "overwatch_rift_frame_drydock"))
+      val drydockStateForge =
+        composeTestRule
+          .onAllNodesWithTag("overwatch_rift_frame_drydock", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Forge Hull tab drydock must stay synced to Frame A|MAX_FLUX|CHRONO_RIFT|NANITES|MINE (got '$drydockStateForge')",
+        drydockStateForge.contains("DRYDOCK|Frame A|MAX_FLUX|CHRONO_RIFT|NANITES|MINE"),
+      )
+
+      // Verify Low Graphics procedural fallback renders cleanly with zero crash
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_procedural_fallback_layer"))
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      settleUi()
+
+      // Return to Hangar & Main Hub -> verify dedicated hull + Core + weapon + stat sync everywhere
+      clickFirstTag("nexus_node_hangar_deck")
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_stat_hull_MAX_FLUX", "rift_frame_core_CHRONO_RIFT"))
+      clickFirstTag("nexus_scoop_window_identifier")
+      val mainState2 =
+        composeTestRule
+          .onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Main Hub stage must sync Frame A|MAX_FLUX|CHRONO_RIFT|NANITES|MINE (got '$mainState2')",
+        mainState2.contains("Frame A|MAX_FLUX|CHRONO_RIFT|NANITES|MINE"),
+      )
+
+      // Verify 5-bay bottom dock unshifted & Subspace Comms 100% untouched
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted on Build #452",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameStatHullResolver.clearCacheForTests()
+      HubStageShipArtworkCache.clearForTests()
+      RiftFrameShardForgeService.resetForTests()
+    }
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 451
+const val CURRENT_RIFT_BUILD_VERSION = 452
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 452,
+      versionTag = "v1.0.452 // BUILD #452",
+      releaseDate = "Jan 1, 2027",
+      headline = "Rift Frame Dedicated Hull Mapping, Multi-Tone Skinning, and Drydock Preview Sync",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Dedicated Rift Frame Hull Resolution & Stale Frame B Fix: Unified Ship 10 hull lookups across the Hangar roster tile, Forge Hull screen, Loadout screen, right-hand Overwatch drydock, and Main Hub stage so every surface resolves the active Frame A-E / stat-hull key rather than a stale Frame B or offline local cache entry, nose-right at 3 o'clock with an open 40% central Rift Core socket.",
+          "Multi-Tone Armor Skinning & Zero Flat Film Wash: Wired RiftFrameStatHullResolver.resolveLocalStatHullLayers and the right-hand Overwatch drydock preview through RiftSpriteBaker.applyAuthoredShipSkinColorLayer so equipped ship skins apply multi-tone armor shading while preserving panel bevels, the open central Rift Core socket, and Low Graphics procedural fallback.",
+          "Live Reactive Drydock, Core, Weapon & Stat Sync: Synchronized the right-hand Overwatch drydock header badge, ship hull preview, Loadout bay, Forge Hull bay, Hangar slot, and Main Hub stage to a single reactive Rift Frame state across Frame A-E switches, Primary/Secondary weapon changes, stat reallocations, and 8-Rift Core picks with zero proxy-error dead ends and 0 Shards charged on fallback.",
+          "Zero-Allocation Drydock Rendering & Locked Cockpit Shell: Replaced per-frame drawBehind allocations in the Overwatch drydock budget ring with drawWithCache while keeping the calm top-left Helm gear/chevron cue, Overwatch contrast guard, 960x540 viewport lock, 5-bay bottom dock order, instant pause/stop audio and render silence, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 451,
       versionTag = "v1.0.451 // BUILD #451",
       releaseDate = "Jan 1, 2027",
       headline = "Rift Frame Live Art Sync, Hangar Slot Stat-Hull Fix, and 8-Rift Core Switching",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "LIVE ART SYNC",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(

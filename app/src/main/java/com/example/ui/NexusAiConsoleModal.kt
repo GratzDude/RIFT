@@ -584,26 +584,38 @@ internal fun Spinning25dShipWithOrbitingFlux(
   val activeRfCore = RiftFrameStatHullResolver.activeRiftCore
   val rfRigRev = RiftFrameStatHullResolver.liveRigRevision
   val effectiveCustomSlot = customLoadoutSlot ?: RiftFrameStatHullResolver.activeSlotSnapshot
+  val resolvedSlotId =
+    RiftFrameShardForgeService.normalizeFrameVariant(forgedSlotId ?: effectiveCustomSlot.slotId)
+  val syncedCustomSlot =
+    remember(effectiveCustomSlot, resolvedSlotId) {
+      if (effectiveCustomSlot.slotId == resolvedSlotId) {
+        effectiveCustomSlot
+      } else {
+        effectiveCustomSlot.copy(slotId = resolvedSlotId)
+      }
+    }
   val statHullArchetype =
     remember(
       clampedId,
-      effectiveCustomSlot.slotId,
-      effectiveCustomSlot.maxFluxPts,
-      effectiveCustomSlot.rechargePts,
-      effectiveCustomSlot.speedPts,
-      effectiveCustomSlot.thrustPts,
-      effectiveCustomSlot.turnPts,
+      syncedCustomSlot.slotId,
+      syncedCustomSlot.maxFluxPts,
+      syncedCustomSlot.rechargePts,
+      syncedCustomSlot.speedPts,
+      syncedCustomSlot.thrustPts,
+      syncedCustomSlot.turnPts,
     ) {
-      if (clampedId == 10) RiftFrameStatHullResolver.resolveHighestStatArchetype(effectiveCustomSlot) else null
+      if (clampedId == 10) RiftFrameStatHullResolver.resolveHighestStatArchetype(syncedCustomSlot) else null
     }
   val forgedLayers =
-    remember(clampedId, forgedSlotId, forgedCacheKey, forgeCacheRev, lowGraphicsActive) {
+    remember(clampedId, resolvedSlotId, forgedCacheKey, forgeCacheRev, lowGraphicsActive) {
       if (clampedId == 10 && !lowGraphicsActive) {
         RiftFrameForgedHullCache.resolveCachedLayersForSlot(
           context = shipContext,
-          slotId = forgedSlotId,
+          slotId = resolvedSlotId,
           expectedCacheKey = forgedCacheKey,
-        )
+        )?.takeIf { cached ->
+          cached.slotId == resolvedSlotId && !cached.cacheKey.startsWith("stat_")
+        }
       } else {
         null
       }
@@ -612,11 +624,12 @@ internal fun Spinning25dShipWithOrbitingFlux(
     remember(
       clampedId,
       statHullArchetype,
-      forgedSlotId,
+      resolvedSlotId,
       activeRfCore,
       rfRigRev,
-      effectiveCustomSlot.primaryArchetype,
-      effectiveCustomSlot.secondaryType,
+      effectiveTrim,
+      syncedCustomSlot.primaryArchetype,
+      syncedCustomSlot.secondaryType,
       lowGraphicsActive,
       spriteRev,
     ) {
@@ -624,9 +637,10 @@ internal fun Spinning25dShipWithOrbitingFlux(
         RiftFrameStatHullResolver.resolveLocalStatHullLayers(
           context = shipContext,
           archetype = statHullArchetype,
-          slotId = forgedSlotId ?: effectiveCustomSlot.slotId,
+          slotId = resolvedSlotId,
           riftType = activeRfCore,
           lowGraphics = false,
+          trimStyleOverride = effectiveTrim,
         )
       } else {
         null
@@ -850,8 +864,8 @@ internal fun Spinning25dShipWithOrbitingFlux(
       val calmFluxAlpha = (0.74f + 0.12f * sin(fluxOrbitRad * 0.42f)).coerceIn(0.62f, 0.86f)
       val activeCorePrimary = Color(activeRfCore.primaryFluxHex)
       val activeCoreSecondary = Color(activeRfCore.secondaryFluxHex)
-      val priConduitColor = Color(RiftFrameStatHullResolver.resolvePrimaryAccentArgb(effectiveCustomSlot.primaryArchetype))
-      val secConduitColor = Color(RiftFrameStatHullResolver.resolveSecondaryAccentArgb(effectiveCustomSlot.secondaryType))
+      val priConduitColor = Color(RiftFrameStatHullResolver.resolvePrimaryAccentArgb(syncedCustomSlot.primaryArchetype))
+      val secConduitColor = Color(RiftFrameStatHullResolver.resolveSecondaryAccentArgb(syncedCustomSlot.secondaryType))
       Box(
         modifier =
           Modifier.fillMaxSize(hullFraction)
@@ -919,7 +933,7 @@ internal fun Spinning25dShipWithOrbitingFlux(
             }
             .semantics {
               stateDescription =
-                "RIFT_FRAME_SLOT|${statHullArchetype.name}|${activeRfCore.name}|${effectiveCustomSlot.primaryArchetype}|${effectiveCustomSlot.secondaryType}"
+                "RIFT_FRAME_SLOT|$resolvedSlotId|${statHullArchetype.name}|${activeRfCore.name}|${syncedCustomSlot.primaryArchetype}|${syncedCustomSlot.secondaryType}|t=$effectiveTrim"
             }
             .testTag("rift_frame_stat_hull_${statHullArchetype.name}"),
       )
@@ -4732,8 +4746,15 @@ private fun OrbitalHubSpatialStage(
       true
     }
 
+    val normalizedActiveSlotId = localPrefs.normalizeCustomSlotId(activeCustomSlotId)
+    val syncedActiveCustomSlot =
+      if (activeCustomSlot.slotId == normalizedActiveSlotId) {
+        activeCustomSlot
+      } else {
+        activeCustomSlot.copy(slotId = normalizedActiveSlotId)
+      }
     androidx.compose.runtime.SideEffect {
-      RiftFrameStatHullResolver.updateActiveSlotSnapshot(activeCustomSlot)
+      RiftFrameStatHullResolver.updateActiveSlotSnapshot(syncedActiveCustomSlot)
     }
     var frameRenameDraft by
       remember(activeCustomSlotId, activeCustomSlot.customName) {
@@ -11195,8 +11216,9 @@ private fun HubUpscaledChargedShipVisual(
           }
           .semantics {
             if (clampedId == 10) {
+              val normSlot = RiftFrameShardForgeService.normalizeFrameVariant(activeRfSlot.slotId)
               stateDescription =
-                "RIFT_FRAME|${rfStatArchetype?.name ?: "MAX_SPEED"}|${activeRfCore.name}|${activeRfSlot.primaryArchetype}|${activeRfSlot.secondaryType}"
+                "RIFT_FRAME|$normSlot|${rfStatArchetype?.name ?: "MAX_SPEED"}|${activeRfCore.name}|${activeRfSlot.primaryArchetype}|${activeRfSlot.secondaryType}|t=$effectiveTrim"
             }
           }
           .testTag("hub_charged_ship_live_canvas"),
@@ -12913,6 +12935,9 @@ internal object HubUnifiedLayoutPolicy {
   const val RIFT_FRAME_MAIN_STAGE_LEGACY_STITCHED_REMOVED: Boolean = true
   const val RIFT_FRAME_LIVE_CORE_WEAPON_STAT_SYNC_ENABLED: Boolean = true
   const val RIFT_FRAME_CENTRAL_CORE_DIAMETER_FRAC: Float = 0.40f
+  const val RIFT_FRAME_DEDICATED_HULL_MAPPING_ALL_SURFACES_ENABLED: Boolean = true
+  const val RIFT_FRAME_DRYDOCK_STALE_FRAME_B_LOCK_FIXED: Boolean = true
+  const val RIFT_FRAME_MULTITONE_STAT_HULL_SKINNING_ENABLED: Boolean = true
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -16641,6 +16666,16 @@ private fun OverwatchCircularGlassPromptOverlay(
                 Canvas(
                   modifier =
                     Modifier.fillMaxSize()
+                      .semantics {
+                        if (ship.id == 10) {
+                          stateDescription =
+                            RiftFrameStatHullResolver.resolveDedicatedHullKey(
+                              slot = closeupRfSlot,
+                              riftCore = closeupRfCore,
+                              trimStyleId = activeSkinId.coerceIn(0, 5),
+                            )
+                        }
+                      }
                       .testTag("overwatch_closeup_live_canvas"),
                 ) {
                   val liveAnimSec = closeupAnimTimeState.floatValue
@@ -18556,6 +18591,7 @@ private fun OverwatchCircularGlassPromptOverlay(
           activeCustomSlotId = activeCustomSlotId,
           pointBudget = pointBudget.coerceAtLeast(100),
           isCharged = chargedShipId == 10,
+          equippedTrimStyle = resolveShipSkin(10).coerceIn(0, 5),
           shipSpinDeg = shipSpinDeg,
           fluxOrbitRad = fluxOrbitRad,
           onSaveCustomSlot = onSaveCustomSlot,
@@ -18836,6 +18872,7 @@ private fun OverwatchRiftFrameDrydockView(
   activeCustomSlotId: String,
   pointBudget: Int,
   isCharged: Boolean,
+  equippedTrimStyle: Int = 0,
   shipSpinDeg: Float,
   fluxOrbitRad: Float,
   onSaveCustomSlot: (CustomShipLoadoutSlot) -> Unit,
@@ -18845,18 +18882,45 @@ private fun OverwatchRiftFrameDrydockView(
   @Suppress("UNUSED_PARAMETER") onChargeRiftFrame: () -> Unit,
 ) {
   val effectiveBudget = pointBudget.coerceAtLeast(100)
-  val usedPoints = activeCustomSlot.totalAllocatedPoints()
+  val normalizedSlotId = RiftFrameShardForgeService.normalizeFrameVariant(activeCustomSlotId)
+  val syncedSlot =
+    remember(activeCustomSlot, normalizedSlotId) {
+      if (activeCustomSlot.slotId == normalizedSlotId) {
+        activeCustomSlot
+      } else {
+        activeCustomSlot.copy(slotId = normalizedSlotId)
+      }
+    }
+  val activeRfCore = RiftFrameStatHullResolver.activeRiftCore
+  val rfRigRev = RiftFrameStatHullResolver.liveRigRevision
+  val statArchetype =
+    remember(
+      syncedSlot.slotId,
+      syncedSlot.maxFluxPts,
+      syncedSlot.rechargePts,
+      syncedSlot.speedPts,
+      syncedSlot.thrustPts,
+      syncedSlot.turnPts,
+      rfRigRev,
+    ) {
+      RiftFrameStatHullResolver.resolveHighestStatArchetype(syncedSlot)
+    }
+  val coreShortLabel =
+    remember(activeRfCore) {
+      activeRfCore.displayName.replace(" Rift", "").uppercase(Locale.US)
+    }
+  val usedPoints = syncedSlot.totalAllocatedPoints()
   val budgetFrac = (usedPoints.toFloat() / effectiveBudget.toFloat()).coerceIn(0f, 1f)
   val primaryOpt =
-    remember(activeCustomSlot.primaryArchetype) {
+    remember(syncedSlot.primaryArchetype) {
       CustomShipLoadoutSlot.PRIMARY_OPTIONS.firstOrNull {
-        it.id.equals(activeCustomSlot.primaryArchetype, ignoreCase = true)
+        it.id.equals(syncedSlot.primaryArchetype, ignoreCase = true)
       } ?: CustomShipLoadoutSlot.PRIMARY_OPTIONS.first()
     }
   val secondaryOpt =
-    remember(activeCustomSlot.secondaryType, RiftSpriteBaker.customShip9Version) {
+    remember(syncedSlot.secondaryType, RiftSpriteBaker.customShip9Version) {
       CustomShipLoadoutSlot.getAllAvailableSecondaryOptions().firstOrNull {
-        it.id.equals(activeCustomSlot.secondaryType, ignoreCase = true)
+        it.id.equals(syncedSlot.secondaryType, ignoreCase = true)
       } ?: CustomShipLoadoutSlot.getAllAvailableSecondaryOptions().first()
     }
   val primaryBmp =
@@ -18869,12 +18933,12 @@ private fun OverwatchRiftFrameDrydockView(
     }
 
   val displayTitle =
-    remember(activeCustomSlotId, activeCustomSlot.customName) {
-      val cleanCustom = activeCustomSlot.customName.trim()
-      if (cleanCustom.isNotBlank() && !cleanCustom.equals(activeCustomSlotId, ignoreCase = true)) {
-        "${activeCustomSlotId.uppercase(Locale.US)} • ${cleanCustom.uppercase(Locale.US)}"
+    remember(normalizedSlotId, syncedSlot.customName) {
+      val cleanCustom = syncedSlot.customName.trim()
+      if (cleanCustom.isNotBlank() && !cleanCustom.equals(normalizedSlotId, ignoreCase = true)) {
+        "${normalizedSlotId.uppercase(Locale.US)} • ${cleanCustom.uppercase(Locale.US)}"
       } else {
-        activeCustomSlotId.uppercase(Locale.US)
+        normalizedSlotId.uppercase(Locale.US)
       }
     }
 
@@ -18933,18 +18997,22 @@ private fun OverwatchRiftFrameDrydockView(
     modifier =
       Modifier.fillMaxWidth(0.90f)
         .padding(top = 2.dp, bottom = 6.dp)
+        .semantics {
+          stateDescription =
+            "DRYDOCK|$normalizedSlotId|${statArchetype.name}|${activeRfCore.name}|${syncedSlot.primaryArchetype}|${syncedSlot.secondaryType}|t=${equippedTrimStyle.coerceIn(0, 5)}"
+        }
         .testTag("overwatch_rift_frame_drydock"),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // 1. Top Slot Identity + 100-Point Budget Readout (>= 48dp touch target, chord-safe)
+    // 1. Top Slot Identity + Synced Hull/Core Readout + 100-Point Budget (>= 48dp touch target, chord-safe)
     Row(
       modifier =
         Modifier.fillMaxWidth(0.84f)
           .heightIn(min = 48.dp)
           .minimumInteractiveComponentSize()
           .cockpitReticleSurface(
-            accent = Color(0xFF00F5D4),
+            accent = Color(activeRfCore.primaryFluxHex),
             isSelected = true,
             drawCornerTicks = false,
             featherAlpha = 0.34f,
@@ -18954,21 +19022,37 @@ private fun OverwatchRiftFrameDrydockView(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-      Text(
-        text = displayTitle,
-        color = Color.White,
-        fontSize = if (isTabletDeck) 10.6.sp else 9.8.sp,
-        fontWeight = FontWeight.Black,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+      Column(
         modifier = Modifier.weight(1f, fill = false),
-        style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      )
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+      ) {
+        Text(
+          text = displayTitle,
+          color = Color.White,
+          fontSize = if (isTabletDeck) 10.4.sp else 9.6.sp,
+          fontWeight = FontWeight.Black,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag("overwatch_drydock_frame_title"),
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+        Text(
+          text = "${statArchetype.shortLabel} • $coreShortLabel",
+          color = Color(activeRfCore.secondaryFluxHex),
+          fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+          fontWeight = FontWeight.Bold,
+          fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag("overwatch_drydock_hull_sync_badge"),
+          style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
       Text(
         text = "$usedPoints/$effectiveBudget PTS",
         color = if (usedPoints >= effectiveBudget) Color(0xFFFFD700) else Color(0xFF00F5D4),
-        fontSize = if (isTabletDeck) 10.4.sp else 9.6.sp,
+        fontSize = if (isTabletDeck) 10.2.sp else 9.4.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -19043,28 +19127,37 @@ private fun OverwatchRiftFrameDrydockView(
       Box(
         modifier =
           Modifier.size(if (isTabletDeck) 72.dp else 62.dp)
-            .drawBehind {
+            .drawWithCache {
               val r = size.minDimension * 0.47f
-              val arcTopLeft = Offset(center.x - r, center.y - r)
+              val cx = size.width * 0.5f
+              val cy = size.height * 0.5f
+              val centerPos = Offset(cx, cy)
+              val arcTopLeft = Offset(cx - r, cy - r)
               val arcSize = Size(r * 2f, r * 2f)
-              drawArc(
-                color = Color(0x441E293B),
-                startAngle = 135f,
-                sweepAngle = 270f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = 3.0.dp.toPx(), cap = StrokeCap.Round),
-              )
-              drawArc(
-                brush = Brush.sweepGradient(colorStops = drydockRingStops, center = center),
-                startAngle = 135f,
-                sweepAngle = 270f * budgetFrac,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round),
-              )
+              val trackStroke = Stroke(width = 3.0.dp.toPx(), cap = StrokeCap.Round)
+              val activeStroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+              val ringBrush = Brush.sweepGradient(colorStops = drydockRingStops, center = centerPos)
+              val activeSweep = 270f * budgetFrac
+              onDrawBehind {
+                drawArc(
+                  color = Color(0x441E293B),
+                  startAngle = 135f,
+                  sweepAngle = 270f,
+                  useCenter = false,
+                  topLeft = arcTopLeft,
+                  size = arcSize,
+                  style = trackStroke,
+                )
+                drawArc(
+                  brush = ringBrush,
+                  startAngle = 135f,
+                  sweepAngle = activeSweep,
+                  useCenter = false,
+                  topLeft = arcTopLeft,
+                  size = arcSize,
+                  style = activeStroke,
+                )
+              }
             },
         contentAlignment = Alignment.Center,
       ) {
@@ -19076,10 +19169,12 @@ private fun OverwatchRiftFrameDrydockView(
           isBestShip = false,
           isSelected = true,
           sizeDp = if (isTabletDeck) 50.dp else 44.dp,
+          trimStyleOverride = equippedTrimStyle.coerceIn(0, 5),
           showBackingPlate = false,
           staticFacingDeg = 0f,
-          forgedSlotId = activeCustomSlotId,
-          customLoadoutSlot = activeCustomSlot,
+          forgedSlotId = normalizedSlotId,
+          customLoadoutSlot = syncedSlot,
+          modifier = Modifier.testTag("overwatch_drydock_ship_preview"),
         )
       }
 
@@ -24052,7 +24147,17 @@ internal object RiftFrameStatHullResolver {
     trimStyleId: Int = RiftSpriteBaker.activeHullTrimStyle,
   ): String {
     val archetype = resolveHighestStatArchetype(slot)
-    return "${RiftFrameShardForgeService.normalizeFrameVariant(slot.slotId)}|${archetype.name}|${riftCore.name}|${slot.primaryArchetype}|${slot.secondaryType}|t=$trimStyleId|r=$liveRigRevision"
+    return "${RiftFrameShardForgeService.normalizeFrameVariant(slot.slotId)}|${archetype.name}|${riftCore.name}|${slot.primaryArchetype}|${slot.secondaryType}|t=${trimStyleId.coerceIn(0, 5)}|r=$liveRigRevision"
+  }
+
+  internal fun resolveDedicatedHullKey(
+    slot: CustomShipLoadoutSlot = activeSlotSnapshot,
+    riftCore: HubHarnessedRiftType = activeRiftCore,
+    trimStyleId: Int = RiftSpriteBaker.activeHullTrimStyle,
+  ): String {
+    val normSlot = RiftFrameShardForgeService.normalizeFrameVariant(slot.slotId)
+    val archetype = resolveHighestStatArchetype(slot.copy(slotId = normSlot))
+    return "RIFT_FRAME_DEDICATED|$normSlot|${archetype.name}|${riftCore.name}|${slot.primaryArchetype}|${slot.secondaryType}|t=${trimStyleId.coerceIn(0, 5)}"
   }
 
   internal fun resolvePrimaryAccentArgb(primaryId: String): Int =
@@ -24138,7 +24243,13 @@ internal object RiftFrameStatHullResolver {
     return null
   }
 
-  private fun decodeLocalDrawable(context: Context, candidates: List<String>): ImageBitmap? {
+  private val openCoreSocket =
+    AuthoredCoreSocket(centerXFrac = 0.50f, centerYFrac = 0.50f, radiusFrac = 0.20f)
+
+  private fun decodeLocalDrawableBitmap(
+    context: Context,
+    candidates: List<String>,
+  ): android.graphics.Bitmap? {
     val res = context.resources
     val pkg = context.packageName
     val opts =
@@ -24167,7 +24278,7 @@ internal object RiftFrameStatHullResolver {
             raw
           }
         }
-      return argb.asImageBitmap()
+      return argb
     }
     return null
   }
@@ -24178,14 +24289,27 @@ internal object RiftFrameStatHullResolver {
     slotId: String = "Frame A",
     riftType: HubHarnessedRiftType = activeRiftCore,
     lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
+    trimStyleOverride: Int = 0,
   ): RiftFrameForgeCachedLayers? {
     if (lowGraphics) return null
-    val key = "stat_${archetype.name}_${riftType.name}"
+    val effectiveTrim = trimStyleOverride.coerceIn(0, 5)
+    val key = "stat_${archetype.name}_${riftType.name}_t$effectiveTrim"
     synchronized(cacheLock) {
       statLayerCache[key]?.let { return it }
     }
-    val baseImg = decodeLocalDrawable(context, archetype.baseDrawableCandidates) ?: return null
-    val fluxImg = decodeLocalDrawable(context, archetype.fluxDrawableCandidates) ?: baseImg
+    val rawBase = decodeLocalDrawableBitmap(context, archetype.baseDrawableCandidates) ?: return null
+    val skinnedBase =
+      if (effectiveTrim in 1..5) {
+        val multiTone =
+          RiftSpriteBaker.applyAuthoredShipSkinColorLayer(rawBase, effectiveTrim, openCoreSocket)
+        if (multiTone !== rawBase) rawBase.recycle()
+        multiTone
+      } else {
+        rawBase
+      }
+    val baseImg = skinnedBase.asImageBitmap()
+    val rawFlux = decodeLocalDrawableBitmap(context, archetype.fluxDrawableCandidates)
+    val fluxImg = rawFlux?.asImageBitmap() ?: baseImg
     val resolved =
       RiftFrameForgeCachedLayers(
         cacheKey = key,
@@ -25493,15 +25617,24 @@ private fun RiftFrameOpenStageShardForgeBay(
   val hudShadow = remember { Shadow(color = Color(0xF0020611), offset = Offset(0f, 1f), blurRadius = 5f) }
   val lowGraphics = RiftSpriteBaker.lowGraphicsMode
   val cacheRev = RiftFrameForgedHullCache.cacheRevision
+  val normalizedSlotId = RiftFrameShardForgeService.normalizeFrameVariant(activeCustomSlotId)
+  val syncedSlot =
+    remember(activeCustomSlot, normalizedSlotId) {
+      if (activeCustomSlot.slotId == normalizedSlotId) {
+        activeCustomSlot
+      } else {
+        activeCustomSlot.copy(slotId = normalizedSlotId)
+      }
+    }
   val selectedRiftType =
     if (RiftFrameStatHullResolver.liveRigRevision >= 0) {
-      RiftFrameStatHullResolver.resolveActiveRiftCore(activeCustomSlotId)
+      RiftFrameStatHullResolver.resolveActiveRiftCore(normalizedSlotId)
     } else {
       RiftFrameStatHullResolver.activeRiftCore
     }
-  var pendingConfirmForge by remember(activeCustomSlotId, selectedRiftType) { mutableStateOf(false) }
+  var pendingConfirmForge by remember(normalizedSlotId, selectedRiftType) { mutableStateOf(false) }
   var isForging by remember { mutableStateOf(false) }
-  var forgeStatusMessage by remember(activeCustomSlotId) {
+  var forgeStatusMessage by remember(normalizedSlotId) {
     mutableStateOf(
       if (isInMatch) {
         "Hull forging is disabled mid-match. Return to Rift Hub drydock to forge."
@@ -25513,20 +25646,20 @@ private fun RiftFrameOpenStageShardForgeBay(
 
   val statArchetype =
     remember(
-      activeCustomSlot.slotId,
-      activeCustomSlot.maxFluxPts,
-      activeCustomSlot.rechargePts,
-      activeCustomSlot.speedPts,
-      activeCustomSlot.thrustPts,
-      activeCustomSlot.turnPts,
+      syncedSlot.slotId,
+      syncedSlot.maxFluxPts,
+      syncedSlot.rechargePts,
+      syncedSlot.speedPts,
+      syncedSlot.thrustPts,
+      syncedSlot.turnPts,
     ) {
-      RiftFrameStatHullResolver.resolveHighestStatArchetype(activeCustomSlot)
+      RiftFrameStatHullResolver.resolveHighestStatArchetype(syncedSlot)
     }
   val remoteForgeLive =
     RiftFrameShardForgeService.isRemoteProxyAvailable() && isNetworkOnline
   val forgeSpec =
-    remember(activeCustomSlotId, activeCustomSlot, selectedRiftType) {
-      RiftFrameShardForgeService.buildSpec(activeCustomSlotId, activeCustomSlot, selectedRiftType)
+    remember(normalizedSlotId, syncedSlot, selectedRiftType) {
+      RiftFrameShardForgeService.buildSpec(normalizedSlotId, syncedSlot, selectedRiftType)
     }
   val promptPayload = remember(forgeSpec) { RiftFrameShardForgeService.buildPromptPayload(forgeSpec) }
   val isExactSpecCached =
@@ -25534,8 +25667,9 @@ private fun RiftFrameOpenStageShardForgeBay(
       RiftFrameForgedHullCache.hasCachedLayersForKey(context, forgeSpec.cacheKey)
     }
   val activeSlotHasCachedLayers =
-    remember(activeCustomSlotId, cacheRev, lowGraphics) {
-      RiftFrameForgedHullCache.resolveCachedLayersForSlot(context, activeCustomSlotId) != null
+    remember(normalizedSlotId, cacheRev, lowGraphics) {
+      RiftFrameForgedHullCache.resolveCachedLayersForSlot(context, normalizedSlotId)
+        ?.takeIf { it.slotId == normalizedSlotId && !it.cacheKey.startsWith("stat_") } != null
     }
   val layerStatusLabel =
     when {
@@ -25552,7 +25686,7 @@ private fun RiftFrameOpenStageShardForgeBay(
       else -> Color(statArchetype.coreAccentHex)
     }
   val canAffordForge = !remoteForgeLive || availableShards >= RiftFrameShardForgeService.FORGE_SHARD_COST
-  val usedPts = activeCustomSlot.totalAllocatedPoints()
+  val usedPts = syncedSlot.totalAllocatedPoints()
   val effectiveBudget = pointBudget.coerceAtLeast(100)
 
   fun launchForgeNow() {
@@ -25563,8 +25697,8 @@ private fun RiftFrameOpenStageShardForgeBay(
       val outcome =
         RiftFrameShardForgeService.executeForge(
           context = context,
-          slotId = activeCustomSlotId,
-          slot = activeCustomSlot,
+          slotId = normalizedSlotId,
+          slot = syncedSlot,
           riftType = selectedRiftType,
           isInMatch = isInMatch,
           isNetworkOnline = isNetworkOnline,
@@ -25705,7 +25839,7 @@ private fun RiftFrameOpenStageShardForgeBay(
         style = TextStyle(shadow = hudShadow),
       )
       Text(
-        text = "NOSE-RIGHT 3:00 • 1/3 OPEN CORE • ${promptPayload.paletteHexes.joinToString("/")} • 0 TEXT",
+        text = "NOSE-RIGHT 3:00 • 40% OPEN CORE • ${promptPayload.paletteHexes.joinToString("/")} • 0 TEXT",
         color = Color(0xFFCBD5E1),
         fontSize = 9.0.sp,
         fontWeight = FontWeight.SemiBold,
