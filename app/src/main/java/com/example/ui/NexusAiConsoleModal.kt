@@ -569,6 +569,7 @@ internal fun Spinning25dShipWithOrbitingFlux(
   staticFacingDeg: Float? = null,
   forgedSlotId: String? = null,
   forgedCacheKey: String? = null,
+  customLoadoutSlot: CustomShipLoadoutSlot? = null,
   modifier: Modifier = Modifier,
 ) {
   val clampedId = shipId.coerceIn(1, 10)
@@ -579,6 +580,18 @@ internal fun Spinning25dShipWithOrbitingFlux(
   val visualRev = RiftVisualForgeState.visualRevision
   val lowGraphicsActive = RiftSpriteBaker.lowGraphicsMode
   val forgeCacheRev = RiftFrameForgedHullCache.cacheRevision
+  val effectiveCustomSlot = customLoadoutSlot ?: RiftFrameStatHullResolver.activeSlotSnapshot
+  val statHullArchetype =
+    remember(
+      clampedId,
+      effectiveCustomSlot.maxFluxPts,
+      effectiveCustomSlot.rechargePts,
+      effectiveCustomSlot.speedPts,
+      effectiveCustomSlot.thrustPts,
+      effectiveCustomSlot.turnPts,
+    ) {
+      if (clampedId == 10) RiftFrameStatHullResolver.resolveHighestStatArchetype(effectiveCustomSlot) else null
+    }
   val forgedLayers =
     remember(clampedId, forgedSlotId, forgedCacheKey, forgeCacheRev, lowGraphicsActive) {
       if (clampedId == 10 && !lowGraphicsActive) {
@@ -586,6 +599,19 @@ internal fun Spinning25dShipWithOrbitingFlux(
           context = shipContext,
           slotId = forgedSlotId,
           expectedCacheKey = forgedCacheKey,
+        )
+      } else {
+        null
+      }
+    }
+  val localStatHullLayers =
+    remember(clampedId, statHullArchetype, forgedSlotId, lowGraphicsActive, spriteRev) {
+      if (clampedId == 10 && !lowGraphicsActive && forgedLayers == null && statHullArchetype != null) {
+        RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+          context = shipContext,
+          archetype = statHullArchetype,
+          slotId = forgedSlotId ?: effectiveCustomSlot.slotId,
+          lowGraphics = false,
         )
       } else {
         null
@@ -754,6 +780,34 @@ internal fun Spinning25dShipWithOrbitingFlux(
     if (forgedLayers != null && clampedId == 10 && !lowGraphicsActive) {
       // Two-layer locally cached Rift Frame hull (Layer 1: Base Hull, Layer 2: Calm non-strobing Flux Conduits)
       val calmFluxAlpha = (0.76f + 0.14f * sin(fluxOrbitRad * 0.45f)).coerceIn(0.62f, 0.90f)
+      val exhaustTint = Color(forgedLayers.riftType.primaryFluxHex)
+      Box(
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer { rotationZ = shipFacingDeg }
+            .drawWithCache {
+              val cy = size.height * 0.5f
+              val plumeBaseX = size.width * 0.18f
+              val plumeMaxLen = size.width * 0.24f
+              val plumeHalfH = size.height * 0.10f
+              val exhaustColor = exhaustTint.copy(alpha = 0.44f)
+              val exhaustCoreColor = Color.White.copy(alpha = 0.36f)
+              onDrawBehind {
+                val pulse = 0.78f + 0.22f * sin(fluxOrbitRad * 0.55f)
+                val len = plumeMaxLen * pulse
+                drawOval(
+                  color = exhaustColor,
+                  topLeft = Offset(plumeBaseX - len, cy - plumeHalfH),
+                  size = Size(len, plumeHalfH * 2f),
+                )
+                drawOval(
+                  color = exhaustCoreColor,
+                  topLeft = Offset(plumeBaseX - len * 0.58f, cy - plumeHalfH * 0.48f),
+                  size = Size(len * 0.58f, plumeHalfH * 0.96f),
+                )
+              }
+            },
+      )
       Image(
         bitmap = forgedLayers.baseHull,
         contentDescription = null,
@@ -776,6 +830,71 @@ internal fun Spinning25dShipWithOrbitingFlux(
               alpha = calmFluxAlpha
             }
             .testTag("rift_frame_forged_flux_layer"),
+      )
+    } else if (localStatHullLayers != null && clampedId == 10 && !lowGraphicsActive && statHullArchetype != null) {
+      // Pre-made stat-based Rift Frame hull (Max Flux / Regen / Max Speed / Thrust / Turn) with calm live core & exhaust motion
+      val calmFluxAlpha = (0.74f + 0.12f * sin(fluxOrbitRad * 0.42f)).coerceIn(0.62f, 0.86f)
+      val statCoreColor = Color(statHullArchetype.coreAccentHex)
+      val statExhaustColor = Color(statHullArchetype.exhaustColorHex)
+      Box(
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer { rotationZ = shipFacingDeg }
+            .drawWithCache {
+              val cx = size.width * 0.5f
+              val cy = size.height * 0.5f
+              val coreR = (size.minDimension * 0.15f).coerceAtLeast(2f)
+              val plumeBaseX = size.width * 0.17f
+              val plumeMaxLen = size.width * 0.23f
+              val plumeHalfH = size.height * 0.095f
+              val coreBrush =
+                Brush.radialGradient(
+                  colors = listOf(statCoreColor.copy(alpha = 0.42f), statCoreColor.copy(alpha = 0.12f), Color.Transparent),
+                  center = Offset(cx, cy),
+                  radius = coreR * 1.4f,
+                )
+              val exhaustOuter = statExhaustColor.copy(alpha = 0.42f)
+              val exhaustInner = Color.White.copy(alpha = 0.34f)
+              onDrawBehind {
+                val pulse = 0.80f + 0.20f * sin(fluxOrbitRad * 0.50f)
+                val len = plumeMaxLen * pulse
+                drawOval(
+                  color = exhaustOuter,
+                  topLeft = Offset(plumeBaseX - len, cy - plumeHalfH),
+                  size = Size(len, plumeHalfH * 2f),
+                )
+                drawOval(
+                  color = exhaustInner,
+                  topLeft = Offset(plumeBaseX - len * 0.55f, cy - plumeHalfH * 0.46f),
+                  size = Size(len * 0.55f, plumeHalfH * 0.92f),
+                )
+                drawCircle(brush = coreBrush, radius = coreR * (0.94f + 0.06f * pulse), center = Offset(cx, cy))
+              }
+            }
+            .testTag("rift_frame_stat_hull_${statHullArchetype.name}"),
+      )
+      Image(
+        bitmap = localStatHullLayers.baseHull,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer {
+              rotationZ = shipFacingDeg
+            }
+            .testTag("rift_frame_stat_hull_base_layer"),
+      )
+      Image(
+        bitmap = localStatHullLayers.fluxLayer,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier.fillMaxSize(hullFraction)
+            .graphicsLayer {
+              rotationZ = shipFacingDeg
+              alpha = calmFluxAlpha
+            }
+            .testTag("rift_frame_stat_hull_flux_layer"),
       )
     } else {
       Image(
@@ -3360,7 +3479,7 @@ private fun NexusOrbitalHubStageHost(
           else -> params.onSelectNode(node)
         }
       },
-      onSwitchAccount = { uiState.showSwitchAccountConfirmModal = true },
+      onSwitchAccount = params.onSwitchAccount,
       showStartupWelcomePrompt = params.showStartupWelcomePrompt,
       onDismissStartupWelcomePrompt = params.onDismissStartupWelcomePrompt,
       perimeterFrameState = perimeterFrameState,
@@ -4533,6 +4652,9 @@ private fun OrbitalHubSpatialStage(
       true
     }
 
+    androidx.compose.runtime.SideEffect {
+      RiftFrameStatHullResolver.updateActiveSlotSnapshot(activeCustomSlot)
+    }
     var frameRenameDraft by
       remember(activeCustomSlotId, activeCustomSlot.customName) {
         mutableStateOf(activeCustomSlot.customName.ifBlank { activeCustomSlotId })
@@ -5831,7 +5953,15 @@ private fun OrbitalHubSpatialStage(
                 )
                 .testTag("nexus_node_helm_systems"),
             contentAlignment = Alignment.Center,
-          ) {}
+          ) {
+            TopLeftHelmCornerLabel(
+              cutoutLeftDp = hubCutoutLeftDp,
+              accentColor =
+                if (hubAccentPalette.isDynamicActive) hubAccentPalette.primaryTrim
+                else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
+              isSelected = false,
+            )
+          }
         }
       } else {
       // SUB-BAYS (ALL NON-COMMS SCREENS): LOCKED GLOBAL HUB CHROME + 3-ZONE OPEN STAGE + REAL RIGHT-SIDE OVERWATCH RING
@@ -6921,7 +7051,6 @@ private fun OrbitalHubSpatialStage(
             }
             RiftHubSideBayMode.HELM_CODEX_BAY -> {
               val targetAssistActive = RiftCalibrationState.targetAssistEnabled
-              val dynamicAccentsActive = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled
               val helmQuickPalette = subBayAccentPalette
               val helmDockShadow = remember { Shadow(color = Color(0xE6020611), offset = Offset(0f, 1f), blurRadius = 6f) }
               Column(
@@ -6953,18 +7082,6 @@ private fun OrbitalHubSpatialStage(
                     updateStatusLabel = updateStatusLabel,
                     hasUpdateAvailable = hasUpdateAvailable,
                     onCheckOrApplyUpdate = onCheckOrApplyUpdate,
-                    onOpenSwitchAccountPrompt = {
-                      onChangeOverwatchPrompt(
-                        OverwatchCircularPrompt.ActionConfirm(
-                          kicker = "PILOT ACCOUNT",
-                          title = "SWITCH ACCOUNT?",
-                          subtitle = "Signs out of your current pilot session and opens the Rift sign-in screen.",
-                          confirmLabel = "SWITCH",
-                          accentHex = 0xFFFACC15L,
-                          onConfirm = onSwitchAccount,
-                        )
-                      )
-                    },
                     onEnterHudDragArenaMode = onEnterHudDragArenaMode,
                     onOpenSliderWorkbench = { wb ->
                       onChangeOverwatchPrompt(wb)
@@ -6978,117 +7095,77 @@ private fun OrbitalHubSpatialStage(
                   )
                 }
 
-                // Single-row quick toggles dock (PRACTICE / GUIDE promoted beside PATCH LOG in top tab bar)
-                Column(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .drawWithCache {
-                        val ruleStroke = 1.dp.toPx()
-                        onDrawBehind {
-                          drawLine(
-                            color = subBayStageRimColor,
-                            start = Offset(0f, ruleStroke * 0.5f),
-                            end = Offset(size.width, ruleStroke * 0.5f),
-                            strokeWidth = ruleStroke,
-                          )
-                        }
-                      }
-                      .padding(top = 4.dp, bottom = 2.dp)
-                      .testTag("helm_unified_dock_container"),
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  Row(
+                // Out-of-match bottom strip removed (Target Assist is a single card in Controls; Dynamic HUD Accents is a card).
+                // Preserve compact in-match quick toggle strictly while actively flying inside a live Rift.
+                if (isInMatch) {
+                  Column(
                     modifier =
                       Modifier.fillMaxWidth()
-                        .height(48.dp)
-                        .testTag(if (isInMatch) "in_rift_playfield_settings_bar" else "helm_quick_settings_bar"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .drawWithCache {
+                          val ruleStroke = 1.dp.toPx()
+                          onDrawBehind {
+                            drawLine(
+                              color = subBayStageRimColor,
+                              start = Offset(0f, ruleStroke * 0.5f),
+                              end = Offset(size.width, ruleStroke * 0.5f),
+                              strokeWidth = ruleStroke,
+                            )
+                          }
+                        }
+                        .padding(top = 4.dp, bottom = 2.dp)
+                        .testTag("helm_unified_dock_container"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                   ) {
-                    val targetAssistBorder =
-                      if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
                     Row(
                       modifier =
-                        Modifier.weight(1f)
-                          .minimumInteractiveComponentSize()
+                        Modifier.fillMaxWidth()
                           .height(48.dp)
-                          .activeRiftsTransparentModeTileBorder(
-                            accent = targetAssistBorder,
-                            isSelected = targetAssistActive,
-                          )
-                          .clickable {
-                            RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
-                          }
-                          .padding(horizontal = 10.dp, vertical = 4.dp)
-                          .testTag(if (isInMatch) "in_rift_target_assist_toggle" else "helm_quick_target_assist_toggle"),
+                          .testTag("in_rift_playfield_settings_bar"),
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                      Text(
-                        text = "TARGET ASSIST",
-                        color = Color(0xFFF8FAFC),
-                        fontSize = 9.2.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = helmDockShadow),
-                      )
-                      Text(
-                        text = if (targetAssistActive) "ON" else "OFF",
-                        color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                        fontSize = 9.6.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = helmDockShadow),
-                      )
-                    }
-
-                    val dynamicAccentBorder =
-                      if (dynamicAccentsActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
-                    Row(
-                      modifier =
-                        Modifier.weight(1f)
-                          .minimumInteractiveComponentSize()
-                          .height(48.dp)
-                          .activeRiftsTransparentModeTileBorder(
-                            accent = dynamicAccentBorder,
-                            isSelected = dynamicAccentsActive,
-                          )
-                          .clickable {
-                            HubDynamicHudAccentPolicy.setEnabled(!dynamicAccentsActive, hubStageContext)
-                          }
-                          .padding(horizontal = 10.dp, vertical = 4.dp)
-                          .testTag("helm_dynamic_hud_accents_toggle"),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                      Text(
-                        text = "DYNAMIC HUD ACCENTS",
-                        color = Color(0xFFF8FAFC),
-                        fontSize = 9.2.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = helmDockShadow),
-                      )
-                      Text(
-                        text = if (dynamicAccentsActive) "ON" else "OFF",
-                        color = if (dynamicAccentsActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
-                        fontSize = 9.6.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(shadow = helmDockShadow),
-                      )
+                      val targetAssistBorder =
+                        if (targetAssistActive) helmQuickPalette.primaryTrim else Color(0xFF64748B)
+                      Row(
+                        modifier =
+                          Modifier.weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(48.dp)
+                            .activeRiftsTransparentModeTileBorder(
+                              accent = targetAssistBorder,
+                              isSelected = targetAssistActive,
+                            )
+                            .clickable {
+                              RiftCalibrationState.setTargetAssistEnabled(!targetAssistActive, hubStageContext)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .testTag("in_rift_target_assist_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                      ) {
+                        Text(
+                          text = "TARGET ASSIST",
+                          color = Color(0xFFF8FAFC),
+                          fontSize = 9.2.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          overflow = TextOverflow.Ellipsis,
+                          style = TextStyle(shadow = helmDockShadow),
+                        )
+                        Text(
+                          text = if (targetAssistActive) "ON" else "OFF",
+                          color = if (targetAssistActive) Color(0xFF00F5D4) else Color(0xFF94A3B8),
+                          fontSize = 9.6.sp,
+                          fontWeight = FontWeight.Black,
+                          fontFamily = FontFamily.Monospace,
+                          maxLines = 1,
+                          softWrap = false,
+                          overflow = TextOverflow.Ellipsis,
+                          style = TextStyle(shadow = helmDockShadow),
+                        )
+                      }
                     }
                   }
                 }
@@ -7606,8 +7683,7 @@ private fun OrbitalHubSpatialStage(
             val showRingDoneFooter =
               !showRingInstallWeaponFooter &&
                 (isHangarComparePrompt ||
-                  effectiveOverwatchPrompt is OverwatchCircularPrompt.WeaponInspect ||
-                  effectiveOverwatchPrompt is OverwatchCircularPrompt.SliderWorkbench)
+                  effectiveOverwatchPrompt is OverwatchCircularPrompt.WeaponInspect)
             val showRingChargeFooter =
               (sideBayMode == RiftHubSideBayMode.HANGAR_BAY &&
                 effectiveOverwatchPrompt is OverwatchCircularPrompt.ShipInspect &&
@@ -7963,7 +8039,15 @@ private fun OrbitalHubSpatialStage(
               )
               .testTag("nexus_node_helm_systems"),
           contentAlignment = Alignment.Center,
-        ) {}
+        ) {
+          TopLeftHelmCornerLabel(
+            cutoutLeftDp = subBayCutoutLeftDp,
+            accentColor =
+              if (subBayAccentPalette.isDynamicActive) subBayAccentPalette.primaryTrim
+              else HubDynamicHudAccentPolicy.NEUTRAL_PRIMARY,
+            isSelected = sideBayMode == RiftHubSideBayMode.HELM_CODEX_BAY,
+          )
+        }
       }
       }
 
@@ -12698,6 +12782,20 @@ internal object HubUnifiedLayoutPolicy {
   const val RIFT_FRAME_FORGE_TWO_LAYER_CACHE_ENABLED: Boolean = true
   const val RIFT_FRAME_FORGE_LOW_GFX_PROCEDURAL_FALLBACK_ENABLED: Boolean = true
   const val RIFT_FRAME_FORGE_ZERO_CLIENT_API_KEYS: Boolean = true
+  const val TOP_LEFT_HELM_SINGLE_WORD_LABEL_ENABLED: Boolean = true
+  const val OVERWATCH_RIFT_FRAME_ACCENT_CONTRAST_GUARD_ENABLED: Boolean = true
+  const val OVERWATCH_BACKGROUND_BRIGHTNESS_ONLY_ENABLED: Boolean = true
+  const val OVERWATCH_SLIDER_RESET_ABOVE_DONE_STACK_ENABLED: Boolean = true
+  const val OVERWATCH_SLIDER_DUPLICATE_DONE_REMOVED: Boolean = true
+  const val HELM_LEGACY_SHIP_ART_TOGGLES_REMOVED: Boolean = true
+  const val HELM_ACCOUNT_SWITCH_MOVED_TO_DOSSIER: Boolean = true
+  const val HELM_DUPLICATE_TARGET_ASSIST_REMOVED: Boolean = true
+  const val HELM_DYNAMIC_HUD_ACCENTS_CARD_ENABLED: Boolean = true
+  const val HELM_CONTROLS_ACTION_CLARITY_NO_DIAGRAM_ENABLED: Boolean = true
+  const val RIFT_FRAME_PREMADE_STAT_HULLS_ENABLED: Boolean = true
+  const val RIFT_FRAME_OFFLINE_ZERO_PROXY_ERROR_FALLBACK_ENABLED: Boolean = true
+  const val RIFT_FRAME_STAT_HULL_LOW_GFX_PROCEDURAL_FALLBACK_ENABLED: Boolean = true
+  const val RIFT_FRAME_CALM_CORE_AND_EXHAUST_MOTION_ENABLED: Boolean = true
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -13413,6 +13511,207 @@ internal data class HubRiftCoreFluxPalette(
   val tintsTextColors: Boolean = false,
 )
 
+internal data class RiftFrameAccentContrastResult(
+  val resolvedAccent: Color,
+  val contrastAdjusted: Boolean,
+  val strategy: String,
+  val hueDistanceDeg: Float,
+  val luminanceDelta: Float,
+)
+
+/**
+ * Deterministic contrast guard comparing the active Rift Frame cockpit accent against the Overwatch ring
+ * flux energy (hue and perceived luminance distance). When too close, selects a contrasting tone from the
+ * equipped ship skin palette or smoothly shifts accent brightness/saturation within calm low-glare bounds
+ * so the frame accent and Overwatch ring flux never blend together.
+ */
+internal object HubOverwatchAccentContrastGuard {
+  internal const val MIN_HUE_SEPARATION_DEG: Float = 36f
+  internal const val MIN_LUMINANCE_DELTA: Float = 0.16f
+  internal const val CLOSE_HUE_THRESHOLD_DEG: Float = 20f
+  internal const val CLOSE_HUE_MIN_LUMINANCE_DELTA: Float = 0.24f
+
+  internal const val STRATEGY_ORIGINAL_CLEAR: String = "ORIGINAL_CLEAR"
+  internal const val STRATEGY_SKIN_PALETTE_CANDIDATE: String = "SKIN_PALETTE_CANDIDATE"
+  internal const val STRATEGY_SMOOTH_LUMINANCE_SATURATION_SHIFT: String = "SMOOTH_LUMINANCE_SATURATION_SHIFT"
+
+  private val SHIFT_HUE_OFFSETS_DEG: FloatArray = floatArrayOf(0f, 44f, -44f, 68f, -68f, 104f, -104f, 144f)
+
+  internal fun perceivedLuminance(color: Color): Float =
+    (0.2126f * color.red.coerceIn(0f, 1f) +
+      0.7152f * color.green.coerceIn(0f, 1f) +
+      0.0722f * color.blue.coerceIn(0f, 1f))
+      .coerceIn(0f, 1f)
+
+  internal fun isClashingWithSingleFlux(accent: Color, fluxColor: Color): Boolean {
+    if (fluxColor.alpha <= 0.05f) return false
+    val hueDist =
+      HubBulkheadSkinAccentResolver.circularHueDistanceDeg(
+        HubBulkheadSkinAccentResolver.colorHueDeg(accent),
+        HubBulkheadSkinAccentResolver.colorHueDeg(fluxColor),
+      )
+    val lumDelta = kotlin.math.abs(perceivedLuminance(accent) - perceivedLuminance(fluxColor))
+    return (hueDist < MIN_HUE_SEPARATION_DEG && lumDelta < MIN_LUMINANCE_DELTA) ||
+      (hueDist < CLOSE_HUE_THRESHOLD_DEG && lumDelta < CLOSE_HUE_MIN_LUMINANCE_DELTA)
+  }
+
+  internal fun isClashingWithFlux(
+    accent: Color,
+    overwatchFluxPrimary: Color,
+    overwatchFluxSecondary: Color,
+  ): Boolean =
+    isClashingWithSingleFlux(accent, overwatchFluxPrimary) ||
+      isClashingWithSingleFlux(accent, overwatchFluxSecondary)
+
+  internal fun measureMinimumSeparation(
+    accent: Color,
+    overwatchFluxPrimary: Color,
+    overwatchFluxSecondary: Color,
+  ): Pair<Float, Float> {
+    val accentHue = HubBulkheadSkinAccentResolver.colorHueDeg(accent)
+    val accentLum = perceivedLuminance(accent)
+    var minHue = 180f
+    var minLum = 1f
+    if (overwatchFluxPrimary.alpha > 0.05f) {
+      minHue = minOf(minHue, HubBulkheadSkinAccentResolver.circularHueDistanceDeg(accentHue, HubBulkheadSkinAccentResolver.colorHueDeg(overwatchFluxPrimary)))
+      minLum = minOf(minLum, kotlin.math.abs(accentLum - perceivedLuminance(overwatchFluxPrimary)))
+    }
+    if (overwatchFluxSecondary.alpha > 0.05f) {
+      minHue = minOf(minHue, HubBulkheadSkinAccentResolver.circularHueDistanceDeg(accentHue, HubBulkheadSkinAccentResolver.colorHueDeg(overwatchFluxSecondary)))
+      minLum = minOf(minLum, kotlin.math.abs(accentLum - perceivedLuminance(overwatchFluxSecondary)))
+    }
+    return minHue to minLum
+  }
+
+  private fun hsvToColor(hueDeg: Float, sat: Float, value: Float): Color {
+    val h = ((hueDeg % 360f) + 360f) % 360f
+    val s = sat.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val c = v * s
+    val x = c * (1f - kotlin.math.abs(((h / 60f) % 2f) - 1f))
+    val m = v - c
+    val (r1, g1, b1) =
+      when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+      }
+    return Color(
+      red = (r1 + m).coerceIn(0f, 1f),
+      green = (g1 + m).coerceIn(0f, 1f),
+      blue = (b1 + m).coerceIn(0f, 1f),
+      alpha = 1f,
+    )
+  }
+
+  internal fun resolveContrastingRiftFrameAccent(
+    candidateAccent: Color,
+    overwatchFluxPrimary: Color,
+    overwatchFluxSecondary: Color,
+    skinPaletteCandidates: List<Color>,
+  ): RiftFrameAccentContrastResult {
+    val (origHueDist, origLumDelta) =
+      measureMinimumSeparation(candidateAccent, overwatchFluxPrimary, overwatchFluxSecondary)
+    if (
+      (overwatchFluxPrimary.alpha <= 0.05f && overwatchFluxSecondary.alpha <= 0.05f) ||
+        !isClashingWithFlux(candidateAccent, overwatchFluxPrimary, overwatchFluxSecondary)
+    ) {
+      return RiftFrameAccentContrastResult(
+        resolvedAccent = candidateAccent,
+        contrastAdjusted = false,
+        strategy = STRATEGY_ORIGINAL_CLEAR,
+        hueDistanceDeg = origHueDist,
+        luminanceDelta = origLumDelta,
+      )
+    }
+
+    // 1. Prefer a contrasting accent from the equipped ship skin palette (clamped to calm low-glare bounds).
+    var bestSkinColor: Color? = null
+    var bestSkinScore = -1f
+    var bestSkinHue = 0f
+    var bestSkinLum = 0f
+    for (rawCandidate in skinPaletteCandidates) {
+      if (rawCandidate.alpha <= 0.05f) continue
+      val clampedCandidate = HubDynamicHudAccentPolicy.clampLowGlareCalmColor(rawCandidate).first
+      if (isClashingWithFlux(clampedCandidate, overwatchFluxPrimary, overwatchFluxSecondary)) continue
+      val (hDist, lDelta) = measureMinimumSeparation(clampedCandidate, overwatchFluxPrimary, overwatchFluxSecondary)
+      val score = (hDist / 180f) + (lDelta * 2.4f)
+      if (score > bestSkinScore) {
+        bestSkinScore = score
+        bestSkinColor = clampedCandidate
+        bestSkinHue = hDist
+        bestSkinLum = lDelta
+      }
+    }
+    if (bestSkinColor != null) {
+      return RiftFrameAccentContrastResult(
+        resolvedAccent = bestSkinColor,
+        contrastAdjusted = true,
+        strategy = STRATEGY_SKIN_PALETTE_CANDIDATE,
+        hueDistanceDeg = bestSkinHue,
+        luminanceDelta = bestSkinLum,
+      )
+    }
+
+    // 2. Smoothly shift brightness/saturation (and step hue cleanly only if dual-flux locks same-hue luminance).
+    val baseHue = HubBulkheadSkinAccentResolver.colorHueDeg(candidateAccent)
+    val fluxLum = perceivedLuminance(overwatchFluxPrimary)
+    val preferDarkerFirst = fluxLum >= 0.50f
+    val firstVal = if (preferDarkerFirst) 0.36f else 0.84f
+    val firstSat = if (preferDarkerFirst) 0.62f else 0.28f
+    val secondVal = if (preferDarkerFirst) 0.84f else 0.36f
+    val secondSat = if (preferDarkerFirst) 0.28f else 0.62f
+
+    var bestShiftColor = hsvToColor(baseHue + 68f, 0.50f, if (preferDarkerFirst) 0.44f else 0.78f)
+    var bestShiftScore = -1f
+    var bestShiftHue = 0f
+    var bestShiftLum = 0f
+
+    for (hueOffset in SHIFT_HUE_OFFSETS_DEG) {
+      val shiftedHue = baseHue + hueOffset
+      val variantA = hsvToColor(shiftedHue, firstSat, firstVal)
+      val variantB = hsvToColor(shiftedHue, secondSat, secondVal)
+      val variants = if (hueOffset == 0f) arrayOf(variantA, variantB) else arrayOf(variantA, variantB, hsvToColor(shiftedHue, 0.48f, 0.64f))
+      for (candidate in variants) {
+        if (isClashingWithFlux(candidate, overwatchFluxPrimary, overwatchFluxSecondary)) continue
+        val (hDist, lDelta) = measureMinimumSeparation(candidate, overwatchFluxPrimary, overwatchFluxSecondary)
+        // Prefer same-hue brightness/saturation shift first when it achieves clean separation.
+        val sameHueBonus = if (hueOffset == 0f) 0.35f else 0f
+        val score = sameHueBonus + (hDist / 180f) + (lDelta * 2.4f)
+        if (score > bestShiftScore) {
+          bestShiftScore = score
+          bestShiftColor = candidate
+          bestShiftHue = hDist
+          bestShiftLum = lDelta
+        }
+      }
+      if (hueOffset == 0f && bestShiftScore >= 0f) {
+        return RiftFrameAccentContrastResult(
+          resolvedAccent = bestShiftColor,
+          contrastAdjusted = true,
+          strategy = STRATEGY_SMOOTH_LUMINANCE_SATURATION_SHIFT,
+          hueDistanceDeg = bestShiftHue,
+          luminanceDelta = bestShiftLum,
+        )
+      }
+    }
+
+    val (finalHue, finalLum) =
+      if (bestShiftScore >= 0f) bestShiftHue to bestShiftLum
+      else measureMinimumSeparation(bestShiftColor, overwatchFluxPrimary, overwatchFluxSecondary)
+    return RiftFrameAccentContrastResult(
+      resolvedAccent = bestShiftColor,
+      contrastAdjusted = true,
+      strategy = STRATEGY_SMOOTH_LUMINANCE_SATURATION_SHIFT,
+      hueDistanceDeg = finalHue,
+      luminanceDelta = finalLum,
+    )
+  }
+}
+
 internal data class HubDynamicAccentPalette(
   val isDynamicActive: Boolean,
   val shipId: Int,
@@ -13433,6 +13732,7 @@ internal data class HubDynamicAccentPalette(
   val clampedSaturation: Float,
   val clampedValue: Float,
   val tintsTextColors: Boolean = false,
+  val overwatchContrastResult: RiftFrameAccentContrastResult? = null,
 )
 
 internal object HubBulkheadSkinAccentResolver {
@@ -13508,6 +13808,27 @@ internal object HubBulkheadSkinAccentResolver {
       5 -> MultiToneSkinTriad(0xFF16A34AL, 0xFFF59E0BL, 0xFF38BDF8L) // Cryo-Titanium Stealth: Emerald-Titanium armor, Sovereign-Bronze bevel, Cryo-Sky rim
       else -> null
     }
+
+  internal fun resolveSkinContrastCandidates(
+    shipId: Int,
+    trimStyleId: Int,
+    customFrameAccentHex: Long,
+    bulkheadPalette: HubBulkheadMultiTonePalette,
+  ): List<Color> {
+    val candidates = ArrayList<Color>(8)
+    candidates.add(bulkheadPalette.secondaryBevelAccent)
+    candidates.add(bulkheadPalette.subtleEdgeRim)
+    candidates.add(bulkheadPalette.dominantSecondaryColor)
+    resolveEquippedSkinTriad(trimStyleId)?.let { skin ->
+      candidates.add(Color(skin.secondaryBevelHex))
+      candidates.add(Color(skin.subtleEdgeRimHex))
+      candidates.add(Color(skin.primaryArmorHex))
+    }
+    val stock = resolveShipStockTriad(shipId, customFrameAccentHex)
+    candidates.add(Color(stock.secondaryBevelHex))
+    candidates.add(Color(stock.subtleEdgeRimHex))
+    return candidates
+  }
 
   private fun blendColors(a: Color, b: Color, weightB: Float): Color {
     val wb = weightB.coerceIn(0f, 1f)
@@ -13988,16 +14309,81 @@ internal object HubDynamicHudAccentPolicy {
       )
     }
 
+    val contrastCandidates =
+      buildList {
+        addAll(
+          HubBulkheadSkinAccentResolver.resolveSkinContrastCandidates(
+            shipId = safeShipId,
+            trimStyleId = safeTrimId,
+            customFrameAccentHex = customFrameAccentHex,
+            bulkheadPalette = bulkheadPalette,
+          ),
+        )
+        if (safeShipId == 10) {
+          val statArch = RiftFrameStatHullResolver.resolveHighestStatArchetype(RiftFrameStatHullResolver.activeSlotSnapshot)
+          add(Color(statArch.coreAccentHex))
+          add(Color(statArch.exhaustColorHex))
+        }
+      }
+    val overwatchContrastResult =
+      HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+        candidateAccent = bulkheadPalette.primaryArmorHighlight,
+        overwatchFluxPrimary = riftCoreFluxPalette.fluxTubePrimaryColor,
+        overwatchFluxSecondary = riftCoreFluxPalette.fluxTubeSecondaryColor,
+        skinPaletteCandidates = contrastCandidates,
+      )
+    val resolvedPrimaryArmor = overwatchContrastResult.resolvedAccent
+    val rawSecondaryCandidate =
+      if (resolvedPrimaryArmor == bulkheadPalette.secondaryBevelAccent) {
+        if (bulkheadPalette.subtleEdgeRim != resolvedPrimaryArmor) bulkheadPalette.subtleEdgeRim
+        else clampLowGlareCalmColor(Color(rotateColorHueHex(resolvedPrimaryArmor, +52f))).first
+      } else {
+        bulkheadPalette.secondaryBevelAccent
+      }
+    val resolvedSecondaryBevel =
+      if (
+        HubOverwatchAccentContrastGuard.isClashingWithFlux(
+          accent = rawSecondaryCandidate,
+          overwatchFluxPrimary = riftCoreFluxPalette.fluxTubePrimaryColor,
+          overwatchFluxSecondary = riftCoreFluxPalette.fluxTubeSecondaryColor,
+        )
+      ) {
+        val guardedSecondary =
+          HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+            candidateAccent = rawSecondaryCandidate,
+            overwatchFluxPrimary = riftCoreFluxPalette.fluxTubePrimaryColor,
+            overwatchFluxSecondary = riftCoreFluxPalette.fluxTubeSecondaryColor,
+            skinPaletteCandidates = contrastCandidates.filter { it != resolvedPrimaryArmor },
+          ).resolvedAccent
+        if (guardedSecondary == resolvedPrimaryArmor) {
+          clampLowGlareCalmColor(Color(rotateColorHueHex(resolvedPrimaryArmor, +52f))).first
+        } else {
+          guardedSecondary
+        }
+      } else {
+        rawSecondaryCandidate
+      }
+    val resolvedEdgeRim =
+      if (
+        bulkheadPalette.subtleEdgeRim == resolvedPrimaryArmor ||
+          bulkheadPalette.subtleEdgeRim == resolvedSecondaryBevel
+      ) {
+        val altFromOrig = bulkheadPalette.primaryArmorHighlight
+        if (altFromOrig != resolvedPrimaryArmor && altFromOrig != resolvedSecondaryBevel) altFromOrig
+        else clampLowGlareCalmColor(Color(rotateColorHueHex(resolvedSecondaryBevel, -44f))).first
+      } else {
+        bulkheadPalette.subtleEdgeRim
+      }
     return HubDynamicAccentPalette(
       isDynamicActive = true,
       shipId = safeShipId,
       trimStyleId = safeTrimId,
-      primaryTrim = bulkheadPalette.primaryArmorHighlight,
-      secondaryTrim = bulkheadPalette.secondaryBevelAccent,
-      bulkheadPrimaryArmorColor = bulkheadPalette.primaryArmorHighlight,
-      bulkheadSecondaryBevelColor = bulkheadPalette.secondaryBevelAccent,
-      bulkheadEdgeRimColor = bulkheadPalette.subtleEdgeRim,
-      cockpitFrameTintColor = bulkheadPalette.primaryArmorHighlight.copy(alpha = bulkheadPalette.rimTintAlpha),
+      primaryTrim = resolvedPrimaryArmor,
+      secondaryTrim = resolvedSecondaryBevel,
+      bulkheadPrimaryArmorColor = resolvedPrimaryArmor,
+      bulkheadSecondaryBevelColor = resolvedSecondaryBevel,
+      bulkheadEdgeRimColor = resolvedEdgeRim,
+      cockpitFrameTintColor = resolvedPrimaryArmor.copy(alpha = bulkheadPalette.rimTintAlpha),
       rimTintAlpha = bulkheadPalette.rimTintAlpha,
       harnessedRift = riftCoreFluxPalette.harnessedRift,
       fluxTubePrimaryColor = riftCoreFluxPalette.fluxTubePrimaryColor,
@@ -14008,6 +14394,7 @@ internal object HubDynamicHudAccentPolicy {
       clampedSaturation = bulkheadPalette.clampedSaturation,
       clampedValue = bulkheadPalette.clampedValue,
       tintsTextColors = false,
+      overwatchContrastResult = overwatchContrastResult,
     )
   }
 
@@ -14088,6 +14475,49 @@ internal object HubDynamicHudAccentPolicy {
       clampedSat,
       clampedVal,
     )
+  }
+}
+
+@Composable
+private fun TopLeftHelmCornerLabel(
+  cutoutLeftDp: androidx.compose.ui.unit.Dp,
+  accentColor: Color,
+  isSelected: Boolean,
+) {
+  val labelShape = remember { RoundedCornerShape(6.dp) }
+  val smoothBorderColor by
+    animateColorAsState(
+      targetValue = accentColor.copy(alpha = if (isSelected) 0.90f else 0.52f),
+      animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+      label = "top_left_helm_corner_border",
+    )
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .padding(start = cutoutLeftDp.coerceAtLeast(4.dp), end = 4.dp, bottom = 4.dp),
+    contentAlignment = Alignment.BottomCenter,
+  ) {
+    Box(
+      modifier =
+        Modifier.clip(labelShape)
+          .background(if (isSelected) Color(0xE60B182C) else Color(0xD6060D1A))
+          .border(width = 0.85.dp, color = smoothBorderColor, shape = labelShape)
+          .padding(horizontal = 5.dp, vertical = 1.5.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = "HELM",
+        color = Color(0xFFF8FAFC),
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.6.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        modifier = Modifier.testTag("hub_top_left_helm_label"),
+      )
+    }
   }
 }
 
@@ -14961,7 +15391,6 @@ private fun BoxScope.OverwatchOpenSpaceCornerOverlays(
           (overwatchPrompt is OverwatchCircularPrompt.SingleStatCompare ||
             overwatchPrompt is OverwatchCircularPrompt.ShipCompare ||
             overwatchPrompt is OverwatchCircularPrompt.CompareWorkbench ||
-            overwatchPrompt is OverwatchCircularPrompt.SliderWorkbench ||
             overwatchPrompt is OverwatchCircularPrompt.WeaponCompare ||
             overwatchPrompt is OverwatchCircularPrompt.WeaponInspect)
       if (installableWeaponPrompt != null) {
@@ -18283,7 +18712,7 @@ private fun OverwatchRiftFrameDrydockView(
         defaultValue = 10f.coerceAtMost(maxAllowed.toFloat()),
         accentHex = accentHex,
         presets = presets,
-        hideInnerDone = true,
+        hideInnerDone = false,
         valueFormatter = { v ->
           val pts = v.roundToInt().coerceIn(0, maxAllowed)
           "${unitFormatter(pts)} (${pts}P)"
@@ -18457,6 +18886,7 @@ private fun OverwatchRiftFrameDrydockView(
           showBackingPlate = false,
           staticFacingDeg = 0f,
           forgedSlotId = activeCustomSlotId,
+          customLoadoutSlot = activeCustomSlot,
         )
       }
 
@@ -18681,14 +19111,18 @@ private fun OverwatchSliderWorkbenchView(
     prompt.onValueChange(snapped)
   }
 
+  val isBgBrightness = prompt.key == "helm_bg_brightness"
+  val arcStartDeg = 125f
+  val arcSweepDeg = 290f
+
   fun angleOffsetToFraction(pos: Offset, boxSize: IntSize): Float {
     val cx = boxSize.width * 0.5f
     val cy = boxSize.height * 0.5f
     val deg = Math.toDegrees(atan2((pos.y - cy).toDouble(), (pos.x - cx).toDouble())).toFloat()
-    val shifted = ((deg - 135f) % 360f + 360f) % 360f
+    val shifted = ((deg - arcStartDeg) % 360f + 360f) % 360f
     return when {
-      shifted <= 270f -> (shifted / 270f).coerceIn(0f, 1f)
-      shifted < 315f -> 1f
+      shifted <= arcSweepDeg -> (shifted / arcSweepDeg).coerceIn(0f, 1f)
+      shifted < arcSweepDeg + (360f - arcSweepDeg) * 0.5f -> 1f
       else -> 0f
     }
   }
@@ -18706,33 +19140,53 @@ private fun OverwatchSliderWorkbenchView(
     }
   val normFrac = ((liveVal - safeMin) / span).coerceIn(0f, 1f)
   var dialBoxSize by remember { mutableStateOf(IntSize.Zero) }
+  val hasPresetsRow = !isBgBrightness && prompt.presets.isNotEmpty()
+  val dialSizeDp =
+    when {
+      isBgBrightness && isTabletDeck -> 166.dp
+      isBgBrightness -> 146.dp
+      isTabletDeck && hasPresetsRow -> 122.dp
+      isTabletDeck -> 142.dp
+      hasPresetsRow -> 90.dp
+      else -> 124.dp
+    }
+  val displayTitle =
+    if (isBgBrightness) "Background Brightness" else prompt.title.uppercase(Locale.US)
 
   Column(
-    modifier = Modifier.fillMaxWidth(0.88f).testTag("overwatch_slider_workbench"),
+    modifier = Modifier.fillMaxWidth(0.86f).testTag("overwatch_slider_workbench"),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 6.dp else 4.dp),
+    verticalArrangement = Arrangement.spacedBy(if (isTabletDeck) 4.dp else if (hasPresetsRow) 2.dp else 3.dp),
   ) {
     Text(
-      text = prompt.title.uppercase(Locale.US),
+      text = displayTitle,
       color = accent,
       fontSize = if (isTabletDeck) 10.6.sp else 9.6.sp,
       fontWeight = FontWeight.Black,
       fontFamily = FontFamily.Monospace,
+      textAlign = TextAlign.Center,
       maxLines = 1,
+      softWrap = false,
       overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.fillMaxWidth(0.76f).testTag("overwatch_slider_title"),
     )
-    Text(
-      text = prompt.subtitle,
-      color = Color(0xFFCBD5E1),
-      fontSize = if (isTabletDeck) 8.6.sp else 8.0.sp,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
+    if (prompt.subtitle.isNotBlank() && (!hasPresetsRow || isTabletDeck)) {
+      Text(
+        text = prompt.subtitle,
+        color = Color(0xFFCBD5E1),
+        fontSize = if (isTabletDeck) 8.4.sp else 7.8.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth(0.74f),
+      )
+    }
 
-    // Pure Radial 270-Degree Circular Cockpit Dial (no redundant straight horizontal bar)
+    // Wide Radial 290-Degree Circular Cockpit Dial (zero per-frame allocations via drawWithCache)
     Box(
       modifier =
-        Modifier.size(if (isTabletDeck) 136.dp else 118.dp)
+        Modifier.size(dialSizeDp)
           .onGloballyPositioned { dialBoxSize = it.size }
           .pointerInput(prompt.key) {
             detectTapGestures { pos ->
@@ -18745,75 +19199,99 @@ private fun OverwatchSliderWorkbenchView(
               if (dialBoxSize.width > 8) snapAndCommit(angleOffsetToFraction(change.position, dialBoxSize))
             }
           }
+          .drawWithCache {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val dialCenter = Offset(cx, cy)
+            val r = size.minDimension * 0.43f
+            val topLeft = Offset(cx - r, cy - r)
+            val arcSize = Size(r * 2f, r * 2f)
+            val glowRadius = r * 1.16f
+            val radialBgBrush =
+              Brush.radialGradient(
+                colorStops =
+                  arrayOf(
+                    0.00f to accent.copy(alpha = 0.16f),
+                    0.65f to Color(0x36020814),
+                    1.00f to Color.Transparent,
+                  ),
+                center = dialCenter,
+                radius = glowRadius,
+              )
+            val activeArcBrush =
+              Brush.sweepGradient(
+                0f to accent.copy(alpha = 0.72f),
+                0.5f to accent,
+                1f to Color(0xFFFFD700),
+                center = dialCenter,
+              )
+            val trackStroke = Stroke(width = 8.0.dp.toPx(), cap = StrokeCap.Round)
+            val activeStroke = Stroke(width = 8.2.dp.toPx(), cap = StrokeCap.Round)
+            val majorTickWidth = 1.5.dp.toPx()
+            val minorTickWidth = 1.0.dp.toPx()
+            val knobGlowR = 9.5.dp.toPx()
+            val knobCoreR = 5.2.dp.toPx()
+            val tickCount = 14
+            val tickFracs = FloatArray(tickCount + 1) { it / tickCount.toFloat() }
+            val tickStarts =
+              Array(tickCount + 1) { i ->
+                val rad = Math.toRadians((arcStartDeg + arcSweepDeg * tickFracs[i]).toDouble()).toFloat()
+                val innerR = r + 5.dp.toPx()
+                Offset(cx + cos(rad) * innerR, cy + sin(rad) * innerR)
+              }
+            val tickEnds =
+              Array(tickCount + 1) { i ->
+                val rad = Math.toRadians((arcStartDeg + arcSweepDeg * tickFracs[i]).toDouble()).toFloat()
+                val outerR = r + (if (i % 2 == 0) 9.dp else 6.8.dp).toPx()
+                Offset(cx + cos(rad) * outerR, cy + sin(rad) * outerR)
+              }
+            val activeTickColor = accent.copy(alpha = 0.85f)
+            val idleTickColor = Color(0x55475569)
+            val trackColor = Color(0x661E293B)
+            val knobGlowColor = accent.copy(alpha = 0.42f)
+
+            onDrawBehind {
+              drawCircle(brush = radialBgBrush, radius = glowRadius, center = dialCenter)
+              for (i in 0..tickCount) {
+                drawLine(
+                  color = if (tickFracs[i] <= normFrac + 0.01f) activeTickColor else idleTickColor,
+                  start = tickStarts[i],
+                  end = tickEnds[i],
+                  strokeWidth = if (i % 2 == 0) majorTickWidth else minorTickWidth,
+                  cap = StrokeCap.Round,
+                )
+              }
+              drawArc(
+                color = trackColor,
+                startAngle = arcStartDeg,
+                sweepAngle = arcSweepDeg,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = trackStroke,
+              )
+              drawArc(
+                brush = activeArcBrush,
+                startAngle = arcStartDeg,
+                sweepAngle = arcSweepDeg * normFrac,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = activeStroke,
+              )
+              val knobRad = Math.toRadians((arcStartDeg + arcSweepDeg * normFrac).toDouble()).toFloat()
+              val knobCenter = Offset(cx + cos(knobRad) * r, cy + sin(knobRad) * r)
+              drawCircle(color = knobGlowColor, radius = knobGlowR, center = knobCenter)
+              drawCircle(color = Color.White, radius = knobCoreR, center = knobCenter)
+            }
+          }
           .testTag("overwatch_slider_arc_dial"),
       contentAlignment = Alignment.Center,
     ) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val r = size.minDimension * 0.42f
-        val topLeft = Offset(center.x - r, center.y - r)
-        val arcSize = Size(r * 2f, r * 2f)
-        drawCircle(
-          brush =
-            Brush.radialGradient(
-              colorStops =
-                arrayOf(
-                  0.00f to accent.copy(alpha = 0.16f),
-                  0.65f to Color(0x36020814),
-                  1.00f to Color.Transparent,
-                ),
-              center = center,
-              radius = r * 1.18f,
-            ),
-          radius = r * 1.18f,
-          center = center,
-        )
-        // Radial cockpit tick marks around outer arc
-        for (i in 0..12) {
-          val frac = i / 12f
-          val rad = Math.toRadians(135.0 + 270.0 * frac).toFloat()
-          val innerR = r + 5.dp.toPx()
-          val outerR = r + (if (i % 3 == 0) 9.5.dp else 7.dp).toPx()
-          drawLine(
-            color = if (frac <= normFrac + 0.01f) accent.copy(alpha = 0.85f) else Color(0x55475569),
-            start = Offset(center.x + cos(rad) * innerR, center.y + sin(rad) * innerR),
-            end = Offset(center.x + cos(rad) * outerR, center.y + sin(rad) * outerR),
-            strokeWidth = (if (i % 3 == 0) 1.5.dp else 1.0.dp).toPx(),
-            cap = StrokeCap.Round,
-          )
-        }
-        drawArc(
-          color = Color(0x661E293B),
-          startAngle = 135f,
-          sweepAngle = 270f,
-          useCenter = false,
-          topLeft = topLeft,
-          size = arcSize,
-          style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round),
-        )
-        drawArc(
-          brush =
-            Brush.sweepGradient(
-              0f to accent.copy(alpha = 0.72f),
-              0.5f to accent,
-              1f to Color(0xFFFFD700),
-              center = center,
-            ),
-          startAngle = 135f,
-          sweepAngle = 270f * normFrac,
-          useCenter = false,
-          topLeft = topLeft,
-          size = arcSize,
-          style = Stroke(width = 7.2.dp.toPx(), cap = StrokeCap.Round),
-        )
-        val knobRad = Math.toRadians((135.0 + 270.0 * normFrac)).toFloat()
-        val knobCenter = Offset(center.x + cos(knobRad) * r, center.y + sin(knobRad) * r)
-        drawCircle(color = accent.copy(alpha = 0.40f), radius = 9.dp.toPx(), center = knobCenter)
-        drawCircle(color = Color.White, radius = 5.dp.toPx(), center = knobCenter)
-      }
       Text(
         text = formattedValue,
         color = Color.White,
-        fontSize = if (isTabletDeck) 16.sp else 14.sp,
+        fontSize = if (isTabletDeck) 16.sp else 14.5.sp,
         fontWeight = FontWeight.Black,
         fontFamily = FontFamily.Monospace,
         textAlign = TextAlign.Center,
@@ -18821,8 +19299,8 @@ private fun OverwatchSliderWorkbenchView(
       )
     }
 
-    // Borderless Glowing Reticle Preset Nodes
-    if (prompt.presets.isNotEmpty()) {
+    // Borderless Glowing Reticle Preset Nodes (omitted on Background Brightness to keep the widened arc uncrowded)
+    if (!isBgBrightness && prompt.presets.isNotEmpty()) {
       Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -18860,14 +19338,15 @@ private fun OverwatchSliderWorkbenchView(
       }
     }
 
-    // Borderless Reticle Reset Default + Done Actions (>= 48.dp targets)
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    // Stacked Reset Default above single canonical Done button (>= 48.dp targets, zero duplicate Done)
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Box(
         modifier =
           Modifier.minimumInteractiveComponentSize()
+            .widthIn(min = 118.dp)
             .height(48.dp)
             .cockpitReticleSurface(
               accent = Color(0xFFFACC15),
@@ -18879,28 +19358,31 @@ private fun OverwatchSliderWorkbenchView(
               liveVal = prompt.defaultValue.coerceIn(safeMin, safeMax)
               prompt.onValueChange(liveVal)
             }
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 12.dp)
             .testTag("overwatch_slider_reset_default"),
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "RESET DEFAULT",
+          text = "Reset Default",
           color = Color(0xFFFACC15),
-          fontSize = 8.4.sp,
+          fontSize = 9.0.sp,
           fontWeight = FontWeight.Black,
           fontFamily = FontFamily.Monospace,
+          maxLines = 1,
+          softWrap = false,
         )
       }
       if (!prompt.hideInnerDone) {
         Box(
           modifier =
             Modifier.minimumInteractiveComponentSize()
+              .widthIn(min = 118.dp)
               .height(48.dp)
               .cockpitReticleSurface(
                 accent = accent,
                 isSelected = true,
                 drawCornerTicks = true,
-                featherAlpha = 0.48f,
+                featherAlpha = 0.50f,
               )
               .clickable { onDismissPrompt() }
               .padding(horizontal = 14.dp)
@@ -18908,11 +19390,13 @@ private fun OverwatchSliderWorkbenchView(
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = "< DONE >",
+            text = "Done",
             color = Color.White,
-            fontSize = 8.8.sp,
+            fontSize = 9.4.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }
@@ -23191,6 +23675,245 @@ internal class RiftFrameForgeLayerBytes(
   val providerTag: String = "BACKEND_PROXY",
 )
 
+internal enum class RiftFrameStatHullArchetype(
+  val displayName: String,
+  val shortLabel: String,
+  val focusTitle: String,
+  val baseDrawableCandidates: List<String>,
+  val fluxDrawableCandidates: List<String>,
+  val exhaustColorHex: Long,
+  val coreAccentHex: Long,
+) {
+  MAX_FLUX(
+    displayName = "Max Flux",
+    shortLabel = "MAX FLUX",
+    focusTitle = "HEAVY FLUX VANGUARD",
+    baseDrawableCandidates =
+      listOf(
+        "ship_rift_frame_max_flux_layer1_base_3d",
+        "ship_rift_frame_max_flux_3d",
+        "ship_quasar_set2_layer1_base_3d",
+        "ship_quasar_layer1_base_3d",
+        "ship_rift_frame_set2_layer1_base_3d",
+        "ship_rift_frame_layer1_base_3d",
+      ),
+    fluxDrawableCandidates =
+      listOf(
+        "ship_rift_frame_max_flux_layer2_flux_3d",
+        "ship_quasar_set2_layer2_flux_3d",
+        "ship_quasar_layer2_flux_3d",
+        "ship_rift_frame_set2_layer2_flux_3d",
+        "ship_rift_frame_layer2_flux_3d",
+      ),
+    exhaustColorHex = 0xFF38BDF8L,
+    coreAccentHex = 0xFF8B5CF6L,
+  ),
+  REGEN(
+    displayName = "Regen",
+    shortLabel = "REGEN",
+    focusTitle = "RAPID REGEN CONDUIT",
+    baseDrawableCandidates =
+      listOf(
+        "ship_rift_frame_regen_layer1_base_3d",
+        "ship_rift_frame_regen_3d",
+        "ship_solaris_set2_layer1_base_3d",
+        "ship_solaris_layer1_base_3d",
+        "ship_rift_frame_layer1_base_3d",
+      ),
+    fluxDrawableCandidates =
+      listOf(
+        "ship_rift_frame_regen_layer2_flux_3d",
+        "ship_solaris_set2_layer2_flux_3d",
+        "ship_solaris_layer2_flux_3d",
+        "ship_rift_frame_layer2_flux_3d",
+      ),
+    exhaustColorHex = 0xFF00F5D4L,
+    coreAccentHex = 0xFF34D399L,
+  ),
+  MAX_SPEED(
+    displayName = "Max Speed",
+    shortLabel = "MAX SPEED",
+    focusTitle = "HIGH-VELOCITY INTERCEPTOR",
+    baseDrawableCandidates =
+      listOf(
+        "ship_rift_frame_max_speed_layer1_base_3d",
+        "ship_rift_frame_max_speed_3d",
+        "ship_pulsar_set2_layer1_base_3d",
+        "ship_pulsar_layer1_base_3d",
+        "ship_rift_frame_layer1_base_3d",
+      ),
+    fluxDrawableCandidates =
+      listOf(
+        "ship_rift_frame_max_speed_layer2_flux_3d",
+        "ship_pulsar_set2_layer2_flux_3d",
+        "ship_pulsar_layer2_flux_3d",
+        "ship_rift_frame_layer2_flux_3d",
+      ),
+    exhaustColorHex = 0xFF38BDF8L,
+    coreAccentHex = 0xFF60A5FAL,
+  ),
+  THRUST(
+    displayName = "Thrust",
+    shortLabel = "THRUST",
+    focusTitle = "BURST THRUST STRIKER",
+    baseDrawableCandidates =
+      listOf(
+        "ship_rift_frame_thrust_layer1_base_3d",
+        "ship_rift_frame_thrust_3d",
+        "ship_orion_set2_layer1_base_3d",
+        "ship_orion_layer1_base_3d",
+        "ship_rift_frame_set2_layer1_base_3d",
+        "ship_rift_frame_layer1_base_3d",
+      ),
+    fluxDrawableCandidates =
+      listOf(
+        "ship_rift_frame_thrust_layer2_flux_3d",
+        "ship_orion_set2_layer2_flux_3d",
+        "ship_orion_layer2_flux_3d",
+        "ship_rift_frame_set2_layer2_flux_3d",
+        "ship_rift_frame_layer2_flux_3d",
+      ),
+    exhaustColorHex = 0xFFF59E0BL,
+    coreAccentHex = 0xFFFB7185L,
+  ),
+  TURN(
+    displayName = "Turn",
+    shortLabel = "TURN",
+    focusTitle = "AGILE VECTOR SKIRMISHER",
+    baseDrawableCandidates =
+      listOf(
+        "ship_rift_frame_turn_layer1_base_3d",
+        "ship_rift_frame_turn_3d",
+        "ship_eclipse_set2_layer1_base_3d",
+        "ship_eclipse_layer1_base_3d",
+        "ship_rift_frame_layer1_base_3d",
+      ),
+    fluxDrawableCandidates =
+      listOf(
+        "ship_rift_frame_turn_layer2_flux_3d",
+        "ship_eclipse_set2_layer2_flux_3d",
+        "ship_eclipse_layer2_flux_3d",
+        "ship_rift_frame_layer2_flux_3d",
+      ),
+    exhaustColorHex = 0xFFFACC15L,
+    coreAccentHex = 0xFF22D3EEL,
+  ),
+}
+
+internal object RiftFrameStatHullResolver {
+  private val cacheLock = Any()
+  private val statLayerCache = HashMap<String, RiftFrameForgeCachedLayers>(8)
+  internal var activeSlotSnapshot by mutableStateOf(CustomShipLoadoutSlot())
+    private set
+
+  internal fun updateActiveSlotSnapshot(slot: CustomShipLoadoutSlot) {
+    if (activeSlotSnapshot != slot) {
+      activeSlotSnapshot = slot
+    }
+  }
+
+  internal fun resolveHighestStatArchetype(slot: CustomShipLoadoutSlot): RiftFrameStatHullArchetype {
+    var best = RiftFrameStatHullArchetype.MAX_FLUX
+    var bestPts = slot.maxFluxPts
+    if (slot.rechargePts > bestPts) {
+      best = RiftFrameStatHullArchetype.REGEN
+      bestPts = slot.rechargePts
+    }
+    if (slot.speedPts > bestPts) {
+      best = RiftFrameStatHullArchetype.MAX_SPEED
+      bestPts = slot.speedPts
+    }
+    if (slot.thrustPts > bestPts) {
+      best = RiftFrameStatHullArchetype.THRUST
+      bestPts = slot.thrustPts
+    }
+    if (slot.turnPts > bestPts) {
+      best = RiftFrameStatHullArchetype.TURN
+    }
+    return best
+  }
+
+  internal fun resolveBestResourceName(context: Context, candidates: List<String>): String? {
+    val res = context.resources
+    val pkg = context.packageName
+    for (name in candidates) {
+      val id = res.getIdentifier(name, "drawable", pkg)
+      if (id != 0) return name
+    }
+    return null
+  }
+
+  private fun decodeLocalDrawable(context: Context, candidates: List<String>): ImageBitmap? {
+    val res = context.resources
+    val pkg = context.packageName
+    val opts =
+      BitmapFactory.Options().apply {
+        inScaled = false
+        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        inMutable = false
+      }
+    for (name in candidates) {
+      val id = res.getIdentifier(name, "drawable", pkg)
+      if (id == 0) continue
+      val raw = runCatching { BitmapFactory.decodeResource(res, id, opts) }.getOrNull() ?: continue
+      if (raw.width <= 0 || raw.height <= 0) {
+        raw.recycle()
+        continue
+      }
+      val argb =
+        if (raw.config == android.graphics.Bitmap.Config.ARGB_8888) {
+          raw
+        } else {
+          val copy = raw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+          if (copy != null) {
+            raw.recycle()
+            copy
+          } else {
+            raw
+          }
+        }
+      return argb.asImageBitmap()
+    }
+    return null
+  }
+
+  internal fun resolveLocalStatHullLayers(
+    context: Context,
+    archetype: RiftFrameStatHullArchetype,
+    slotId: String = "Frame A",
+    riftType: HubHarnessedRiftType = HubHarnessedRiftType.UNSTABLE_RIFT,
+    lowGraphics: Boolean = RiftSpriteBaker.lowGraphicsMode,
+  ): RiftFrameForgeCachedLayers? {
+    if (lowGraphics) return null
+    val key = "stat_${archetype.name}_${riftType.name}"
+    synchronized(cacheLock) {
+      statLayerCache[key]?.let { return it }
+    }
+    val baseImg = decodeLocalDrawable(context, archetype.baseDrawableCandidates) ?: return null
+    val fluxImg = decodeLocalDrawable(context, archetype.fluxDrawableCandidates) ?: baseImg
+    val resolved =
+      RiftFrameForgeCachedLayers(
+        cacheKey = key,
+        slotId = RiftFrameShardForgeService.normalizeFrameVariant(slotId),
+        baseHull = baseImg,
+        fluxLayer = fluxImg,
+        specSummary = "${archetype.displayName} Hull • ${archetype.focusTitle}",
+        riftType = riftType,
+      )
+    synchronized(cacheLock) {
+      statLayerCache[key] = resolved
+    }
+    return resolved
+  }
+
+  internal fun clearCacheForTests() {
+    synchronized(cacheLock) {
+      statLayerCache.clear()
+    }
+    activeSlotSnapshot = CustomShipLoadoutSlot()
+  }
+}
+
 internal data class RiftFrameForgeCachedLayers(
   val cacheKey: String,
   val slotId: String,
@@ -23215,6 +23938,8 @@ internal sealed interface RiftFrameForgeOutcome {
     val remainingShards: Long,
     val fromCache: Boolean,
     val statusMessage: String,
+    val usedLocalStatHull: Boolean = false,
+    val statHullArchetype: RiftFrameStatHullArchetype? = null,
   ) : RiftFrameForgeOutcome
 
   data class Blocked(
@@ -23438,6 +24163,38 @@ internal object RiftFrameForgedHullCache {
     }
     cacheRevision += 1
     return resolved
+  }
+
+  internal fun activateLocalStatHullForSlot(
+    context: Context,
+    slotId: String,
+    spec: RiftFrameForgeSpec,
+    localLayers: RiftFrameForgeCachedLayers,
+  ): RiftFrameForgeCachedLayers {
+    val normSlot = normalizeSlotKey(slotId)
+    val safeKey = sanitizeKey(localLayers.cacheKey)
+    val bound =
+      localLayers.copy(
+        cacheKey = safeKey,
+        slotId = normSlot,
+        specSummary = "${spec.frameVariant} • ${localLayers.specSummary}",
+        riftType = spec.riftType,
+      )
+    synchronized(cacheLock) {
+      memoryLayersByKey[safeKey] = bound
+      slotKeyMemoryMap[normSlot] = safeKey
+    }
+    runCatching {
+      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString("slot_key_$normSlot", safeKey)
+        .putString("key_rift_$safeKey", spec.riftType.name)
+        .putString("key_summary_$safeKey", bound.specSummary)
+        .putString(KEY_ACTIVE_SLOT, normSlot)
+        .apply()
+    }
+    cacheRevision += 1
+    return bound
   }
 
   internal fun hasCachedLayersForKey(context: Context, cacheKey: String): Boolean {
@@ -23720,12 +24477,22 @@ internal object RiftFrameShardForgeService {
     return null
   }
 
+  internal fun isRemoteProxyAvailable(
+    proxyUrl: String = proxyUrlOverrideForTests ?: com.example.BuildConfig.RIFT_FRAME_FORGE_PROXY_URL,
+    clientHook: RiftFrameForgeClientHook = clientHookOverrideForTests ?: HttpProxyRiftFrameForgeClient,
+  ): Boolean {
+    if (clientHook !== HttpProxyRiftFrameForgeClient) return true
+    val cleanUrl = proxyUrl.trim()
+    return cleanUrl.startsWith("https://", ignoreCase = true)
+  }
+
   internal fun evaluateForgeEligibility(
     isInMatch: Boolean,
     isNetworkOnline: Boolean,
     availableShards: Long,
     isAlreadyCached: Boolean,
     nowMs: Long = nowMsProvider(),
+    useLocalStatHullFallback: Boolean = false,
   ): RiftFrameForgeOutcome.Blocked? {
     if (isInMatch) {
       return RiftFrameForgeOutcome.Blocked(
@@ -23733,13 +24500,7 @@ internal object RiftFrameShardForgeService {
         message = "Hull forging is disabled mid-match. Return to Rift Hub drydock to forge.",
       )
     }
-    if (isAlreadyCached) return null
-    if (!isNetworkOnline) {
-      return RiftFrameForgeOutcome.Blocked(
-        reasonCode = "OFFLINE_FALLBACK",
-        message = "Offline — using procedural Rift Frame fallback (0 Shards charged).",
-      )
-    }
+    if (isAlreadyCached || useLocalStatHullFallback || !isNetworkOnline) return null
     if (availableShards < FORGE_SHARD_COST) {
       return RiftFrameForgeOutcome.Blocked(
         reasonCode = "INSUFFICIENT_SHARDS",
@@ -23761,14 +24522,18 @@ internal object RiftFrameShardForgeService {
     clientHook: RiftFrameForgeClientHook = clientHookOverrideForTests ?: HttpProxyRiftFrameForgeClient,
   ): RiftFrameForgeOutcome {
     val spec = buildSpec(slotId, slot, riftType)
+    val statArchetype = RiftFrameStatHullResolver.resolveHighestStatArchetype(slot)
     val nowMs = nowMsProvider()
     val hasCache = RiftFrameForgedHullCache.hasCachedLayersForKey(context, spec.cacheKey)
+    val remoteAvailable = isRemoteProxyAvailable(proxyUrl, clientHook) && isNetworkOnline
+
     evaluateForgeEligibility(
       isInMatch = isInMatch,
       isNetworkOnline = isNetworkOnline,
       availableShards = availableShards,
       isAlreadyCached = hasCache,
       nowMs = nowMs,
+      useLocalStatHullFallback = !remoteAvailable,
     )?.let { return it }
 
     if (hasCache) {
@@ -23780,9 +24545,10 @@ internal object RiftFrameShardForgeService {
           remainingShards = availableShards,
           fromCache = true,
           statusMessage = "Loaded cached 2-layer hull for ${spec.frameVariant} (0 Shards charged).",
+          usedLocalStatHull = false,
+          statHullArchetype = statArchetype,
         )
       }
-      // If Low Graphics is active, keep procedural fallback clean without charging Shards
       if (RiftSpriteBaker.lowGraphicsMode) {
         return RiftFrameForgeOutcome.Blocked(
           reasonCode = "LOW_GRAPHICS_FALLBACK",
@@ -23791,24 +24557,51 @@ internal object RiftFrameShardForgeService {
       }
     }
 
+    fun activateLocalStatHullOutcome(prefix: String): RiftFrameForgeOutcome {
+      if (RiftSpriteBaker.lowGraphicsMode) {
+        return RiftFrameForgeOutcome.Blocked(
+          reasonCode = "LOW_GRAPHICS_FALLBACK",
+          message = "Low Graphics active — procedural Rift Frame hull active (0 Shards charged).",
+        )
+      }
+      val localLayers =
+        RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+          context = context,
+          archetype = statArchetype,
+          slotId = slotId,
+          riftType = riftType,
+          lowGraphics = false,
+        )
+          ?: return RiftFrameForgeOutcome.Blocked(
+            reasonCode = "PROCEDURAL_FALLBACK",
+            message = "Procedural Rift Frame hull active (0 Shards charged).",
+          )
+      val activated = RiftFrameForgedHullCache.activateLocalStatHullForSlot(context, slotId, spec, localLayers)
+      return RiftFrameForgeOutcome.Success(
+        layers = activated,
+        shardsSpent = 0L,
+        remainingShards = availableShards,
+        fromCache = true,
+        statusMessage = "$prefix ${statArchetype.displayName} hull loaded locally (0 Shards charged).",
+        usedLocalStatHull = true,
+        statHullArchetype = statArchetype,
+      )
+    }
+
+    // Zero proxy-error dead ends: offline or unconfigured proxy loads the pre-made stat-based hull locally with 0 Shards charged.
+    if (!remoteAvailable) {
+      return activateLocalStatHullOutcome("Pre-made")
+    }
+
     val prompt = buildPromptPayload(spec)
     val result = clientHook.requestForgedLayers(spec, prompt, proxyUrl)
     val layerBytes =
-      result.getOrElse { err ->
-        val msg =
-          if (err.message == "FORGE_PROXY_UNCONFIGURED") {
-            "Forge proxy not configured — using procedural Rift Frame fallback (0 Shards charged)."
-          } else {
-            "Forge backend unreachable — using procedural Rift Frame fallback (0 Shards charged)."
-          }
-        return RiftFrameForgeOutcome.Blocked(reasonCode = "PROXY_UNAVAILABLE", message = msg)
+      result.getOrElse {
+        return activateLocalStatHullOutcome("Fallback")
       }
     val savedLayers =
       RiftFrameForgedHullCache.saveForgedLayers(context, slotId, spec, layerBytes)
-        ?: return RiftFrameForgeOutcome.Blocked(
-          reasonCode = "CORRUPT_LAYER_FALLBACK",
-          message = "Generated layers invalid — kept procedural Rift Frame fallback (0 Shards charged).",
-        )
+        ?: return activateLocalStatHullOutcome("Fallback")
     synchronized(rateLock) {
       recentForgeTimestampsMs.addLast(nowMs)
     }
@@ -23819,6 +24612,8 @@ internal object RiftFrameShardForgeService {
       remainingShards = nextBalance,
       fromCache = false,
       statusMessage = "Forged 2-layer ${spec.frameVariant} hull cached locally (-$FORGE_SHARD_COST Shards).",
+      usedLocalStatHull = false,
+      statHullArchetype = statArchetype,
     )
   }
 }
@@ -23853,6 +24648,18 @@ private fun RiftFrameOpenStageShardForgeBay(
     )
   }
 
+  val statArchetype =
+    remember(
+      activeCustomSlot.maxFluxPts,
+      activeCustomSlot.rechargePts,
+      activeCustomSlot.speedPts,
+      activeCustomSlot.thrustPts,
+      activeCustomSlot.turnPts,
+    ) {
+      RiftFrameStatHullResolver.resolveHighestStatArchetype(activeCustomSlot)
+    }
+  val remoteForgeLive =
+    RiftFrameShardForgeService.isRemoteProxyAvailable() && isNetworkOnline
   val forgeSpec =
     remember(activeCustomSlotId, activeCustomSlot, selectedRiftType) {
       RiftFrameShardForgeService.buildSpec(activeCustomSlotId, activeCustomSlot, selectedRiftType)
@@ -23871,16 +24678,16 @@ private fun RiftFrameOpenStageShardForgeBay(
       isInMatch -> "LOCKED MID-MATCH"
       lowGraphics -> "LOW GFX PROCEDURAL"
       activeSlotHasCachedLayers -> "CACHED 2-LAYER"
-      else -> "PROCEDURAL FALLBACK"
+      else -> "${statArchetype.shortLabel} HULL"
     }
   val layerStatusColor =
     when {
       isInMatch -> Color(0xFFF87171)
       lowGraphics -> Color(0xFFFACC15)
       activeSlotHasCachedLayers -> Color(0xFF00F5D4)
-      else -> Color(0xFF38BDF8)
+      else -> Color(statArchetype.coreAccentHex)
     }
-  val canAffordForge = availableShards >= RiftFrameShardForgeService.FORGE_SHARD_COST
+  val canAffordForge = !remoteForgeLive || availableShards >= RiftFrameShardForgeService.FORGE_SHARD_COST
   val usedPts = activeCustomSlot.totalAllocatedPoints()
   val effectiveBudget = pointBudget.coerceAtLeast(100)
 
@@ -23944,13 +24751,14 @@ private fun RiftFrameOpenStageShardForgeBay(
           style = TextStyle(shadow = hudShadow),
         )
         Text(
-          text = "FOCUS: ${forgeSpec.statFocus}",
+          text = "HULL: ${statArchetype.shortLabel} • ${forgeSpec.statFocus}",
           color = Color(0xFFCBD5E1),
           fontSize = 9.0.sp,
           fontWeight = FontWeight.Bold,
           fontFamily = FontFamily.Monospace,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag("rift_frame_stat_hull_badge"),
           style = TextStyle(shadow = hudShadow),
         )
       }
@@ -24077,14 +24885,15 @@ private fun RiftFrameOpenStageShardForgeBay(
         val primaryBtnLabel =
           when {
             isInMatch -> "BLOCKED MID-MATCH"
-            isForging -> "FORGING HULL..."
+            isForging -> "LOADING HULL..."
             isExactSpecCached -> "APPLY CACHED (0 SHARDS)"
+            !remoteForgeLive -> "EQUIP ${statArchetype.shortLabel} HULL (0 SHARDS)"
             else -> "FORGE HULL • ${RiftFrameShardForgeService.FORGE_SHARD_COST} SHARDS"
           }
         val primaryAccent =
           when {
             isInMatch -> Color(0xFFF87171)
-            isExactSpecCached -> Color(0xFF00F5D4)
+            isExactSpecCached || !remoteForgeLive -> Color(0xFF00F5D4)
             canAffordForge -> Color(0xFFFFD700)
             else -> Color(0xFF94A3B8)
           }
@@ -24101,10 +24910,11 @@ private fun RiftFrameOpenStageShardForgeBay(
                     isNetworkOnline = isNetworkOnline,
                     availableShards = availableShards,
                     isAlreadyCached = isExactSpecCached,
+                    useLocalStatHullFallback = !remoteForgeLive,
                   )
                 if (blocked != null) {
                   forgeStatusMessage = blocked.message
-                } else if (isExactSpecCached) {
+                } else if (isExactSpecCached || !remoteForgeLive) {
                   launchForgeNow()
                 } else {
                   pendingConfirmForge = true
@@ -26034,26 +26844,32 @@ private fun PilotDossierOpenStageLeftBay(
           },
         )
 
+        val pilotAccountIdDisplay =
+          remember(uidOrNull) {
+            uidOrNull?.take(8)?.uppercase(Locale.US) ?: "LOCAL ID"
+          }
         UnifiedFloatingStageTile(
-          title = "SWITCH ACCOUNT",
-          badgeText = "SIGN OUT",
-          accent = Color(0xFF38BDF8),
+          title = "ACCOUNT ID",
+          badgeText = "SWITCH PILOT",
+          accent = Color(0xFFFACC15),
           isSelected = selectedTileKey == "switch_acct",
           testTag = "dossier_btn_switch_account",
           hudShadow = hudShadow,
           tileHeight = tileHeight,
-          contentDescriptionText = "Switch Account",
+          contentDescriptionText = "Account ID $pilotAccountIdDisplay Switch Pilot",
           onClick = {
             selectedTileKey = "switch_acct"
             onOpenSwitchAccountPrompt()
           },
           topVisual = {
             Text(
-              text = "ACCT",
-              color = Color(0xFF38BDF8),
-              fontSize = 13.0.sp,
+              text = pilotAccountIdDisplay,
+              color = Color(0xFFFACC15),
+              fontSize = 11.5.sp,
               fontWeight = FontWeight.Black,
               fontFamily = FontFamily.Monospace,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
               style = TextStyle(shadow = hudShadow, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
           },
@@ -26909,14 +27725,14 @@ private data class HelmControllerActionSlotMeta(
 
 private val HELM_OPEN_STAGE_CONTROLLER_SLOTS =
   listOf(
-    HelmControllerActionSlotMeta("PRIMARY_FIRE", "PRIMARY FIRE", "Fires primary weapon along aimed angle", Color(0xFFEF4444)),
-    HelmControllerActionSlotMeta("SECONDARY_ABILITY", "SECONDARY ATTACK", "Phase Dash, Cloak, Stasis, or Warhead", Color(0xFFF59E0B)),
-    HelmControllerActionSlotMeta("SPECIAL_BUFF", "BUFF ATTACK", "Fires equipped Supply Crate Buff", Color(0xFF34D399)),
-    HelmControllerActionSlotMeta("FLIP_MANEUVER", "FLIP", "180-degree flip turn and velocity reversal", Color(0xFF00F5D4)),
-    HelmControllerActionSlotMeta("OVERCHARGE", "OVERCHARGE", "15s Overcharge Surge (+15% hull stats)", Color(0xFFFACC15)),
-    HelmControllerActionSlotMeta("REPEL", "REPEL", "360-degree tactical Repel shockwave", Color(0xFF60A5FA)),
-    HelmControllerActionSlotMeta("BRAKE", "BRAKE", "Progressive retro-brake deceleration", Color(0xFF38BDF8)),
-    HelmControllerActionSlotMeta("AFTERBURNER", "BURN / AFTERBURNER", "Triggered above 80% left-stick push or hold bound button", Color(0xFFA855F7)),
+    HelmControllerActionSlotMeta("PRIMARY_FIRE", "PRIMARY FIRE", "Fire primary weapon along aim", Color(0xFFEF4444)),
+    HelmControllerActionSlotMeta("SECONDARY_ABILITY", "SECONDARY", "Trigger hull secondary ability", Color(0xFFF59E0B)),
+    HelmControllerActionSlotMeta("SPECIAL_BUFF", "BUFF ATTACK", "Activate Supply Crate weapon", Color(0xFF34D399)),
+    HelmControllerActionSlotMeta("FLIP_MANEUVER", "FLIP", "180-deg flip & reverse drift", Color(0xFF00F5D4)),
+    HelmControllerActionSlotMeta("OVERCHARGE", "OVERCHARGE", "15s Overcharge (+15% stats)", Color(0xFFFACC15)),
+    HelmControllerActionSlotMeta("REPEL", "REPEL", "360-deg defensive shockwave", Color(0xFF60A5FA)),
+    HelmControllerActionSlotMeta("BRAKE", "RETRO-BRAKE", "Smooth zero-G drift stop", Color(0xFF38BDF8)),
+    HelmControllerActionSlotMeta("AFTERBURNER", "AFTERBURNER", "Engage thrust boost >80%", Color(0xFFA855F7)),
   )
 
 private fun cleanHelmCodexBuffHeading(buffTypeIndex: Int, rawTitle: String): String =
@@ -26957,7 +27773,6 @@ private fun HelmSystemsOpenStageLeftBay(
   updateStatusLabel: String,
   hasUpdateAvailable: Boolean,
   onCheckOrApplyUpdate: () -> Unit,
-  onOpenSwitchAccountPrompt: () -> Unit,
   onEnterHudDragArenaMode: () -> Unit = {},
   onOpenSliderWorkbench: (OverwatchCircularPrompt.SliderWorkbench) -> Unit = {},
   onDismissSliderWorkbench: () -> Unit = {},
@@ -26980,6 +27795,7 @@ private fun HelmSystemsOpenStageLeftBay(
   var showShipFluxRing by remember { mutableStateOf(RiftCalibrationState.showShipFluxRing) }
   var showScreenEdgeFluxGlow by remember { mutableStateOf(RiftCalibrationState.showScreenEdgeFluxGlow) }
   val targetAssistEnabled = RiftCalibrationState.targetAssistEnabled
+  val dynamicHudAccentsActive = HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled
   var aliveSpectateSec by remember { mutableStateOf(RiftCalibrationState.aliveTeamSpectateDurationSec) }
   var leftStickScale by remember { mutableStateOf(RiftCalibrationState.leftStickScale) }
   var hudBtnScale by remember { mutableStateOf(RiftCalibrationState.combatArcScale) }
@@ -26988,12 +27804,6 @@ private fun HelmSystemsOpenStageLeftBay(
   var preferMaxHz by remember { mutableStateOf(RiftCalibrationState.preferMaxRefreshRate) }
   var isLowGraphics by remember { mutableStateOf(localPrefs.isLowGraphicsMode()) }
   var bgBrightness by remember { mutableStateOf(RiftCalibrationState.backgroundBrightness) }
-  val shipArtPrefs = remember(context) { context.getSharedPreferences("rift_ui_layout_prefs", Context.MODE_PRIVATE) }
-  var activeShipArtSet by remember {
-    mutableIntStateOf(
-      shipArtPrefs.getInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, RiftSpriteBaker.activeShipArtSet).coerceIn(1, 3),
-    )
-  }
   val capturingSlot = RiftCalibrationState.capturingActionSlot
   val hostView = LocalView.current
   var synthPromptDraft by remember { mutableStateOf("") }
@@ -27133,7 +27943,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (touchFloating) "FLOAT" else "FIXED", color = Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (touchFloating) "Follows thumb" else "Pinned base", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
               title = "SWAP L/R",
@@ -27161,11 +27971,11 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (swapControls) "R <-> L" else "L / R", color = if (swapControls) Color(0xFFFACC15) else Color(0xFF38BDF8), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (swapControls) "Mirror sticks" else "Left move / Right aim", color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
               title = "HUD LAYOUT",
-              badgeText = "REPOSITION >>",
+              badgeText = "EDIT HUD",
               accent = Color(0xFF00F5D4),
               isSelected = selectedSettingKey == "reposition",
               testTag = "helm_btn_reposition_hud",
@@ -27176,7 +27986,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 onEnterHudDragArenaMode()
               },
             ) {
-              Text(text = "DRAG", color = Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "Drag combat controls", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
               title = "TARGET ASSIST",
@@ -27202,11 +28012,37 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (targetAssistEnabled) "LOCK" else "FREE", color = if (targetAssistEnabled) Color(0xFF10B981) else Color(0xFF94A3B8), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (targetAssistEnabled) "Soft aim lock" else "Manual lead", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UnifiedFloatingStageTile(
+              title = "DYNAMIC HUD ACCENTS",
+              badgeText = if (dynamicHudAccentsActive) "ON" else "OFF",
+              accent = if (dynamicHudAccentsActive) Color(0xFF00F5D4) else Color(0xFF64748B),
+              isSelected = selectedSettingKey == "dynamic_accents" || dynamicHudAccentsActive,
+              testTag = "helm_dynamic_hud_accents_toggle",
+              hudShadow = hudShadow,
+              tileHeight = cardHeight,
+              onClick = {
+                val next = !dynamicHudAccentsActive
+                HubDynamicHudAccentPolicy.setEnabled(next, context)
+                selectedSettingKey = "dynamic_accents"
+                onInspectStage(
+                  OverwatchCircularPrompt.InfoStageInspect(
+                    kicker = "HELM SYSTEMS • HUD",
+                    title = "DYNAMIC HUD ACCENTS",
+                    badge = if (next) "ACTIVE" else "NEUTRAL",
+                    summary = "Matches cockpit bulkhead trim and Overwatch flux conduits to your charged hull and equipped skin with automatic contrast protection.",
+                    tacticalNote = "Disable to lock the Hub frame to calm neutral slate and cyan lighting.",
+                    accentHex = if (next) 0xFF00F5D4L else 0xFF64748BL,
+                  )
+                )
+              },
+            ) {
+              Text(text = if (dynamicHudAccentsActive) "Ship-matched trim" else "Neutral trim", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+            }
             UnifiedFloatingStageTile(
               title = "MINIMAP",
               badgeText = if (minimapHidden) "HIDDEN" else "VISIBLE",
@@ -27233,7 +28069,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (minimapHidden) "HIDE" else "RADAR", color = if (minimapHidden) Color(0xFFFACC15) else Color(0xFF00F5D4), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (minimapHidden) "Unified flux bar" else "Arena radar ring", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
               title = "BOTTOM FLUX",
@@ -27261,7 +28097,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (showBottomFluxBar) "BAR ON" else "OFF", color = if (showBottomFluxBar) Color(0xFF00F5D4) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "Console flux meter", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
               title = "SHIP RING",
@@ -27289,8 +28125,11 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (showShipFluxRing) "RING" else "OFF", color = if (showShipFluxRing) Color(0xFF38BDF8) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "Hull flux arc", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             UnifiedFloatingStageTile(
               title = "EDGE GLOW",
               badgeText = if (showScreenEdgeFluxGlow) "ON" else "OFF",
@@ -27317,8 +28156,9 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = if (showScreenEdgeFluxGlow) "GLOW" else "OFF", color = if (showScreenEdgeFluxGlow) Color(0xFF10B981) else Color(0xFF94A3B8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "Low-flux border cue", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
+            Spacer(modifier = Modifier.weight(3f))
           }
 
           // Calibration & Sizing 2x4 (8-card) Overwatch Slider Workbench Grid
@@ -27499,7 +28339,7 @@ private fun HelmSystemsOpenStageLeftBay(
             }
             UnifiedFloatingStageTile(
               title = "R-STICK AIM",
-              badgeText = if (rightStickAutoFire) "AUTO-FIRE" else "$primaryFireLabel FIRE",
+              badgeText = if (rightStickAutoFire) "AUTO-FIRE" else "AIM ONLY",
               accent = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4),
               isSelected = selectedSettingKey == "rstick" || !rightStickAutoFire,
               testTag = "gamepad_right_stick_aim_mode_toggle",
@@ -27512,20 +28352,21 @@ private fun HelmSystemsOpenStageLeftBay(
                 selectedSettingKey = "rstick"
                 onInspectStage(
                   OverwatchCircularPrompt.InfoStageInspect(
-                    kicker = "HELM SYSTEMS • GAMEPAD",
+                    kicker = "HELM SYSTEMS • CONTROLS",
                     title = "RIGHT STICK AIM MODE",
                     badge = if (next) "AUTO-FIRE" else "AIM ONLY",
-                    summary = "Choose whether deflecting the right analog stick automatically fires primary weapons or aims independently of the fire trigger.",
-                    tacticalNote = "Current primary fire trigger binding: $primaryFireLabel.",
+                    summary = "Choose whether deflecting the right stick automatically fires primary weapons or aims independently of the fire action.",
+                    tacticalNote = "Current primary fire binding: $primaryFireLabel.",
                     accentHex = if (next) 0xFFF59E0BL else 0xFF00F5D4L,
                   )
                 )
               },
             ) {
-              Text(text = if (rightStickAutoFire) "AUTO" else "AIM", color = if (rightStickAutoFire) Color(0xFFF59E0B) else Color(0xFF00F5D4), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = if (rightStickAutoFire) "Fire on deflect" else "Manual fire trigger", color = Color(0xFFF8FAFC), fontSize = 9.0.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
             }
           }
 
+          // Action-focused binding cards: clear concise action description with single binding readout (no controller diagram or duplicate button callouts)
           HELM_OPEN_STAGE_CONTROLLER_SLOTS.chunked(4).forEach { slotRow ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               slotRow.forEach { slot ->
@@ -27533,7 +28374,7 @@ private fun HelmSystemsOpenStageLeftBay(
                 val isEditing = capturingSlot == slot.slotId
                 UnifiedFloatingStageTile(
                   title = slot.title,
-                  badgeText = if (isEditing) "PRESS KEY..." else currentLabel,
+                  badgeText = if (isEditing) "PRESS INPUT..." else currentLabel,
                   accent = if (isEditing) Color(0xFFFACC15) else slot.accentColor,
                   isSelected = isEditing || selectedSettingKey == "bind_${slot.slotId}",
                   testTag = "gamepad_bind_slot_${slot.slotId.lowercase(Locale.US)}",
@@ -27544,17 +28385,28 @@ private fun HelmSystemsOpenStageLeftBay(
                     if (isEditing) RiftCalibrationState.cancelControllerCapture() else RiftCalibrationState.beginControllerCapture(slot.slotId)
                     onInspectStage(
                       OverwatchCircularPrompt.InfoStageInspect(
-                        kicker = "GAMEPAD BINDING",
+                        kicker = "ACTION BINDING",
                         title = slot.title,
                         badge = if (isEditing) "CANCELLED" else currentLabel,
                         summary = slot.subtitle,
-                        tacticalNote = "Press any controller button, trigger, stick click, or D-pad direction to rebind.",
+                        tacticalNote = "Press any input button, trigger, stick click, or D-pad direction to rebind.",
                         accentHex = (slot.accentColor.toArgb().toLong() and 0xFFFFFFFFL),
                       )
                     )
                   },
                 ) {
-                  Text(text = if (isEditing) "..." else currentLabel, color = Color(0xFFF8FAFC), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = hudShadow))
+                  Text(
+                    text = if (isEditing) "Listening..." else slot.subtitle,
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 8.8.sp,
+                    lineHeight = 10.0.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(shadow = hudShadow),
+                  )
                 }
               }
               if (slotRow.size < 4) {
@@ -28076,74 +28928,20 @@ private fun HelmSystemsOpenStageLeftBay(
               Text(text = if (hasUpdateAvailable) "NEW" else "VER", color = if (hasUpdateAvailable) Color(0xFFFFD700) else Color(0xFF38BDF8), fontSize = 11.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
             UnifiedFloatingStageTile(
-              title = "ACCOUNT",
-              badgeText = "SWITCH PILOT",
-              accent = Color(0xFFFACC15),
-              isSelected = selectedSettingKey == "account",
-              testTag = "helm_switch_account",
-              hudShadow = hudShadow,
-              tileHeight = systemCardHeight,
-              onClick = {
-                selectedSettingKey = "account"
-                onOpenSwitchAccountPrompt()
-              },
-            ) {
-              Text(text = "ID", color = Color(0xFFFACC15), fontSize = 11.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            }
-          }
-
-          // Ship Art Set + Background Brightness 4-Card Floating Row + Persisted Direct Slider
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-              Triple(1, "SET 1 • ARCADE", Color(0xFF00F5D4)),
-              Triple(2, "SET 2 • RING", Color(0xFF38BDF8)),
-              Triple(3, "SET 3 • RIFT CORE", Color(0xFFC084FC)),
-            ).forEach { (setId, setLabel, setAccent) ->
-              val isSelected = activeShipArtSet == setId
-              UnifiedFloatingStageTile(
-                title = setLabel,
-                badgeText = if (isLowGraphics) "LOW GFX" else if (isSelected) "ACTIVE" else "SELECT",
-                accent = if (isSelected) setAccent else Color(0xFF64748B),
-                isSelected = isSelected,
-                testTag = "helm_ship_art_set_$setId",
-                hudShadow = hudShadow,
-                tileHeight = 56.dp,
-                onClick = {
-                  activeShipArtSet = setId
-                  RiftSpriteBaker.activeShipArtSet = setId
-                  shipArtPrefs.edit().putInt(RiftSpriteBaker.PREF_ACTIVE_SHIP_ART_SET, setId).apply()
-                  activeSynth?.playMutedClick()
-                  selectedSettingKey = "art_$setId"
-                  onInspectStage(
-                    OverwatchCircularPrompt.InfoStageInspect(
-                      kicker = "SHIP ART STYLE",
-                      title = setLabel,
-                      badge = if (isLowGraphics) "PROCEDURAL ACTIVE" else "ACTIVE",
-                      summary = "Selects the 3D hull visual silhouette style across Hangar Deck and live arenas. Procedural hulls activate automatically in Low Graphics mode.",
-                      tacticalNote = "Purely visual hull rendering — hitboxes and physics stay identical.",
-                      accentHex = (setAccent.toArgb().toLong() and 0xFFFFFFFFL),
-                    )
-                  )
-                },
-              ) {
-                Text(text = "ART $setId", color = setAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              }
-            }
-            UnifiedFloatingStageTile(
-              title = "BG BRIGHTNESS",
-              badgeText = "TAP TO TUNE",
+              title = "Background Brightness",
+              badgeText = "OVERWATCH",
               accent = Color(0xFF00F5D4),
               isSelected = selectedSettingKey == "bg_brightness",
               testTag = "helm_background_brightness_tile",
               hudShadow = hudShadow,
-              tileHeight = 56.dp,
+              tileHeight = systemCardHeight,
               onClick = {
                 selectedSettingKey = "bg_brightness"
                 onOpenSliderWorkbench(
                   OverwatchCircularPrompt.SliderWorkbench(
                     key = "helm_bg_brightness",
-                    title = "BACKGROUND BRIGHTNESS",
-                    subtitle = "Dims or brightens the cosmic nebula backdrop behind the cockpit and playfield.",
+                    title = "Background Brightness",
+                    subtitle = "Backdrop brightness",
                     currentValue = bgBrightness,
                     minValue = RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS,
                     maxValue = RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
@@ -28151,7 +28949,7 @@ private fun HelmSystemsOpenStageLeftBay(
                     defaultValue = 1.0f,
                     unitSuffix = "%",
                     accentHex = 0xFF00F5D4L,
-                    presets = listOf("50%" to 0.50f, "75%" to 0.75f, "100%" to 1.00f, "125%" to 1.25f),
+                    presets = emptyList(),
                     valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
                     onValueChange = { raw ->
                       val clamped = raw.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS)
@@ -28162,31 +28960,8 @@ private fun HelmSystemsOpenStageLeftBay(
                 )
               },
             ) {
-              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
+              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 12.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
             }
-          }
-
-          Column(
-            modifier =
-              Modifier.fillMaxWidth()
-                .activeRiftsTransparentModeTileBorder(accent = Color(0xFF00F5D4), isSelected = false)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-          ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(text = "BACKGROUND BRIGHTNESS", color = Color(0xFFCBD5E1), fontSize = 9.0.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-              Text(text = "${(bgBrightness * 100f).roundToInt()}%", color = Color(0xFFF8FAFC), fontSize = 9.2.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, style = TextStyle(shadow = hudShadow))
-            }
-            Slider(
-              value = bgBrightness.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS),
-              onValueChange = { raw ->
-                val clamped = raw.coerceIn(RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS, RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS)
-                bgBrightness = clamped
-                RiftCalibrationState.setBackgroundBrightness(clamped, context)
-              },
-              valueRange = RiftCalibrationState.MIN_BACKGROUND_BRIGHTNESS..RiftCalibrationState.MAX_BACKGROUND_BRIGHTNESS,
-              colors = SliderDefaults.colors(thumbColor = Color(0xFF00F5D4), activeTrackColor = Color(0xFF00F5D4), inactiveTrackColor = Color(0xFF1E293B)),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).minimumInteractiveComponentSize().heightIn(min = 48.dp).testTag("helm_background_brightness_slider"),
-            )
           }
         }
       }

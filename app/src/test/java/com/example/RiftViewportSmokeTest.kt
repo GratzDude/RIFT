@@ -52,7 +52,10 @@ import com.example.ui.HubStageShipArtworkCache
 import com.example.ui.HubStageShipArtworkPolicy
 import com.example.ui.HubStageShipTiltRig
 import com.example.ui.HubStageShipTiltState
+import com.example.ui.HubOverwatchAccentContrastGuard
 import com.example.ui.HubValidatedPerimeterFrameState
+import com.example.ui.RiftFrameStatHullArchetype
+import com.example.ui.RiftFrameStatHullResolver
 import com.example.ui.computeAutoFitMonospaceSp
 import com.example.ui.formatHubKillsDeaths
 import com.example.ui.resolveHubChargedShipHeadingRad
@@ -2107,11 +2110,11 @@ class RiftViewportSmokeTest {
     assertAllVisibleTagsInsideRoot(
       listOf(
         "overwatch_slider_workbench",
-        "overwatch_bottom_scoop_done_btn",
+        "overwatch_slider_done_button",
       ),
     )
     assertNoBannedCopyOrEmojis()
-    clickFirstTag("overwatch_bottom_scoop_done_btn")
+    clickFirstTag("overwatch_slider_done_button")
     assertAllVisibleTagsInsideRoot(listOf("overwatch_rift_frame_drydock"))
 
     // 1g. Click-Only Weapon Inspect -> Top-Scoop < RIFT FRAME cancels back to Drydock -> Re-inspect + Install -> Weapon Compare -> DONE
@@ -2309,12 +2312,11 @@ class RiftViewportSmokeTest {
         "helm_systems_tab_1",
         "helm_systems_tab_2",
         "helm_practice_guide_button",
-        "helm_quick_settings_bar",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ),
     )
-    listOf("helm_practice_guide_button", "helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle").forEach { toggleTag ->
+    listOf("helm_practice_guide_button", "helm_target_assist_toggle", "helm_dynamic_hud_accents_toggle").forEach { toggleTag ->
       val toggleNode =
         composeTestRule.onAllNodesWithTag(toggleTag, useUnmergedTree = true).fetchSemanticsNodes().first()
       val dens = toggleNode.layoutInfo.density.density.coerceAtLeast(0.5f)
@@ -2935,7 +2937,7 @@ class RiftViewportSmokeTest {
 
     // Helm Systems (out of match): verify >= 48dp Target Assist & Dynamic HUD Accents toggles + persistence
     assertAllVisibleTagsInsideRoot(
-      listOf("helm_quick_settings_bar", "helm_quick_target_assist_toggle", "helm_dynamic_hud_accents_toggle"),
+      listOf("helm_target_assist_toggle", "helm_dynamic_hud_accents_toggle"),
     )
     assertTrue(
       "Helm Systems must display explicit DYNAMIC HUD ACCENTS toggle label",
@@ -2947,7 +2949,7 @@ class RiftViewportSmokeTest {
     assertTrue("Target Assist must default ON", RiftCalibrationState.targetAssistEnabled)
     assertTrue("Dynamic HUD Accents must default ON", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
 
-    clickFirstTag("helm_quick_target_assist_toggle")
+    clickFirstTag("helm_target_assist_toggle")
     assertFalse("Clicking Helm Target Assist toggle must disable Target Assist", RiftCalibrationState.targetAssistEnabled)
     // Verify SharedPreferences cold-start reload persistence for Target Assist
     RiftCalibrationState.targetAssistEnabled = true
@@ -3772,9 +3774,8 @@ class RiftViewportSmokeTest {
         Triple(
           listOf("nexus_node_helm_systems"),
           listOf(
-            "helm_unified_dock_container",
             "helm_practice_guide_button",
-            "helm_quick_target_assist_toggle",
+            "helm_target_assist_toggle",
             "helm_dynamic_hud_accents_toggle",
           ),
           listOf("helm_right_codex_bay"),
@@ -3795,7 +3796,7 @@ class RiftViewportSmokeTest {
       if (triggerSequence.last() == "nexus_node_helm_systems") {
         listOf(
           "helm_practice_guide_button",
-          "helm_quick_target_assist_toggle",
+          "helm_target_assist_toggle",
           "helm_dynamic_hud_accents_toggle",
         ).forEach { helmControlTag ->
           val node =
@@ -4136,9 +4137,8 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
-        "helm_unified_dock_container",
         "helm_practice_guide_button",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ),
     )
@@ -4394,9 +4394,8 @@ class RiftViewportSmokeTest {
     clickFirstTag("nexus_node_helm_systems")
     assertAllVisibleTagsInsideRoot(
       listOf(
-        "helm_unified_dock_container",
         "helm_practice_guide_button",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ),
     )
@@ -4796,9 +4795,8 @@ class RiftViewportSmokeTest {
           "helm_toggle_stick_mode",
           "helm_toggle_swap_controls",
           "helm_btn_reposition_hud",
-          "helm_unified_dock_container",
           "helm_practice_guide_button",
-          "helm_quick_target_assist_toggle",
+          "helm_target_assist_toggle",
           "helm_dynamic_hud_accents_toggle",
         ),
       )
@@ -4817,7 +4815,7 @@ class RiftViewportSmokeTest {
         "helm_toggle_swap_controls",
         "helm_btn_reposition_hud",
         "helm_practice_guide_button",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ).forEach { tag ->
         val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -4835,9 +4833,9 @@ class RiftViewportSmokeTest {
       assertEquals("Patch Log FULL LOG trigger must invoke onOpenChangelogModal", 1, changelogOpenedCount)
       clickFirstTag("sub_screen_tab_0")
 
-      clickFirstTag("helm_quick_target_assist_toggle")
+      clickFirstTag("helm_target_assist_toggle")
       assertFalse("Target Assist toggle must persist OFF", RiftCalibrationState.targetAssistEnabled)
-      clickFirstTag("helm_quick_target_assist_toggle")
+      clickFirstTag("helm_target_assist_toggle")
       assertTrue("Target Assist toggle must persist ON", RiftCalibrationState.targetAssistEnabled)
 
       clickFirstTag("helm_dynamic_hud_accents_toggle")
@@ -4859,12 +4857,7 @@ class RiftViewportSmokeTest {
       )
 
       clickFirstTag("helm_systems_tab_2")
-      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle"))
-      runCatching {
-        composeTestRule.onAllNodesWithTag("helm_background_brightness_slider", useUnmergedTree = true).onFirst().performScrollTo()
-      }
-      settleUi()
-      assertAllVisibleTagsInsideRoot(listOf("helm_background_brightness_slider"))
+      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle", "helm_background_brightness_tile"))
       runCatching {
         composeTestRule.onAllNodesWithTag("helm_start_tutorial", useUnmergedTree = true).onFirst().performScrollTo()
       }
@@ -5914,7 +5907,7 @@ class RiftViewportSmokeTest {
     // 7. Helm Systems: Tab 1 SETTINGS | Tab 2 CODEX | Right Overwatch ring live
     clickFirstTag("nexus_node_helm_systems")
     assertLockedHubChromeAnd3ZoneStage("Helm Systems", "HELM SYSTEMS")
-    assertAllVisibleTagsInsideRoot(listOf("helm_unified_dock_container", "helm_practice_guide_button"))
+    assertAllVisibleTagsInsideRoot(listOf("helm_practice_guide_button", "helm_target_assist_toggle"))
 
     // 8. Active Rifts: Return to Hub via top-center RIFT HUB, then enter Active Rifts
     clickFirstTag("nexus_scoop_window_identifier")
@@ -6136,7 +6129,7 @@ class RiftViewportSmokeTest {
     val helmDockTags =
       listOf(
         "helm_practice_guide_button",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       )
     assertAllVisibleTagsInsideRoot(helmDockTags)
@@ -10793,8 +10786,6 @@ class RiftViewportSmokeTest {
           "helm_toggle_swap_controls",
           "helm_target_assist_toggle",
           "helm_btn_reposition_hud",
-          "helm_quick_settings_bar",
-          "helm_quick_target_assist_toggle",
           "helm_dynamic_hud_accents_toggle",
         ),
       )
@@ -10830,7 +10821,7 @@ class RiftViewportSmokeTest {
         "helm_systems_tab_0",
         "helm_systems_tab_1",
         "helm_systems_tab_2",
-        "helm_quick_target_assist_toggle",
+        "helm_target_assist_toggle",
         "helm_dynamic_hud_accents_toggle",
       ).forEach { tag ->
         val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
@@ -10841,14 +10832,12 @@ class RiftViewportSmokeTest {
         )
       }
 
-      // Verify SYSTEM tab keeps persisted Helm Background Brightness tile + slider
+      // Verify SYSTEM tab keeps persisted Helm Background Brightness tile opening the Overwatch ring dial
       clickFirstTag("helm_systems_tab_2")
-      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle"))
-      runCatching {
-        composeTestRule.onAllNodesWithTag("helm_background_brightness_slider", useUnmergedTree = true).onFirst().performScrollTo()
-      }
-      settleUi()
-      assertAllVisibleTagsInsideRoot(listOf("helm_background_brightness_tile", "helm_background_brightness_slider"))
+      assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle", "helm_background_brightness_tile"))
+      clickFirstTag("helm_background_brightness_tile")
+      assertAllVisibleTagsInsideRoot(listOf("overwatch_slider_workbench", "overwatch_slider_arc_dial"))
+      clickFirstTag("overwatch_slider_done_button")
 
       // 3. Tapping PRACTICE / GUIDE opens Overwatch chooser (zero auto-modal); tapping PATCH LOG opens inline stage (zero auto-modal)
       clickFirstTag("helm_practice_guide_button")
@@ -11106,7 +11095,7 @@ class RiftViewportSmokeTest {
         assertTrue("Mid-match forge must be blocked", midMatch is RiftFrameForgeOutcome.Blocked && midMatch.reasonCode == "MID_MATCH_BLOCKED")
         assertEquals(0, backendCalls)
 
-        // Offline block -> 0 backend calls, procedural fallback stays active
+        // Offline forge -> instant local pre-made stat-based hull, 0 backend calls, 0 Shards spent
         val offline =
           RiftFrameShardForgeService.executeForge(
             context = context,
@@ -11118,8 +11107,16 @@ class RiftViewportSmokeTest {
             availableShards = 200L,
             clientHook = testHook,
           )
-        assertTrue("Offline forge must fall back cleanly", offline is RiftFrameForgeOutcome.Blocked && offline.reasonCode == "OFFLINE_FALLBACK")
+        assertTrue(
+          "Offline forge must succeed locally with pre-made stat hull and 0 Shards spent",
+          offline is RiftFrameForgeOutcome.Success &&
+            offline.usedLocalStatHull &&
+            offline.shardsSpent == 0L &&
+            offline.remainingShards == 200L &&
+            offline.statHullArchetype == RiftFrameStatHullArchetype.MAX_SPEED,
+        )
         assertEquals(0, backendCalls)
+        RiftFrameForgedHullCache.clearSlotCache(context, "Frame A")
 
         // Balance guard (< 25 Shards) -> 0 backend calls
         val lowShards =
@@ -11139,7 +11136,7 @@ class RiftViewportSmokeTest {
         )
         assertEquals(0, backendCalls)
 
-        // Unconfigured default proxy -> graceful fallback, 0 Shards spent
+        // Unconfigured default proxy -> instant local pre-made stat-based hull, zero proxy-error dead end, 0 Shards spent
         val unconfigured =
           RiftFrameShardForgeService.executeForge(
             context = context,
@@ -11153,9 +11150,14 @@ class RiftViewportSmokeTest {
             clientHook = HttpProxyRiftFrameForgeClient,
           )
         assertTrue(
-          "Unconfigured proxy must fall back cleanly with 0 Shards spent",
-          unconfigured is RiftFrameForgeOutcome.Blocked && unconfigured.reasonCode == "PROXY_UNAVAILABLE",
+          "Unconfigured proxy must load local pre-made stat hull cleanly with 0 Shards spent",
+          unconfigured is RiftFrameForgeOutcome.Success &&
+            unconfigured.usedLocalStatHull &&
+            unconfigured.shardsSpent == 0L &&
+            unconfigured.remainingShards == 100L &&
+            unconfigured.statHullArchetype == RiftFrameStatHullArchetype.MAX_SPEED,
         )
+        RiftFrameForgedHullCache.clearSlotCache(context, "Frame A")
 
         // Successful forge -> 1 backend call, 25 Shards spent, 2-layer PNGs persisted to local disk
         val okForge =
@@ -11305,7 +11307,7 @@ class RiftViewportSmokeTest {
           "sub_screen_tab_1",
           "sub_screen_tab_2",
           "overwatch_rift_frame_drydock",
-          "rift_frame_procedural_fallback_layer",
+          "rift_frame_stat_hull_base_layer",
         ),
       )
 
@@ -11406,6 +11408,826 @@ class RiftViewportSmokeTest {
     } finally {
       RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
       RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameShardForgeService.resetForTests()
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-mdpi")
+  fun topLeftHelmLabelAndOverwatchAccentContrastGuard_build447() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    HubDynamicHudAccentPolicy.resetForTests(context)
+    HubCockpitShellAccentCache.clearForTests()
+
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#447), and Build #447 policy flags
+    assertTrue(
+      "CURRENT_RIFT_BUILD_VERSION must be >= 447 (was $CURRENT_RIFT_BUILD_VERSION)",
+      CURRENT_RIFT_BUILD_VERSION >= 447,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      BuildConfig.VERSION_CODE,
+    )
+    assertEquals(
+      "BuildConfig.VERSION_NAME must match 1.0.<CURRENT_RIFT_BUILD_VERSION>",
+      "1.0.$CURRENT_RIFT_BUILD_VERSION",
+      BuildConfig.VERSION_NAME,
+    )
+    assertEquals(
+      "Latest changelog entry must match CURRENT_RIFT_BUILD_VERSION",
+      CURRENT_RIFT_BUILD_VERSION,
+      RIFT_FULL_CHANGELOG.first().buildNumber,
+    )
+    assertEquals(
+      "Latest changelog entry must carry LATEST RELEASE badge",
+      "LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.first().badgeLabel,
+    )
+    assertTrue(
+      "Only the latest changelog entry may carry LATEST RELEASE",
+      RIFT_FULL_CHANGELOG.drop(1).none { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue(
+      "Cumulative changelog must preserve BUILD #1, BUILD #446, and BUILD #447",
+      RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 446 } &&
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 447 },
+    )
+    assertTrue(
+      "Build #447 policy flags must be enabled",
+      HubUnifiedLayoutPolicy.TOP_LEFT_HELM_SINGLE_WORD_LABEL_ENABLED &&
+        HubUnifiedLayoutPolicy.OVERWATCH_RIFT_FRAME_ACCENT_CONTRAST_GUARD_ENABLED &&
+        HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT,
+    )
+
+    // 2. Deterministic Overwatch accent contrast guard unit verification
+    val fluxPrimary = androidx.compose.ui.graphics.Color(0xFFFB7185) // Unstable Rift rose-crimson
+    val fluxSecondary = androidx.compose.ui.graphics.Color(0xFFFDE047) // Unstable Rift solar-gold
+    val clearCyan = androidx.compose.ui.graphics.Color(0xFF22D3EE)
+    val clearResult =
+      HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+        candidateAccent = clearCyan,
+        overwatchFluxPrimary = fluxPrimary,
+        overwatchFluxSecondary = fluxSecondary,
+        skinPaletteCandidates = listOf(androidx.compose.ui.graphics.Color(0xFF38BDF8)),
+      )
+    assertFalse("Well-separated accent must not be unnecessarily shifted", clearResult.contrastAdjusted)
+    assertEquals(HubOverwatchAccentContrastGuard.STRATEGY_ORIGINAL_CLEAR, clearResult.strategy)
+    assertEquals(clearCyan, clearResult.resolvedAccent)
+
+    // Clashing accent with contrasting equipped skin candidate selects from equipped ship skin palette
+    val clashingRose = androidx.compose.ui.graphics.Color(0xFFF43F5E)
+    val skinCyanCandidate = androidx.compose.ui.graphics.Color(0xFF2DD4BF)
+    val skinResult =
+      HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+        candidateAccent = clashingRose,
+        overwatchFluxPrimary = fluxPrimary,
+        overwatchFluxSecondary = fluxSecondary,
+        skinPaletteCandidates = listOf(clashingRose, skinCyanCandidate),
+      )
+    assertTrue("Clashing accent must be adjusted by contrast guard", skinResult.contrastAdjusted)
+    assertEquals(HubOverwatchAccentContrastGuard.STRATEGY_SKIN_PALETTE_CANDIDATE, skinResult.strategy)
+    assertFalse(
+      "Resolved skin candidate must no longer clash with Overwatch ring flux",
+      HubOverwatchAccentContrastGuard.isClashingWithFlux(skinResult.resolvedAccent, fluxPrimary, fluxSecondary),
+    )
+
+    // Clashing accent when all skin candidates also clash smoothly shifts luminance/saturation
+    val shiftResult =
+      HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+        candidateAccent = clashingRose,
+        overwatchFluxPrimary = fluxPrimary,
+        overwatchFluxSecondary = fluxSecondary,
+        skinPaletteCandidates = listOf(clashingRose, fluxPrimary, fluxSecondary),
+      )
+    assertTrue("Clashing accent with clashing skin candidates must shift smoothly", shiftResult.contrastAdjusted)
+    assertEquals(HubOverwatchAccentContrastGuard.STRATEGY_SMOOTH_LUMINANCE_SATURATION_SHIFT, shiftResult.strategy)
+    assertFalse(
+      "Shifted accent must not clash with Overwatch ring flux",
+      HubOverwatchAccentContrastGuard.isClashingWithFlux(shiftResult.resolvedAccent, fluxPrimary, fluxSecondary),
+    )
+
+    // End-to-end Rift Frame palette resolution with custom accent matching Unstable Rift flux primary
+    val riftFrameClashingPalette =
+      HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+        shipId = 10,
+        trimStyleId = 4,
+        dynamicEnabled = true,
+        customFrameAccentHex = HubHarnessedRiftType.UNSTABLE_RIFT.primaryFluxHex,
+      )
+    assertTrue(
+      "Rift Frame accent matching Unstable Rift flux must trigger contrast guard",
+      riftFrameClashingPalette.overwatchContrastResult?.contrastAdjusted == true,
+    )
+    assertFalse(
+      "Guarded Rift Frame primaryTrim must never blend with Unstable Rift Overwatch flux",
+      HubOverwatchAccentContrastGuard.isClashingWithFlux(
+        riftFrameClashingPalette.primaryTrim,
+        riftFrameClashingPalette.fluxTubePrimaryColor,
+        riftFrameClashingPalette.fluxTubeSecondaryColor,
+      ),
+    )
+    assertFalse("Guarded palette must keep text colors neutral", riftFrameClashingPalette.tintsTextColors)
+    assertFalse(
+      "Guarded multi-tone bulkhead must keep primary and secondary distinct",
+      riftFrameClashingPalette.bulkheadPrimaryArmorColor == riftFrameClashingPalette.bulkheadSecondaryBevelColor,
+    )
+
+    // All 8 canonical ships with dynamic accents ON must produce non-blending primary accents against their Overwatch flux
+    listOf(1, 4, 5, 6, 7, 8, 9, 10).forEach { sid ->
+      val p = HubDynamicHudAccentPolicy.resolveHubAccentPalette(shipId = sid, trimStyleId = 0, dynamicEnabled = true)
+      assertFalse(
+        "Ship $sid primaryTrim must never blend with its Overwatch ring flux energy",
+        HubOverwatchAccentContrastGuard.isClashingWithFlux(p.primaryTrim, p.fluxTubePrimaryColor, p.fluxTubeSecondaryColor),
+      )
+      assertFalse("Ship $sid dynamic palette must never tint text colors", p.tintsTextColors)
+    }
+
+    // 3. 960x540 Compose UI check: top-left HELM label across Hub & sub-bays, >= 48dp touch target,
+    // front-camera safe left inset, zero stray back button, untouched Brightness slider / Forge / Comms
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var capturedDensity = 1f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "RIFT FRAME",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "320",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VEX_PRIME",
+            syndicateTag = "VEX",
+            syndicateName = "VEX VANGUARD",
+            activeShipId = 10,
+            bestShipId = 10,
+            riftShards = 120L,
+            unreadCommsCount = 1,
+            currentUserId = "pilot_1",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    fun assertTopLeftHelmLabelValid(contextLabel: String) {
+      val triggerNodes =
+        composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("$contextLabel: top-left Helm trigger must be mounted", triggerNodes.isNotEmpty())
+      val trigger = triggerNodes.first()
+      val dens = trigger.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue(
+        "$contextLabel: top-left Helm trigger width must be >= 48dp (was ${trigger.size.width / dens}dp)",
+        trigger.size.width / dens >= 47.5f,
+      )
+      assertTrue(
+        "$contextLabel: top-left Helm trigger height must be >= 48dp (was ${trigger.size.height / dens}dp)",
+        trigger.size.height / dens >= 47.5f,
+      )
+      val labelNodes =
+        composeTestRule.onAllNodesWithTag("hub_top_left_helm_label", useUnmergedTree = true).fetchSemanticsNodes()
+      assertTrue("$contextLabel: top-left trigger must render HELM label", labelNodes.isNotEmpty())
+      val labelNode = labelNodes.first()
+      val textContent = labelNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+      assertEquals("$contextLabel: top-left trigger text must be exactly HELM", "HELM", textContent)
+      assertTrue(
+        "$contextLabel: HELM label must sit inside the top-left trigger bounds with left safe padding",
+        labelNode.boundsInRoot.left >= trigger.boundsInRoot.left + 3f * dens &&
+          labelNode.boundsInRoot.right <= trigger.boundsInRoot.right + 1f &&
+          labelNode.boundsInRoot.bottom <= trigger.boundsInRoot.bottom + 1f,
+      )
+      assertTrue(
+        "$contextLabel: stray back-button artifact must remain absent",
+        composeTestRule.onAllNodesWithTag("open_stage_back_label_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+    }
+
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    // Verify on HUB_MAIN
+    assertTopLeftHelmLabelValid("HUB_MAIN")
+    assertNoTagOverlap("nexus_node_helm_systems", "nexus_top_callsign")
+
+    // Verify on Hangar Deck and Rift Frame (FORGE HULL tab untouched)
+    clickFirstTag("nexus_node_hangar_deck")
+    assertTopLeftHelmLabelValid("HANGAR_BAY")
+    clickFirstTag("hangar_bay_ship_10")
+    clickFirstTag("overwatch_customize_rift_frame_btn")
+    assertTopLeftHelmLabelValid("RIFT_FRAME_BAY")
+    assertAllVisibleTagsInsideRoot(listOf("sub_screen_tab_2"))
+
+    // Tap top-left HELM button -> Helm Systems opens cleanly, HELM label stays visible, Overwatch brightness dial intact
+    clickFirstTag("nexus_node_helm_systems")
+    assertTopLeftHelmLabelValid("HELM_CODEX_BAY")
+    clickFirstTag("helm_systems_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("helm_background_brightness_tile"))
+    clickFirstTag("helm_background_brightness_tile")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_slider_arc_dial", "overwatch_slider_reset_default", "overwatch_slider_done_button"))
+    clickFirstTag("overwatch_slider_done_button")
+
+    // Verify 5-bay bottom dock unshifted and Subspace Comms 100% untouched
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "5-bay bottom dock '$dockTag' must remain unshifted on Build #447",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun overwatchBrightnessArcSettingsDeduplicationAndDossierAccountMove_build448() {
+    // 1. Version lockstep, changelog history, and Build #448 policy invariants
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 448", CURRENT_RIFT_BUILD_VERSION >= 448)
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", CURRENT_RIFT_BUILD_VERSION, BuildConfig.VERSION_CODE)
+    assertEquals("BuildConfig.VERSION_NAME must match 1.0.<build>", "1.0.$CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_NAME)
+    assertEquals("Top changelog entry must match CURRENT_RIFT_BUILD_VERSION", CURRENT_RIFT_BUILD_VERSION, RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals(
+      "Exactly one changelog entry may carry LATEST RELEASE badge",
+      1,
+      RIFT_FULL_CHANGELOG.count { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue("BUILD #1 history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("BUILD #447 history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 447 })
+    assertTrue("BUILD #448 entry must exist", RIFT_FULL_CHANGELOG.any { it.buildNumber == 448 })
+    assertTrue(HubUnifiedLayoutPolicy.OVERWATCH_BACKGROUND_BRIGHTNESS_ONLY_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.OVERWATCH_SLIDER_RESET_ABOVE_DONE_STACK_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.OVERWATCH_SLIDER_DUPLICATE_DONE_REMOVED)
+    assertTrue(HubUnifiedLayoutPolicy.HELM_LEGACY_SHIP_ART_TOGGLES_REMOVED)
+    assertTrue(HubUnifiedLayoutPolicy.HELM_ACCOUNT_SWITCH_MOVED_TO_DOSSIER)
+    assertTrue(HubUnifiedLayoutPolicy.HELM_DUPLICATE_TARGET_ASSIST_REMOVED)
+    assertTrue(HubUnifiedLayoutPolicy.HELM_DYNAMIC_HUD_ACCENTS_CARD_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.HELM_CONTROLS_ACTION_CLARITY_NO_DIAGRAM_ENABLED)
+
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    RiftCalibrationState.setBackgroundBrightness(1.35f, context)
+    HubDynamicHudAccentPolicy.setEnabled(true, context)
+
+    val sampleInstances = buildSampleOverwatchInstances()
+    val samplePilots = buildSamplePilots()
+    val sampleSyndicates = buildSampleSyndicates()
+    val sampleLeaderboard = buildSampleLeaderboard()
+    var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+    var switchAccountClicks = 0
+    var capturedDensity = 2f
+
+    composeTestRule.setContent {
+      capturedDensity = LocalDensity.current.density
+      MyApplicationTheme {
+        DeviceAwareModalAutoScaler(bypassScaling = false) {
+          NexusAiConsoleModal(
+            messages = emptyList<NexusChatMessage>(),
+            streamState = NexusStreamState.Idle,
+            lastFailedQuestion = null,
+            activeShipSummary = "INTERCEPTOR MK-I",
+            pilotLevel = 1,
+            pointBudget = 100,
+            highestBountySummary = "1820",
+            onSendQuestion = {},
+            onRetryLastQuestion = {},
+            onClearHistory = {},
+            onCloseModal = {},
+            callsign = "VANGUARD_448",
+            syndicateTag = "NOVA",
+            syndicateName = "SOLAR NOVA",
+            activeShipId = 1,
+            bestShipId = 1,
+            riftShards = 999L,
+            unreadCommsCount = 2,
+            currentUserId = "pilot_448_uid",
+            totalOnlinePilots = 2,
+            syndicateOnlineCount = 1,
+            strikeWingOnlineCount = 1,
+            onlineHumanPilots = samplePilots,
+            isInMatch = false,
+            activeNode = activeNode,
+            onSelectNode = { activeNode = it },
+            onSelectNexusLobby = {},
+            onSwitchAccount = { switchAccountClicks += 1 },
+            liveResonance = 1820,
+            isGoogleAuthenticated = true,
+            overwatchInstances = sampleInstances,
+            selectedOverwatchKey = "SECTOR_CONVERGENCE",
+            isNetworkOnline = true,
+            cloudSyncHealth = CloudSyncHealth(isConnected = true, statusLabel = "SYNCED"),
+            syndicateDirectory = sampleSyndicates,
+            cloudLeaderboard = sampleLeaderboard,
+            showStartupWelcomePrompt = false,
+            onDismissStartupWelcomePrompt = {},
+          )
+        }
+      }
+    }
+    settleUi()
+
+    val dockDriftTolPx = 1.5f * capturedDensity
+    val mainDockCenters =
+      HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+        val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+      }
+
+    // 2. Open Helm Systems via top-left HELM trigger -> verify deduplicated Controls + Dynamic HUD Accents card
+    clickFirstTag("nexus_node_helm_systems")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_top_left_helm_label",
+        "helm_open_stage_left_content",
+        "helm_target_assist_toggle",
+        "helm_dynamic_hud_accents_toggle",
+      ),
+    )
+    assertTrue(
+      "Duplicate out-of-match bottom strip helm_quick_settings_bar must be removed",
+      composeTestRule.onAllNodesWithTag("helm_quick_settings_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertTrue(
+      "Duplicate bottom Target Assist button helm_quick_target_assist_toggle must be removed",
+      composeTestRule.onAllNodesWithTag("helm_quick_target_assist_toggle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertEquals(
+      "Exactly one Target Assist toggle card must exist on Controls tab",
+      1,
+      composeTestRule.onAllNodesWithTag("helm_target_assist_toggle", useUnmergedTree = true).fetchSemanticsNodes().size,
+    )
+    val stageBounds =
+      composeTestRule.onAllNodesWithTag("helm_open_stage_left_content", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val dynamicAccentsNode =
+      composeTestRule.onAllNodesWithTag("helm_dynamic_hud_accents_toggle", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dynDens = dynamicAccentsNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Dynamic HUD Accents must render as a card inside the Settings grid stage (not a bottom strip)",
+      dynamicAccentsNode.boundsInRoot.top >= stageBounds.top - 2f * dynDens &&
+        dynamicAccentsNode.boundsInRoot.bottom <= stageBounds.bottom + 2f * dynDens &&
+        dynamicAccentsNode.size.height / dynDens >= 47.5f,
+    )
+    clickFirstTag("helm_dynamic_hud_accents_toggle")
+    assertFalse("Dynamic HUD Accents card must toggle persisted state OFF", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+    clickFirstTag("helm_dynamic_hud_accents_toggle")
+    assertTrue("Dynamic HUD Accents card must toggle persisted state ON", HubDynamicHudAccentPolicy.dynamicHudAccentsEnabled)
+
+    // Verify Controls action descriptions prioritize clarity without controller diagrams
+    runCatching {
+      composeTestRule.onAllNodesWithTag("gamepad_bind_slot_primary_fire", useUnmergedTree = true).onFirst().performScrollTo()
+    }
+    settleUi()
+    val primaryBindNode =
+      composeTestRule.onAllNodesWithTag("gamepad_bind_slot_primary_fire", useUnmergedTree = false).fetchSemanticsNodes().first()
+    val primaryBindText =
+      (if (SemanticsProperties.Text in primaryBindNode.config) primaryBindNode.config[SemanticsProperties.Text] else emptyList())
+        .joinToString(" ") { it.text }
+    assertTrue(
+      "Controls card must show clear action description (got '$primaryBindText')",
+      primaryBindText.contains("Fire primary weapon", ignoreCase = true),
+    )
+
+    // 3. Switch to SYSTEM tab -> verify legacy ship-art toggles, Account Switch, and stage brightness bar are removed
+    clickFirstTag("helm_systems_tab_2")
+    assertAllVisibleTagsInsideRoot(listOf("helm_low_graphics_toggle", "helm_background_brightness_tile"))
+    listOf(
+      "helm_ship_art_set_1",
+      "helm_ship_art_set_2",
+      "helm_ship_art_set_3",
+      "helm_switch_account",
+      "helm_background_brightness_slider",
+    ).forEach { removedTag ->
+      assertTrue(
+        "Legacy/moved control '$removedTag' must be completely absent from Settings -> SYSTEM",
+        composeTestRule.onAllNodesWithTag(removedTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+    }
+
+    // 4. Open Background Brightness strictly inside Overwatch ring -> verify widened arc, clean title, Reset Default above Done, single Done
+    clickFirstTag("helm_background_brightness_tile")
+    assertAllVisibleTagsInsideRoot(
+      listOf(
+        "hub_overwatch_portal_ring",
+        "overwatch_slider_workbench",
+        "overwatch_slider_title",
+        "overwatch_slider_arc_dial",
+        "overwatch_slider_reset_default",
+        "overwatch_slider_done_button",
+      ),
+    )
+    assertEquals(
+      "Duplicate bottom-scoop Done button must be absent during Overwatch brightness slider",
+      0,
+      composeTestRule.onAllNodesWithTag("overwatch_bottom_scoop_done_btn", useUnmergedTree = true).fetchSemanticsNodes().size,
+    )
+    assertEquals(
+      "Exactly one Done button must exist inside Overwatch brightness workbench",
+      1,
+      composeTestRule.onAllNodesWithTag("overwatch_slider_done_button", useUnmergedTree = true).fetchSemanticsNodes().size,
+    )
+    val ringBounds =
+      composeTestRule.onAllNodesWithTag("hub_overwatch_portal_ring", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+    val titleNode =
+      composeTestRule.onAllNodesWithTag("overwatch_slider_title", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val titleText = titleNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+    assertEquals("Brightness header must use concise 'Background Brightness' copy", "Background Brightness", titleText)
+    assertTrue(
+      "Background Brightness title must stay strictly inside Overwatch ring without clipping",
+      titleNode.boundsInRoot.left >= ringBounds.left - 2f * capturedDensity &&
+        titleNode.boundsInRoot.right <= ringBounds.right + 2f * capturedDensity &&
+        titleNode.boundsInRoot.top >= ringBounds.top - 2f * capturedDensity,
+    )
+    val dialNode =
+      composeTestRule.onAllNodesWithTag("overwatch_slider_arc_dial", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val dialDens = dialNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Overwatch brightness adjustment arc must be widened (>= 140dp, was ${dialNode.size.width / dialDens}dp)",
+      dialNode.size.width / dialDens >= 140f,
+    )
+    val resetNode =
+      composeTestRule.onAllNodesWithTag("overwatch_slider_reset_default", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val doneNode =
+      composeTestRule.onAllNodesWithTag("overwatch_slider_done_button", useUnmergedTree = true).fetchSemanticsNodes().first()
+    val btnDens = resetNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Reset Default button must meet >= 48dp touch height (was ${resetNode.size.height / btnDens}dp)",
+      resetNode.size.height / btnDens >= 47.5f,
+    )
+    assertTrue(
+      "Done button must meet >= 48dp touch height (was ${doneNode.size.height / btnDens}dp)",
+      doneNode.size.height / btnDens >= 47.5f,
+    )
+    assertTrue(
+      "Reset Default must stack cleanly above Done inside Overwatch ring (resetBottom=${resetNode.boundsInRoot.bottom}, doneTop=${doneNode.boundsInRoot.top})",
+      resetNode.boundsInRoot.bottom <= doneNode.boundsInRoot.top + 2f * btnDens &&
+        doneNode.boundsInRoot.bottom <= ringBounds.bottom + 2f * btnDens,
+    )
+
+    // Tap Reset Default -> resets persisted brightness to 1.0f; tap Done -> closes workbench
+    clickFirstTag("overwatch_slider_reset_default")
+    assertEquals("Reset Default must restore 100% backdrop brightness", 1.0f, RiftCalibrationState.backgroundBrightness, 0.01f)
+    clickFirstTag("overwatch_slider_done_button")
+    assertTrue(
+      "Done button must close Overwatch brightness workbench",
+      composeTestRule.onAllNodesWithTag("overwatch_slider_workbench", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+
+    // 5. Open Pilot Dossier -> verify Account ID / Switch Pilot moved cleanly into Dossier and preserves switch flow
+    clickFirstTag("nexus_top_callsign")
+    assertAllVisibleTagsInsideRoot(listOf("dossier_left_identity_bay", "dossier_btn_switch_account"))
+    val dossierSwitchNode =
+      composeTestRule.onAllNodesWithTag("dossier_btn_switch_account", useUnmergedTree = false).fetchSemanticsNodes().first()
+    val dDens = dossierSwitchNode.layoutInfo.density.density.coerceAtLeast(0.5f)
+    assertTrue(
+      "Dossier Account ID / Switch Pilot card must meet >= 48dp touch height (was ${dossierSwitchNode.size.height / dDens}dp)",
+      dossierSwitchNode.size.height / dDens >= 47.5f,
+    )
+    val dossierSwitchText =
+      (if (SemanticsProperties.Text in dossierSwitchNode.config) dossierSwitchNode.config[SemanticsProperties.Text] else emptyList())
+        .joinToString(" ") { it.text }
+    assertTrue(
+      "Dossier Account card must display Account ID and SWITCH PILOT action (got '$dossierSwitchText')",
+      dossierSwitchText.contains("ACCOUNT ID", ignoreCase = true) &&
+        dossierSwitchText.contains("SWITCH PILOT", ignoreCase = true) &&
+        dossierSwitchText.contains("PILOT_44", ignoreCase = true),
+    )
+    clickFirstTag("dossier_btn_switch_account")
+    assertAllVisibleTagsInsideRoot(listOf("overwatch_action_confirm_button"))
+    clickFirstTag("overwatch_action_confirm_button")
+    assertEquals("Confirming Switch Pilot in Dossier Overwatch must invoke onSwitchAccount", 1, switchAccountClicks)
+
+    // 6. Verify 5-bay bottom dock order/positions locked and Subspace Comms 100% untouched
+    HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+      val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+      val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+      val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+      val base = mainDockCenters.getValue(dockTag)
+      assertTrue(
+        "5-bay bottom dock '$dockTag' must remain unshifted on Build #448",
+        abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+      )
+    }
+    clickFirstTag("nexus_node_subspace_comms")
+    assertTrue(
+      "Subspace Comms must remain completely untouched",
+      composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+        composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+    )
+    assertNoBannedCopyOrEmojis()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-xhdpi")
+  fun riftFrameStatHullsOfflineForgeHelmLabelAndOverwatchContrast_build449() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousLowGraphics = RiftSpriteBaker.lowGraphicsMode
+
+    // 1. Dynamic version lockstep, cumulative changelog (BUILD #1..#449), and Build #449 policy invariants
+    assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 449", CURRENT_RIFT_BUILD_VERSION >= 449)
+    assertEquals("BuildConfig.VERSION_CODE must match CURRENT_RIFT_BUILD_VERSION", CURRENT_RIFT_BUILD_VERSION, BuildConfig.VERSION_CODE)
+    assertEquals("BuildConfig.VERSION_NAME must match 1.0.<build>", "1.0.$CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_NAME)
+    assertEquals("Top changelog entry must match CURRENT_RIFT_BUILD_VERSION", CURRENT_RIFT_BUILD_VERSION, RIFT_FULL_CHANGELOG.first().buildNumber)
+    assertEquals(
+      "Exactly one changelog entry may carry LATEST RELEASE badge",
+      1,
+      RIFT_FULL_CHANGELOG.count { it.badgeLabel == "LATEST RELEASE" },
+    )
+    assertTrue("BUILD #1 history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 })
+    assertTrue("BUILD #448 history must remain intact", RIFT_FULL_CHANGELOG.any { it.buildNumber == 448 })
+    assertTrue("BUILD #449 entry must exist", RIFT_FULL_CHANGELOG.any { it.buildNumber == 449 })
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_PREMADE_STAT_HULLS_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_OFFLINE_ZERO_PROXY_ERROR_FALLBACK_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_STAT_HULL_LOW_GFX_PROCEDURAL_FALLBACK_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_CALM_CORE_AND_EXHAUST_MOTION_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_SINGLE_WORD_LABEL_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.OVERWATCH_RIFT_FRAME_ACCENT_CONTRAST_GUARD_ENABLED)
+    assertTrue(HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT)
+
+    try {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameStatHullResolver.clearCacheForTests()
+      RiftFrameShardForgeService.resetForTests()
+      HubDynamicHudAccentPolicy.resetForTests(context)
+      HubCockpitShellAccentCache.clearForTests()
+
+      // 2. Verify all 5 highest-stat hulls (Max Flux, Regen, Max Speed, Thrust, Turn) map cleanly and load locally
+      val statSlots =
+        listOf(
+          RiftFrameStatHullArchetype.MAX_FLUX to CustomShipLoadoutSlot(maxFluxPts = 32, rechargePts = 12, speedPts = 10, thrustPts = 10, turnPts = 10),
+          RiftFrameStatHullArchetype.REGEN to CustomShipLoadoutSlot(maxFluxPts = 10, rechargePts = 32, speedPts = 12, thrustPts = 10, turnPts = 10),
+          RiftFrameStatHullArchetype.MAX_SPEED to CustomShipLoadoutSlot(maxFluxPts = 10, rechargePts = 10, speedPts = 32, thrustPts = 12, turnPts = 10),
+          RiftFrameStatHullArchetype.THRUST to CustomShipLoadoutSlot(maxFluxPts = 10, rechargePts = 10, speedPts = 10, thrustPts = 32, turnPts = 12),
+          RiftFrameStatHullArchetype.TURN to CustomShipLoadoutSlot(maxFluxPts = 10, rechargePts = 10, speedPts = 10, thrustPts = 12, turnPts = 32),
+        )
+      val resolvedBaseDrawables = mutableSetOf<String>()
+      statSlots.forEach { (expectedArch, slot) ->
+        val actualArch = RiftFrameStatHullResolver.resolveHighestStatArchetype(slot)
+        assertEquals("Highest stat slot must map to $expectedArch", expectedArch, actualArch)
+        val baseResName = RiftFrameStatHullResolver.resolveBestResourceName(context, actualArch.baseDrawableCandidates)
+        assertTrue("Stat hull $expectedArch must resolve a local bundled base drawable", !baseResName.isNullOrBlank())
+        resolvedBaseDrawables.add(baseResName!!)
+        val layers = RiftFrameStatHullResolver.resolveLocalStatHullLayers(context, actualArch, lowGraphics = false)
+        assertTrue("Stat hull $expectedArch must decode 2-layer local bitmaps instantly", layers != null && layers.baseHull.width > 0 && layers.fluxLayer.width > 0)
+        // Low Graphics must immediately return null so procedural fallback takes over
+        assertEquals(
+          "Low Graphics must return null for $expectedArch to trigger procedural fallback",
+          null,
+          RiftFrameStatHullResolver.resolveLocalStatHullLayers(context, actualArch, lowGraphics = true),
+        )
+      }
+      assertEquals("All 5 stat hulls must resolve distinct pre-made base hull assets", 5, resolvedBaseDrawables.size)
+
+      // 3. Verify zero proxy-error dead ends & 0 Shards charged offline or with unconfigured proxy
+      val thrustSlot = statSlots[3].second
+      runBlocking {
+        val offlineRes =
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = thrustSlot,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = false,
+            availableShards = 50L,
+            proxyUrl = "",
+            clientHook = HttpProxyRiftFrameForgeClient,
+          )
+        assertTrue(
+          "Offline Rift Frame forge must load pre-made Thrust hull locally with 0 Shards charged",
+          offlineRes is RiftFrameForgeOutcome.Success &&
+            offlineRes.usedLocalStatHull &&
+            offlineRes.shardsSpent == 0L &&
+            offlineRes.remainingShards == 50L &&
+            offlineRes.statHullArchetype == RiftFrameStatHullArchetype.THRUST &&
+            !offlineRes.statusMessage.contains("not configured", ignoreCase = true),
+        )
+      }
+      RiftFrameForgedHullCache.clearAllForTests(context)
+
+      // 4. Verify Overwatch contrast guard guarantees clear hue/luminance separation for Rift Frame across all Rift Core flux types
+      HubHarnessedRiftType.entries.forEach { riftType ->
+        val fluxPrimary = androidx.compose.ui.graphics.Color(riftType.primaryFluxHex)
+        val fluxSecondary = androidx.compose.ui.graphics.Color(riftType.secondaryFluxHex)
+        val guarded =
+          HubOverwatchAccentContrastGuard.resolveContrastingRiftFrameAccent(
+            candidateAccent = fluxPrimary,
+            overwatchFluxPrimary = fluxPrimary,
+            overwatchFluxSecondary = fluxSecondary,
+            skinPaletteCandidates = listOf(fluxPrimary, androidx.compose.ui.graphics.Color(0xFFFACC15), androidx.compose.ui.graphics.Color(0xFF00F5D4)),
+          )
+        assertTrue("Clashing Rift Frame accent vs ${riftType.displayName} must be adjusted", guarded.contrastAdjusted)
+        assertFalse(
+          "Resolved Rift Frame accent must not clash with ${riftType.displayName} flux tubes",
+          HubOverwatchAccentContrastGuard.isClashingWithFlux(guarded.resolvedAccent, fluxPrimary, fluxSecondary),
+        )
+      }
+      val riftFramePalette =
+        HubDynamicHudAccentPolicy.resolveHubAccentPalette(
+          shipId = 10,
+          trimStyleId = 0,
+          dynamicEnabled = true,
+        )
+      assertFalse(
+        "Rift Frame primary trim must maintain contrast against Overwatch flux tubes",
+        HubOverwatchAccentContrastGuard.isClashingWithFlux(
+          riftFramePalette.primaryTrim,
+          riftFramePalette.fluxTubePrimaryColor,
+          riftFramePalette.fluxTubeSecondaryColor,
+        ),
+      )
+
+      // 5. Full 960x540 Compose UI verification: live stat-hull switching, offline 1-tap zero-Shard apply,
+      //    Low Graphics procedural fallback, top-left HELM label, 5-bay dock lock, and Subspace Comms untouched
+      val sampleInstances = buildSampleOverwatchInstances()
+      val samplePilots = buildSamplePilots()
+      val sampleSyndicates = buildSampleSyndicates()
+      val sampleLeaderboard = buildSampleLeaderboard()
+      var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+      var activeSlot by mutableStateOf(statSlots[0].second) // MAX_FLUX highest
+      var shardBalance by mutableStateOf(120L)
+      var capturedDensity = 2f
+
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "RIFT FRAME",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "1820",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_449",
+              syndicateTag = "NOVA",
+              syndicateName = "SOLAR NOVA",
+              activeShipId = 10,
+              bestShipId = 10,
+              riftShards = shardBalance,
+              unreadCommsCount = 2,
+              currentUserId = "pilot_449",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              activeCustomSlotId = "Frame A",
+              activeCustomSlot = activeSlot,
+              onSaveCustomSlot = { activeSlot = it },
+              liveResonance = 1820,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = false, // Offline mode — zero proxy error dead ends!
+              cloudSyncHealth = CloudSyncHealth(isConnected = false, statusLabel = "OFFLINE"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      // Verify top-left HELM trigger label & >= 48dp touch bounds on HUB_MAIN
+      val helmTrigger =
+        composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val hDens = helmTrigger.layoutInfo.density.density.coerceAtLeast(0.5f)
+      assertTrue("Top-left HELM trigger must be >= 48dp", helmTrigger.size.width / hDens >= 47.5f && helmTrigger.size.height / hDens >= 47.5f)
+      val helmLabel =
+        composeTestRule.onAllNodesWithTag("hub_top_left_helm_label", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertEquals("HELM", helmLabel.config[SemanticsProperties.Text].joinToString("") { it.text })
+
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { tag ->
+          val node = composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+
+      // Open Hangar -> Ship 10 -> Rift Frame Drydock -> verify pre-made MAX_FLUX stat hull renders immediately
+      clickFirstTag("nexus_node_hangar_deck")
+      clickFirstTag("hangar_bay_ship_10")
+      clickFirstTag("overwatch_customize_rift_frame_btn")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "hub_top_left_helm_label",
+          "overwatch_rift_frame_drydock",
+          "rift_frame_stat_hull_MAX_FLUX",
+          "rift_frame_stat_hull_base_layer",
+          "rift_frame_stat_hull_flux_layer",
+        ),
+      )
+
+      // Update highest stat to MAX_SPEED -> live Drydock hull swaps immediately to MAX_SPEED pre-made hull
+      activeSlot = statSlots[2].second
+      settleUi()
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "rift_frame_stat_hull_MAX_SPEED",
+          "rift_frame_stat_hull_base_layer",
+          "rift_frame_stat_hull_flux_layer",
+        ),
+      )
+
+      // Open FORGE HULL tab offline -> 1-tap equip works cleanly with 0 Shards charged & zero proxy error
+      clickFirstTag("sub_screen_tab_2")
+      assertAllVisibleTagsInsideRoot(
+        listOf(
+          "rift_frame_forge_stage_bay",
+          "rift_frame_stat_hull_badge",
+          "rift_frame_forge_hull_btn",
+          "rift_frame_forge_status_banner",
+        ),
+      )
+      clickFirstTag("rift_frame_forge_hull_btn")
+      val statusNode =
+        composeTestRule.onAllNodesWithTag("rift_frame_forge_status_banner", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val statusText = statusNode.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+      assertFalse("Offline stat-hull equip must never show a proxy-unconfigured error (got '$statusText')", statusText.contains("not configured", ignoreCase = true))
+      assertTrue("Offline stat-hull equip must confirm 0 Shards charged (got '$statusText')", statusText.contains("0 Shards", ignoreCase = true))
+      assertEquals("Shard balance must remain untouched (0 Shards charged on local fallback)", 120L, shardBalance)
+
+      // Toggle Low Graphics ON -> procedural Rift Frame fallback activates cleanly
+      composeTestRule.runOnUiThread { RiftSpriteBaker.setLowGraphicsModeEnabled(true) }
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_procedural_fallback_layer"))
+      composeTestRule.runOnUiThread { RiftSpriteBaker.setLowGraphicsModeEnabled(false) }
+      settleUi()
+
+      // Verify 5-bay bottom dock unshifted and Subspace Comms 100% untouched
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted on Build #449",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameStatHullResolver.clearCacheForTests()
       RiftFrameShardForgeService.resetForTests()
     }
   }

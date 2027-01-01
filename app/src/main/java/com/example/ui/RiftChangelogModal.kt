@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 446
+const val CURRENT_RIFT_BUILD_VERSION = 449
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,53 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 449,
+      versionTag = "v1.0.449 // BUILD #449",
+      releaseDate = "Dec 31, 2026",
+      headline = "Rift Frame Pre-Made Stat Hulls, Offline Zero-Shard Fallback, HELM Label, and Overwatch Contrast Guard",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Wired Rift Frame directly to pre-made local stat-based hulls mapped to the highest allocated stat (Max Flux, Regen, Max Speed, Thrust, or Turn) with instant local loading, calm non-strobing core and exhaust motion, and automatic Low Graphics procedural fallback.",
+          "Removed unconfigured-proxy and offline error dead ends in Rift Frame Forge so selecting or equipping a Rift Frame hull works seamlessly offline with zero extra Shard charges on fallback while preserving 100-Point combat parity.",
+          "Kept the top-left corner Helm Systems trigger clearly labeled HELM with a >= 48dp touch target and front-camera left safe padding, strengthened Rift Frame vs Overwatch flux-tube hue and luminance contrast separation, and left Subspace Comms, 960x540 framing, and the 5-bay bottom dock completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 448,
+      versionTag = "v1.0.448 // BUILD #448",
+      releaseDate = "Dec 31, 2026",
+      headline = "Overwatch Background Brightness Arc, Settings Deduplication, and Dossier Account Move",
+      badgeLabel = "OVERWATCH & SETTINGS",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Kept Background Brightness strictly inside the Overwatch ring (removing the extra stage brightness slider bar) with a wider 290-degree adjustment arc, concise Background Brightness copy with zero clipping, no duplicate Done button, and Reset Default stacked cleanly above Done.",
+          "Removed legacy ship-art set toggles from Helm Settings, moved Account ID / Switch Pilot out of Settings into Pilot Dossier with persisted account-switch state intact, removed the duplicate bottom Target Assist button, and promoted Dynamic HUD Accents into a matching Settings card instead of a bottom strip.",
+          "Simplified Helm Controls cards to clear action-focused descriptions without controller diagrams or duplicate button callouts, while keeping Subspace Comms, 960x540 framing, front-camera left safe padding, the top-left HELM trigger, and the 5-bay bottom dock completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
+      buildNumber = 447,
+      versionTag = "v1.0.447 // BUILD #447",
+      releaseDate = "Dec 31, 2026",
+      headline = "Top-Left HELM Label and Automatic Overwatch Accent Contrast Guard",
+      badgeLabel = "HELM & CONTRAST",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Labeled the top-left corner Helm Systems trigger clearly as HELM across Rift Hub and every non-Comms sub-bay while preserving the full >= 48dp touch target, front-camera left safe padding, and clean layout with zero stray back-button artifacts.",
+          "Added an automatic deterministic contrast guard that compares the active Rift Frame cockpit accent against the Overwatch ring flux energy in hue and perceived luminance, picking a contrasting accent from the equipped ship skin or smoothly shifting brightness and saturation so the two never blend together.",
+          "Kept the Helm background brightness slider, Rift Frame Shard-forge flow, 100-Point parity, 5-bay bottom dock order, 960x540 framing, and Subspace Comms completely untouched.",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 446,
       versionTag = "v1.0.446 // BUILD #446",
       releaseDate = "Dec 31, 2026",
       headline = "Rift Frame Creation Shard-Forge with Two-Layer Local Cache and Procedural Fallback",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "SHARD FORGE",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
