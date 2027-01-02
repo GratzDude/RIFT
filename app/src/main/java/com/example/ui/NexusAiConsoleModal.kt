@@ -860,12 +860,10 @@ internal fun Spinning25dShipWithOrbitingFlux(
             .testTag("rift_frame_forged_flux_layer"),
       )
     } else if (localStatHullLayers != null && clampedId == 10 && !lowGraphicsActive && statHullArchetype != null) {
-      // Option 1 stat-based Rift Frame hull (Max Flux / Regen / Max Speed / Thrust / Turn) with open ~40% central Rift Core & weapon conduits
-      val calmFluxAlpha = (0.74f + 0.12f * sin(fluxOrbitRad * 0.42f)).coerceIn(0.62f, 0.86f)
+      // Option 1 stat-based Rift Frame hull (Max Flux / Regen / Max Speed / Thrust / Turn) with layered 3-stage calm Rift inside ~40% open socket & zero hardpoint dots
+      val calmFluxAlpha = (0.74f + 0.10f * sin(fluxOrbitRad * 0.42f)).coerceIn(0.64f, 0.84f)
       val activeCorePrimary = Color(activeRfCore.primaryFluxHex)
       val activeCoreSecondary = Color(activeRfCore.secondaryFluxHex)
-      val priConduitColor = Color(RiftFrameStatHullResolver.resolvePrimaryAccentArgb(syncedCustomSlot.primaryArchetype))
-      val secConduitColor = Color(RiftFrameStatHullResolver.resolveSecondaryAccentArgb(syncedCustomSlot.secondaryType))
       Box(
         modifier =
           Modifier.fillMaxSize(hullFraction)
@@ -875,65 +873,110 @@ internal fun Spinning25dShipWithOrbitingFlux(
               val cy = size.height * 0.5f
               val centerPt = Offset(cx, cy)
               // Open ~40% central Rift Core socket (radius = 0.20 * minDimension -> diameter = 40%)
-              val coreR = (size.minDimension * 0.20f).coerceAtLeast(2.5f)
-              val coreArcR = coreR * 0.82f
-              val coreArcTopLeft = Offset(cx - coreArcR, cy - coreArcR)
-              val coreArcSize = Size(coreArcR * 2f, coreArcR * 2f)
-              val coreArcStroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+              val coreR = (size.minDimension * 0.205f).coerceAtLeast(3.0f)
+              val coreClipPath = Path().apply { addOval(Rect(center = centerPt, radius = coreR)) }
+              // Stage 1: Deep void recess radial well
+              val voidRecessBrush =
+                Brush.radialGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color(0xFF010308),
+                      0.38f to Color(0xFF050B18),
+                      0.74f to activeCorePrimary.copy(alpha = 0.24f),
+                      1.00f to Color(0xFF02050D),
+                    ),
+                  center = centerPt,
+                  radius = coreR,
+                )
+              // Stage 2: Pre-allocated counter-rotating spiral filaments (4 outer primary + 3 inner secondary)
+              val outerFilamentPaths =
+                Array(4) { idx ->
+                  val baseAng = idx * (PI * 0.5)
+                  Path().apply {
+                    for (step in 0..10) {
+                      val t = step / 10f
+                      val r = coreR * (0.20f + 0.70f * t)
+                      val ang = baseAng + t * 1.95
+                      val px = cx + (cos(ang) * r).toFloat()
+                      val py = cy + (sin(ang) * r).toFloat()
+                      if (step == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                  }
+                }
+              val innerFilamentPaths =
+                Array(3) { idx ->
+                  val baseAng = idx * (2.0 * PI / 3.0) + 0.45
+                  Path().apply {
+                    for (step in 0..8) {
+                      val t = step / 8f
+                      val r = coreR * (0.12f + 0.50f * t)
+                      val ang = baseAng - t * 1.75
+                      val px = cx + (cos(ang) * r).toFloat()
+                      val py = cy + (sin(ang) * r).toFloat()
+                      if (step == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                  }
+                }
+              val outerGlowStroke = Stroke(width = (coreR * 0.24f).coerceIn(1.6f, 4.4f), cap = StrokeCap.Round)
+              val outerCoreStroke = Stroke(width = (coreR * 0.11f).coerceIn(1.0f, 2.2f), cap = StrokeCap.Round)
+              val innerFilamentStroke = Stroke(width = (coreR * 0.10f).coerceIn(0.9f, 2.0f), cap = StrokeCap.Round)
+              val outerGlowColor = activeCorePrimary.copy(alpha = 0.40f)
+              val outerCoreColor = activeCoreSecondary.copy(alpha = 0.74f)
+              val innerFilamentColor = Color.White.copy(alpha = 0.58f)
+              val coronaBrush =
+                Brush.radialGradient(
+                  colorStops =
+                    arrayOf(
+                      0.00f to Color(0xFF01030A),
+                      0.26f to Color(0xCC020612),
+                      0.52f to activeCoreSecondary.copy(alpha = 0.54f),
+                      0.78f to activeCorePrimary.copy(alpha = 0.22f),
+                      1.00f to Color.Transparent,
+                    ),
+                  center = centerPt,
+                  radius = (coreR * 0.58f).coerceAtLeast(1.8f),
+                )
               val plumeBaseX = size.width * 0.17f
-              val plumeMaxLen = size.width * 0.23f
-              val plumeHalfH = size.height * 0.095f
+              val plumeMaxLen = size.width * 0.22f
+              val plumeHalfH = size.height * 0.09f
               val plumePivot = Offset(plumeBaseX, cy)
               val exhaustOuterTopLeft = Offset(plumeBaseX - plumeMaxLen, cy - plumeHalfH)
               val exhaustOuterSize = Size(plumeMaxLen, plumeHalfH * 2f)
-              val exhaustInnerTopLeft = Offset(plumeBaseX - plumeMaxLen * 0.55f, cy - plumeHalfH * 0.46f)
-              val exhaustInnerSize = Size(plumeMaxLen * 0.55f, plumeHalfH * 0.92f)
-              val coreBrush =
-                Brush.radialGradient(
-                  colors =
-                    listOf(
-                      activeCoreSecondary.copy(alpha = 0.62f),
-                      activeCorePrimary.copy(alpha = 0.46f),
-                      activeCorePrimary.copy(alpha = 0.12f),
-                      Color.Transparent,
-                    ),
-                  center = centerPt,
-                  radius = coreR * 1.18f,
-                )
-              val coreArcColor = activeCoreSecondary.copy(alpha = 0.72f)
-              val exhaustOuter = activeCorePrimary.copy(alpha = 0.44f)
-              val exhaustInner = Color.White.copy(alpha = 0.34f)
+              val exhaustInnerTopLeft = Offset(plumeBaseX - plumeMaxLen * 0.55f, cy - plumeHalfH * 0.44f)
+              val exhaustInnerSize = Size(plumeMaxLen * 0.55f, plumeHalfH * 0.88f)
+              val exhaustOuter = activeCorePrimary.copy(alpha = 0.36f)
+              val exhaustInner = Color.White.copy(alpha = 0.28f)
               onDrawBehind {
-                val pulse = 0.82f + 0.18f * sin(fluxOrbitRad * 0.48f)
+                val pulse = 0.86f + 0.14f * sin(fluxOrbitRad * 0.42f)
+                val breathAlpha = (0.86f + 0.10f * sin(fluxOrbitRad * 0.36f)).coerceIn(0.76f, 0.96f)
                 scale(scaleX = pulse, scaleY = 1f, pivot = plumePivot) {
                   drawOval(color = exhaustOuter, topLeft = exhaustOuterTopLeft, size = exhaustOuterSize)
                   drawOval(color = exhaustInner, topLeft = exhaustInnerTopLeft, size = exhaustInnerSize)
                 }
-                drawCircle(brush = coreBrush, radius = coreR, center = centerPt)
-                val coreDeg = ((fluxOrbitRad * (180.0 / PI)).toFloat() * 0.38f) % 360f
-                drawArc(
-                  color = coreArcColor,
-                  startAngle = coreDeg,
-                  sweepAngle = 78f,
-                  useCenter = false,
-                  topLeft = coreArcTopLeft,
-                  size = coreArcSize,
-                  style = coreArcStroke,
-                )
-                drawArc(
-                  color = coreArcColor,
-                  startAngle = coreDeg + 180f,
-                  sweepAngle = 78f,
-                  useCenter = false,
-                  topLeft = coreArcTopLeft,
-                  size = coreArcSize,
-                  style = coreArcStroke,
-                )
+                val outerDeg = ((fluxOrbitRad * (180.0 / PI)).toFloat() * 0.32f) % 360f
+                val innerDeg = -((fluxOrbitRad * (180.0 / PI)).toFloat() * 0.22f) % 360f
+                clipPath(coreClipPath) {
+                  // Stage 1: Deep void recess
+                  drawCircle(brush = voidRecessBrush, radius = coreR, center = centerPt)
+                  // Stage 2: Counter-rotating spiral filaments
+                  rotate(degrees = outerDeg, pivot = centerPt) {
+                    for (i in 0 until 4) {
+                      drawPath(path = outerFilamentPaths[i], color = outerGlowColor, style = outerGlowStroke)
+                      drawPath(path = outerFilamentPaths[i], color = outerCoreColor, style = outerCoreStroke)
+                    }
+                  }
+                  rotate(degrees = innerDeg, pivot = centerPt) {
+                    for (i in 0 until 3) {
+                      drawPath(path = innerFilamentPaths[i], color = innerFilamentColor, style = innerFilamentStroke)
+                    }
+                  }
+                  drawCircle(brush = coronaBrush, radius = coreR * 0.58f, center = centerPt, alpha = breathAlpha)
+                }
               }
             }
             .semantics {
               stateDescription =
-                "RIFT_FRAME_SLOT|$resolvedSlotId|${statHullArchetype.name}|${activeRfCore.name}|${syncedCustomSlot.primaryArchetype}|${syncedCustomSlot.secondaryType}|t=$effectiveTrim"
+                "RIFT_FRAME_SLOT|$resolvedSlotId|${statHullArchetype.name}|${activeRfCore.name}|${syncedCustomSlot.primaryArchetype}|${syncedCustomSlot.secondaryType}|t=$effectiveTrim|3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS"
             }
             .testTag("rift_frame_stat_hull_${statHullArchetype.name}"),
       )
@@ -956,37 +999,32 @@ internal fun Spinning25dShipWithOrbitingFlux(
           Modifier.fillMaxSize(hullFraction)
             .graphicsLayer {
               rotationZ = shipFacingDeg
-              alpha = calmFluxAlpha
+              alpha = if (localStatHullLayers.hasDistinctFluxLayer) calmFluxAlpha else 0.16f
             }
             .testTag("rift_frame_stat_hull_flux_layer"),
       )
-      // Calm Primary muzzle (3:00 nose-right) + Secondary wing pod hardpoint accents synced to active loadout & Rift Core
+      // Stage 3: Soft non-strobing conduit rim framing the ~40% open Rift Core socket (zero stray hard-point dots)
       Box(
         modifier =
           Modifier.fillMaxSize(hullFraction)
             .graphicsLayer { rotationZ = shipFacingDeg }
             .drawWithCache {
-              val w = size.width
-              val h = size.height
-              val cx = w * 0.5f
-              val cy = h * 0.5f
-              val priTip = Offset(w * 0.84f, cy)
-              val priR = (size.minDimension * 0.055f).coerceAtLeast(1.4f)
-              val secTop = Offset(w * 0.56f, h * 0.25f)
-              val secBot = Offset(w * 0.56f, h * 0.75f)
-              val secR = (size.minDimension * 0.045f).coerceAtLeast(1.2f)
-              val rimR = (size.minDimension * 0.16f).coerceAtLeast(2.0f)
-              val rimStroke = Stroke(width = 1.1.dp.toPx())
-              val rimColor = activeCorePrimary.copy(alpha = 0.58f)
-              val priGlow = priConduitColor.copy(alpha = 0.78f)
-              val secGlow = secConduitColor.copy(alpha = 0.72f)
+              val cx = size.width * 0.5f
+              val cy = size.height * 0.5f
               val centerPt = Offset(cx, cy)
+              val rimR = (size.minDimension * 0.185f).coerceAtLeast(2.4f)
+              val haloStroke = Stroke(width = (size.minDimension * 0.042f).coerceIn(2.0f, 5.0f))
+              val conduitStroke = Stroke(width = 1.15.dp.toPx())
+              val haloColor = activeCorePrimary.copy(alpha = 0.24f)
+              val conduitColor = activeCoreSecondary.copy(alpha = 0.56f)
               onDrawBehind {
-                drawCircle(color = rimColor, radius = rimR, center = centerPt, style = rimStroke)
-                drawCircle(color = priGlow, radius = priR, center = priTip)
-                drawCircle(color = secGlow, radius = secR, center = secTop)
-                drawCircle(color = secGlow, radius = secR, center = secBot)
+                val rimAlpha = (0.82f + 0.12f * sin(fluxOrbitRad * 0.34f)).coerceIn(0.70f, 0.94f)
+                drawCircle(color = haloColor, radius = rimR, center = centerPt, style = haloStroke, alpha = rimAlpha)
+                drawCircle(color = conduitColor, radius = rimR, center = centerPt, style = conduitStroke, alpha = rimAlpha)
               }
+            }
+            .semantics {
+              stateDescription = "RIFT_FRAME_CORE|${activeRfCore.name}|3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS"
             }
             .testTag("rift_frame_core_${activeRfCore.name}"),
       )
@@ -11199,13 +11237,81 @@ private fun HubUpscaledChargedShipVisual(
         strokeCap = android.graphics.Paint.Cap.ROUND
       }
     }
-  val rfHardpointPaint =
-    remember {
-      android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.FILL
+  val rfSocketClipPath = remember { android.graphics.Path() }
+  val rfOuterSpiralPaths = remember { Array(4) { android.graphics.Path() } }
+  val rfInnerSpiralPaths = remember { Array(3) { android.graphics.Path() } }
+  val rfStageCoreBundle =
+    remember(clampedId, stageArtwork, activeRfCore) {
+      if (clampedId == 10 && stageArtwork != null) {
+        val bw = stageArtwork.stageImageBitmap.width.toFloat().coerceAtLeast(16f)
+        val bh = stageArtwork.stageImageBitmap.height.toFloat().coerceAtLeast(16f)
+        val scx = stageArtwork.coreSocket.centerXFrac * bw
+        val scy = stageArtwork.coreSocket.centerYFrac * bh
+        val coreR = (bw * 0.21f).coerceAtLeast(8f)
+        val primRgb = activeRfCore.primaryFluxHex.toInt() and 0x00FFFFFF
+        val secRgb = activeRfCore.secondaryFluxHex.toInt() and 0x00FFFFFF
+        rfSocketClipPath.reset()
+        rfSocketClipPath.addCircle(scx, scy, coreR, android.graphics.Path.Direction.CW)
+        for (idx in 0 until 4) {
+          val path = rfOuterSpiralPaths[idx]
+          path.reset()
+          val baseAng = idx * (PI * 0.5)
+          for (step in 0..14) {
+            val t = step / 14f
+            val r = coreR * (0.18f + 0.76f * t)
+            val ang = baseAng + t * 2.05
+            val px = scx + (cos(ang) * r).toFloat()
+            val py = scy + (sin(ang) * r).toFloat()
+            if (step == 0) path.moveTo(px, py) else path.lineTo(px, py)
+          }
+        }
+        for (idx in 0 until 3) {
+          val path = rfInnerSpiralPaths[idx]
+          path.reset()
+          val baseAng = idx * (2.0 * PI / 3.0) + 0.5
+          for (step in 0..11) {
+            val t = step / 11f
+            val r = coreR * (0.12f + 0.52f * t)
+            val ang = baseAng - t * 1.85
+            val px = scx + (cos(ang) * r).toFloat()
+            val py = scy + (sin(ang) * r).toFloat()
+            if (step == 0) path.moveTo(px, py) else path.lineTo(px, py)
+          }
+        }
+        val voidShader =
+          android.graphics.RadialGradient(
+            scx,
+            scy,
+            coreR,
+            intArrayOf(
+              0xFF010308.toInt(),
+              0xFF060E1F.toInt(),
+              primRgb or (0x46 shl 24),
+              0xFF02050D.toInt(),
+            ),
+            floatArrayOf(0.0f, 0.42f, 0.76f, 1.0f),
+            android.graphics.Shader.TileMode.CLAMP,
+          )
+        val coronaShader =
+          android.graphics.RadialGradient(
+            scx,
+            scy,
+            (coreR * 0.58f).coerceAtLeast(4f),
+            intArrayOf(
+              0xFF010309.toInt(),
+              0xDD030816.toInt(),
+              secRgb or (0x92 shl 24),
+              primRgb or (0x34 shl 24),
+              0x00000000,
+            ),
+            floatArrayOf(0.0f, 0.28f, 0.56f, 0.80f, 1.0f),
+            android.graphics.Shader.TileMode.CLAMP,
+          )
+        Pair(voidShader, coronaShader)
+      } else {
+        null
       }
     }
-  val rfCoreOval = remember { android.graphics.RectF() }
   val stageArmorPaint =
     remember {
       Paint().apply {
@@ -11256,7 +11362,7 @@ private fun HubUpscaledChargedShipVisual(
             if (clampedId == 10) {
               val normSlot = RiftFrameShardForgeService.normalizeFrameVariant(activeRfSlot.slotId)
               stateDescription =
-                "RIFT_FRAME|$normSlot|${rfStatArchetype?.name ?: "MAX_SPEED"}|${activeRfCore.name}|${activeRfSlot.primaryArchetype}|${activeRfSlot.secondaryType}|t=$effectiveTrim"
+                "RIFT_FRAME|$normSlot|${rfStatArchetype?.name ?: "MAX_SPEED"}|${activeRfCore.name}|${activeRfSlot.primaryArchetype}|${activeRfSlot.secondaryType}|t=$effectiveTrim|3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS"
             }
           }
           .testTag("hub_charged_ship_live_canvas"),
@@ -11344,39 +11450,67 @@ private fun HubUpscaledChargedShipVisual(
           native.concat(rigCoreMatrix)
           val socketCx = coreSocket.centerXFrac * baseW
           val socketCy = coreSocket.centerYFrac * baseH
-          if (clampedId == 10) {
-            // Open ~40% central Rift Core socket synced live to the selected Rift Core (calm non-strobing energy arcs)
-            val rfCoreRadius = baseW * 0.20f
+          if (clampedId == 10 && rfStageCoreBundle != null) {
+            // Layered 3-stage calm Rift inside the ~40% open socket (Stage 1: deep void recess, Stage 2: counter-rotating spiral filaments)
+            val rfCoreRadius = baseW * 0.21f
             val corePrim = activeRfCore.primaryFluxHex.toInt()
             val coreSec = activeRfCore.secondaryFluxHex.toInt()
-            val calmPulse = 0.88f + 0.12f * sin(liveSec * 1.15f)
-            rfCoreFillPaint.color = (corePrim and 0x00FFFFFF) or (0x44 shl 24)
-            native.drawCircle(socketCx, socketCy, rfCoreRadius * 1.06f, rfCoreFillPaint)
-            rfCoreFillPaint.color = (coreSec and 0x00FFFFFF) or (0x66 shl 24)
-            native.drawCircle(socketCx, socketCy, rfCoreRadius * 0.68f * calmPulse, rfCoreFillPaint)
-            val arcR = rfCoreRadius * 0.86f
-            rfCoreOval.set(socketCx - arcR, socketCy - arcR, socketCx + arcR, socketCy + arcR)
-            rfCoreStrokePaint.strokeWidth = (baseW * 0.018f).coerceAtLeast(3f)
-            rfCoreStrokePaint.color = (coreSec and 0x00FFFFFF) or (0xAA shl 24)
-            val spinDeg = (liveSec * 28f) % 360f
-            native.drawArc(rfCoreOval, spinDeg, 84f, false, rfCoreStrokePaint)
-            native.drawArc(rfCoreOval, spinDeg + 180f, 84f, false, rfCoreStrokePaint)
-            rfCoreStrokePaint.strokeWidth = (baseW * 0.011f).coerceAtLeast(2f)
-            rfCoreStrokePaint.color = (corePrim and 0x00FFFFFF) or (0x99 shl 24)
-            native.drawArc(rfCoreOval, -spinDeg * 0.7f + 45f, 64f, false, rfCoreStrokePaint)
-            native.drawArc(rfCoreOval, -spinDeg * 0.7f + 225f, 64f, false, rfCoreStrokePaint)
+            val calmBreath = (0.86f + 0.10f * sin(liveSec * 0.85f)).coerceIn(0.76f, 0.96f)
+            val outerSpinDeg = (liveSec * 16f) % 360f
+            val innerSpinDeg = -(liveSec * 11f) % 360f
+            native.save()
+            native.clipPath(rfSocketClipPath)
+            // Stage 1: Deep void recess
+            rfCoreFillPaint.shader = rfStageCoreBundle.first
+            rfCoreFillPaint.alpha = 255
+            native.drawCircle(socketCx, socketCy, rfCoreRadius, rfCoreFillPaint)
+            // Stage 2A: Outer primary clockwise spiral filaments (soft glow + crisp core filament)
+            native.save()
+            native.rotate(outerSpinDeg, socketCx, socketCy)
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.036f).coerceAtLeast(5f)
+            rfCoreStrokePaint.color = (corePrim and 0x00FFFFFF) or (0x54 shl 24)
+            for (i in 0 until 4) {
+              native.drawPath(rfOuterSpiralPaths[i], rfCoreStrokePaint)
+            }
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.015f).coerceAtLeast(2.4f)
+            rfCoreStrokePaint.color = (coreSec and 0x00FFFFFF) or (0xBA shl 24)
+            for (i in 0 until 4) {
+              native.drawPath(rfOuterSpiralPaths[i], rfCoreStrokePaint)
+            }
+            native.restore()
+            // Stage 2B: Inner counter-rotating secondary spiral filaments
+            native.save()
+            native.rotate(innerSpinDeg, socketCx, socketCy)
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.014f).coerceAtLeast(2.2f)
+            rfCoreStrokePaint.color = (coreSec and 0x00FFFFFF) or (0x88 shl 24)
+            for (i in 0 until 3) {
+              native.drawPath(rfInnerSpiralPaths[i], rfCoreStrokePaint)
+            }
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.008f).coerceAtLeast(1.4f)
+            rfCoreStrokePaint.color = 0x8CE2F8FF.toInt()
+            for (i in 0 until 3) {
+              native.drawPath(rfInnerSpiralPaths[i], rfCoreStrokePaint)
+            }
+            native.restore()
+            // Calm breathing singularity corona over deep event-horizon pinhole
+            rfCoreFillPaint.shader = rfStageCoreBundle.second
+            rfCoreFillPaint.alpha = (calmBreath * 255f).toInt().coerceIn(190, 248)
+            native.drawCircle(socketCx, socketCy, rfCoreRadius * 0.58f, rfCoreFillPaint)
+            rfCoreFillPaint.shader = null
+            native.restore()
+          } else {
+            RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
+              canvas = native,
+              cx = socketCx,
+              cy = socketCy,
+              coreRadius = baseW * coreSocket.radiusFrac * 1.08f,
+              timeSec = liveSec,
+              skinStyle = effectiveTrim,
+              alphaScale = 1.0f,
+              burnEnergy = 0.16f + tiltMag * 0.12f,
+              shipId = clampedId,
+            )
           }
-          RiftSpriteBaker.drawAuthoredShipSwirlingCoreVortex(
-            canvas = native,
-            cx = socketCx,
-            cy = socketCy,
-            coreRadius = baseW * coreSocket.radiusFrac * 1.08f,
-            timeSec = liveSec,
-            skinStyle = effectiveTrim,
-            alphaScale = 1.0f,
-            burnEnergy = 0.16f + tiltMag * 0.12f,
-            shipId = clampedId,
-          )
           native.restore()
 
           // LAYER 3 — Foremost crisp de-grained armor hull plate (FilterQuality.High + mipmaps, zero Sobel noise or over-sharpening)
@@ -11397,19 +11531,17 @@ private fun HubUpscaledChargedShipVisual(
             paint = stageArmorPaint,
           )
           if (clampedId == 10) {
-            // Live nose-right (3:00) Primary muzzle + symmetric Secondary wing hardpoint conduits & calm core rim
+            // Stage 3: Soft non-strobing conduit rim framing the ~40% open Rift Core socket (zero stray colored hard-point dots)
             val corePrim = activeRfCore.primaryFluxHex.toInt()
-            val priArgb = RiftFrameStatHullResolver.resolvePrimaryAccentArgb(activeRfSlot.primaryArchetype)
-            val secArgb = RiftFrameStatHullResolver.resolveSecondaryAccentArgb(activeRfSlot.secondaryType)
-            val rimR = baseW * 0.175f
-            rfCoreStrokePaint.strokeWidth = (baseW * 0.010f).coerceAtLeast(2f)
-            rfCoreStrokePaint.color = (corePrim and 0x00FFFFFF) or (0x8A shl 24)
+            val coreSec = activeRfCore.secondaryFluxHex.toInt()
+            val rimBreath = (0.82f + 0.12f * sin(liveSec * 0.78f)).coerceIn(0.70f, 0.94f)
+            val rimR = baseW * 0.188f
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.024f).coerceAtLeast(3.5f)
+            rfCoreStrokePaint.color = (corePrim and 0x00FFFFFF) or (((rimBreath * 0x42).toInt().coerceIn(28, 72)) shl 24)
             native.drawCircle(socketCx, socketCy, rimR, rfCoreStrokePaint)
-            rfHardpointPaint.color = (priArgb and 0x00FFFFFF) or (0xC8 shl 24)
-            native.drawCircle(baseW * 0.82f, baseH * 0.50f, baseW * 0.026f, rfHardpointPaint)
-            rfHardpointPaint.color = (secArgb and 0x00FFFFFF) or (0xBC shl 24)
-            native.drawCircle(baseW * 0.55f, baseH * 0.27f, baseW * 0.022f, rfHardpointPaint)
-            native.drawCircle(baseW * 0.55f, baseH * 0.73f, baseW * 0.022f, rfHardpointPaint)
+            rfCoreStrokePaint.strokeWidth = (baseW * 0.009f).coerceAtLeast(1.8f)
+            rfCoreStrokePaint.color = (coreSec and 0x00FFFFFF) or (((rimBreath * 0x9C).toInt().coerceIn(90, 168)) shl 24)
+            native.drawCircle(socketCx, socketCy, rimR, rfCoreStrokePaint)
           }
           canvas.restore()
         }
@@ -12981,6 +13113,11 @@ internal object HubUnifiedLayoutPolicy {
   const val TOP_LEFT_HELM_ANIMATED_GREEN_RIFT_PORTAL_ENABLED: Boolean = true
   const val TOP_LEFT_HELM_GEAR_ROTATION_DURATION_MS: Int = 28_000
   const val TOP_LEFT_HELM_PORTAL_RIFT_SWIRL_DURATION_MS: Int = 11_500
+  const val RIFT_FRAME_STRAY_HARDPOINT_DOTS_REMOVED: Boolean = true
+  const val RIFT_FRAME_THREE_STAGE_CALM_CORE_ENABLED: Boolean = true
+  const val RIFT_FRAME_MISMATCHED_FLUX_OVERLAY_PURGED: Boolean = true
+  const val TOP_LEFT_HELM_GEAR_MECHANICAL_CUTOUTS_ENABLED: Boolean = true
+  const val TOP_LEFT_HELM_MULTI_LAYER_PORTAL_DEPTH_ENABLED: Boolean = true
 
   val FRAMELESS_FLOATING_NON_COMMS_BAYS: Set<RiftHubSideBayMode> =
     setOf(
@@ -14695,55 +14832,89 @@ private fun TopLeftHelmCornerCue(
             (hitbox.iconRadiusDp * (59.5f / 43.92f)).dp.toPx().coerceIn(18.dp.toPx(), maxFitR.coerceAtLeast(18.dp.toPx()))
           val socketWellR = outerGearR * 0.96f
           val gearRootR = outerGearR * 0.77f
+          val gearRootNotchR = outerGearR * 0.695f
           val gearTipR = outerGearR
-          val gearMidR = outerGearR * 0.65f
+          val gearSlotOuterR = outerGearR * 0.68f
+          val gearSlotInnerR = outerGearR * 0.565f
+          val gearBoltR = outerGearR * 0.625f
           val portalR = outerGearR * 0.50f
-          val gearInnerCutoutR = portalR * 0.98f
+          val gearInnerCutoutR = portalR * 0.985f
 
-          // 1. Recessed dark armored socket well cleanly masking the static baked shell gear underneath (zero ghost double-teeth)
+          // 1. Recessed dark armored socket well masking the static baked shell gear underneath (shows cleanly through rim cutouts)
           val socketWellBrush =
             Brush.radialGradient(
               colors =
                 listOf(
                   Color(0xFF0A1422),
-                  if (showProceduralBackdrop) Color(0xEE050C17) else Color(0xF5040912),
-                  Color(0xFF020409),
+                  if (showProceduralBackdrop) Color(0xEE050C17) else Color(0xF6040811),
+                  Color(0xFF010308),
                 ),
               center = centerPt,
               radius = socketWellR.coerceAtLeast(2f),
             )
-          val socketRimColor = Color(0xAA293648)
+          val socketRimColor = Color(0xB3293648)
           val socketRimStroke = Stroke(width = 1.4.dp.toPx())
 
-          // 2. Swirling green Rift portal clip & pre-allocated multi-arm emerald plasma vortex geometry (zero per-frame allocations)
+          // 2. Deeper 5-layer calm swirling green Rift portal (all Paths, Brushes, Strokes pre-allocated; zero per-frame allocations)
           val portalClipPath =
             Path().apply {
               addOval(Rect(center = centerPt, radius = portalR))
             }
           val portalAbyssBrush =
             Brush.radialGradient(
-              colors =
-                listOf(
-                  Color(0xFF065F46),
-                  Color(0xFF043927),
-                  Color(0xFF021D16),
-                  Color(0xFF010B0A),
+              colorStops =
+                arrayOf(
+                  0.00f to Color(0xFF010808),
+                  0.32f to Color(0xFF02231B),
+                  0.66f to Color(0xFF054B38),
+                  0.88f to Color(0xFF03281F),
+                  1.00f to Color(0xFF010A09),
+                ),
+              center = centerPt,
+              radius = portalR.coerceAtLeast(2f),
+            )
+          val portalInnerShadowBrush =
+            Brush.radialGradient(
+              colorStops =
+                arrayOf(
+                  0.00f to Color.Transparent,
+                  0.68f to Color.Transparent,
+                  0.88f to Color(0x6601090A),
+                  1.00f to Color(0xCC010508),
                 ),
               center = centerPt,
               radius = portalR.coerceAtLeast(2f),
             )
           val portalEyeBrush =
             Brush.radialGradient(
-              colors =
-                listOf(
-                  Color(0xFFA7F3D0),
-                  Color(0xFF34D399),
-                  Color(0xAA10B981),
-                  Color.Transparent,
+              colorStops =
+                arrayOf(
+                  0.00f to Color(0xFF010708),
+                  0.22f to Color(0xE6021E18),
+                  0.46f to Color(0xCCA7F3D0),
+                  0.68f to Color(0xAA34D399),
+                  0.88f to Color(0x4410B981),
+                  1.00f to Color.Transparent,
                 ),
               center = centerPt,
-              radius = (portalR * 0.62f).coerceAtLeast(2f),
+              radius = (portalR * 0.64f).coerceAtLeast(2f),
             )
+          // Deep background counter-swirl nebula tendrils (3 wide soft dark-emerald arms)
+          val deepNebulaPaths =
+            Array(3) { armIdx ->
+              val baseAngle = armIdx * (2.0 * PI / 3.0) + 0.35
+              Path().apply {
+                for (step in 0..12) {
+                  val t = step / 12f
+                  val r = portalR * (0.20f + 0.76f * t)
+                  val angle = baseAngle - t * 2.05
+                  val px = cx + (cos(angle) * r).toFloat()
+                  val py = cy + (sin(angle) * r).toFloat()
+                  if (step == 0) moveTo(px, py) else lineTo(px, py)
+                }
+              }
+            }
+          // Mid-layer primary logarithmic emerald spiral arms (4 crisp dual-pass arms)
           val swirlArmPaths =
             Array(4) { armIdx ->
               val baseAngle = armIdx * (PI * 0.5)
@@ -14751,62 +14922,133 @@ private fun TopLeftHelmCornerCue(
                 for (step in 0..14) {
                   val t = step / 14f
                   val r = portalR * (0.14f + 0.80f * t)
-                  val angle = baseAngle + t * 2.15
+                  val angle = baseAngle + t * 2.25
                   val px = cx + (cos(angle) * r).toFloat()
                   val py = cy + (sin(angle) * r).toFloat()
                   if (step == 0) moveTo(px, py) else lineTo(px, py)
                 }
               }
             }
-          val swirlOuterStroke = Stroke(width = (portalR * 0.22f).coerceIn(2.2f, 5.2f), cap = StrokeCap.Round)
-          val swirlInnerStroke = Stroke(width = (portalR * 0.10f).coerceIn(1.2f, 2.5f), cap = StrokeCap.Round)
-          val swirlSoftColor = Color(0x6610B981)
-          val swirlBrightColor = Color(0xCC6EE7B7)
-          val portalOuterArcR = portalR * 0.78f
+          // Inner fast-shear mint wisps (3 slender counter-rotating filaments near singularity throat)
+          val innerWispPaths =
+            Array(3) { armIdx ->
+              val baseAngle = armIdx * (2.0 * PI / 3.0) + 1.15
+              Path().apply {
+                for (step in 0..10) {
+                  val t = step / 10f
+                  val r = portalR * (0.13f + 0.48f * t)
+                  val angle = baseAngle - t * 1.90
+                  val px = cx + (cos(angle) * r).toFloat()
+                  val py = cy + (sin(angle) * r).toFloat()
+                  if (step == 0) moveTo(px, py) else lineTo(px, py)
+                }
+              }
+            }
+          val deepNebulaStroke = Stroke(width = (portalR * 0.30f).coerceIn(3.0f, 6.6f), cap = StrokeCap.Round)
+          val deepNebulaColor = Color(0x4D059669)
+          val swirlOuterStroke = Stroke(width = (portalR * 0.21f).coerceIn(2.0f, 4.8f), cap = StrokeCap.Round)
+          val swirlInnerStroke = Stroke(width = (portalR * 0.095f).coerceIn(1.1f, 2.3f), cap = StrokeCap.Round)
+          val innerWispStroke = Stroke(width = (portalR * 0.075f).coerceIn(0.95f, 1.9f), cap = StrokeCap.Round)
+          val swirlSoftColor = Color(0x6E10B981)
+          val swirlBrightColor = Color(0xD46EE7B7)
+          val innerWispColor = Color(0xBFA7F3D0)
+          val portalOuterArcR = portalR * 0.80f
           val portalOuterArcTopLeft = Offset(cx - portalOuterArcR, cy - portalOuterArcR)
           val portalOuterArcSize = Size(portalOuterArcR * 2f, portalOuterArcR * 2f)
-          val portalInnerArcR = portalR * 0.44f
+          val portalInnerArcR = portalR * 0.46f
           val portalInnerArcTopLeft = Offset(cx - portalInnerArcR, cy - portalInnerArcR)
           val portalInnerArcSize = Size(portalInnerArcR * 2f, portalInnerArcR * 2f)
-          val portalOuterArcStroke = Stroke(width = (portalR * 0.13f).coerceIn(1.4f, 3.0f), cap = StrokeCap.Round)
-          val portalInnerArcStroke = Stroke(width = (portalR * 0.09f).coerceIn(1.1f, 2.2f), cap = StrokeCap.Round)
-          val portalOuterArcColor = Color(0x9934D399)
+          val portalOuterArcStroke = Stroke(width = (portalR * 0.11f).coerceIn(1.3f, 2.6f), cap = StrokeCap.Round)
+          val portalInnerArcStroke = Stroke(width = (portalR * 0.085f).coerceIn(1.0f, 2.0f), cap = StrokeCap.Round)
+          val portalOuterArcColor = Color(0x8A34D399)
           val portalInnerArcColor = Color(0xCCA7F3D0)
 
-          // 3. Sculpted 8-tooth armored bronze/gold & gunmetal gear ring (EvenOdd fill leaves circular green Rift center 100% open)
+          // 3. Precision-cut 8-tooth armored bronze/gold gear ring with chamfered inter-tooth root notches
+          //    and 8 curved rim weight-relief cutouts (PathFillType.EvenOdd reveals dark socket well through slots)
+          val rimSlotPaths =
+            Array(8) { idx ->
+              val slotCenterRad = (idx * (PI / 4.0)) + (PI / 8.0)
+              val halfSpan = PI / 15.5
+              Path().apply {
+                val steps = 6
+                for (s in 0..steps) {
+                  val ang = slotCenterRad - halfSpan + (2.0 * halfSpan * s / steps)
+                  val px = cx + (cos(ang) * gearSlotOuterR).toFloat()
+                  val py = cy + (sin(ang) * gearSlotOuterR).toFloat()
+                  if (s == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                for (s in steps downTo 0) {
+                  val ang = slotCenterRad - halfSpan + (2.0 * halfSpan * s / steps)
+                  val px = cx + (cos(ang) * gearSlotInnerR).toFloat()
+                  val py = cy + (sin(ang) * gearSlotInnerR).toFloat()
+                  lineTo(px, py)
+                }
+                close()
+              }
+            }
           val gearRingPath =
             Path().apply {
               fillType = PathFillType.EvenOdd
               val toothCount = 8
               val stepRad = (2.0 * PI) / toothCount
-              val halfRootWidth = stepRad * 0.25
-              val halfTipWidth = stepRad * 0.155
+              val halfRootWidth = stepRad * 0.24
+              val halfShoulderWidth = stepRad * 0.195
+              val halfTipWidth = stepRad * 0.135
+              val halfNotchWidth = stepRad * 0.115
               for (i in 0 until toothCount) {
                 val centerRad = i * stepRad
                 val a0 = centerRad - halfRootWidth
-                val a1 = centerRad - halfTipWidth
-                val a2 = centerRad + halfTipWidth
-                val a3 = centerRad + halfRootWidth
-                val nextRootStart = (i + 1) * stepRad - halfRootWidth
+                val a1 = centerRad - halfShoulderWidth
+                val a2 = centerRad - halfTipWidth
+                val a3 = centerRad + halfTipWidth
+                val a4 = centerRad + halfShoulderWidth
+                val a5 = centerRad + halfRootWidth
+                val midGapRad = centerRad + stepRad * 0.5
+                val g0 = midGapRad - halfNotchWidth
+                val g1 = midGapRad + halfNotchWidth
                 val p0x = cx + (cos(a0) * gearRootR).toFloat()
                 val p0y = cy + (sin(a0) * gearRootR).toFloat()
-                val p1x = cx + (cos(a1) * gearTipR).toFloat()
-                val p1y = cy + (sin(a1) * gearTipR).toFloat()
+                val p1x = cx + (cos(a1) * (gearTipR * 0.945f)).toFloat()
+                val p1y = cy + (sin(a1) * (gearTipR * 0.945f)).toFloat()
                 val p2x = cx + (cos(a2) * gearTipR).toFloat()
                 val p2y = cy + (sin(a2) * gearTipR).toFloat()
-                val p3x = cx + (cos(a3) * gearRootR).toFloat()
-                val p3y = cy + (sin(a3) * gearRootR).toFloat()
-                val pMidGapRad = (a3 + nextRootStart) * 0.5
-                val pGapX = cx + (cos(pMidGapRad) * (gearRootR * 0.985f)).toFloat()
-                val pGapY = cy + (sin(pMidGapRad) * (gearRootR * 0.985f)).toFloat()
+                val p3x = cx + (cos(a3) * gearTipR).toFloat()
+                val p3y = cy + (sin(a3) * gearTipR).toFloat()
+                val p4x = cx + (cos(a4) * (gearTipR * 0.945f)).toFloat()
+                val p4y = cy + (sin(a4) * (gearTipR * 0.945f)).toFloat()
+                val p5x = cx + (cos(a5) * gearRootR).toFloat()
+                val p5y = cy + (sin(a5) * gearRootR).toFloat()
+                val gn0x = cx + (cos(g0) * gearRootNotchR).toFloat()
+                val gn0y = cy + (sin(g0) * gearRootNotchR).toFloat()
+                val gn1x = cx + (cos(g1) * gearRootNotchR).toFloat()
+                val gn1y = cy + (sin(g1) * gearRootNotchR).toFloat()
                 if (i == 0) moveTo(p0x, p0y) else lineTo(p0x, p0y)
                 lineTo(p1x, p1y)
                 lineTo(p2x, p2y)
                 lineTo(p3x, p3y)
-                lineTo(pGapX, pGapY)
+                lineTo(p4x, p4y)
+                lineTo(p5x, p5y)
+                lineTo(gn0x, gn0y)
+                lineTo(gn1x, gn1y)
               }
               close()
+              // Central circular Rift aperture cutout
               addOval(Rect(center = centerPt, radius = gearInnerCutoutR))
+              // 8 mechanical rim weight-relief cutouts punched cleanly through the gear web
+              for (idx in 0 until 8) {
+                addPath(rimSlotPaths[idx])
+              }
+            }
+          val toothChamferPaths =
+            Array(8) { idx ->
+              val centerRad = idx * (PI / 4.0)
+              val a0 = centerRad - (PI / 4.0) * 0.13
+              val a1 = centerRad + (PI / 4.0) * 0.13
+              val chamferR = gearTipR * 0.935f
+              Path().apply {
+                moveTo(cx + (cos(a0) * chamferR).toFloat(), cy + (sin(a0) * chamferR).toFloat())
+                lineTo(cx + (cos(a1) * chamferR).toFloat(), cy + (sin(a1) * chamferR).toFloat())
+              }
             }
           val gearMetalBrush =
             Brush.sweepGradient(
@@ -14827,37 +15069,40 @@ private fun TopLeftHelmCornerCue(
             Brush.radialGradient(
               colorStops =
                 arrayOf(
-                  0.48f to Color(0x5534D399),
-                  0.58f to Color(0x44FEF3C7),
-                  0.78f to Color(0x220F172A),
-                  0.92f to Color(0x38FDE68A),
-                  1.00f to Color(0x44090D16),
+                  0.48f to Color(0x5A34D399),
+                  0.58f to Color(0x4AFEF3C7),
+                  0.76f to Color(0x280F172A),
+                  0.91f to Color(0x3EFDE68A),
+                  1.00f to Color(0x4C090D16),
                 ),
               center = centerPt,
               radius = outerGearR.coerceAtLeast(2f),
             )
-          val gearOutlineColor = Color(0xEE070B12)
-          val gearOutlineStroke = Stroke(width = 1.35.dp.toPx(), join = StrokeJoin.Round)
-          val gearTrackColor = Color(0x881A2433)
-          val gearTrackStroke = Stroke(width = 1.15.dp.toPx())
+          val gearOutlineColor = Color(0xF0060A11)
+          val gearOutlineStroke = Stroke(width = 1.3.dp.toPx(), join = StrokeJoin.Round)
+          val slotBevelColor = Color(0xB8FDE68A)
+          val slotBevelStroke = Stroke(width = 0.85.dp.toPx(), join = StrokeJoin.Round)
+          val toothChamferColor = Color(0x99FEF3C7)
+          val toothChamferStroke = Stroke(width = 1.05.dp.toPx(), cap = StrokeCap.Round)
           val gearAccentBevelColor = smoothAccentColor.copy(alpha = if (isSelected) 0.56f else 0.24f)
-          val gearAccentBevelStroke = Stroke(width = 1.1.dp.toPx())
-          val rivetCenters =
+          val gearAccentBevelStroke = Stroke(width = 1.05.dp.toPx())
+          // 8 recessed machined bolts centered radially on each tooth root (between rim cutouts)
+          val boltCenters =
             Array(8) { idx ->
-              val rad = (idx * (PI / 4.0)) + (PI / 8.0)
+              val rad = idx * (PI / 4.0)
               Offset(
-                x = cx + (cos(rad) * gearMidR).toFloat(),
-                y = cy + (sin(rad) * gearMidR).toFloat(),
+                x = cx + (cos(rad) * gearBoltR).toFloat(),
+                y = cy + (sin(rad) * gearBoltR).toFloat(),
               )
             }
-          val rivetOuterR = (outerGearR * 0.062f).coerceIn(1.8f, 3.2f)
-          val rivetInnerR = (rivetOuterR * 0.52f).coerceAtLeast(0.9f)
-          val rivetDarkColor = Color(0xE60B111C)
-          val rivetHighlightColor = Color(0xAA94A3B8)
+          val boltOuterR = (outerGearR * 0.056f).coerceIn(1.6f, 3.0f)
+          val boltInnerR = (boltOuterR * 0.52f).coerceAtLeast(0.85f)
+          val boltDarkColor = Color(0xEA090F1A)
+          val boltHighlightColor = Color(0xB3CBD5E1)
 
           // 4. Calm inner emerald portal collar sheen & subtle selection ring
           val innerCollarRimR = portalR * 1.03f
-          val innerCollarRimColor = if (isSelected) Color(0xCC6EE7B7) else Color(0x8034D399)
+          val innerCollarRimColor = if (isSelected) Color(0xCC6EE7B7) else Color(0x8834D399)
           val innerCollarRimStroke = Stroke(width = if (isSelected) 1.8.dp.toPx() else 1.25.dp.toPx())
           val outerSelectionRingR = outerGearR * 1.03f
           val outerSelectionRingStroke = Stroke(width = 1.5.dp.toPx())
@@ -14868,11 +15113,19 @@ private fun TopLeftHelmCornerCue(
             drawCircle(brush = socketWellBrush, radius = socketWellR, center = centerPt)
             drawCircle(color = socketRimColor, radius = socketWellR, center = centerPt, style = socketRimStroke)
 
-            // Layer 2: Calmly animated swirling green Rift portal inside the circular center
+            // Layer 2: Deeper 5-layer calm swirling green Rift portal clipped inside the circular center
             val calmBreathAlpha =
-              (0.86f + 0.12f * sin(riftSwirlDeg * (PI / 180.0)).toFloat()).coerceIn(0.74f, 0.98f)
+              (0.86f + 0.10f * sin(riftSwirlDeg * (PI / 180.0)).toFloat()).coerceIn(0.76f, 0.96f)
             clipPath(portalClipPath) {
+              // 2A: Deep abyssal throat
               drawCircle(brush = portalAbyssBrush, radius = portalR, center = centerPt)
+              // 2B: Deep background parallax counter-swirl nebula tendrils
+              rotate(degrees = riftSwirlDeg * 0.34f, pivot = centerPt) {
+                for (i in 0 until 3) {
+                  drawPath(path = deepNebulaPaths[i], color = deepNebulaColor, style = deepNebulaStroke)
+                }
+              }
+              // 2C: Mid-layer sculpted primary emerald spiral filaments & outer orbital arcs
               rotate(degrees = -riftSwirlDeg, pivot = centerPt) {
                 for (i in 0 until 4) {
                   drawPath(path = swirlArmPaths[i], color = swirlSoftColor, style = swirlOuterStroke)
@@ -14897,7 +15150,11 @@ private fun TopLeftHelmCornerCue(
                   style = portalOuterArcStroke,
                 )
               }
-              rotate(degrees = riftSwirlDeg * 0.5f, pivot = centerPt) {
+              // 2D: Inner counter-rotating mint wisps & tight nested shear arcs
+              rotate(degrees = riftSwirlDeg * 0.62f, pivot = centerPt) {
+                for (i in 0 until 3) {
+                  drawPath(path = innerWispPaths[i], color = innerWispColor, style = innerWispStroke)
+                }
                 drawArc(
                   color = portalInnerArcColor,
                   startAngle = 35f,
@@ -14917,25 +15174,32 @@ private fun TopLeftHelmCornerCue(
                   style = portalInnerArcStroke,
                 )
               }
+              // 2E: Event-horizon singularity corona + recessed inner depth shadow vignette
               drawCircle(
                 brush = portalEyeBrush,
-                radius = portalR * 0.60f,
+                radius = portalR * 0.64f,
                 center = centerPt,
                 alpha = calmBreathAlpha,
               )
+              drawCircle(
+                brush = portalInnerShadowBrush,
+                radius = portalR,
+                center = centerPt,
+              )
             }
 
-            // Layer 3: Slowly rotating armored 8-tooth gear ring framing the swirling green Rift portal
+            // Layer 3: Slowly rotating armored 8-tooth gear ring with crisp mechanical tooth/rim cutouts
             rotate(degrees = gearRotationDeg, pivot = centerPt) {
               drawPath(path = gearRingPath, brush = gearMetalBrush)
               drawPath(path = gearRingPath, brush = gearBevelSheenBrush)
               drawPath(path = gearRingPath, color = gearOutlineColor, style = gearOutlineStroke)
-              drawCircle(color = gearTrackColor, radius = gearMidR, center = centerPt, style = gearTrackStroke)
-              drawCircle(color = gearAccentBevelColor, radius = gearRootR * 0.94f, center = centerPt, style = gearAccentBevelStroke)
               for (i in 0 until 8) {
-                drawCircle(color = rivetDarkColor, radius = rivetOuterR, center = rivetCenters[i])
-                drawCircle(color = rivetHighlightColor, radius = rivetInnerR, center = rivetCenters[i])
+                drawPath(path = rimSlotPaths[i], color = slotBevelColor, style = slotBevelStroke)
+                drawPath(path = toothChamferPaths[i], color = toothChamferColor, style = toothChamferStroke)
+                drawCircle(color = boltDarkColor, radius = boltOuterR, center = boltCenters[i])
+                drawCircle(color = boltHighlightColor, radius = boltInnerR, center = boltCenters[i])
               }
+              drawCircle(color = gearAccentBevelColor, radius = gearRootR * 0.94f, center = centerPt, style = gearAccentBevelStroke)
             }
 
             // Layer 4: Subtle emerald inner portal reflection & active selection ring
@@ -14958,7 +15222,7 @@ private fun TopLeftHelmCornerCue(
         }
         .semantics {
           stateDescription =
-            "HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|gearDeg=${gearRotationDeg.roundToInt()}|riftDeg=${riftSwirlDeg.roundToInt()}"
+            "HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|GEAR_CUTOUTS|MULTI_LAYER_PORTAL|gearDeg=${gearRotationDeg.roundToInt()}|riftDeg=${riftSwirlDeg.roundToInt()}"
         }
         .testTag("hub_top_left_helm_cue"),
   )
@@ -24243,13 +24507,11 @@ internal enum class RiftFrameStatHullArchetype(
         "ship_rift_frame_max_flux_layer1_base_3d",
         "ship_rift_frame_max_flux_3d",
         "ship_rift_frame_set2_layer1_base_3d",
-        "ship_rift_frame_layer1_base_3d",
       ),
     fluxDrawableCandidates =
       listOf(
         "ship_rift_frame_max_flux_layer2_flux_3d",
         "ship_rift_frame_set2_layer2_flux_3d",
-        "ship_rift_frame_layer2_flux_3d",
       ),
     exhaustColorHex = 0xFF38BDF8L,
     coreAccentHex = 0xFF8B5CF6L,
@@ -24268,8 +24530,6 @@ internal enum class RiftFrameStatHullArchetype(
     fluxDrawableCandidates =
       listOf(
         "ship_rift_frame_regen_layer2_flux_3d",
-        "ship_rift_frame_layer2_flux_3d",
-        "ship_rift_frame_set2_layer2_flux_3d",
       ),
     exhaustColorHex = 0xFF00F5D4L,
     coreAccentHex = 0xFF34D399L,
@@ -24283,13 +24543,11 @@ internal enum class RiftFrameStatHullArchetype(
         "ship_rift_frame_max_speed_layer1_base_3d",
         "ship_rift_frame_max_speed_3d",
         "ship_rift_frame_3d",
-        "ship_rift_frame_layer1_base_3d",
+        "ship_rift_frame_set2_layer1_base_3d",
       ),
     fluxDrawableCandidates =
       listOf(
         "ship_rift_frame_max_speed_layer2_flux_3d",
-        "ship_rift_frame_layer2_flux_3d",
-        "ship_rift_frame_set2_layer2_flux_3d",
       ),
     exhaustColorHex = 0xFF38BDF8L,
     coreAccentHex = 0xFF60A5FAL,
@@ -24309,7 +24567,6 @@ internal enum class RiftFrameStatHullArchetype(
       listOf(
         "ship_rift_frame_thrust_layer2_flux_3d",
         "ship_rift_frame_set2_layer2_flux_3d",
-        "ship_rift_frame_layer2_flux_3d",
       ),
     exhaustColorHex = 0xFFF59E0BL,
     coreAccentHex = 0xFFFB7185L,
@@ -24323,13 +24580,11 @@ internal enum class RiftFrameStatHullArchetype(
         "ship_rift_frame_turn_layer1_base_3d",
         "ship_rift_frame_turn_3d",
         "ship_rift_frame_set3_3d",
-        "ship_rift_frame_layer1_base_3d",
+        "ship_rift_frame_set2_layer1_base_3d",
       ),
     fluxDrawableCandidates =
       listOf(
         "ship_rift_frame_turn_layer2_flux_3d",
-        "ship_rift_frame_layer2_flux_3d",
-        "ship_rift_frame_set2_layer2_flux_3d",
       ),
     exhaustColorHex = 0xFFFACC15L,
     coreAccentHex = 0xFF22D3EEL,
@@ -24562,6 +24817,7 @@ internal object RiftFrameStatHullResolver {
         fluxLayer = fluxImg,
         specSummary = "${archetype.displayName} Hull • ${archetype.focusTitle}",
         riftType = riftType,
+        hasDistinctFluxLayer = rawFlux != null,
       )
     synchronized(cacheLock) {
       statLayerCache[key] = resolved
@@ -24587,6 +24843,7 @@ internal data class RiftFrameForgeCachedLayers(
   val fluxLayer: ImageBitmap,
   val specSummary: String,
   val riftType: HubHarnessedRiftType,
+  val hasDistinctFluxLayer: Boolean = false,
 )
 
 internal fun interface RiftFrameForgeClientHook {

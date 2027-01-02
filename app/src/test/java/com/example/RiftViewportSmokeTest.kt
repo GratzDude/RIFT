@@ -13399,6 +13399,289 @@ class RiftViewportSmokeTest {
     assertNoBannedCopyOrEmojis()
   }
 
+  @Test
+  @Config(qualifiers = "w960dp-h540dp-land-xxhdpi")
+  fun riftFrameDotCleanupHullSyncAndHelmGearCutouts_build454() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val previousLowGraphics = RiftSpriteBaker.lowGraphicsMode
+    RiftFrameForgedHullCache.clearAllForTests(context)
+    RiftFrameStatHullResolver.clearCacheForTests()
+    HubStageShipArtworkCache.clearForTests()
+    RiftFrameShardForgeService.resetForTests()
+    RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+    try {
+      // 1. Dynamic version lockstep & changelog preservation
+      assertTrue("CURRENT_RIFT_BUILD_VERSION must be >= 454", CURRENT_RIFT_BUILD_VERSION >= 454)
+      assertEquals(CURRENT_RIFT_BUILD_VERSION, BuildConfig.VERSION_CODE)
+      assertEquals("1.0.$CURRENT_RIFT_BUILD_VERSION", BuildConfig.VERSION_NAME)
+      assertEquals(CURRENT_RIFT_BUILD_VERSION, RIFT_FULL_CHANGELOG.first().buildNumber)
+      assertEquals("LATEST RELEASE", RIFT_FULL_CHANGELOG.first().badgeLabel)
+      assertEquals(
+        "Only one entry may carry LATEST RELEASE badge",
+        1,
+        RIFT_FULL_CHANGELOG.count { it.badgeLabel == "LATEST RELEASE" },
+      )
+      assertTrue(
+        "Complete changelog history down to BUILD #1 must remain preserved",
+        RIFT_FULL_CHANGELOG.any { it.buildNumber == 1 } && RIFT_FULL_CHANGELOG.any { it.buildNumber == 453 },
+      )
+
+      // 2. Policy flags for Build #454
+      assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_STRAY_HARDPOINT_DOTS_REMOVED)
+      assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_THREE_STAGE_CALM_CORE_ENABLED)
+      assertTrue(HubUnifiedLayoutPolicy.RIFT_FRAME_MISMATCHED_FLUX_OVERLAY_PURGED)
+      assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_GEAR_MECHANICAL_CUTOUTS_ENABLED)
+      assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_MULTI_LAYER_PORTAL_DEPTH_ENABLED)
+      assertTrue(HubUnifiedLayoutPolicy.TOP_LEFT_HELM_TEXT_LABEL_REMOVED)
+      assertTrue(HubUnifiedLayoutPolicy.SUBSPACE_COMMS_EXCLUDED_FROM_UNIFIED_LAYOUT)
+
+      // 3. All 5 stat-hull archetypes resolve pure ship_rift_frame_* assets with zero mismatched purple ghost flux overlay
+      RiftFrameStatHullArchetype.entries.forEach { archetype ->
+        assertTrue(
+          "Archetype ${archetype.name} must NOT include mismatched ship_rift_frame_layer2_flux_3d overlay",
+          !archetype.fluxDrawableCandidates.contains("ship_rift_frame_layer2_flux_3d"),
+        )
+        val bestBase = RiftFrameStatHullResolver.resolveBestResourceName(context, archetype.baseDrawableCandidates).orEmpty()
+        assertTrue(
+          "Archetype ${archetype.name} must resolve pure ship_rift_frame_* base hull (got '$bestBase')",
+          bestBase.startsWith("ship_rift_frame_"),
+        )
+        val localLayers =
+          RiftFrameStatHullResolver.resolveLocalStatHullLayers(
+            context = context,
+            archetype = archetype,
+            slotId = "Frame A",
+            riftType = HubHarnessedRiftType.UNSTABLE_RIFT,
+            lowGraphics = false,
+            trimStyleOverride = 0,
+          )
+        assertNotNull("Archetype ${archetype.name} must load local stat-hull layers instantly", localLayers)
+        val expectedDistinctFlux =
+          archetype == RiftFrameStatHullArchetype.MAX_FLUX || archetype == RiftFrameStatHullArchetype.THRUST
+        assertEquals(
+          "Archetype ${archetype.name} distinct flux alignment flag mismatch",
+          expectedDistinctFlux,
+          localLayers!!.hasDistinctFluxLayer,
+        )
+      }
+
+      // 4. Zero unconfigured-proxy blockers & 0 Shards charged on local stat-hull fallback
+      val frameASlot =
+        CustomShipLoadoutSlot(
+          slotId = "Frame A",
+          maxFluxPts = 12,
+          rechargePts = 12,
+          speedPts = 28,
+          thrustPts = 14,
+          turnPts = 12,
+          primaryArchetype = "RAIL_LASER",
+          secondaryType = "BLINK",
+        )
+      RiftFrameStatHullResolver.updateActiveSlotSnapshot(frameASlot)
+      RiftFrameStatHullResolver.selectRiftCoreForSlot("Frame A", HubHarnessedRiftType.PHASE_RIFT)
+      val offlineOutcome =
+        kotlinx.coroutines.runBlocking {
+          RiftFrameShardForgeService.executeForge(
+            context = context,
+            slotId = "Frame A",
+            slot = frameASlot,
+            riftType = HubHarnessedRiftType.PHASE_RIFT,
+            isInMatch = false,
+            isNetworkOnline = false,
+            availableShards = 60L,
+            proxyUrl = "",
+          )
+        }
+      assertTrue("Offline/unconfigured proxy must resolve locally without blocking", offlineOutcome is RiftFrameForgeOutcome.Success)
+      val successOutcome = offlineOutcome as RiftFrameForgeOutcome.Success
+      assertEquals("Local stat-hull fallback must charge 0 Shards", 0L, successOutcome.shardsSpent)
+      assertEquals(60L, successOutcome.remainingShards)
+      assertTrue(successOutcome.usedLocalStatHull)
+      assertEquals(RiftFrameStatHullArchetype.MAX_SPEED, successOutcome.statHullArchetype)
+
+      val stageArt =
+        HubStageShipArtworkCache.resolveStageArtwork(
+          context = context,
+          shipId = 10,
+          trimStyleOverride = 0,
+          lowGraphics = false,
+        )
+      assertNotNull("Main Hub Rift Frame stage artwork must resolve", stageArt)
+      assertTrue(
+        "Main Hub Rift Frame stage artwork must resolve pure ship_rift_frame_* (got '${stageArt!!.resolvedDrawableName}')",
+        stageArt.resolvedDrawableName.startsWith("ship_rift_frame_"),
+      )
+
+      // 5. Live 960x540 Compose render: verify Rift Frame dot cleanup + 3-stage calm core + Helm gear cutouts & portal depth
+      val sampleInstances = buildSampleOverwatchInstances()
+      val samplePilots = buildSamplePilots()
+      val sampleSyndicates = buildSampleSyndicates()
+      val sampleLeaderboard = buildSampleLeaderboard()
+      var activeNode by mutableStateOf(NexusCoreNode.ORBITAL_HUB)
+      var capturedDensity = 1f
+
+      composeTestRule.setContent {
+        capturedDensity = LocalDensity.current.density
+        MyApplicationTheme {
+          DeviceAwareModalAutoScaler(bypassScaling = false) {
+            NexusAiConsoleModal(
+              messages = emptyList<NexusChatMessage>(),
+              streamState = NexusStreamState.Idle,
+              lastFailedQuestion = null,
+              activeShipSummary = "RIFT FRAME",
+              pilotLevel = 1,
+              pointBudget = 100,
+              highestBountySummary = "2500",
+              onSendQuestion = {},
+              onRetryLastQuestion = {},
+              onClearHistory = {},
+              onCloseModal = {},
+              callsign = "VANGUARD_454",
+              syndicateTag = "NOVA",
+              syndicateName = "SOLAR NOVA",
+              activeShipId = 10,
+              bestShipId = 10,
+              riftShards = 60L,
+              unreadCommsCount = 1,
+              currentUserId = "pilot_454",
+              totalOnlinePilots = 2,
+              syndicateOnlineCount = 1,
+              strikeWingOnlineCount = 1,
+              onlineHumanPilots = samplePilots,
+              isInMatch = false,
+              activeNode = activeNode,
+              onSelectNode = { activeNode = it },
+              onSelectNexusLobby = {},
+              activeCustomSlotId = "Frame A",
+              activeCustomSlot = frameASlot,
+              liveResonance = 2500,
+              isGoogleAuthenticated = true,
+              overwatchInstances = sampleInstances,
+              selectedOverwatchKey = "SECTOR_CONVERGENCE",
+              isNetworkOnline = false,
+              cloudSyncHealth = CloudSyncHealth(isConnected = false, statusLabel = "OFFLINE"),
+              syndicateDirectory = sampleSyndicates,
+              cloudLeaderboard = sampleLeaderboard,
+              showStartupWelcomePrompt = false,
+              onDismissStartupWelcomePrompt = {},
+            )
+          }
+        }
+      }
+      settleUi()
+
+      val mainDockCenters =
+        HUB_BOTTOM_DOCK_TAGS.associateWith { dockTag ->
+          val node = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+          (node.positionInRoot.x + node.size.width * 0.5f) to (node.positionInRoot.y + node.size.height * 0.5f)
+        }
+      val dockDriftTolPx = 1.5f * capturedDensity
+      val minTouchPx = 47.5f * capturedDensity
+
+      // Main Hub Rift Frame stage: 3-stage calm Rift core & zero stray hard-point dots
+      val hubCanvasState =
+        composeTestRule
+          .onAllNodesWithTag("hub_charged_ship_live_canvas", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Main Hub Rift Frame must render MAX_SPEED stat hull with 3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS (got '$hubCanvasState')",
+        hubCanvasState.contains("Frame A|MAX_SPEED|PHASE_RIFT|") &&
+          hubCanvasState.contains("|3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS"),
+      )
+
+      // Top-left Helm Systems gear: mechanical cutouts, multi-layered swirling green portal, >= 48dp touch target, zero HELM/HELI text
+      val helmBtn =
+        composeTestRule.onAllNodesWithTag("nexus_node_helm_systems", useUnmergedTree = true).fetchSemanticsNodes().first()
+      val helmCue =
+        composeTestRule.onAllNodesWithTag("hub_top_left_helm_cue", useUnmergedTree = true).fetchSemanticsNodes().first()
+      assertTrue(
+        "Top-left Helm trigger must keep >= 48dp touch target",
+        helmBtn.size.width >= minTouchPx && helmBtn.size.height >= minTouchPx,
+      )
+      val helmPortalState = helmCue.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+      assertTrue(
+        "Top-left Helm cue must expose GEAR_CUTOUTS|MULTI_LAYER_PORTAL with zero side gear (got '$helmPortalState')",
+        helmPortalState.contains("HELM_GEAR_PORTAL|ROTATING_ARMORED_GEAR|GREEN_SWIRLING_RIFT|NO_SIDE_GEAR|GEAR_CUTOUTS|MULTI_LAYER_PORTAL|"),
+      )
+      assertTrue(
+        "Top-left Helm trigger must have zero HELM or HELI text labels",
+        composeTestRule.onAllNodesWithText("HELM", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithText("HELI", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+
+      // Hangar Deck: Rift Frame slot renders active MAX_SPEED stat hull, 3-stage calm Rift core, and zero hard-point dots
+      clickFirstTag("nexus_node_hangar_deck")
+      assertAllVisibleTagsInsideRoot(
+        listOf("hangar_bay_ship_10", "rift_frame_stat_hull_MAX_SPEED", "rift_frame_core_PHASE_RIFT"),
+      )
+      val hangarSlotState =
+        composeTestRule
+          .onAllNodesWithTag("rift_frame_stat_hull_MAX_SPEED", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Hangar Rift Frame slot must expose 3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS (got '$hangarSlotState')",
+        hangarSlotState.contains("Frame A|MAX_SPEED|PHASE_RIFT|") &&
+          hangarSlotState.contains("|3STAGE_CALM_RIFT|NO_HARDPOINT_DOTS"),
+      )
+
+      // Verify Low Graphics procedural fallback works cleanly
+      RiftSpriteBaker.setLowGraphicsModeEnabled(true)
+      settleUi()
+      assertAllVisibleTagsInsideRoot(listOf("rift_frame_procedural_fallback_layer"))
+      RiftSpriteBaker.setLowGraphicsModeEnabled(false)
+      settleUi()
+
+      // Tap top-left Helm gear -> Helm Systems opens cleanly with cutouts + multi-layer portal preserved
+      clickFirstTag("nexus_node_helm_systems")
+      assertAllVisibleTagsInsideRoot(listOf("helm_left_systems_bay", "hub_top_left_helm_cue"))
+      val subBayHelmState =
+        composeTestRule
+          .onAllNodesWithTag("hub_top_left_helm_cue", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .first()
+          .config
+          .getOrNull(SemanticsProperties.StateDescription)
+          .orEmpty()
+      assertTrue(
+        "Sub-bay Helm gear must keep GEAR_CUTOUTS|MULTI_LAYER_PORTAL (got '$subBayHelmState')",
+        subBayHelmState.contains("|GEAR_CUTOUTS|MULTI_LAYER_PORTAL|"),
+      )
+
+      // 5-bay bottom dock unshifted & Subspace Comms completely untouched
+      HUB_BOTTOM_DOCK_TAGS.forEach { dockTag ->
+        val bayNode = composeTestRule.onAllNodesWithTag(dockTag, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val cx = bayNode.positionInRoot.x + bayNode.size.width * 0.5f
+        val cy = bayNode.positionInRoot.y + bayNode.size.height * 0.5f
+        val base = mainDockCenters.getValue(dockTag)
+        assertTrue(
+          "5-bay bottom dock '$dockTag' must remain unshifted on Build #454",
+          abs(cx - base.first) <= dockDriftTolPx && abs(cy - base.second) <= dockDriftTolPx,
+        )
+      }
+      clickFirstTag("nexus_node_subspace_comms")
+      assertTrue(
+        "Subspace Comms must remain completely untouched",
+        composeTestRule.onAllNodesWithTag("sub_screen_two_tab_bar", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+          composeTestRule.onAllNodesWithTag("hub_cockpit_perimeter_frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+      )
+      assertNoBannedCopyOrEmojis()
+    } finally {
+      RiftSpriteBaker.setLowGraphicsModeEnabled(previousLowGraphics)
+      RiftFrameForgedHullCache.clearAllForTests(context)
+      RiftFrameStatHullResolver.clearCacheForTests()
+      HubStageShipArtworkCache.clearForTests()
+      RiftFrameShardForgeService.resetForTests()
+    }
+  }
+
   companion object {
     private val HUB_BOTTOM_DOCK_TAGS =
       listOf(

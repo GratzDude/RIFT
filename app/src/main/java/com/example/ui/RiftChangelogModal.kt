@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CURRENT_RIFT_BUILD_VERSION = 453
+const val CURRENT_RIFT_BUILD_VERSION = 454
 
 data class RiftVersionLogEntry(
   val buildNumber: Int,
@@ -65,11 +65,26 @@ data class RiftVersionLogEntry(
 val RIFT_FULL_CHANGELOG: List<RiftVersionLogEntry> =
   listOf(
     RiftVersionLogEntry(
+      buildNumber = 454,
+      versionTag = "v1.0.454 // BUILD #454",
+      releaseDate = "Jan 1, 2027",
+      headline = "Rift Frame Hard-Point Dot Cleanup, Stat-Hull Sync, 3-Stage Calm Core, and Helm Gear Cutouts",
+      badgeLabel = "LATEST RELEASE",
+      accentColorHex = "#00F5D4",
+      highlights =
+        listOf(
+          "Rift Frame Stray Hard-Point Dot Cleanup: Removed the stray colored socket and wing hard-point dots painted over the Rift Frame armor ring across both the Main Hub stage and Hangar previews.",
+          "Pure Stat-Hull Sync & Mismatched Overlay Purge: Purged the mismatched purple ghost flux layer from the 5 pre-made stat-hull archetypes (Max Flux, Regen, Max Speed, Thrust, Turn) so every Hangar slot, drydock view, and Hub stage binds strictly to its active Rift Frame stat hull with zero proxy dead ends, 0 Shards charged on fallback, and Low Graphics procedural fallback.",
+          "Layered 3-Stage Calm Rift Core: Upgraded the Rift Frame open ~40% core socket on both the Main Hub stage and Hangar previews from a plain bright circle with lines to a pre-allocated 3-stage calm Rift featuring a deep void recess, counter-rotating spiral filaments, and a soft non-strobing conduit rim.",
+          "Helm Gear Mechanical Cutouts & Deeper Multi-Layered Rift Portal: Refined the slowly rotating top-left armored 8-tooth Helm gear with chamfered inter-tooth root notches and 8 rim weight-relief cutouts over a deeper 5-layer swirling green Rift portal (zero strobing, zero HELM/HELI text, >= 48dp cutout-safe tap target, zero per-frame allocations, and Subspace Comms untouched).",
+        ),
+    ),
+    RiftVersionLogEntry(
       buildNumber = 453,
       versionTag = "v1.0.453 // BUILD #453",
       releaseDate = "Jan 1, 2027",
       headline = "Animated Top-Left Armored Helm Gear Ring and Swirling Green Rift Portal",
-      badgeLabel = "LATEST RELEASE",
+      badgeLabel = "ANIMATED HELM",
       accentColorHex = "#00F5D4",
       highlights =
         listOf(
